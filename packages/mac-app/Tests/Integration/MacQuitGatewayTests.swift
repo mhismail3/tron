@@ -292,7 +292,6 @@ private final class QuitGatewayFixture: @unchecked Sendable {
                 "PATH": "/usr/bin:/bin", "HOME": root.appendingPathComponent("home").path,
                 "TMPDIR": root.appendingPathComponent("tmp").path,
                 "TRON_DATA_DIR": home.path, "PI_CODING_AGENT_DIR": root.appendingPathComponent("agent").path,
-                "PI_SUBAGENTS_TEMP_ROOT": home.appendingPathComponent("state/subagents").path,
                 "TRON_GATEWAY_HOST": "127.0.0.1", "TRON_GATEWAY_SUPERVISED": "1",
                 "TRON_GATEWAY_PAYLOAD_ROOT": root.appendingPathComponent("payload").path,
                 "QUIT_ROOT": root.path, "QUIT_SCENARIO": scenario.rawValue,

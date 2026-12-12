@@ -1,7 +1,7 @@
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
-import { createAndOpen, DETACHED_RUN, drainBlockersScenario, openExisting, WAITING_COMMAND } from "../../../test-support/lock-scenarios.js";
+import { createAndOpen, drainBlockersScenario, openExisting, WAITING_COMMAND } from "../../../test-support/lock-scenarios.js";
 
 const gateways: LockGateway[] = [];
 afterEach(async () => { await Promise.all(gateways.splice(0).map((gateway) => gateway.dispose())); });
@@ -91,32 +91,25 @@ describe("gateway/run heap and drain locks", () => {
     
   }, 60_000);
 
-  it("run-drain-blockers: a waiting extension command and a detached extension run hold the drain until they settle", async () => {
+  it("run-drain-blockers: a waiting extension command holds the drain until it settles", async () => {
     const gateway = await startLockGateway("run-drain-blockers", {
-      extensions: [{ name: "lock-ask.ts", source: WAITING_COMMAND }, { name: "lock-background.ts", source: DETACHED_RUN }],
+      extensions: [{ name: "lock-ask.ts", source: WAITING_COMMAND }],
     });
     gateways.push(gateway);
-    const { phone, asking, detached, roles, commandResponse, statusBefore, statusWaiting, statusAfterAnswer, completed, statusComplete, activities } =
+    const { phone, asking, roles, commandResponse, statusBefore, statusWaiting, statusAfterAnswer, completed, statusComplete } =
       await drainBlockersScenario(gateway);
 
     const categories = (status: { result?: { blockers: Array<{ category: string; sessionId?: string }> } }) =>
       status.result!.blockers.map((blocker) => `${roles.get(blocker.sessionId ?? "") ?? "none"}:${blocker.category}`).sort();
-    expect(categories(statusBefore)).toEqual(["command:prompt-preflight", "detached:detached-extension-run"]);
-    expect(statusBefore.result).toMatchObject({ phase: "idle", blockerCount: 2 });
-    expect(categories(statusWaiting)).toEqual(["command:prompt-preflight", "detached:detached-extension-run"]);
-    expect(statusWaiting.result.blockerCounts).toEqual({ "detached-extension-run": 1, "prompt-preflight": 1 });
-    expect(categories(statusAfterAnswer)).toEqual(["detached:detached-extension-run"]);
+    expect(categories(statusBefore)).toEqual(["command:prompt-preflight"]);
+    expect(statusBefore.result).toMatchObject({ phase: "idle", blockerCount: 1 });
+    expect(categories(statusWaiting)).toEqual(["command:prompt-preflight"]);
+    expect(statusWaiting.result.blockerCounts).toEqual({ "prompt-preflight": 1 });
     expect(statusWaiting.result.phase).toBe("waiting");
-    expect(statusAfterAnswer.result.phase).toBe("waiting");
+    expect(categories(statusAfterAnswer)).toEqual([]);
     expect(commandResponse.ok, JSON.stringify(commandResponse)).toBe(true);
     expect(completed).toBe(true);
     expect(statusComplete.result).toMatchObject({ phase: "complete", blockerCount: 0 });
-    expect(activities.map((activity) => ({ status: activity.status, mode: activity.mode, state: activity.lifecycle?.state })))
-      .toEqual([{ status: "completed", mode: "asynchronous", state: "completed" }]);
-    const detachedJsonl = await gateway.canonical(detached.sessionId);
-    expect(JSON.stringify(detachedJsonl)).toContain("Background run started.");
-    
-    
     const commandTranscript = await phone.request("session.transcript", { sessionId: asking.sessionId });
     expect(commandTranscript.result).toMatchObject({ end: 3 });
   }, 60_000);

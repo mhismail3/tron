@@ -1,13 +1,11 @@
 import { createTestRegistry } from "../../../../test-support/gateway-registry.js";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrustService } from "../../../kernel/resources/trust-service.js";
-import { EXTENSION_ACTIVITY_RECEIPT_TYPE } from "../../../kernel/receipts/extension-activity-history.js";
 import { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 
@@ -19,8 +17,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("codemode nested Jev and subagent tools", () => {
-  it("enforces Jev ceilings before concurrent HTTP dispatch and preserves subagent workspace and Stop ownership", async () => {
+describe("codemode nested Jev tools", () => {
+  it("enforces Jev ceilings before concurrent HTTP dispatch", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-codemode-nested-delegation-"));
     roots.push(root);
     const agentDir = join(root, "agent");
@@ -30,27 +28,12 @@ describe("codemode nested Jev and subagent tools", () => {
     const sdkUrl = import.meta.resolve("@earendil-works/pi-coding-agent");
     let activeJevRequests = 0;
     let maximumConcurrentJevRequests = 0;
-    const handoffPath = join(root, "handoff.txt");
-    const subagentExtension = `import { rename, writeFile } from "node:fs/promises";
-export default function(pi) {
-      pi.registerTool({ name: "subagent", label: "Fake subagent", description: "Fixture foreground subagent", parameters: { type: "object", properties: { action: { type: "string" }, agent: { type: "string" }, task: { type: "string" }, id: { type: "string" }, childId: { type: "string" } } }, execute: async (_id, args, signal, update) => {
-        if (args.action === "stop") return { content: [{ type: "text", text: "stopped" }], details: {} };
-        const handoffTemp = ${JSON.stringify(handoffPath + ".tmp")};
-        await writeFile(handoffTemp, args.task);
-        await rename(handoffTemp, ${JSON.stringify(handoffPath)});
-        update({ content: [{ type: "text", text: "running" }], details: { mode: "single", runId: "fake-run", results: [{ index: 0, agent: "worker", status: "running" }], progress: [{ index: 0, agent: "worker", status: "running", currentTool: "read", toolCount: 1 }] } });
-        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
-        return { content: [{ type: "text", text: "stopped" }], details: { mode: "single", runId: "fake-run", results: [{ index: 0, agent: "worker", status: "stopped" }], progress: [{ index: 0, agent: "worker", status: "stopped", currentTool: "read", toolCount: 1 }] } };
-      } });
-    }`;
     await Promise.all([
       writeFile(join(agentDir, "settings.json"), JSON.stringify({ defaultTools: ["+codemode"] })),
       writeFile(join(extensionDir, "codemode.ts"), `import { createCodemodeExtension } from ${JSON.stringify(sdkUrl)}; export default createCodemodeExtension({ mode: "on" });\n`),
-      writeFile(join(extensionDir, "fake-subagent.ts"), `${subagentExtension}\n`),
-      writeFile(join(cwd, "README.md"), "fixture workspace\n"),
     ]);
     const jevRequests: Array<Record<string, unknown>> = [];
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
       jevRequests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       activeJevRequests += 1;
       maximumConcurrentJevRequests = Math.max(maximumConcurrentJevRequests, activeJevRequests);
@@ -72,7 +55,7 @@ export default function(pi) {
 ` +
       `  tools.jev(${JSON.stringify(request(0.3, "admitted-b"))}),
 ` +
-      `]); const child = await tools.subagent({ agent: "worker", task: "inspect delegated task" }); return JSON.stringify({ jev: jev.map(item => item.status), child });`;
+      `]); return JSON.stringify({ jev: jev.map(item => item.status) });`;
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("codemode", { code: script }, { id: "delegation-parent" })], { stopReason: "toolUse" }),
       fauxAssistantMessage("done"),
@@ -94,42 +77,14 @@ export default function(pi) {
     const slot = await registry.create(cwd);
     const model = faux.getModel();
     await slot.setModel(model.provider, model.id);
-    const internal = slot.ownedTurns;
-    const isForeground = vi.spyOn(internal, "isForegroundSubagentTool").mockReturnValue(true);
-    const toolOrigin = vi.spyOn(slot, "extensionToolOrigin").mockReturnValue({ source: "local", owner: { id: "extension:fixture-subagent", title: "Fake subagents", source: "local" } });
-    const trustedController = vi.spyOn(internal, "trustedSubagentController").mockReturnValue({ execute: vi.fn() });
-    const childBinding = vi.spyOn(slot, "processChildSessionBinding").mockReturnValue({ ref: "fake-child-session", producerId: "foreground-index:0", runId: "fake-run" });
-    const prompt = slot.prompt("Run nested Jev and subagent calls");
-    await waitFor(() => existsSync(handoffPath), "the handed-off process file");
-    const handedTask = await readFile(handoffPath, "utf8");
-    await waitFor(() => slot.snapshot().processActivities?.some((process) => process.kind === "subagent"), "the subagent process activity");
+    await slot.prompt("Run nested Jev calls");
+    await waitFor(() => !slot.isBusy, "the slot to go idle");
     expect(jevRequests).toHaveLength(2);
     expect(maximumConcurrentJevRequests).toBe(2);
     expect(jevRequests.map((item) => (item.state as { id: string }).id).sort()).toEqual(["admitted-a", "admitted-b"]);
     expect(jevRequests.every((item) => item.model === "jev-latest")).toBe(true);
-    expect(handedTask).toBe("inspect delegated task");
-    expect(slot.snapshot().toolExecutions.map((tool) => tool.toolCallId)).toEqual(["delegation-parent"]);
-
-    const process = slot.snapshot().processActivities?.find((item) => item.kind === "subagent");
-    expect(process).toBeDefined();
-    const authority = slot.ownedTurns.processSubagentAbortAuthority(process!.processId, process!.runId!);
-    expect(authority?.expectedOperationId).toBe(slot.operation?.id);
-    expect(slot.processOperationIDs.get(process!.processId)).toBe(slot.operation?.id);
-    await slot.ownedTurns.abortSubagentProcess(process!.processId, process!.runId!, authority!.expectedOperationId);
-    await prompt;
-    await waitFor(() => !slot.isBusy, "the slot to go idle");
-    isForeground.mockRestore();
-    toolOrigin.mockRestore();
-    trustedController.mockRestore();
-    childBinding.mockRestore();
     expect(slot.snapshot().extensionPresentation.pendingInteractions).toEqual([]);
     expect(slot.snapshot().toolExecutions).toEqual([]);
     expect(slot.snapshot().transcript.filter((entry) => entry.kind === "message" && entry.role === "toolResult")).toHaveLength(1);
-    expect(slot.runtime.session.sessionManager.getEntries().filter((entry) =>
-      entry.type === "custom" && entry.customType === EXTENSION_ACTIVITY_RECEIPT_TYPE)).toEqual([]);
-
-    const artifactPath = join(globalThis.process.cwd(), "test-results", "pi-sdk-099-nested-delegation.json");
-    await mkdir(dirname(artifactPath), { recursive: true });
-    await writeFile(artifactPath, `${JSON.stringify({ jev: { requests: jevRequests.map((item) => (item.state as { id: string }).id), rejectedBeforeDispatch: ["over-limit-a", "over-limit-b"], maximumConcurrentRequests: maximumConcurrentJevRequests }, subagent: { taskUnchanged: true, stoppedThroughForegroundOperation: true, processId: process!.processId } }, null, 2)}\n`);
   });
 });

@@ -87,13 +87,13 @@ Stage timings carry method, stage, outcome and duration only.
 ## Summaries and recency
 
 `session.summary` is a revisioned per-session projection: aggregate and foreground
-phase, `hasActiveSubagents`, `waitingForUser`, name, activity time, message count and
+phase, `waitingForUser`, name, activity time, message count and
 first-message title (skill envelopes and slash tokens stripped). Catalog rows carry
 Automation creation identity only from a bound Automation invocation receipt (fork
 headers win); the run's `system` context message between that start receipt and its
 first user message does not break the binding. Pi's pre-append `message_end` refreshes row facts so a new title shows
 mid-response. Recency is the canonical user/assistant message time, overlaid while
-active by agent events, detached extension timestamps and a 10 s heartbeat; viewing
+active by agent events and a 10 s heartbeat; viewing
 never reorders. `activeSince` is fixed per active period. Summaries reach dashboards
 without changing `listRevision`.
 
@@ -146,9 +146,7 @@ or `only` (newest archived first).
   module, a package, a local file or an MCP connection; between runs, Pi's idle prompt.
   `session.resources` projects extensions, prompts, skills, context files and
   tools with handler names, counts and load errors in one byte envelope; every row has
-  `distribution` (`external`, `module`, `local`). Subagents come from the installed
-  `pi-subagents` discovery (≤ 128 rows, uncached, `subagentDiagnostics` ≤ 512 chars;
-  `pi-subagents.agent-definition-invalid` once per load).
+  `distribution` (`external`, `module`, `local`).
 - `session.tree`: a flat outline of ≤ 1,000 nodes and 700 KiB, every entry validated
   first; summaries preview 240 characters.
 - `session.history.list`/`entry` (`session-history-pages.v1`) need a subscription and

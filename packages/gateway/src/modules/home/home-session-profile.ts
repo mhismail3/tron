@@ -34,12 +34,12 @@ export function homeSessionProfile(services: () => HomeSessionProfileServices): 
         catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return { agentsFiles: [] }; throw error; }
       },
     },
-    projectTrust: "never", projectSettings: false, managedSubagents: false, directBash: true,
+    projectTrust: "never", projectSettings: false, directBash: true,
     tools: [...HOME_TOOL_NAMES], modelRuntime: "gateway", acquireModelRuntime: () => services().runtime(),
     modelSelection: { physicalOnly: true, assertAllowed(model) {
       if (isVirtualModel(model)) throw new GatewayError("invalid_request", "Tron Home requires a fixed physical model; virtual models are not supported");
     } },
     launchDefaults: "settings-home-recipe", compaction: "disabled", settingsActor: "home", workerSettings: true,
-    chapter: true, subagentCatalog: false, profileChanges: true, requestPolicy: true,
+    chapter: true, profileChanges: true, requestPolicy: true,
   };
 }

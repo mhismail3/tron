@@ -639,7 +639,7 @@ describe("session archive over the real Gateway", () => {
     }
   });
 
-  archiveCase("rejects archiving a session that is running or working through detached subagents", async () => {
+  archiveCase("rejects archiving a session that is running", async () => {
     const f = await fixture();
     const client = await f.connect();
     const session = await f.coldSession("busy");
@@ -661,25 +661,10 @@ describe("session archive over the real Gateway", () => {
     release();
     await waitFor(async () => (await list(client, "exclude")).sessions.some((row) => row.id === session.id && row.phase === "idle"), "idle phase");
 
-    const internals = f.current().registry as unknown as { latestSummaries: Map<string, Record<string, unknown>> };
-    const published = internals.latestSummaries.get(session.id);
-    expect(published).toBeDefined();
-    let subagentCode: string | undefined;
-    try {
-      internals.latestSummaries.set(session.id, { ...published!, foregroundPhase: undefined, waitingForUser: false, hasActiveSubagents: true });
-      const subagents = await client.request("subagent-archive", "session.archive.set", {
-        commandId: "subagent-archive-command", sessionId: session.id, archived: true,
-      });
-      expect(subagents).toMatchObject({ ok: false, error: { code: "busy" } });
-      subagentCode = subagents.error.code;
-    } finally {
-      internals.latestSummaries.set(session.id, published!);
-    }
     expect((await list(client, "exclude")).sessions.map((row) => row.id)).toContain(session.id);
     expect((await list(client, "only")).sessions).toHaveLength(0);
     return {
       running: running.error.code,
-      hasActiveSubagents: subagentCode,
       archivedRowsAfterRejections: (await list(client, "only")).sessions.length,
     };
   });

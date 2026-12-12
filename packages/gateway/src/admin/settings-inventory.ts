@@ -46,7 +46,7 @@ export class SettingsInventoryReader implements SettingsInventorySource {
         source: pkg.source, scope: pkg.scope, filtered: pkg.filtered,
         ...(pkg.provides ? { provides: {
           skills: bounded(pkg.provides.skills), prompts: bounded(pkg.provides.prompts), themes: bounded(pkg.provides.themes),
-          subagents: bounded(pkg.provides.subagents), tools: bounded(pkg.provides.tools), commands: bounded(pkg.provides.commands),
+          tools: bounded(pkg.provides.tools), commands: bounded(pkg.provides.commands),
         } } : {}),
         ...(pkg.conflict ? { conflict: `${pkg.conflict.code}: ${pkg.conflict.message}` } : {}),
         ...(pkg.nodeRequirement ? { nodeRequirement: pkg.nodeRequirement.status } : {}),

@@ -1,6 +1,5 @@
 import { workspaceModule } from "./workspace/workspace-module.js";
 import { MacTerminalService } from "./security/mac-terminal-service.js";
-import { ManagedSubagents } from "./kernel/delegation/managed-subagents.js";
 import { PROGRESS_SILENCE_MS } from "./kernel/delegation/progress-liveness.js";
 import { homedir } from "node:os";
 import { renameSync, writeFileSync, rmSync } from "node:fs";
@@ -84,12 +83,10 @@ import { BrowserLiveViewRegistry } from "./display/browser-live-view.js";
 import { LessonMoves } from "./modules/home/lesson-moves.js";
 import { HomeProfileItems } from "./modules/home/home-profile.js";
 import { ProfileStore } from "./modules/home/profile-store.js";
-import { MODEL_QUEUE_PROJECTION_ENV } from "./providers/model-queue-extension.js";
-import { ModelQueueOwner, modelQueueProjectionPath } from "./providers/model-queue.js";
+import { ModelQueueOwner } from "./providers/model-queue.js";
 import { ProviderUsageOwner } from "./providers/provider-usage.js";
 import { HistoryStore } from "./history/history-store.js";
 import { ConnectionOwner } from "./integrations/connection-owner.js";
-import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArtifactRoot } from "./kernel/delegation/delegated-provider.js";
 import { runtimeIdentity } from "./transport/runtime-identity.js";
 import { tronHomePath } from "./foundation/tron-home-layout.js";
 import { sampleHostMemory } from "./foundation/host-memory.js";
@@ -100,10 +97,6 @@ const agentDir = resolveAgentDir(tronHome);
 const releaseRuntimeLock = await acquireAgentRuntimeLock(agentDir);
 try {
 const config = await loadConfig();
-const delegatedRoot = delegatedArtifactRoot(config.tronHome);
-await ensureDelegatedArtifactRoot(delegatedRoot);
-delegatedProviderEnvironment(delegatedRoot);
-process.env[MODEL_QUEUE_PROJECTION_ENV] = modelQueueProjectionPath(config.tronHome);
 configureSupervisedNodeCommandEnvironment();
 configureAgentBinEnvironment(config.agentDir);
 configureHomebrewPath();
@@ -119,7 +112,6 @@ const logger = new GatewayLogger(gatewayLogPath, {
 });
 const requestLog = new RotatingJsonl(tronHomePath(config.tronHome, "logs", "requests.jsonl"), 5 * 1_024 * 1_024, 16);
 const observations = new ObservationCounts(tronHomePath(config.tronHome, "logs", "observations"));
-const managedSubagents = ManagedSubagents.activateForStartup(config.tronHome, logger);
 {
   const identity = runtimeIdentity();
   logger.log(
@@ -233,7 +225,7 @@ const auth = new AuthBroker(
     log: (level, message, event) => logger.log(level, message, { event, source: "auth" }),
   },
 );
-const homeTaskDiagnostic = (record: HomeTaskDiagnostic) => logger.log(record.event === "home.task.runaway-stop" || record.event === "home.task.detached-work"
+const homeTaskDiagnostic = (record: HomeTaskDiagnostic) => logger.log(record.event === "home.task.runaway-stop"
     || record.event === "home.task.producer-refused" || record.event === "home.task.store-refused" || record.event === "home.inbox.admission-slow"
     || record.event === "home.task.dispatch-stage" || record.event === "host.load.non-task" || (record.event === "home.task.command-scope-refused" && record.reason === "bind-failed")
     || (record.event === "home.task.command-reap" && (record.outcome === "refused" || record.action === "sweep")) || (record.event === "host.pressure" && record.state === "critical")
@@ -245,15 +237,11 @@ const modelQueue = new ModelQueueOwner({
   usage: providerUsage,
   queue: role => sessions.modelQueueOf(role),
   dailySpendCents: async () => (await sessions.resolveGlobalSettings(["run.spend.dailyCents"]))["run.spend.dailyCents"] as Record<string, number> ?? {},
-  projectionPath: modelQueueProjectionPath(config.tronHome),
   log: (record) => {
     if (record.event === "model-queue.usage-failed") logger.log("error", `Model usage ledger ${record.code}`, { event: record.event, source: "models", code: record.code });
-    else if (record.event === "model-queue.skip") logger.log("warning", `The ${record.role} model queue skipped ${record.model}: ${record.reason}`, {
+    else logger.log("warning", `The ${record.role} model queue skipped ${record.model}: ${record.reason}`, {
       event: record.event, source: "models", code: record.role,
     });
-    else logger.log(record.status === "failed" ? "warning" : "info",
-      `Child model queue from ${record.scope}: ${record.status === "published" ? record.models.join(", ") || "empty" : `publication failed (${record.reason})`}`,
-      { event: record.event, source: "models", code: record.role, ...(record.sessionId ? { sessionId: record.sessionId } : {}) });
   },
 });
 await modelQueue.initialize();
@@ -352,7 +340,6 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   createModelRuntime: () => createProviderModelRuntime(config.agentDir),
   tronHome: config.tronHome,
   resources: resourceSampler,
-  delegatedArtifactRoot: delegatedRoot,
   mcpAuth: { openUrl: (operationId, url, sessionId, server) => auth.openMcpAuthorizationUrl(operationId, url, sessionId, server) },
   idleRuntimeMs: config.idleRuntimeMs,
   maximumLiveRuntimes: config.maxLiveRuntimes,
@@ -435,16 +422,6 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   homeTaskDiagnostic,
   settingsSchema,
   workRegistry,
-  extensionArtifactWarning: ({ reason, owner }) => logger.log(
-    "warning",
-    `Extension lifecycle artifact rejected (${reason}; owner ${owner})`,
-    { event: "extension.artifact-rejected", source: "sessions" },
-  ),
-  artifactDiscoveryTruncated: ({ entries, statusReads, work, dropped }) => logger.log(
-    "warning",
-    `Extension artifact discovery stopped early after ${entries} root entries, ${statusReads} artifact reads, ${work} routed reads and ${dropped} candidates its routing budget cut`,
-    { event: "extension.discovery-truncated", source: "sessions", counts: { entries, statusReads, work, dropped } },
-  ),
   catalogIndexFailure: (stage, durationMs, detail) => logger.log(
     "warning",
     `Catalog metadata index ${stage} failed${detail ? ` (${detail.reason}${detail.shard ? ` shard ${detail.shard}` : ""}${detail.bytes !== undefined ? `: ${detail.bytes} of ${detail.limit} bytes` : detail.limit !== undefined ? `: ${detail.rows} of ${detail.limit} rows` : ""})` : ""}; rows remain unproven until canonical metadata can be read`,
@@ -507,7 +484,6 @@ const packages = new PackageService(
   config.agentDir,
   trust,
   workRegistry,
-  managedSubagents,
   outsideSettings,
 );
 const hookResources = new HookResources(config.agentDir, trust, workRegistry);
@@ -882,7 +858,6 @@ historyRefreshTask = (async () => {
 })().catch((error) => {
   if (!stopping) logger.log("warning", "History index refresh failed; history search recovers on its next call", { event: "history.refresh-failed", source: "search", error });
 });
-void managedSubagents.prepareSessionTransforms().then((prepared) => { if (prepared) startupCheckpoint("subagent-transforms"); });
 const maintainStorage = async (): Promise<void> => {
   try {
     const [status] = await Promise.all([

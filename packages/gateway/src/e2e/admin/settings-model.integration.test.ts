@@ -1,7 +1,7 @@
 import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { execFileSync } from "node:child_process";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -46,7 +46,6 @@ import { GatewayService, type ClientContext, type GatewayServiceDependencies } f
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
 import { HOME_RULES_SEED, migrateHomeRules, TASK_CONTRACT_SEED } from "../../admin/home-rules-migration.js";
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
-import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
 import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
@@ -756,53 +755,6 @@ describe("layout-2 marker migration", () => {
     try { await expect(migrateLayoutMarkers(home)).rejects.toThrow(); }
     finally { await chmod(layoutMarkersBackup(home), 0o700); }
     expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
-  });
-});
-
-describe("workflow status version migration", () => {
-  it("stamps only unversioned regular workflow status once after a backup, keeps the lifecycle header first and restores byte-exact", async () => {
-    const home = await mkdtemp(join(tmpdir(), "tron-workflow-status-"));
-    roots.push(home);
-    const runs = "state/subagents/async-subagent-runs";
-    const put = async (path: string, text: string) => {
-      await mkdir(dirname(join(home, path)), { recursive: true, mode: 0o700 });
-      await writeFile(join(home, path), text);
-    };
-    await put(`${runs}/wf/status.json`, `${JSON.stringify({ lifecycleProjection: { version: 1, runId: "wf" }, runId: "wf", mode: "workflow", state: "complete" }, null, 2)}\n`);
-    await put(`${runs}/stamped/status.json`, JSON.stringify({ lifecycleArtifactVersion: 3, runId: "stamped", mode: "workflow" }));
-    await put(`${runs}/single/status.json`, JSON.stringify({ runId: "single", mode: "single" }));
-    await put(`${runs}/broken/status.json`, "{not json");
-    await put("outside/status.json", JSON.stringify({ runId: "outside", mode: "workflow", state: "complete" }));
-    await mkdir(join(home, runs, "linked"));
-    await symlink(join(home, "outside/status.json"), join(home, runs, "linked/status.json"));
-    const paths = [`${runs}/wf/status.json`, `${runs}/stamped/status.json`, `${runs}/single/status.json`, `${runs}/broken/status.json`, "outside/status.json"];
-    const before = await Promise.all(paths.map(path => readFile(join(home, path))));
-    const migrated = await migrateWorkflowStatus(home);
-    expect(migrated).toMatchObject({ backup: workflowStatusBackup(home), files: 1 });
-    const workflow = JSON.parse(await readFile(join(home, paths[0]!), "utf8"));
-    expect(Object.keys(workflow)).toEqual(["lifecycleProjection", "lifecycleArtifactVersion", "runId", "mode", "state"]);
-    expect(workflow.lifecycleArtifactVersion).toBe(3);
-    for (const index of [1, 2, 3, 4]) expect(await readFile(join(home, paths[index]!))).toEqual(before[index]);
-    expect((await lstat(join(home, runs, "linked/status.json"))).isSymbolicLink()).toBe(true);
-    await expect(lstat(join(workflowStatusBackup(home), "files", runs, "linked"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await readFile(join(workflowStatusBackup(home), "files", paths[0]!))).toEqual(before[0]);
-    expect(await migrateWorkflowStatus(home)).toBeUndefined();
-    execFileSync("/bin/sh", ["-c", migrated!.restore]);
-    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
-    expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
-    await rm(workflowStatusBackup(home), { recursive: true });
-    await writeFile(join(home, paths[0]!), before[0]!);
-    await mkdir(join(workflowStatusBackup(home), "files"), { recursive: true });
-    await chmod(workflowStatusBackup(home), 0o500);
-    try { await expect(migrateWorkflowStatus(home)).rejects.toThrow(); }
-    finally { await chmod(workflowStatusBackup(home), 0o700); }
-    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
-    await rm(workflowStatusBackup(home), { recursive: true });
-    publication.failVisible = join(home, paths[0]!);
-    await expect(migrateWorkflowStatus(home)).rejects.toThrow("injected directory synchronization failure");
-    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
-    await expect(readFile(join(workflowStatusBackup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
   });
 });
 

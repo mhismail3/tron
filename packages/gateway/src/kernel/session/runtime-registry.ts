@@ -6,12 +6,11 @@ import type { SettingsSchema } from "../settings/settings-schema.js";
 import { ORDINARY_SESSION_PROFILE } from "../host/session-profile.js";
 import type { LineageRuntimePort, SessionLineagePolicy } from "../host/session-lineage.js";
 import type { KernelLifecycleObserver, TaskLedgerPolicy } from "../host/kernel-lifecycle.js";
-import type { ManagedSubagents } from "../delegation/managed-subagents.js";
 import { createHash, randomUUID } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { mkdirSync, realpathSync } from "node:fs";
 import { lstat, open, realpath, rename, rm, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
   type ModelRuntime,
@@ -42,7 +41,6 @@ import {
   type SessionPresentationPresenceProjection,
 } from "../projection/session-presentation-presence.js";
 import { QueuedWorkGate } from "../../util/queued-work-gate.js";
-import { abortableRead } from "../../util/abortable-read.js";
 import { currentRequestSpan, RequestSpanLane, stage } from "../../util/request-span.js";
 import type { ResourceRecorder, ResourceRuntimeEntry } from "../../util/resource-recorder.js";
 import type { TrustService } from "../resources/trust-service.js";
@@ -64,8 +62,6 @@ import {
 import { completionOwnedByMarker, type CanonicalAssistantCompletion, type SessionAttentionRebindDisposition } from "../run/completion-facts.js";
 import { ResourceFreshness, type ResourceFreshnessRecord } from "../run/resource-freshness.js";
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
-import { ProcessActivityRecency } from "../projection/process-activity-recency.js";
-import { ExtensionArtifactDiscovery, type ExtensionArtifactDiscoveryCounts, type ExtensionArtifactRootWatchHandle, type ExtensionArtifactRootWatchRequest } from "../../sessions/extension-artifact-discovery.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
 import type { ModuleHost } from "../host/module-host.js";
 import { GatewayWorkRegistry } from "../run/gateway-work-registry.js";
@@ -76,18 +72,16 @@ import {
   invocationReceipts,
   type InvocationProjection,
 } from "../receipts/invocation-receipts.js";
-import { projectTranscriptPage, type TranscriptPage } from "../projection/projection.js";
 import {
   CatalogMetadataIndex,
   type CatalogMetadataIndexFailure,
   type CatalogMetadataIndexPressure,
   type CatalogMetadataIndexSummary,
 } from "../../sessions/catalog-metadata-index.js";
-import { branchFromParsedSession, validateSessionBranch } from "../../sessions/session-branch.js";
+import { validateSessionBranch } from "../../sessions/session-branch.js";
 import { isBackgroundSession } from "../../sessions/session-placement.js";
 import {
   SessionCatalog,
-  SUBAGENT_RUN_DIRECTORY,
   delegatedSessionParentPath,
   type SessionCatalogChange,
   type SessionCatalogReconcileOutcome,
@@ -107,7 +101,7 @@ import {
 } from "../../sessions/catalog-discovery.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
-const MAX_READ_ONLY_SUBAGENT_SESSION_BYTES = 64 * 1_024 * 1_024;
+const MAX_TASK_TRANSCRIPT_BYTES = 64 * 1_024 * 1_024;
 const CATALOG_SUMMARY_ATTEMPTS = 3;
 const ABANDONED_DISPOSAL_JOIN_MS = 15_000;
 
@@ -160,12 +154,6 @@ async function sessionFileBytes(path: string | undefined): Promise<number> {
   return stat(path).then((metadata) => metadata.size).catch(() => 0);
 }
 
-function assertProcessSessionRef(value: string): void {
-  if (!value || Buffer.byteLength(value) > 256 || /[\\/\0]/u.test(value)) {
-    throw new GatewayError("invalid_request", "Invalid subagent session reference");
-  }
-}
-
 function sessionCatalogPathKey(path: string): string {
   const absolute = resolve(path);
   return process.platform === "darwin" && absolute.startsWith("/private/var/")
@@ -207,14 +195,12 @@ function sessionShowsWork(projection: {
   phase?: SessionSummary["phase"] | undefined;
   foregroundPhase?: SessionSummary["phase"] | undefined;
   waitingForUser?: boolean | undefined;
-  hasActiveSubagents?: boolean | undefined;
 }): boolean {
   const active = (phase: SessionSummary["phase"] | undefined) =>
     phase === "running" || phase === "compacting" || phase === "retrying";
   return active(projection.phase)
     || active(projection.foregroundPhase)
-    || projection.waitingForUser === true
-    || projection.hasActiveSubagents === true;
+    || projection.waitingForUser === true;
 }
 
 type ArchiveDiagnostic =
@@ -232,38 +218,16 @@ function orderArchivedSessions<T extends { id: string; archivedAt?: string }>(se
   });
 }
 
-async function readOpenedSessionHeader(
-  handle: Awaited<ReturnType<typeof open>>,
-  byteCount: number,
-): Promise<{ sessionId: string; parentSession?: string } | undefined> {
-  if (!Number.isSafeInteger(byteCount) || byteCount <= 0) return undefined;
-  const length = Math.min(byteCount, DEFAULT_CATALOG_DISCOVERY_LIMITS.maximumHeaderBytesPerFile);
-  const bytes = Buffer.alloc(length);
-  const { bytesRead } = await handle.read(bytes, 0, length, 0);
-  const newline = bytes.subarray(0, bytesRead).indexOf(0x0a);
-  if (newline < 0) return undefined;
-  try {
-    const header = JSON.parse(bytes.subarray(0, newline).toString("utf8")) as Record<string, unknown>;
-    if (header.type !== "session" || typeof header.id !== "string" || !header.id) return undefined;
-    const parentSession = typeof header.parentSession === "string" && header.parentSession
-      ? header.parentSession
-      : undefined;
-    return { sessionId: header.id, ...(parentSession ? { parentSession } : {}) };
-  } catch {
-    return undefined;
-  }
-}
-
 async function readOpenedSessionEntries(
   handle: Awaited<ReturnType<typeof open>>,
   byteCount: number,
   signal?: AbortSignal,
 ): Promise<import("../pi/coding-agent.js").FileEntry[] | undefined> {
   if (!Number.isSafeInteger(byteCount) || byteCount < 0) return undefined;
-  if (byteCount > MAX_READ_ONLY_SUBAGENT_SESSION_BYTES) {
+  if (byteCount > MAX_TASK_TRANSCRIPT_BYTES) {
     throw new GatewayError(
       "invalid_request",
-      "Subagent session exceeds the bounded read-only viewer budget",
+      "Session exceeds the bounded read budget",
     );
   }
   const bytes = Buffer.alloc(byteCount);
@@ -295,11 +259,6 @@ interface CatalogAcquisitionResolution {
   ambiguousIDs: ReadonlySet<string>;
 }
 
-interface ReadOnlySubagentAdmission {
-  path: string;
-  fileIdentity: string;
-}
-
 interface CatalogPageSeed {
   readonly id: string;
   readonly name?: string;
@@ -317,7 +276,6 @@ interface CatalogPageSeed {
   readonly firstMessage: string;
   readonly phase: SessionSummary["phase"];
   readonly foregroundPhase?: SessionSummary["foregroundPhase"];
-  readonly hasActiveSubagents?: boolean;
   readonly waitingForUser?: boolean;
   readonly summaryRevision: number;
   readonly archivedAt?: string;
@@ -356,7 +314,7 @@ export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, Owne
   readTaskEvidence(sessionId: string, options?: { appendStable?: boolean }): Promise<FileEntry[]>;
   readLiveTaskEvidence(sessionId: string, operationId: string): Promise<LiveTaskEvidence>;
   readTaskWorkerEntries(sessionId: string): Promise<FileEntry[]>;
-  readTaskWorkerTranscript(sessionId: string, subagentSessionId?: string): Promise<{ sessionId: string; subagents: string[]; entries: SessionEntry[] }>;
+  readTaskWorkerTranscript(sessionId: string): Promise<{ sessionId: string; entries: SessionEntry[] }>;
   recordTaskWorkers(workers: Iterable<readonly [sessionId: string, taskId: string]>): void;
   recordChildTaskSessions(sessionIds: Iterable<string>): void;
   taskWorkerSettled(sessionId: string, taskId: string): Promise<void>;
@@ -410,7 +368,6 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly homeMaterializations = new Map<string, Promise<RuntimeSlot>>();
   private readonly markers: RunMarkerStore;
   private readonly extensionActivityRecency = new ExtensionActivityRecency();
-  private readonly processActivityRecency = new ProcessActivityRecency();
   private readonly attention: SessionAttentionStore;
   private readonly archive: SessionArchiveStore;
   private readonly presentationPresence = new SessionPresentationPresenceRegistry(record => this.options.presenceRecord?.(record));
@@ -440,9 +397,6 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly publishedRuntimeBytes = new Map<string, number>();
   private readonly readHeapSample: () => HeapSample;
   private evictionTimer?: NodeJS.Timeout;
-  private artifactDiscoveryTimer?: NodeJS.Timeout;
-  private readonly artifactDiscovery: ExtensionArtifactDiscovery;
-  private artifactDiscoveryInFlight: Promise<void> | undefined;
   private slotAdmissionsInFlight = 0;
   readonly freshness: ResourceFreshness;
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
@@ -465,9 +419,6 @@ export class RuntimeRegistry implements SessionOperations {
       agentDir: string;
       tronHome: string;
       modules: ModuleHost;
-      delegatedArtifactRoot?: string;
-      watchArtifactRoot?: (request: ExtensionArtifactRootWatchRequest) => ExtensionArtifactRootWatchHandle;
-      managedSubagents?: ManagedSubagents;
       mcpAuth?: RuntimeSlotDependencies["mcpAuth"];
       idleRuntimeMs: number;
       maximumLiveRuntimes?: number;
@@ -507,15 +458,12 @@ export class RuntimeRegistry implements SessionOperations {
       resources?: ResourceRecorder;
       readonly settingsSchema: SettingsSchema;
       workRegistry?: GatewayWorkRegistry;
-      artifactDiscoveryTruncated?: (counts: ExtensionArtifactDiscoveryCounts) => void;
-      extensionArtifactWarning?: (warning: { reason: import("../projection/extension-run-projection.js").ExtensionArtifactRejectionReason; owner: string }) => void;
       homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
     },
   ) {
     this.freshness = new ResourceFreshness({ agentDir: options.agentDir, diagnostic: options.resourceFreshnessDiagnostic });
     this.delegation = new DelegationOperations(this,
-      (slot, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(), before), options);
-    this.artifactDiscovery = new ExtensionArtifactDiscovery(this.slots, options);
+      (slot, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(), before));
     this.blobs = new BlobStore(undefined, Date.now, tronHomePath(options.tronHome, "state/blobs"));
     const workspace = options.modules.policy("resourceRoot")?.();
     if (!workspace) throw new Error("Kernel resource root is not installed");
@@ -707,9 +655,6 @@ export class RuntimeRegistry implements SessionOperations {
     this.pendingStartupPhaseObserver = onPhase;
     this.evictionTimer = setInterval(() => void this.evictIdle(), 60_000);
     this.evictionTimer.unref();
-    this.artifactDiscoveryTimer = setInterval(() => void this.discoverExtensionArtifacts(), 750);
-    this.artifactDiscoveryTimer.unref();
-    void this.discoverExtensionArtifacts();
   }
 
   private pendingAttentionRecovery: ReadonlyMap<string, readonly RunMarkerEvidence[]> | undefined;
@@ -1007,14 +952,12 @@ export class RuntimeRegistry implements SessionOperations {
     phase: SessionSummary["phase"];
     foregroundPhase: SessionSummary["foregroundPhase"];
     waitingForUser: boolean;
-    hasActiveSubagents: boolean;
   } {
     const latest = this.latestSummaries.get(sessionId);
     return {
       phase: latest?.phase ?? (slot ? slot.catalogPhase : "idle"),
       foregroundPhase: latest?.foregroundPhase ?? slot?.catalogForegroundPhase,
       waitingForUser: latest?.waitingForUser ?? slot?.catalogWaitingForUser ?? false,
-      hasActiveSubagents: latest?.hasActiveSubagents ?? slot?.catalogHasActiveSubagents ?? false,
     };
   }
 
@@ -1195,11 +1138,8 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   private dependencies() {
-    this.options.managedSubagents?.requireBoundArtifactRoot(this.options.tronHome);
     return {
       agentDir: this.options.agentDir,
-      ...(this.options.managedSubagents ? { managedSubagents: this.options.managedSubagents } : {}),
-      ...(this.options.delegatedArtifactRoot ? { delegatedArtifactRoot: this.options.delegatedArtifactRoot } : {}),
       ...(this.options.mcpAuth ? { mcpAuth: this.options.mcpAuth } : {}),
       createModelRuntime: this.options.createModelRuntime,
       trust: this.options.trust,
@@ -1209,7 +1149,6 @@ export class RuntimeRegistry implements SessionOperations {
       workspace: this.workspace,
       markers: this.markers,
       extensionActivityRecency: this.extensionActivityRecency,
-      processActivityRecency: this.processActivityRecency,
       workRegistry: this.workRegistry,
       ...(this.options.persistenceDiagnostic ? { persistenceDiagnostic: this.options.persistenceDiagnostic } : {}),
       ...(this.options.compactionDiagnostic ? { compactionDiagnostic: this.options.compactionDiagnostic } : {}),
@@ -1225,7 +1164,6 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.resources ? { resources: this.options.resources } : {}),
       beforeRunAdmission: (sessionId: string) => this.beforeRunAdmission(sessionId),
       archivedAt: (sessionId: string) => this.archivedAt(sessionId),
-      ...(this.options.extensionArtifactWarning ? { extensionArtifactWarning: this.options.extensionArtifactWarning } : {}),
       modules: this.options.modules,
       settings: () => this.settingsOwners,
       sessionLineage: () => this.lineage(),
@@ -1892,9 +1830,6 @@ export class RuntimeRegistry implements SessionOperations {
         ...(latest?.foregroundPhase
           ? { foregroundPhase: latest.foregroundPhase }
           : slot ? { foregroundPhase: slot.catalogForegroundPhase } : {}),
-        ...(latest?.hasActiveSubagents !== undefined
-          ? { hasActiveSubagents: latest.hasActiveSubagents }
-          : slot ? { hasActiveSubagents: slot.catalogHasActiveSubagents } : {}),
         ...(latest?.waitingForUser !== undefined
           ? { waitingForUser: latest.waitingForUser }
           : slot ? { waitingForUser: slot.catalogWaitingForUser } : {}),
@@ -1926,7 +1861,6 @@ export class RuntimeRegistry implements SessionOperations {
           firstMessage: latest?.firstMessage ?? "",
           phase: latest?.phase ?? slot.catalogPhase,
           foregroundPhase: latest?.foregroundPhase ?? slot.catalogForegroundPhase,
-          hasActiveSubagents: latest?.hasActiveSubagents ?? slot.catalogHasActiveSubagents,
           waitingForUser: latest?.waitingForUser ?? slot.catalogWaitingForUser,
           summaryRevision: latest?.summaryRevision ?? 0,
           ...(archivedAt === undefined ? {} : { archivedAt }),
@@ -1983,9 +1917,6 @@ export class RuntimeRegistry implements SessionOperations {
         firstMessage: seed.firstMessage,
         phase: seed.phase,
         ...(seed.foregroundPhase ? { foregroundPhase: seed.foregroundPhase } : {}),
-        ...(seed.hasActiveSubagents !== undefined
-          ? { hasActiveSubagents: seed.hasActiveSubagents }
-          : {}),
         ...(seed.waitingForUser !== undefined
           ? { waitingForUser: seed.waitingForUser }
           : {}),
@@ -2088,222 +2019,6 @@ export class RuntimeRegistry implements SessionOperations {
         if (taskWorker?.child) this.childTaskSessions.add(manager.getSessionId());
       },
     });
-  }
-
-  async resolveReadOnlySubagentPath(
-    childSessionRef: string,
-    preferredPath: string | undefined,
-    expectedParentSessionId: string,
-    expectedProcessId: string,
-    expectedRunId: string,
-    signal?: AbortSignal,
-  ): Promise<ReadOnlySubagentAdmission> {
-    assertProcessSessionRef(childSessionRef);
-    const acquisition = await abortableRead(signal, () => this.catalogAcquisition());
-    this.requireUnambiguousSessionId(expectedParentSessionId, acquisition.ambiguousIDs);
-    this.requireUnambiguousSessionId(childSessionRef, acquisition.ambiguousIDs);
-    signal?.throwIfAborted();
-    const parentSlot = this.slots.get(expectedParentSessionId);
-    const binding = parentSlot?.processChildSessionBinding(expectedProcessId);
-    const expectedParentPath = parentSlot?.sessionFile;
-    if (!parentSlot || parentSlot.isDisposed || !expectedParentPath || !binding
-      || binding.ref !== childSessionRef || binding.runId !== expectedRunId) {
-      throw new GatewayError("not_found", "Subagent session ownership is unavailable");
-    }
-    const parentEntry = acquisition.entriesByID.get(expectedParentSessionId);
-    const canonicalParentPath = await realpath(expectedParentPath).catch(() => undefined);
-    const indexedParentPath = parentEntry
-      ? await realpath(parentEntry.path).catch(() => undefined)
-      : undefined;
-    if (parentEntry && indexedParentPath !== canonicalParentPath) {
-      throw new GatewayError("conflict", "Parent session identity is ambiguous", true);
-    }
-    const entry = acquisition.entriesByID.get(childSessionRef);
-    const indexedChildPath = entry ? await realpath(entry.path).catch(() => undefined) : undefined;
-    const candidates = preferredPath ? [preferredPath] : indexedChildPath ? [indexedChildPath] : [];
-    for (const candidate of candidates) {
-      const admitted = await this.validateReadOnlySubagentPath(
-        childSessionRef,
-        candidate,
-        expectedParentSessionId,
-        expectedParentPath,
-        expectedRunId,
-        binding.producerId,
-        binding.sessionOwnerId,
-      );
-      signal?.throwIfAborted();
-      if (!admitted) continue;
-      if (entry) {
-        if (!entry.structuralSubagent
-          || (entry.parentSessionId !== undefined && entry.parentSessionId !== expectedParentSessionId)
-          || indexedChildPath !== admitted.path) {
-          throw new GatewayError("conflict", "Subagent session identity is ambiguous", true);
-        }
-      }
-      return admitted;
-    }
-    throw new GatewayError(entry ? "conflict" : "not_found", entry
-      ? "Subagent session identity changed" : "Subagent session is unavailable", entry !== undefined);
-  }
-
-  async readOnlySubagentTranscriptPage(
-    childSessionRef: string,
-    path: string,
-    expectedParentSessionId: string,
-    expectedProcessId: string,
-    expectedRunId: string,
-    before?: number,
-    expectedNextEntryId?: string,
-    expectedFileIdentity?: string,
-    signal?: AbortSignal,
-  ): Promise<TranscriptPage & { revision: string; fileIdentity: string }> {
-    const admitted = await this.resolveReadOnlySubagentPath(
-      childSessionRef,
-      path,
-      expectedParentSessionId,
-      expectedProcessId,
-      expectedRunId,
-      signal,
-    );
-    if (admitted.path !== path || (expectedFileIdentity !== undefined && admitted.fileIdentity !== expectedFileIdentity)) {
-      throw new GatewayError("conflict", "Subagent session file was replaced", true);
-    }
-    const handle = await open(admitted.path, "r");
-    try {
-      signal?.throwIfAborted();
-      const metadata = await handle.stat();
-      const fileIdentity = `${metadata.dev}:${metadata.ino}`;
-      if (!metadata.isFile() || fileIdentity !== admitted.fileIdentity) {
-        throw new GatewayError("conflict", "Subagent session file was replaced", true);
-      }
-      if (metadata.size > 0) {
-        const final = Buffer.alloc(1);
-        const { bytesRead } = await handle.read(final, 0, 1, metadata.size - 1);
-        if (bytesRead !== 1 || final[0] !== 0x0a) {
-          throw new GatewayError("busy", "Subagent session append is still in progress", true);
-        }
-      }
-      const childEntries = await readOpenedSessionEntries(handle, metadata.size, signal);
-      signal?.throwIfAborted();
-      const parsed = childEntries ? branchFromParsedSession(childEntries) : undefined;
-      if (!parsed || parsed.sessionId !== childSessionRef) {
-        throw new GatewayError("conflict", "Subagent session identity changed", true);
-      }
-      const parentSlot = this.slots.get(expectedParentSessionId);
-      const parentEntries = parentSlot?.canonicalSessionEntries();
-      const forkAnchor = parentEntries
-        ? resolveForkBoundaryAnchor(childEntries!, parentEntries, "subagentFork")
-        : undefined;
-      let page: TranscriptPage;
-      try {
-        const toolLabels = this.slots.get(expectedParentSessionId)?.toolPresentationLabels();
-        page = projectTranscriptPage((...args) => this.options.modules.policy("toolResultProjection")?.().display(...args),
-          { getBranch: () => parsed.branch },
-          this.blobs,
-          before,
-          undefined,
-          expectedNextEntryId,
-          undefined,
-          undefined,
-          toolLabels,
-          undefined,
-          forkAnchor,
-        );
-      } catch (error) {
-        if (error instanceof Error && error.message.includes("anchor changed")) {
-          throw new GatewayError("conflict", "Subagent transcript changed while loading history", true);
-        }
-        throw error;
-      }
-      const afterHandle = await handle.stat();
-      const afterPath = await lstat(admitted.path).catch(() => undefined);
-      const sameSizeMutation = afterHandle.size === metadata.size && afterHandle.mtimeMs !== metadata.mtimeMs;
-      if (!afterPath?.isFile() || afterPath.isSymbolicLink()
-        || afterPath.dev !== metadata.dev || afterPath.ino !== metadata.ino
-        || afterHandle.dev !== metadata.dev || afterHandle.ino !== metadata.ino
-        || afterHandle.size < metadata.size || sameSizeMutation) {
-        throw new GatewayError("busy", "Subagent session changed during projection", true);
-      }
-      signal?.throwIfAborted();
-      const confirmedHeader = await readOpenedSessionHeader(handle, afterHandle.size);
-      if (!confirmedHeader || confirmedHeader.sessionId !== childSessionRef
-        || confirmedHeader.parentSession !== parsed.parentSession) {
-        throw new GatewayError("conflict", "Subagent session identity changed", true);
-      }
-      const leafEntryId = parsed.leafEntryId;
-      const revision = createHash("sha256")
-        .update(`${childSessionRef}\0${metadata.dev}\0${metadata.ino}\0${metadata.size}\0${metadata.mtimeMs}\0${leafEntryId ?? ""}\0${JSON.stringify(page.forkBoundary ?? null)}`)
-        .digest("hex").slice(0, 32);
-      return { ...page, ...(leafEntryId ? { leafEntryId } : {}), revision, fileIdentity };
-    } finally {
-      await handle.close();
-    }
-  }
-
-  private async validateReadOnlySubagentPath(
-    childSessionRef: string,
-    input: string,
-    expectedParentSessionId: string,
-    expectedParentPath: string,
-    expectedRunId: string,
-    expectedProducerId: string,
-    expectedSessionOwnerId?: string,
-  ): Promise<ReadOnlySubagentAdmission | undefined> {
-    if (!expectedRunId || /[\\/\0]/u.test(expectedRunId)
-      || !expectedProducerId || /[\\/\0]/u.test(expectedProducerId)
-      || expectedSessionOwnerId !== undefined
-        && (Buffer.byteLength(expectedSessionOwnerId) > 256 || /[\\/\0]/u.test(expectedSessionOwnerId))) return undefined;
-    let canonical: string;
-    let metadata: Awaited<ReturnType<typeof lstat>>;
-    try {
-      metadata = await lstat(input);
-      if (!metadata.isFile() || metadata.isSymbolicLink()) return undefined;
-      canonical = await realpath(input);
-    } catch { return undefined; }
-    if (canonical !== input) return undefined;
-    const root = await realpath(this.catalogDirectory()).catch(() => resolve(this.catalogDirectory()));
-    if (canonical !== root && !canonical.startsWith(root + sep)) return undefined;
-    let parentCanonical: string;
-    try { parentCanonical = await realpath(expectedParentPath); }
-    catch { return undefined; }
-    const childRoot = join(dirname(parentCanonical), basename(parentCanonical, ".jsonl"));
-    const ownedRelative = relative(childRoot, canonical);
-    const parts = ownedRelative.split(sep);
-    if (ownedRelative === "" || ownedRelative === ".." || ownedRelative.startsWith(`..${sep}`)
-      || isAbsolute(ownedRelative)) return undefined;
-    const forkContext = parts.length === 3 && parts[0] === "forks"
-      && (parts[1] === expectedRunId || parts[1] === expectedSessionOwnerId)
-      && parts[2] !== ".jsonl" && parts[2]!.endsWith(".jsonl");
-    const freshContext = parts.length === 3 && parts[0] !== "forks"
-      && (parts[0] === expectedRunId || parts[0] === expectedSessionOwnerId)
-      && SUBAGENT_RUN_DIRECTORY.test(parts[1]!)
-      && parts[2] === "session.jsonl";
-    if (!forkContext && !freshContext) return undefined;
-    let handle: Awaited<ReturnType<typeof open>> | undefined;
-    try {
-      handle = await open(canonical, "r");
-      const opened = await handle.stat();
-      if (!opened.isFile() || opened.dev !== metadata.dev || opened.ino !== metadata.ino) return undefined;
-      const header = await readOpenedSessionHeader(handle, opened.size);
-      if (!header || header.sessionId !== childSessionRef) return undefined;
-      if (header.parentSession) {
-        const headerParent = await realpath(header.parentSession).catch(() => undefined);
-        if (headerParent !== parentCanonical) return undefined;
-      } else if (forkContext) {
-        return undefined;
-      }
-      const after = await lstat(canonical);
-      if (!after.isFile() || after.isSymbolicLink() || after.dev !== opened.dev || after.ino !== opened.ino) return undefined;
-      const afterOpened = await handle.stat();
-      if (afterOpened.dev !== opened.dev || afterOpened.ino !== opened.ino
-        || afterOpened.size < opened.size
-        || (afterOpened.size === opened.size && afterOpened.mtimeMs !== opened.mtimeMs)) return undefined;
-      const confirmedHeader = await readOpenedSessionHeader(handle, afterOpened.size);
-      if (!confirmedHeader || confirmedHeader.sessionId !== header.sessionId
-        || confirmedHeader.parentSession !== header.parentSession) return undefined;
-      return { path: canonical, fileIdentity: `${opened.dev}:${opened.ino}` };
-    } catch { return undefined; }
-    finally { await handle?.close().catch(() => {}); }
   }
 
   retainLiveSession(sessionId: string): (() => void) | undefined {
@@ -3111,21 +2826,6 @@ export class RuntimeRegistry implements SessionOperations {
       && (this.subscribers.get(sessionId)?.size ?? 0) === 0;
   }
 
-  private discoverExtensionArtifacts(): Promise<void> {
-    if (this.artifactDiscoveryInFlight || this.shutdownState !== "active") return Promise.resolve();
-    const pass = (async () => {
-      let truncated: ExtensionArtifactDiscoveryCounts | undefined;
-      try {
-        truncated = await this.artifactDiscovery.runPass();
-      } finally {
-        this.artifactDiscoveryInFlight = undefined;
-      }
-      this.artifactDiscovery.recordPassOutcome(truncated);
-    })();
-    this.artifactDiscoveryInFlight = pass;
-    return pass;
-  }
-
   private async evictIdle(forCapacity = false, requestedSessionID?: string): Promise<void> {
     const maximum = this.options.maximumLiveRuntimes;
     const needsCapacity = () => maximum !== undefined && this.slots.size + this.reservedSlotStarts >= maximum;
@@ -3278,47 +2978,24 @@ export class RuntimeRegistry implements SessionOperations {
     return path ? this.sessionCatalog.row(path)?.name : undefined;
   }
 
-  async readTaskWorkerTranscript(sessionId: string, subagentSessionId?: string): Promise<{ sessionId: string; subagents: string[]; entries: SessionEntry[] }> {
+  async readTaskWorkerTranscript(sessionId: string): Promise<{ sessionId: string; entries: SessionEntry[] }> {
     await this.sessionCatalog.whenReconciled();
-    const { acquisition, entry: root } = await this.catalogMembership(sessionId);
+    const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
-    if (!root) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Task worker session is unavailable");
-    const catalogRoot = await realpath(this.catalogDirectory());
-    const byPath = new Map([...acquisition.entriesByID.values()].map(entry => [entry.path, entry]));
-    const owned = new Set([sessionId]);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const entry of acquisition.entriesByID.values()) {
-        if (owned.has(entry.id) || !entry.structuralSubagent) continue;
-        const parentPath = delegatedSessionParentPath(entry.path, catalogRoot);
-        const parent = parentPath ? byPath.get(parentPath) : undefined;
-        if (!parent || !owned.has(parent.id) || entry.parentSessionPath && resolve(entry.parentSessionPath) !== parent.path) continue;
-        owned.add(entry.id);
-        changed = true;
-      }
-    }
-    const selected = subagentSessionId ?? sessionId;
-    this.requireUnambiguousSessionId(selected, acquisition.ambiguousIDs);
-    if (!owned.has(selected)) {
-      throw (!acquisition.entriesByID.has(selected) ? this.unprovenSessionRefusal(selected) : undefined)
-        ?? new GatewayError("not_found", "Subagent session does not belong to this task worker");
-    }
-    const subagents = [...owned].filter(id => id !== sessionId).sort();
-    const live = this.slots.get(selected);
+    if (!entry) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Task worker session is unavailable");
+    const live = this.slots.get(sessionId);
     if (live) {
       const branch = validateSessionBranch(live.canonicalSessionEntries());
-      if (branch.header.id !== selected) throw new GatewayError("conflict", "Task worker session identity changed");
-      return { sessionId: selected, subagents, entries: branch.entries };
+      if (branch.header.id !== sessionId) throw new GatewayError("conflict", "Task worker session identity changed");
+      return { sessionId, entries: branch.entries };
     }
-    const entry = acquisition.entriesByID.get(selected)!;
     const metadata = await lstat(entry.path);
     if (!metadata.isFile() || metadata.isSymbolicLink() || await realpath(entry.path) !== entry.path) throw new GatewayError("conflict", "Task transcript path is unsafe");
-    if (metadata.size > MAX_READ_ONLY_SUBAGENT_SESSION_BYTES) throw new GatewayError("busy", "Task transcript exceeds the bounded read budget", true);
-    const source = await readCanonicalSession({ path: entry.path, sessionId: selected });
+    if (metadata.size > MAX_TASK_TRANSCRIPT_BYTES) throw new GatewayError("busy", "Task transcript exceeds the bounded read budget", true);
+    const source = await readCanonicalSession({ path: entry.path, sessionId });
     const after = await lstat(entry.path);
     if (after.dev !== metadata.dev || after.ino !== metadata.ino) throw new GatewayError("conflict", "Task transcript file was replaced");
-    return { sessionId: selected, subagents, entries: source.branch.map(item => item.raw as unknown as SessionEntry) };
+    return { sessionId, entries: source.branch.map(item => item.raw as unknown as SessionEntry) };
   }
 
   async readTaskWorkerEntries(sessionId: string): Promise<FileEntry[]> {
@@ -3523,7 +3200,7 @@ export class RuntimeRegistry implements SessionOperations {
       };
       assertForegroundOwnersHaveSlots();
       for (const slot of slots) slot.beginAdministrativeDrainCutoff();
-      let lastArtifactReconciliation = Number.NEGATIVE_INFINITY;
+      let lastReconciliation = Number.NEGATIVE_INFINITY;
       this.setDrainPhase("waiting");
       while (this.workRegistry.size > 0 || slots.some((slot) => slot.isDrainBusy)) {
         const snapshot = this.administrativeDrainSnapshot();
@@ -3533,11 +3210,11 @@ export class RuntimeRegistry implements SessionOperations {
         }
         assertForegroundOwnersHaveSlots();
         const monotonic = performance.now();
-        if (monotonic - lastArtifactReconciliation >= 750) {
-          lastArtifactReconciliation = monotonic;
+        if (monotonic - lastReconciliation >= 750) {
+          lastReconciliation = monotonic;
           await Promise.all(slots
             .filter((slot) => slot.isDrainBusy)
-            .map((slot) => slot.ownedTurns.reconcileOwnedExtensionArtifactsForDrain()));
+            .map((slot) => slot.ownedTurns.reconcileForDrain()));
           continue;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -3575,7 +3252,6 @@ export class RuntimeRegistry implements SessionOperations {
 
     this.shutdownState = "shuttingDown";
     if (this.evictionTimer) clearInterval(this.evictionTimer);
-    if (this.artifactDiscoveryTimer) clearInterval(this.artifactDiscoveryTimer);
     for (const lifecycle of this.lifecycles()) lifecycle.closing();
     const operation = this.performDispose(abandonedDisposalDeadline);
     this.disposalPromise = operation;
@@ -3592,8 +3268,6 @@ export class RuntimeRegistry implements SessionOperations {
     await this.waitForSlotAdmissionsIdle();
     const entries = await this.mutex.run(() => [...this.slots.entries()]);
     const results = await Promise.allSettled(entries.map(([, slot]) => slot.shutdown()));
-    await Promise.allSettled([this.artifactDiscoveryInFlight]);
-    this.artifactDiscovery.close();
     const failures: unknown[] = [];
     for (let index = 0; index < entries.length; index += 1) {
       const [id, slot] = entries[index]!;

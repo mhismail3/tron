@@ -242,9 +242,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     })).toBe(true);
     const settled = slot.snapshot();
     expect(settled.toolExecutions).toEqual([]);
-    expect(settled.processOverview).toMatchObject({ visibility: "hidden", activeCount: 0, recentCount: 0 });
-    expect(settled.processActivities ?? []).toEqual([]);
-    expect(slot.processHistory(undefined, 25, { kind: "command" }).activities).toEqual([]);
     const canonicalAssistant = settled.transcript.find((item) => item.kind === "message" && item.role === "assistant");
     const canonicalCalls = canonicalAssistant?.kind === "message"
       ? canonicalAssistant.content.filter((part) => part.type === "toolCall")
@@ -2267,13 +2264,6 @@ export default function (pi) {
     expect(promptCommand).toMatchObject({ resourceOrigin: "top-level", distribution: "local" });
     const skillCommand = resources.commands.find((candidate: any) => candidate.source === "skill" && candidate.name === "skill:user-skill");
     expect(skillCommand).toMatchObject({ resourceOrigin: "top-level", distribution: "local" });
-  });
-
-  it("fails soft for subagents when pi-subagents is absent", async () => {
-    const slot = await distributionFixture();
-    const resources = await slot.resources() as any;
-    expect(resources.subagents).toEqual([]);
-    expect(typeof resources.subagentDiagnostics).toBe("string");
   });
 
   it("persists the first invocation receipt with the first user message across runtime teardown", async () => {

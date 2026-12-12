@@ -27,13 +27,6 @@ import type { RuntimeRegistry } from "../kernel/session/runtime-registry.js";
 import type { DisplayOwner } from "../display/display-modules.js";
 import type { RuntimeSlot } from "../kernel/run/runtime-slot.js";
 import { SESSION_ARCHIVE_CAPABILITY } from "../sessions/session-archive-store.js";
-import {
-  PROCESS_ACTIVITY_CAPABILITY,
-  PROCESS_ACTIVITY_HISTORY_CAPABILITY,
-  PROCESS_TRANSCRIPT_ABORT_CAPABILITY,
-  PROCESS_TRANSCRIPT_CAPABILITY,
-} from "../kernel/projection/process-activity.js";
-import { ProcessTranscriptLeaseStore } from "./process-transcript-leases.js";
 import { QueuedWorkGate } from "../util/queued-work-gate.js";
 import type { FilesystemService } from "../machine/filesystem-service.js";
 import { WorkspaceInspectionService, type WorkspaceDiffScope, type WorkspaceHistoryScope } from "../machine/workspace-inspection-service.js";
@@ -229,7 +222,7 @@ const restartDrainMethods = new Set([
   "session.history.list", "session.history.entry",
   "session.list", "session.open", "session.sync", "session.close", "session.presentation.set", "session.transcript", "session.attention.read",
   "session.workspace.inspect", "session.workspace.list", "session.workspace.file", "session.workspace.git.diff", "session.workspace.git.history.list", "session.workspace.git.history.get", "session.workspace.git.history.diff",
-  "session.abort", "session.clearQueue", "session.queue.replace", "session.processHistory.list", "session.processHistory.get", "session.processTranscript.open", "session.processTranscript.page", "session.processTranscript.abort", "session.processTranscript.close", "extension.respond", "extension.editor.update", "extension.toolsExpanded", "auth.respond", "auth.callback", "auth.resume", "auth.cancel", "mcp.auth.start", "mcp.auth.cancel",
+  "session.abort", "session.clearQueue", "session.queue.replace", "extension.respond", "extension.editor.update", "extension.toolsExpanded", "auth.respond", "auth.callback", "auth.resume", "auth.cancel", "mcp.auth.start", "mcp.auth.cancel",
   "automation.status", "automation.list", "automation.get", "automation.schedule.preview", "automation.run.list", "automation.run.get", "automation.run.cancel", "automation.run.resolve",
 ]);
 
@@ -302,7 +295,6 @@ export class GatewayService {
   private readonly iosDeviceInstallService: IosDeviceInstallService;
   private readonly workRegistry: GatewayWorkRegistry | undefined;
   private readonly mobileIdentityLanes = new Map<string, MobileIdentityLane>();
-  private readonly processTranscriptLeases: ProcessTranscriptLeaseStore;
   private readonly automationPages = new AutomationPaginationStore();
   private readonly workspaceInspector: WorkspaceInspectionService;
   private readonly providerUsage: ProviderUsageOwner;
@@ -345,7 +337,6 @@ export class GatewayService {
       dependencies.config?.tronHome ?? process.env.TRON_HOME ?? process.cwd(),
     );
     this.workRegistry = dependencies.workRegistry ?? dependencies.sessions?.administrativeWorkRegistry;
-    this.processTranscriptLeases = new ProcessTranscriptLeaseStore(dependencies.sessions);
     this.workspaceInspector = dependencies.workspaceInspector ?? new WorkspaceInspectionService(
       (data, mimeType) => dependencies.sessions.registerWorkspaceBlob(data, mimeType),
     );
@@ -406,15 +397,6 @@ export class GatewayService {
   releaseClient(clientID: string): void {
     this.sessionListPages.releaseClient(clientID);
     this.automationPages.releaseClient(clientID);
-    this.processTranscriptLeases.releaseClient(clientID);
-  }
-
-  releaseSessionProcessTranscripts(sessionID: string, clientID?: string, subscriptionToken?: string): void {
-    if (clientID !== undefined) {
-      this.processTranscriptLeases.releaseParent(clientID, sessionID, subscriptionToken);
-    } else {
-      this.processTranscriptLeases.releaseSession(sessionID);
-    }
   }
 
   async recoverySnapshot(sessionId: string): Promise<import("../protocol/types.js").SessionSnapshot | undefined> {
@@ -470,12 +452,8 @@ export class GatewayService {
         BROWSER_LIVE_VIEW_CAPABILITY,
         NATIVE_LIVE_VIEW_CAPABILITY,
         "extension-presentation.v1",
-        PROCESS_ACTIVITY_CAPABILITY,
-        PROCESS_ACTIVITY_HISTORY_CAPABILITY,
         "session-history-pages.v1",
         SESSION_ARCHIVE_CAPABILITY,
-        PROCESS_TRANSCRIPT_CAPABILITY,
-        PROCESS_TRANSCRIPT_ABORT_CAPABILITY,
         "queue-management.v1",
         "skill-prompt.v1",
         "restart-drain.v1",
@@ -1281,96 +1259,10 @@ export class GatewayService {
           ? slot.transcriptPageAfter(after, expectedPreviousEntryId, expectedRuntimeGeneration, expectedLeafEntryId)
           : slot.transcriptPage(before, expectedNextEntryId, expectedRuntimeGeneration, expectedLeafEntryId));
       }
-      case "session.processHistory.list": {
-        const slot = await this.openedSlot(client, params);
-        const cursor = optionalString(params.cursor, "cursor", 200);
-        const limit = params.limit === undefined ? 25 : integer(params.limit, "limit", 1, 50);
-        const kind = params.kind === undefined ? undefined : oneOf(params.kind, "kind", ["command", "subagent"] as const);
-        const state = params.state === undefined ? undefined : oneOf(params.state, "state", [
-          "queued", "running", "paused", "completed", "failed", "stopped", "rejected", "interrupted", "unknown",
-        ] as const);
-        try {
-          return safeJson(slot.processHistory(cursor, limit, {
-            ...(kind ? { kind } : {}),
-            ...(state ? { state } : {}),
-          }));
-        } catch (error) {
-          if (error instanceof Error && /cursor conflict/u.test(error.message)) {
-            throw new GatewayError("conflict", "Process history changed; restart paging", true);
-          }
-          throw new GatewayError("invalid_request", error instanceof Error ? error.message : "Invalid process history request");
-        }
-      }
-      case "session.processHistory.get": {
-        const slot = await this.openedSlot(client, params);
-        const processId = string(params.processId, "processId", { max: 256 });
-        const generation = optionalString(params.historyRevision, "historyRevision", 64);
-        const activity = slot.processDetail(processId, generation);
-        if (!activity) throw new GatewayError("not_found", "Process activity is unavailable");
-        return safeJson({ activity });
-      }
-      case "session.processTranscript.open": {
-        const sessionId = string(params.sessionId, "sessionId", { max: 200 });
-        const processId = string(params.processId, "processId", { max: 256 });
-        const viewerId = string(params.viewerId, "viewerId", { max: 256 });
-        const parentSubscriptionToken = string(params.subscriptionToken, "subscriptionToken", { max: 256 });
-        if (!client.sendEvent) throw new GatewayError("unsupported", "This connection cannot observe subagent transcripts");
-        this.requireObserverAdmission(client);
-        if (client.subscriptionToken?.(sessionId) !== parentSubscriptionToken) {
-          throw new GatewayError("conflict", "Parent session presentation is not current", true);
-        }
-        const reservation = this.processTranscriptLeases.reserveOpen(
-          client.id, sessionId, viewerId, parentSubscriptionToken, client.signal,
-        );
-        try {
-          const slot = await abortableRead(reservation.signal, () => this.openedSlot(client, { ...params, sessionId }));
-          await slot.ownedTurns.reconcileProcessChildSessionBinding(processId);
-          reservation.signal.throwIfAborted();
-          const binding = slot.processChildSessionBinding(processId);
-          if (!binding?.runId) throw new GatewayError("not_found", "Subagent session ownership is unavailable");
-          const live = slot.processChildSessionPath(processId);
-          const abortAuthority = slot.ownedTurns.processSubagentAbortAuthority(processId, binding.runId);
-          const lease = await reservation.open(
-            processId, binding.ref, binding.runId, live?.path, client.sendEvent, abortAuthority,
-          );
-          if (client.isRevoked()) {
-            reservation.retire();
-            throw new GatewayError("unauthenticated", "This device is no longer authorized");
-          }
-          return safeJson(lease);
-        } finally {
-          reservation.release();
-        }
-      }
-      case "session.processTranscript.page": {
-        const leaseId = string(params.leaseId, "leaseId", { max: 256 });
-        const before = params.before === undefined ? undefined : integer(params.before, "before", 0, Number.MAX_SAFE_INTEGER);
-        const expectedNextEntryId = optionalString(params.expectedNextEntryId, "expectedNextEntryId", 200);
-        const expectedRevision = optionalString(params.expectedRevision, "expectedRevision", 64);
-        return safeJson(await this.processTranscriptLeases.page(
-          client.id,
-          leaseId,
-          before,
-          expectedNextEntryId,
-          expectedRevision,
-        ));
-      }
-      case "session.processTranscript.abort":
-        return this.mutation(client, method, params, async () => {
-          const leaseId = string(params.leaseId, "leaseId", { max: 256 });
-          await this.processTranscriptLeases.abortOwned(client.id, leaseId);
-          return { aborted: true };
-        }, true);
-      case "session.processTranscript.close": {
-        const leaseId = string(params.leaseId, "leaseId", { max: 256 });
-        return { closed: this.processTranscriptLeases.closeOwned(client.id, leaseId) };
-      }
       case "session.close": {
         const sessionId = string(params.sessionId, "sessionId", { max: 200 });
         const subscriptionToken = string(params.subscriptionToken, "subscriptionToken", { max: 200 });
-        const closed = client.unsubscribe(sessionId, subscriptionToken);
-        if (closed) this.processTranscriptLeases.releaseParent(client.id, sessionId, subscriptionToken);
-        return { closed };
+        return { closed: client.unsubscribe(sessionId, subscriptionToken) };
       }
       case "session.archive.set":
         return this.mutation(client, method, params, async (workToken) => {
@@ -1382,7 +1274,6 @@ export class GatewayService {
         return this.mutation(client, method, params, async (workToken) => {
           const sessionId = string(params.sessionId, "sessionId", { max: 200 });
           client.unsubscribe(sessionId);
-          this.processTranscriptLeases.releaseSession(sessionId);
           await this.dependencies.sessions.delete(sessionId, workToken);
           const cleanup = await Promise.allSettled([
             this.dependencies.uploads.removeSession(sessionId),

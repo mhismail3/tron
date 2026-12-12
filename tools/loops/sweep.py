@@ -103,7 +103,7 @@ def called(observed: list[dict]) -> set[str]:
 def tool_sources() -> list[Path]:
     packages = [path for base in (TRON / "agent/npm/node_modules", TRON / "agent/git") for path in base.glob("**/package.json")
                 if "node_modules" not in path.relative_to(base).parts[:-2]]
-    return [ROOT / "packages/gateway/src", *(path.parent / "src" for path in packages), *sorted((TRON / "cache/pi-subagents").glob("*"))[-1:]]
+    return [ROOT / "packages/gateway/src", *(path.parent / "src" for path in packages)]
 
 
 def tools() -> set[str]:
@@ -113,7 +113,7 @@ def tools() -> set[str]:
 
 
 def skills() -> set[str]:
-    return {path.name for base in (TRON / "agent/skills", ROOT / ".agents/skills", *sorted((TRON / "cache/pi-subagents").glob("*/skills"))[-1:])
+    return {path.name for base in (TRON / "agent/skills", ROOT / ".agents/skills")
             for path in base.iterdir() if path.is_dir()}
 
 

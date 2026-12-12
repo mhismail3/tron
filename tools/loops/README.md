@@ -55,10 +55,7 @@ For the 14 days before and after the event it prints:
 
 - the override rate per decision pattern (answered with an option other than the recommended one),
   from `~/.tron/state/decisions`;
-- the REJECT share of `reviewer` subagent runs (a run's last verdict line; `BLOCK` counts as REJECT
-  and `OK` as ACCEPT) and, per reviewing parent session and side, the rounds to its first ACCEPT
-  plus the sessions that reached none, from `~/.tron/state/subagents/async-subagent-runs`, plus
-  the REJECT lines of the review-findings ledger;
+- the REJECT lines of the review-findings ledger;
 - tokens per request (input, cache read and write, output) per request kind, from
   `~/.tron/logs/requests.jsonl*`, whose segments reach back about four weeks.
 

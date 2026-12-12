@@ -542,43 +542,13 @@ export const WAITING_COMMAND = `
   }
 `;
 
-export const DETACHED_RUN = `
-  import { mkdirSync, writeFileSync } from "node:fs";
-  import { join } from "node:path";
-  export default function (pi) {
-    pi.registerTool({
-      name: "lock_background", label: "Lock background", description: "Start the lock's background run",
-      parameters: { type: "object", properties: {} },
-      execute: async (_id, _params, _signal, _update, ctx) => {
-        const runId = "lock-background-run";
-        const asyncDir = join(ctx.cwd, ".pi", "subagents", "async-subagent-runs", runId);
-        mkdirSync(asyncDir, { recursive: true });
-        writeFileSync(join(asyncDir, "status.json"), JSON.stringify({ lifecycleArtifactVersion: 3, runId, state: "running", startedAt: Date.now(), lastUpdate: Date.now() }));
-        return { content: [{ type: "text", text: "Background run started." }], details: { runId, asyncDir, state: "running" } };
-      },
-    });
-  }
-`;
-
-
 export async function drainBlockersScenario(gateway: LockGateway) {
   const phone = await gateway.connect("phone");
-  gateway.script([
-    () => fauxAssistantMessage([fauxToolCall("lock_background", {}, { id: "lock-background-call" })], { stopReason: "toolUse" }),
-    () => fauxAssistantMessage("The background run is under way."),
-  ]);
   const asking = await createAndOpen(gateway, phone);
-  const detached = await createAndOpen(gateway, phone);
-  const roles = new Map([[asking.sessionId, "command"], [detached.sessionId, "detached"]]);
+  const roles = new Map([[asking.sessionId, "command"]]);
   const rpcSettled = () => waitFor(() => !gateway.registry.administrativeDrainSnapshot().blockers
     .some((blocker) => blocker.category === "rpc-mutation"), "the RPCs' own work to settle");
 
-  expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId: detached.sessionId, text: "start the background run" })).ok).toBe(true);
-  const detachedSlot = await gateway.registry.acquire(detached.sessionId);
-  await waitFor(() => !detachedSlot.snapshot().operation && gateway.record().providerRequests.length === 2
-    && detachedSlot.snapshot().extensionActivities?.some((activity) => activity.status === "running")
-    && gateway.registry.administrativeDrainSnapshot().blockers.every((blocker) => blocker.category === "detached-extension-run"),
-  "the detached turn and its receipts to settle with its run live");
   const command = phone.send("session.prompt", { commandId: gateway.commandId(), sessionId: asking.sessionId, text: "/lockask" });
   const pending = await waitFor(() => {
     for (const event of phone.events) {
@@ -608,14 +578,9 @@ export async function drainBlockersScenario(gateway: LockGateway) {
   await rpcSettled();
   const statusAfterAnswer = await phone.request("gateway.drain.status", {});
 
-  const endedAt = Date.now();
-  await writeFile(join(gateway.cwd, ".pi", "subagents", "async-subagent-runs", "lock-background-run", "status.json"), JSON.stringify({
-    lifecycleArtifactVersion: 3, runId: "lock-background-run", state: "complete", startedAt: endedAt - 1_000, endedAt, lastUpdate: endedAt + 1,
-  }));
   const completed = await awaitsWithin(drained, "the drain to complete");
   const statusComplete = await phone.request("gateway.drain.status", {});
-  const activities = detachedSlot.snapshot().extensionActivities ?? [];
-  return { phone, asking, detached, roles, commandResponse, statusBefore, statusWaiting, statusAfterAnswer, completed, statusComplete, activities };
+  return { phone, asking, roles, commandResponse, statusBefore, statusWaiting, statusAfterAnswer, completed, statusComplete };
 }
 
 export const EXTENSION_UI_OPTIONS: LockGatewayOptions = { extensions: [{ name: "lock-select.ts", source: `

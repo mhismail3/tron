@@ -20,7 +20,7 @@ answer back from the receipts the block names. It holds no copy of the fold.
 
 Run owns SDK send, persistence, cancellation and terminal decisions. Resources
 owns filesystem-backed expansion and resource interpretation; Util owns bounded
-summary text. ExtensionActivity owns artifact discovery; Projection renders it.
+summary text. ExtensionActivity owns extension-run activity; Projection renders it.
 No runtime, registry, timer, watcher or secondary session is created here.
 
 ## Contract

@@ -249,7 +249,7 @@ export const createContextWindowModule = (eligibility: () => OpenAIModelEligibil
           initialModel,
           contextPolicy: session => new SessionContextWindowPolicy(session),
           modelChoice: readWorkerQueueSelection,
-          extensions: (session, children) => modelQueueSessionExtensions(queues(), session, children),
+          extensions: session => modelQueueSessionExtensions(queues(), session),
         }),
         modelUsed: (sessionId, model) => {
           void recents.record(model.provider, model.id).then(changed => {

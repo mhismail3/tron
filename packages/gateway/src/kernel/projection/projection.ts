@@ -23,7 +23,6 @@ import { GatewayError } from "../../errors.js";
 import { jsonNodeCount } from "../../protocol/json-budget.js";
 import type { ToolDisplayProjection } from "./tool-result.js";
 import { trustedExtensionOriginKind } from "./extension-origin.js";
-import { inboundCustomDetails } from "./inbound-subagent.js";
 import { resolveInboundView, resolveToolView } from "./tool-view.js";
 import { toolViewResolvers } from "./tool-view-catalog.js";
 import { isGatewayTimestamp } from "../../util/timestamp.js";
@@ -546,9 +545,9 @@ function boundedProjectionEnvelope(preview: string, maximumBytes: number): JsonV
   return 0;
 }
 
-function customRow(customType: string, details: unknown, content: ContentPart[]): { content: ContentPart[]; details?: JsonValue; view?: ToolView } {
-  const projected = inboundCustomDetails(customType, details, value => projectJson(value));
-  if (projected === undefined) return { content };
+function customRow(details: unknown, content: ContentPart[]): { content: ContentPart[]; details?: JsonValue; view?: ToolView } {
+  if (details === undefined) return { content };
+  const projected = projectJson(details);
   const inbound = projected !== null && typeof projected === "object" && !Array.isArray(projected) ? projected.inbound : undefined;
   const message = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").replace(/^\[from: [^\]\n]*\]\n/u, "");
   const view = inbound === undefined ? undefined : resolveInboundView(inbound, message, toolViewResolvers());
@@ -781,17 +780,6 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
       return metadata;
     }),
   };
-  if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
-
-  if (projected.processActivities?.length) {
-    projected = {
-      ...projected,
-      processActivities: projected.processActivities.map((activity) => {
-        const { outputTail: _outputTail, ...metadata } = activity;
-        return _outputTail === undefined ? activity : { ...metadata, outputTruncated: true };
-      }),
-    };
-  }
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
   let removed = 0;
@@ -1331,7 +1319,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         timestamp,
         kind: "customMessage",
         customType: message.customType,
-        ...customRow(message.customType, message.details, projectContent(message.content, blobs, id)),
+        ...customRow(message.details, projectContent(message.content, blobs, id)),
         semantic: semanticForCustom(message.display === true, contextDelivery),
       };
     case "branchSummary":
@@ -1398,7 +1386,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
         timestamp: entry.timestamp,
         kind: "customMessage",
         customType: entry.customType,
-        ...customRow(entry.customType, entry.details, projectContent(entry.content, blobs, entry.id)),
+        ...customRow(entry.details, projectContent(entry.content, blobs, entry.id)),
         semantic: semanticForCustom(entry.display === true, contextDelivery),
       };
     case "custom": {

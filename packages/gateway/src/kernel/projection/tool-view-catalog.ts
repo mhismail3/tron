@@ -72,7 +72,6 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "keyValue", title: "Result", rows: [{ label: "Outcome", value: "{details.terminalEvidence.outcome|humanize}" }, { label: "Reason", value: "{details.terminalEvidence.reason}" }] },
     { kind: "keyValue", title: "Worker", rows: [
       { label: "Model", value: "{details.workerModel.provider}/{details.workerModel.id}" },
-      { label: "Subagents", value: "{details.subagents.started} started" },
       { label: "Tokens", value: "{details.spend.inputTokens} in · {details.spend.outputTokens} out" },
     ] },
     { kind: "markdown", title: "Brief", text: "{details.intent.text}" },
@@ -146,7 +145,6 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "markdown", title: "Report", text: "{args.excerpt}" },
     { kind: "keyValue", rows: [
       { label: "Outcome", value: "{args.outcome|humanize}" }, { label: "Settled because", value: "{args.reason|humanize}" },
-      { label: "Subagents started", value: "{args.subagentsStarted}" },
     ] },
   ] },
   "inbound.task-silent": { title: "{args.title}", summary: "No progress for 10 minutes", body: [
@@ -160,7 +158,6 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
   ] },
   "inbound.device": { title: "{args.event}", summary: "iPhone", body: [{ kind: "markdown", title: "Payload", text: "{args.payload}" }] },
   "inbound.automation": { title: "{args.name}", summary: "Automation", body: [{ kind: "markdown", title: "Message", text: "{output}" }] },
-  "inbound.subagent": { title: "{args.agent}", summary: "{args.notice|humanize}", body: [{ kind: "markdown", text: "{output}" }] },
   "inbound.wait-released": { title: "Wait released", body: [{ kind: "markdown", text: "{output}" }] },
   "inbound.models-exhausted": { title: "No {args.role} model is available", body: [
     { kind: "list", title: "Models", items: "args.models", item: { title: "{item.model}", detail: "{item.reason}" } },

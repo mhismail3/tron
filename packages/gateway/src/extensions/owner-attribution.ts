@@ -1,11 +1,10 @@
 import { basename, extname } from "node:path";
 import type { Extension, LoadExtensionsResult } from "../kernel/pi/coding-agent.js";
 import { AUDITED_ASK_USER_PACKAGE } from "../kernel/host/extension-adapters.js";
-import { installExtensionRegistration, producerIdentity, type ManagedExtensionAdmission } from "../kernel/host/extension-registration.js";
+import { installExtensionRegistration, producerIdentity } from "../kernel/host/extension-registration.js";
 import type { ExtensionOwner } from "../protocol/types.js";
 import { GatewayError } from "../errors.js";
 import type { BrowserResultObservation } from "../kernel/projection/tool-result.js";
-import { isManagedSubagentExtension, MANAGED_SUBAGENTS_SOURCE } from "../kernel/delegation/managed-subagents.js";
 import { TRON_ASK_USER_INLINE_PATH, TRON_ASK_USER_SOURCE } from "./tron-ask-user-contract.js";
 
 const RESERVED_FIRST_PARTY_TOOLS: ReadonlyArray<readonly [string, string]> = [
@@ -54,18 +53,15 @@ function humanizedDisplayName(extension: Extension): string {
 }
 
 function extensionOwnerFor(extension: Extension): ExtensionOwner {
-  const source = extension.path === "builtin:agent-browser" ? extension.path : isManagedSubagentExtension(extension) ? MANAGED_SUBAGENTS_SOURCE : extension.path === TRON_ASK_USER_INLINE_PATH
+  const source = extension.path === "builtin:agent-browser" ? extension.path : extension.path === TRON_ASK_USER_INLINE_PATH
     ? TRON_ASK_USER_SOURCE
     : extension.sourceInfo.source;
-  return producerIdentity(source, extension.resolvedPath, isManagedSubagentExtension(extension) ? "Subagents" : humanizedDisplayName(extension), source === MANAGED_SUBAGENTS_SOURCE ? "subagent" : "extension");
+  return producerIdentity(source, extension.resolvedPath, humanizedDisplayName(extension), "extension");
 }
 
-function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean, requireManagedSubagents: boolean, requireManagedBrowser: boolean): void {
+function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean, requireManagedBrowser: boolean): void {
   if ((name === "agent_browser" || name.startsWith("agent_browser_")) && requireManagedBrowser && extension.path !== "builtin:agent-browser") {
     throw new GatewayError("conflict", "Browser tools are reserved by the Tron-managed native owner");
-  }
-  if (name === "subagent" && requireManagedSubagents && !isManagedSubagentExtension(extension)) {
-    throw new GatewayError("conflict", "The subagent tool is reserved by the Tron-managed provider");
   }
   if (name === "bash") throw new GatewayError("conflict", "The bash tool name is reserved by Tron");
   for (const [tool, owner] of RESERVED_FIRST_PARTY_TOOLS) {
@@ -110,15 +106,13 @@ function validateReservedCapabilities(base: LoadExtensionsResult, options?: { re
 }
 
 export function attributeExtensions(base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation,
-  options?: { requireTronAskUser?: boolean; managedSubagents?: ManagedExtensionAdmission }): LoadExtensionsResult {
-  options?.managedSubagents?.admit(base.extensions);
+  options?: { requireTronAskUser?: boolean }): LoadExtensionsResult {
   validateReservedCapabilities(base, options);
   const requireTronAskUser = options?.requireTronAskUser === true;
-  const requireManagedSubagents = options?.managedSubagents !== undefined;
   const requireManagedBrowser = base.extensions.some(extension => extension.path === "builtin:agent-browser");
   for (const extension of base.extensions) installExtensionRegistration(extension,
     () => extensionOwnerFor(extension),
-    name => assertAdmissibleToolName(extension, name, requireTronAskUser, requireManagedSubagents, requireManagedBrowser),
+    name => assertAdmissibleToolName(extension, name, requireTronAskUser, requireManagedBrowser),
     browserLiveView);
   return base;
 }

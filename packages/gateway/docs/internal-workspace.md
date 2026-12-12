@@ -60,12 +60,9 @@ to every Gateway-owned agent start: Home, ordinary chats, task workers, reloads,
 resumes, forks, post-compaction turns and Automations. It does not change cwd or
 append workspace context to JSONL.
 
-Delegated children do not receive the workspace: their bounded advisory handoff
-keeps task scratch inside the launcher's cwd, and inline Gateway extensions do not
-propagate to children. A parent that wants a child to use the workspace passes the
+A parent that wants a child to use the workspace passes the
 path and owner rules in the child brief, including resumes; read-only tasks remain
-read-only. The [workspace module](../src/workspace/README.md)
-owns the handoff and pinned provider limits.
+read-only.
 
 `display` with `source: {kind: "internal_file", path: "topic-date/report.md"}` reads
 only beneath files, independently of cwd. The root must be available and files an
@@ -75,5 +72,4 @@ Session-relative `path` sources and public URLs are unchanged. Existing artifact
 bounds, immutable authenticated copies, cancellation and retention still apply;
 a presentation snapshot is not an editable canonical document.
 
-The delegated provider's run lifecycle, retention and cleanup under
-`<tronHome>/state/subagents` remain provider-owned; workspace tmp is not a replacement.
+`<tronHome>/state/subagents` holds retired delegated-run records; no Gateway code reads or cleans it, and workspace tmp is not a replacement.

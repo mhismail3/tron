@@ -187,7 +187,7 @@ describe("resuming a stopped Home worker in place", () => {
     evidence.push({ case: "durable-checkins-stop-resume", status, list, resumed: final });
   }, 60_000);
   it("projects one current row per resumed lineage without merging separate same-title delegations", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const { service } = await listen(f);
     const client = { clientId: "lineage-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     const owner = homeOwnerOf(f.registry);
@@ -216,7 +216,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 60_000);
 
   it("pages every canonical check-in and every operation across resumes, beyond the recent-record limit", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const { service } = await listen(f);
     const client = { clientId: "history-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     const owner = homeOwnerOf(f.registry);
@@ -362,7 +362,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 60_000);
 
   it("does not claim completeness when old nested check-ins outlive their retained evidence", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const { service } = await listen(f);
     const client = { clientId: "nested-history-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     f.faux.setResponses([
@@ -380,7 +380,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 60_000);
 
   it("proves retained nested check-ins complete through cold history reads and refuses foreign lineage cursors", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const { service } = await listen(f);
     const client = { clientId: "complete-history-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     const owner = homeOwnerOf(f.registry);
@@ -405,7 +405,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 60_000);
 
   it("honors the SDK nested-call completeness flag when calls exceed its retained catalog", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const { service } = await listen(f);
     const client = { clientId: "capped-history-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     f.faux.setResponses([
@@ -421,7 +421,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 60_000);
 
   it("bounds check-in storage and projections and refuses malformed requests without ending the worker", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const request = { step: "Validating", done: "Previous milestone", next: "Next milestone" };
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("checkin", { ...request, step: "x".repeat(257) }),
@@ -446,7 +446,7 @@ describe("resuming a stopped Home worker in place", () => {
   }, 30_000);
 
   it("continues the same session and worktree from Home's task tool and re-asks the question the stop interrupted inside codemode", async () => {
-    const f = await fixture(false, true);
+    const f = await fixture(true);
     const seen: string[] = [];
     const turn = (context: Context) => {
       const last = droppingAnyTurnFrame(context.messages).at(-1);
@@ -530,7 +530,7 @@ describe("resuming a stopped Home worker in place", () => {
     f.registry = await f.restart();
     const slot = await f.registry.acquire(first.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Nothing new.")]);
-    await slot.admitSubagentWake("Subagent updates above.", undefined, { id: "pi-subagents", title: "Subagents", source: "npm:pi-subagents", kind: "subagent" }, []);
+    await slot.prompt("A plain turn.");
     await waitFor(() => !slot.isBusy, "plain turn in the settled worker session");
     expect(slot.canonicalSessionEntries().some(entry => entry.type === "message" && entry.message.role === "system"
       && entry.message.toolsRemoved?.some(tool => tool.name === "report"))).toBe(true);

@@ -1,7 +1,7 @@
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import type { ResourceRoot, TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
-import { tronCore, tronHandoff } from "../kernel/host/tron-context.js";
+import { tronCore } from "../kernel/host/tron-context.js";
 import type { JevDecisionClient } from "../providers/jev-client.js";
 import { createJevExtension } from "../providers/jev-extension.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
@@ -20,22 +20,8 @@ export function tronContext(workspace: TronWorkspaceDescriptor, cwd: string, too
   return lines.join("\n");
 }
 
-export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, jev?: JevDecisionClient, connections?: Pick<ConnectionAccess, "snapshot">,
-  registerChildContext?: (taskPrefix: string) => Promise<{ dispose(): void }>): ExtensionFactory {
+export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, jev?: JevDecisionClient, connections?: Pick<ConnectionAccess, "snapshot">): ExtensionFactory {
   return async (pi) => {
-    let childContext: { dispose(): void } | undefined;
-    const publishChildContext = async () => {
-      const descriptor = await workspace.describe();
-      if (registerChildContext) {
-        childContext?.dispose();
-        childContext = undefined;
-        childContext = await registerChildContext(tronHandoff());
-      }
-      return descriptor;
-    };
-    await publishChildContext();
-    pi.on("session_start", async () => { await publishChildContext(); });
-    pi.on("session_shutdown", () => { childContext?.dispose(); });
     if (jev) createJevExtension(jev)(pi);
     if (connections) {
       pi.registerTool({
@@ -53,7 +39,7 @@ export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe"
       });
     }
     pi.on("before_agent_start", async (event, ctx) => {
-      const descriptor = await publishChildContext();
+      const descriptor = await workspace.describe();
       event.systemPromptOptions.preamble = tronCore(descriptor);
       event.systemPromptOptions.sections.tron = tronContext(descriptor, ctx.cwd, pi.getActiveTools());
     });

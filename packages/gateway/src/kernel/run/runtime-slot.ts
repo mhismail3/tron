@@ -1,5 +1,4 @@
-import { isEmbeddedLifecycleArtifact } from "../delegation/subagent-artifact-status.js";
-import { updateNestedExtensionActivity, extensionActivityOwnsLiveWork, pausedProcessSettlementAt, hydrateCanonicalExtensionActivities, updateExtensionActivity, onExtensionActivityExpiry } from "../delegation/subagent-activity.js";
+import { updateNestedExtensionActivity, hydrateCanonicalExtensionActivities, updateExtensionActivity, onExtensionActivityExpiry } from "../delegation/extension-activity.js";
 import { WorkerSettlement } from "../delegation/worker-settlement.js";
 
 import type { TaskWorkerDiagnostic } from "../delegation/worker-contract.js";
@@ -8,14 +7,13 @@ import * as sessionPages from "../projection/session-pages.js";
 import { SnapshotProjection } from "../projection/snapshot.js";
 import { createSettingsManager } from "../settings/settings-sdk-manager.js";
 import { applyModelAdmission, compactionAdmission } from "../settings/settings-admission.js";
-import { managedProviderSettingsView, type ManagedSubagents } from "../delegation/managed-subagents.js";
+import { managedProviderSettingsView } from "../pi/packages.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { SessionConfigurationBlocker } from "../../protocol/types.js";
 import { boundedSummaryText } from "../../util/bounded-text.js";
 import { catalogActivityTimestamp } from "../../sessions/catalog-metadata-index.js";
 import { applySessionPlacementEntry, type SessionPlacementFacts } from "../../sessions/session-placement.js";
 import { historyPage, historyEntry, type HistoryCursor } from "../projection/history.js";
-import { isVerifiedDelegatedProviderTool } from "../delegation/delegated-provider.js";
 import type { AgentMessage, ThinkingLevel } from "../pi/agent-core.js";
 import { SESSION_SETTINGS_ENTRY, changeSessionSetting, readSessionSettings, readSessionRequestPins, readSessionFixedSettings, readSessionToolChoice } from "../../sessions/session-settings.js";
 import { constants, existsSync, lstatSync, realpathSync, statSync } from "node:fs";
@@ -23,7 +21,7 @@ import { performance } from "node:perf_hooks";
 import { mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { type ImageContent, type Model } from "../pi/ai.js";
+import { type Model } from "../pi/ai.js";
 import { bindRuntimeSession, guardCanonicalAppend } from "../pi/adapters.js";
 import {
   AgentSessionRuntime,
@@ -73,10 +71,7 @@ import type {
   CommandDetail,
   CommandInfo,
   ExtensionRunActivity,
-  ExtensionRunChild,
   ExtensionToolOrigin,
-  SessionProcessActivity,
-  SessionProcessHistoryPage,
   JsonValue,
   SessionPhase,
   AdministrativeDrainBlockerCategory,
@@ -126,10 +121,6 @@ import type { ForkBoundaryAnchor } from "../../sessions/fork-boundary.js";
 import { type RunMarkerStore } from "./run-markers.js";
 import { attributedCommandOwner, attributedToolOwner, isBuiltinMcpCommand } from "../host/extension-registration.js";
 import { currentExtensionOwner, currentInvocationContext } from "../host/extension-execution-context.js";
-import { capturedManagedMessage, isManagedProducerContent, type ManagedMessageCapture, type ManagedInternalWake } from "../delegation/managed-producer.js";
-import { type ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
-import { ChildSessionAdmission } from "../delegation/child-session-admission.js";
-import { extensionActivityReceipts, extensionReceiptActivity } from "../receipts/extension-activity-history.js";
 import { makeContextDeliveryReceipt } from "../receipts/context-delivery-receipts.js";
 import { INVOCATION_RECEIPT_TYPE, makeInvocationReceipt, receiptJSON } from "../receipts/invocation-receipts.js";
 import { inputMessageOrigin, type InputMessage, type InputTrigger } from "../host/input-admission.js";
@@ -139,8 +130,6 @@ import { userFacingPromptPreview } from "../resources/resource-invocation.js";
 import { CONTROL_CHARACTER_RUNS } from "../../foundation/control-characters.js";
 import { type ResourceExpansionCatalog } from "../resources/resource-expansion.js";
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
-import { ProcessActivityRecency, isActiveProcessLifecycle, type ProcessActivityExpiryFrame } from "../projection/process-activity-recency.js";
-import { processHistoryDetail, subagentProcessId, subagentProcessesFromActivity } from "../projection/process-activity.js";
 import type { GatewayWorkHandle, GatewayWorkRegistry } from "./gateway-work-registry.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
 import { projectAgentInstructions, type AgentInstructions } from "../../sessions/agent-instructions.js";
@@ -155,7 +144,6 @@ import { projectHookRegistrations } from "../projection/hook-projection.js";
 import { resourceDistribution } from "../../sessions/resource-distribution.js";
 import { skillTitle } from "../../sessions/skill-title.js";
 import { boundedUtf8Prefix } from "../../util/bounded-text.js";
-import { availableSubagentRow, loadSubagentCatalog, type SubagentCatalog } from "../delegation/subagent-catalog.js";
 import type { SessionStore } from "../settings/settings-types.js";
 import { hasCompactionApplier, type SettingsSchema, type KeyDeclaration } from "../settings/settings-schema.js";
 
@@ -166,7 +154,6 @@ type PendingContextMessage = {
   targetEntryId?: string;
   delivery: "stored" | "triggeredTurn";
   origin?: ExtensionToolOrigin;
-  managedMessage?: ManagedMessageCapture;
   toolSegmentOwnerId?: string;
 };
 
@@ -176,7 +163,6 @@ type PendingExtensionCanonicalEffect =
       targetEntryId: string;
       delivery: "stored" | "triggeredTurn";
       origin?: ExtensionToolOrigin;
-      managedMessage?: ManagedMessageCapture;
     }
   | {
       kind: "notification";
@@ -225,8 +211,6 @@ export interface RuntimeSlotDependencies {
   validateTaskMarker: (sessionId: string, marker: unknown) => Promise<void>;
   taskContract: () => Promise<string>;
   homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
-  managedSubagents?: ManagedSubagents;
-  delegatedArtifactRoot?: string;
   mcpAuth?: { openUrl(operationId: string, url: string, sessionId: string, server: string): void };
   createModelRuntime: () => Promise<ModelRuntime>;
   trust: TrustService;
@@ -238,12 +222,10 @@ export interface RuntimeSlotDependencies {
   workspace: ResourceRoot;
   markers: RunMarkerStore;
   extensionActivityRecency: ExtensionActivityRecency;
-  processActivityRecency: ProcessActivityRecency;
   workRegistry: GatewayWorkRegistry;
   sessionPresence: (sessionId: string, purpose: PresencePurpose) => SessionPresence;
   sessionAudience: (sessionId: string) => number;
   resources?: ResourceRecorder;
-  extensionArtifactWarning?: (warning: { reason: ExtensionArtifactRejectionReason; owner: string }) => void;
   runtimeDisposalTimedOut?: (graceMs: number) => void;
   abandonRuntimeDisposal: (disposal: Promise<void>) => void;
   persistenceDiagnostic?: (sessionId: string, code: string) => void;
@@ -328,19 +310,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private extensionShutdownInFlight = false;
   private extensionShutdownRetryTimer: NodeJS.Timeout | undefined;
   private readonly unregisterExtensionExpiry: () => void;
-  private readonly unregisterProcessExpiry: () => void;
-  public readonly processActivities = new Map<string, SessionProcessActivity>();
-  public readonly processOperationIDs = new Map<string, string>();
-  private readonly processIDsByToolCall = new Map<string, Set<string>>();
-  private readonly pendingProcessRemovalsByToolCall = new Map<string, Set<string>>();
-  public readonly childSessionAdmission = new ChildSessionAdmission({
-    parentSessionFile: () => this.sessionManager.getSessionFile(),
-    parentSessionId: () => this.id,
-    isEmbeddedLifecycleArtifact,
-  });
-  private readonly childSessionBindings = new Map<string, { ref: string; producerId: string; sessionOwnerId?: string }>();
-  private processRevision = 0;
-  private processAsOf = new Date().toISOString();
   private readonly toolMetadata = new Map<string, ToolProjectionMetadata>();
   protected readonly bashMetadata = new Map<string, ToolProjectionMetadata>();
   private nextToolOrder = 0;
@@ -420,7 +389,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.extensionHost = new RemotePiExtensionHost(this.ui);
     this.lifecycle = new ExtensionLifecycleCoordinator(this.ui.presentation, () => this.hasRuntimeWork());
     this.unregisterExtensionExpiry = dependencies.extensionActivityRecency.registerExpiryCallback((frame) => onExtensionActivityExpiry(this.ownedTurns, frame));
-    this.unregisterProcessExpiry = dependencies.processActivityRecency.registerExpiryCallback((frame) => this.onProcessActivityExpiry(frame));
   }
 
   private installCanonicalWriteGuard(sessionManager: SessionManager): void {
@@ -570,7 +538,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         }
         await this.persistCanonicalCustomEntry(
           CONTEXT_DELIVERY_RECEIPT_TYPE,
-          safeJson(makeContextDeliveryReceipt(candidate.id, effect.delivery, effect.origin, effect.delivery === "stored" ? effect.managedMessage?.wakeOperationId : undefined)),
+          safeJson(makeContextDeliveryReceipt(candidate.id, effect.delivery, effect.origin)),
           candidate.id,
         );
         this.workerSettlement.publish("delivery");
@@ -952,7 +920,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   archiveBlocker(exceptWorkToken?: string): "none" | "transient" | "active" {
     if (this.runPersistence.hasBlockedOwnershipWrite
       || this.lifecycle.preventsNonRuntimeQuiescence
-      || this.hasDetachedDashboardWork()
       || this.runAttention.pendingAssistantCompletion !== undefined
       || this.retainedLeaseCount > 0) return "active";
     return this.dependencies.workRegistry.hasSessionWork(this.id, exceptWorkToken) || this.activeExports > 0
@@ -1006,17 +973,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         category: "terminal-receipt-persistence", key: `canonical:${key}`, state: "suspect", admittedAt: write.admittedAt,
       });
     }
-    for (const activity of this.ownedTurns.extensionActivities.values()) {
-      if (extensionActivityOwnsLiveWork(this.ownedTurns, activity)) {
-        facts.push({
-          category: "detached-extension-run",
-          key: activity.activityId,
-          admittedAt: activity.startedAt,
-          ...(activity.lastActivityAt ? { progressAt: activity.lastActivityAt } : {}),
-          state: "active",
-        });
-      }
-    }
     const uiOwned = this.dependencies.workRegistry.facts().some((work) => work.sessionId === this.id
       && (work.kind === "prompt-preflight" || work.kind === "foreground-agent-operation"
         || work.kind === "extension-command-prompt-ui"));
@@ -1036,16 +992,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   }
 
   private hasRuntimeWork(exceptWorkToken?: string): boolean {
-    return this.dependencies.workRegistry.hasSessionWork(this.id, exceptWorkToken)
-      || this.hasDetachedDashboardWork();
+    return this.dependencies.workRegistry.hasSessionWork(this.id, exceptWorkToken);
   }
 
   public hasLiveChildren(): boolean {
     return (this.dependencies.liveChildren?.(this.id) ?? 0) > 0;
-  }
-
-  public hasDetachedDashboardWork(): boolean {
-    return this.ownedTurns.liveExtensionActivities().length > 0;
   }
 
   public get hasActiveAgentRun(): boolean {
@@ -1067,15 +1018,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   }
 
 
-  private get dashboardPhase(): SessionPhase {
-    const phase = this.effectivePhase;
-    return (phase === "idle" || phase === "interrupted") && this.hasDetachedDashboardWork()
-      ? "running"
-      : phase;
-  }
-
   public hasCurrentDashboardWork(): boolean {
-    const phase = this.dashboardPhase;
+    const phase = this.effectivePhase;
     return phase === "running" || phase === "compacting" || phase === "retrying";
   }
 
@@ -1103,15 +1047,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   }
 
   get catalogPhase(): SessionPhase {
-    return this.dashboardPhase;
+    return this.effectivePhase;
   }
 
   get catalogForegroundPhase(): SessionPhase {
     return this.effectivePhase;
-  }
-
-  get catalogHasActiveSubagents(): boolean {
-    return this.hasDetachedDashboardWork();
   }
 
   get catalogWaitingForUser(): boolean {
@@ -1205,10 +1145,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
         turnFacts: provider => { turnFacts.push(provider); },
-        ...(profile.managedSubagents && this.dependencies.managedSubagents ? {
-          requireChildExtensions: this.dependencies.managedSubagents.requireChildExtensions.bind(this.dependencies.managedSubagents),
-          requireChildTaskContext: this.dependencies.managedSubagents.requireChildTaskContext.bind(this.dependencies.managedSubagents),
-        } : {}),
         title: () => this.notificationTitle(),
         presence: purpose => this.dependencies.sessionPresence(this.id, purpose),
         contextPolicy: () => contextPolicy,
@@ -1222,7 +1158,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         settings: () => this.settingsToolAccess(),
         requestChange: input => this.requestChange(input),
       };
-      const managedSubagents = profile.managedSubagents ? this.dependencies.managedSubagents : undefined;
       const settingsManager = await createSettingsManager(this.dependencies.settingsSchema, trust.projectDir, this.dependencies.agentDir, profile.projectSettings && trust.trusted,
         async manager => {
           if (this.runtime?.session.settingsManager === manager) return this.applyReloadSettings(manager);
@@ -1230,14 +1165,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           return this.applyReloadSettings(manager, sessionManager.getSessionId(), { cwd: trust.cwd, home: profile.chapter, modelRuntime,
             session: { settings: readSessionSettings(branch), requestPins: readSessionRequestPins(branch), fixed: this.explicitReloadSettings(readSessionFixedSettings(branch)) } });
         });
-      const managedLoaderOptions = await managedSubagents?.loaderOptions(settingsManager,
-        (content, options, owner, messages) => this.admitSubagentWake(content, options, owner, messages));
       const extensionFactories = profile.extensions !== "ordinary"
-        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager, sessionContext.requireChildExtensions),
+        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager),
           { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
-            ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager, sessionContext.requireChildExtensions),
-            ...(managedLoaderOptions?.extensionFactories ?? []),
+            ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager),
             ...piBuiltinExtensions(this.dependencies.agentDir, (url) => {
               const operationId = currentMcpAuthOperationId();
               if (!operationId || !this.dependencies.mcpAuth) {
@@ -1251,20 +1183,16 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
             }, mcpElicitation(() => !this.ownedTurns.worker
               && !currentInvocationContext()?.operationId?.startsWith("automation:"))),
             ...this.dependencies.modules.registrations(this.dependencies.modules.runtimeOrder, sessionContext),
-            ...(modelRuntimePolicy?.extensions(sessionContext,
-              managedSubagents?.requireChildExtensions.bind(managedSubagents)) ?? []),
+            ...(modelRuntimePolicy?.extensions(sessionContext) ?? []),
             ...(this.ownedTurns.worker ? [{ name: "tron-home-task-worker", factory: createHomeTaskWorkerExtension({
-              isVerifiedProvider: toolName => isVerifiedDelegatedProviderTool(this.runtime?.session.resourceLoader.getExtensions().extensions ?? [], toolName),
               refused: reason => this.dependencies.homeTaskDiagnostic?.({ event: "home.task.producer-refused",
                 taskHash: createHash("sha256").update(this.ownedTurns.worker!.identity.taskId).digest("hex").slice(0, 16), reason }),
               reportSealed: () => this.ownedTurns.worker!.reportSealed,
-              resolveOwnedSubagentRun: id => this.ownedTurns.resolveOwnedSubagentRun(id),
-              ownsSupervisorRequest: requestId => this.ownedTurns.ownsSupervisorRequest(requestId),
               contract: this.dependencies.taskContract,
               childTools: () => this.ownedTurns.worker?.child ? this.ownedTurns.worker.childTools : undefined,
             }) }] : []),
           ];
-      const loaderSettings = managedLoaderOptions?.settingsManager ?? managedProviderSettingsView(settingsManager);
+      const loaderSettings = managedProviderSettingsView(settingsManager);
       const services = await createAgentSessionServices({
         settingsManager: loaderSettings,
         cwd: trust.cwd,
@@ -1272,18 +1200,15 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         agentDir: this.dependencies.agentDir,
         modelRuntime,
         resourceLoaderOptions: {
-          ...(managedLoaderOptions ?? {}),
           ...admittedContextRules(loaderSettings),
           ...profile.resources,
           extensionFactories,
           extensionsOverride: (base) => this.dependencies.modules.policy("extensionAdmission")!(base,
-            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration),
-            managedSubagents),
+            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration)),
         },
         resourceLoaderReloadOptions: this.resourceReloadOptions,
       });
       services.settingsManager = settingsManager;
-      await managedSubagents?.completeLoad(settingsManager, trust.projectDir, this.dependencies.agentDir, services.resourceLoader.getExtensions().extensions);
       if (this.directBashProcesses?.hasActiveProcesses) {
         await this.directBashProcesses.abortAll();
       }
@@ -1589,9 +1514,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     const trust = this.effectiveResourceReloadOptions();
     if (trust) session.settingsManager.setProjectTrusted(await trust.resolveProjectTrust());
     await session.resourceLoader.reload();
-    if (this.liveProfile().managedSubagents) {
-      await this.dependencies.managedSubagents?.completeLoad(session.settingsManager, this.projectDir, this.dependencies.agentDir, session.resourceLoader.getExtensions().extensions);
-    }
     await session.reload({ beforeSessionStart: () => this.rotateSemanticHost() });
   }
 
@@ -1670,7 +1592,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           () => {
             this.sessionManager = nextManager;
             this.ownedTurns.resetArtifactBranch();
-            this.clearProcessActivities();
           },
         );
       } else {
@@ -1870,187 +1791,16 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.publishToolProgress(this.toolExecutions.get(rootToolCallId)!);
   }
 
-  private clearProcessActivities(): void {
-    for (const processId of this.processActivities.keys()) this.dependencies.processActivityRecency.remove(processId);
-    this.processActivities.clear();
-    this.processOperationIDs.clear();
-    this.processIDsByToolCall.clear();
-    this.pendingProcessRemovalsByToolCall.clear();
-    this.childSessionAdmission.clear();
-    this.childSessionBindings.clear();
-    this.processRevision += 1;
-    this.processAsOf = new Date().toISOString();
-  }
-
-  public replaceProcessesForToolCall(toolCallId: string, projected: readonly SessionProcessActivity[]): void {
-    const previousIDs = this.processIDsByToolCall.get(toolCallId) ?? new Set<string>();
-    const projectedIDs = new Set(projected.map((activity) => activity.processId));
-    const installedNextIDs = new Set<string>();
-    const removed = new Set(this.pendingProcessRemovalsByToolCall.get(toolCallId) ?? []);
-    for (const processId of previousIDs) {
-      if (projectedIDs.has(processId)) continue;
-      if (this.processActivities.delete(processId)) removed.add(processId);
-      this.processOperationIDs.delete(processId);
-      this.dependencies.processActivityRecency.remove(processId);
-      this.processRevision += 1;
-    }
-    for (const projectedCandidate of projected) {
-      if (projectedCandidate.lifecycle.state === "unknown"
-        || projectedCandidate.visibility === "unknown") {
-        if (this.processActivities.delete(projectedCandidate.processId)) removed.add(projectedCandidate.processId);
-        this.processOperationIDs.delete(projectedCandidate.processId);
-        this.dependencies.processActivityRecency.remove(projectedCandidate.processId);
-        this.processRevision += 1;
-        continue;
-      }
-      const previous = this.processActivities.get(projectedCandidate.processId);
-      const previousTerminal = previous && ["completed", "failed", "stopped", "rejected", "interrupted"].includes(previous.lifecycle.state);
-      const candidateTerminal = ["completed", "failed", "stopped", "rejected", "interrupted"].includes(projectedCandidate.lifecycle.state);
-      const candidate = projectedCandidate.kind === "subagent" && previousTerminal && candidateTerminal
-        ? { ...projectedCandidate, lifecycle: {
-            ...projectedCandidate.lifecycle,
-            ...(previous!.lifecycle.terminalAt ? { terminalAt: previous!.lifecycle.terminalAt } : {}),
-            ...(previous!.lifecycle.recentUntil ? { recentUntil: previous!.lifecycle.recentUntil } : {}),
-          } }
-        : projectedCandidate;
-      const admitted = this.dependencies.processActivityRecency.upsert(candidate);
-      if (!admitted.accepted) {
-        if (this.processActivities.has(candidate.processId)) installedNextIDs.add(candidate.processId);
-        continue;
-      }
-      if (admitted.activity.visibility !== "active" && admitted.activity.visibility !== "recent") {
-        if (this.processActivities.delete(candidate.processId)) removed.add(candidate.processId);
-        this.processOperationIDs.delete(candidate.processId);
-        continue;
-      }
-      this.processActivities.set(candidate.processId, admitted.activity);
-      const operationId = this.operation?.id;
-      const parentToolCallId = this.nestedToolRoots.get(toolCallId) ?? toolCallId;
-      if (admitted.activity.executionMode === "synchronous"
-        && isActiveProcessLifecycle(admitted.activity.lifecycle)
-        && this.toolExecutions.get(parentToolCallId)?.status === "running"
-        && operationId) {
-        this.processOperationIDs.set(candidate.processId, operationId);
-      } else {
-        this.processOperationIDs.delete(candidate.processId);
-      }
-      installedNextIDs.add(candidate.processId);
-      this.processRevision += 1;
-    }
-    if (installedNextIDs.size > 0) this.processIDsByToolCall.set(toolCallId, installedNextIDs);
-    else this.processIDsByToolCall.delete(toolCallId);
-    if (removed.size > 0) this.pendingProcessRemovalsByToolCall.set(toolCallId, removed);
-    this.processAsOf = new Date().toISOString();
-  }
-
-  private childSessionBindingFromActivity(
-    processId: string,
-    activity: ExtensionRunActivity,
-  ): { ref: string; producerId: string; sessionOwnerId?: string } | undefined {
-    const process = subagentProcessesFromActivity(this.id, activity)
-      .find((candidate) => candidate.processId === processId);
-    if (!process?.childSessionRef) return undefined;
-    const candidates = new Map<string, { ref: string; producerId: string; sessionOwnerId?: string }>();
-    const visit = (children: readonly ExtensionRunChild[]): void => {
-      for (const child of children) {
-        const childSessionRef = child.childSessionRef;
-        if (childSessionRef && child.producerId
-          && subagentProcessId(this.id, activity.toolCallId, child.producerId) === processId) {
-          const candidate = {
-            ref: childSessionRef,
-            producerId: child.producerId,
-            ...(child.sessionOwnerId ? { sessionOwnerId: child.sessionOwnerId } : {}),
-          };
-          candidates.set(`${candidate.ref}\0${candidate.producerId}\0${candidate.sessionOwnerId ?? ""}`, candidate);
-        }
-        if (child.children) visit(child.children);
-      }
-    };
-    visit(activity.children);
-    return candidates.size === 1 ? [...candidates.values()][0] : undefined;
-  }
-
-  private canonicalChildSessionBinding(processId: string): { ref: string; producerId: string; sessionOwnerId?: string } | undefined {
-    let admitted: { ref: string; producerId: string; sessionOwnerId?: string } | undefined;
-    for (const { receipt } of extensionActivityReceipts(this.sessionManager.getBranch(), this.id)) {
-      const candidate = this.childSessionBindingFromActivity(processId, extensionReceiptActivity(receipt));
-      if (!candidate) continue;
-      if (admitted && (admitted.ref !== candidate.ref || admitted.producerId !== candidate.producerId
-        || admitted.sessionOwnerId !== candidate.sessionOwnerId)) return undefined;
-      admitted = candidate;
-    }
-    return admitted;
-  }
-
-  public syncSubagentProcesses(activity: ExtensionRunActivity): void {
-    const pausedSettledAt = pausedProcessSettlementAt(this.ownedTurns, activity);
-    const candidates = subagentProcessesFromActivity(
-      this.id,
-      activity,
-      pausedSettledAt === undefined ? {} : { pausedSettledAt },
-    );
-    const bindings = new Map(candidates.flatMap(process => {
-      const binding = this.childSessionBindingFromActivity(process.processId, activity);
-      return binding ? [[process.processId, binding] as const] : [];
-    }));
-    const projected = candidates.map(process => {
-      if (bindings.has(process.processId)) return process;
-      const { childSessionRef: _unbound, ...unbound } = process;
-      return unbound;
-    });
-    for (const processId of this.processIDsByToolCall.get(activity.toolCallId) ?? []) {
-      this.childSessionBindings.delete(processId);
-    }
-    this.replaceProcessesForToolCall(activity.toolCallId, projected);
-    for (const [processId, binding] of bindings) {
-      if (this.processActivities.has(processId)) this.childSessionBindings.set(processId, binding);
-    }
-  }
-
   public activitySource(): activityProjection.ActivitySource {
     // oxlint-disable-next-line typescript/no-this-alias -- getters and methods of this object literal read the owner, not the literal
     const slot = this;
     return {
-      get processActivities() { return slot.processActivities; },
       get dependencies() { return slot.dependencies; },
       get extensionActivities() { return slot.ownedTurns.extensionActivities; },
-      get processRevision() { return slot.processRevision; },
-      get processAsOf() { return slot.processAsOf; },
       measureToolDuration: (...args) => slot.measureToolDuration(...args),
       get liveActivityRevision() { return slot.ownedTurns.liveActivityRevision; },
       get extensionActivityAsOf() { return slot.ownedTurns.extensionActivityAsOf; },
     };
-  }
-
-  private publishProcessDelta(activity: SessionProcessActivity | undefined, removedProcessIds?: string[]): void {
-    if (activity) {
-      const installed = this.processActivities.get(activity.processId);
-      if (!installed) return;
-      const current = this.dependencies.processActivityRecency.wire(installed);
-      if (current.visibility !== "active" && current.visibility !== "recent") return;
-      activity = current;
-    }
-    if (!activity && (!removedProcessIds || removedProcessIds.length === 0)) return;
-    this.emit("session.processActivity", safeJson({
-      ...(activity ? { activity } : {}),
-      ...(removedProcessIds && removedProcessIds.length > 0 ? { removedProcessIds } : {}),
-      processRevision: this.processRevision,
-      processAsOf: this.processAsOf,
-      overview: activityProjection.currentProcessProjection(this.activitySource()).overview,
-    }));
-  }
-
-  public publishProcessesForToolCall(toolCallId: string): void {
-    const removals = [...(this.pendingProcessRemovalsByToolCall.get(toolCallId) ?? [])].sort();
-    this.pendingProcessRemovalsByToolCall.delete(toolCallId);
-    let emitted = false;
-    for (const processId of this.processIDsByToolCall.get(toolCallId) ?? []) {
-      const activity = this.processActivities.get(processId);
-      if (!activity) continue;
-      this.publishProcessDelta(activity, emitted ? undefined : removals);
-      emitted = true;
-    }
-    if (!emitted && removals.length > 0) this.publishProcessDelta(undefined, removals);
   }
 
   private requestExtensionShutdown(): void {
@@ -2295,14 +2045,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     });
   }
 
-  public pendingBackgroundProcesses(): string[] {
-    return [...this.ownedTurns.extensionActivities.values()]
-      .filter((activity) => extensionActivityOwnsLiveWork(this.ownedTurns, activity)
-        && ["asynchronous", "workflow"].includes(activity.mode?.toLowerCase() ?? ""))
-      .map((activity) => `${activity.toolCallId}:${activity.runId ?? activity.activityId}`)
-      .sort();
-  }
-
   public notificationTitle(): string {
     if (this.isHomeChapter) return "Home";
     const rawName = this.sessionManager.getSessionName()?.trim();
@@ -2384,9 +2126,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return {
       sessionId: this.id,
       summaryRevision: 0,
-      phase: this.dashboardPhase,
+      phase: this.effectivePhase,
       foregroundPhase: this.effectivePhase,
-      hasActiveSubagents: this.hasDetachedDashboardWork(),
       waitingForUser: this.ui.hasPendingInteractions,
       ...canonical,
       ...(this.isHomeChapter ? { name: "Home" } : {}),
@@ -2614,10 +2355,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           const storedTarget = latest && (latest.type === "custom_message"
               || (latest.type === "message" && latest.message.role === "custom"))
             ? latest.id : undefined;
-          const managedMessage = capturedManagedMessage(event.message.content);
-          const origin = isManagedProducerContent(event.message.content)
-            ? managedMessage?.origin
-            : this.currentExtensionContextOrigin();
+          const origin = this.currentExtensionContextOrigin();
           const toolSegmentOwnerId = event.message.display
             ? (storedTarget ? (this.presentationIDs.get(storedTarget) ?? storedTarget) : randomUUID())
             : undefined;
@@ -2630,7 +2368,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
             delivery: storedTarget ? "stored" : "triggeredTurn",
             ...(storedTarget ? { targetEntryId: storedTarget } : {}),
             ...(origin ? { origin } : {}),
-            ...(managedMessage ? { managedMessage } : {}),
             ...(toolSegmentOwnerId ? { toolSegmentOwnerId } : {}),
           });
         }
@@ -2904,7 +2641,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               targetEntryId: pending.targetEntryId,
               delivery: pending.delivery,
               ...(pending.origin ? { origin: pending.origin } : {}),
-              ...(pending.managedMessage ? { managedMessage: pending.managedMessage } : {}),
             });
           } else if (pending) {
             queueMicrotask(() => {
@@ -2925,8 +2661,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
                 targetEntryId: candidate.id,
                 delivery: pending.delivery,
                 ...(pending.origin ? { origin: pending.origin } : {}),
-                ...(pending.managedMessage ? { managedMessage: pending.managedMessage } : {}),
-              });
+                });
             });
           }
         } else if (event.message.role === "user") {
@@ -3050,7 +2785,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       this.toolProgressTimers.delete(state.toolCallId);
       this.toolProgressPublishedAt.set(state.toolCallId, now);
       this.emit("session.toolProgress", safeJson(activityProjection.toolProgressWire(this.activitySource(), state)));
-      this.publishProcessesForToolCall(state.toolCallId);
       return;
     }
     if (pending) return;
@@ -3060,7 +2794,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       if (!current) return;
       this.toolProgressPublishedAt.set(state.toolCallId, Date.now());
       this.emit("session.toolProgress", safeJson(activityProjection.toolProgressWire(this.activitySource(), current)));
-      this.publishProcessesForToolCall(current.toolCallId);
     }, minimumIntervalMs - (now - last));
     timer.unref();
     this.toolProgressTimers.set(state.toolCallId, timer);
@@ -3256,26 +2989,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     }
   }
 
-  private onProcessActivityExpiry(frame: ProcessActivityExpiryFrame): void {
-    if (this.disposed) return;
-    let removed = false;
-    for (const processId of frame.expiredProcessIds) {
-      if (!this.processActivities.delete(processId)) continue;
-      this.processOperationIDs.delete(processId);
-      this.childSessionBindings.delete(processId);
-      removed = true;
-      for (const [toolCallId, processIDs] of this.processIDsByToolCall) {
-        processIDs.delete(processId);
-        if (processIDs.size === 0) this.processIDsByToolCall.delete(toolCallId);
-      }
-    }
-    if (!removed) return;
-    this.processRevision += 1;
-    this.processAsOf = frame.asOf;
-    this.revision += 1;
-    this.publishSnapshot();
-  }
-
   public scheduleSnapshot(): void {
     if (this.snapshotTimer) return;
     this.snapshotTimer = setTimeout(() => {
@@ -3327,7 +3040,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       get id() { return slot.id; },
       get ui() { return slot.ui; },
       projectedQueue: (...args) => slot.runQueue.projectedQueue(...args),
-      currentProcessProjection: () => activityProjection.currentProcessProjection(slot.activitySource()),
       get isAgentAdmissionSettling() { return slot.isAgentAdmissionSettling; },
       get phase() { return slot.phase; },
       get effectivePhase() { return slot.effectivePhase; },
@@ -3357,14 +3069,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return sessionPages.transcriptPage(this.pageSource(), before, expectedNextEntryId, expectedRuntimeGeneration, expectedLeafEntryId, branchCut);
   }
 
-  processHistory(cursor?: string, limit = 25, filter?: { kind?: "command" | "subagent"; state?: SessionProcessActivity["lifecycle"]["state"] }): SessionProcessHistoryPage {
-    return sessionPages.processHistory(this.pageSource(), cursor, limit, filter);
-  }
-
-  processDetail(processId: string, expectedHistoryRevision?: string): SessionProcessActivity | undefined {
-    return sessionPages.processDetail(this.pageSource(), processId, expectedHistoryRevision);
-  }
-
   private pageSource(): sessionPages.PageSource {
     // oxlint-disable-next-line typescript/no-this-alias -- getters and methods of this object literal read the owner, not the literal
     const slot = this;
@@ -3386,30 +3090,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   updateToolExtensionActivityProjection(toolCallId: string, activity: ExtensionRunActivity): void {
     const tool = this.toolExecutions.get(toolCallId);
     if (tool) this.toolExecutions.set(toolCallId, { ...tool, extensionActivity: activity });
-  }
-
-  private processForViewer(processId: string): SessionProcessActivity | undefined {
-    return this.processActivities.get(processId)
-      ?? processHistoryDetail(this.runtime.session.sessionManager, processId);
-  }
-
-  processChildSessionBinding(processId: string): { ref: string; producerId: string; sessionOwnerId?: string; runId?: string } | undefined {
-    const process = this.processForViewer(processId);
-    const binding = this.childSessionBindings.get(processId) ?? this.canonicalChildSessionBinding(processId);
-    return process?.childSessionRef && binding?.ref === process.childSessionRef
-      ? { ...binding, ...(process.runId ? { runId: process.runId } : {}) }
-      : undefined;
-  }
-
-  processChildSessionPath(processId: string): { ref: string; producerId: string; path: string; runId?: string } | undefined {
-    const binding = this.processChildSessionBinding(processId);
-    const path = binding ? this.childSessionAdmission.path(binding.ref, binding.producerId) : undefined;
-    return binding && path ? {
-      ref: binding.ref,
-      producerId: binding.producerId,
-      path,
-      ...(binding.runId ? { runId: binding.runId } : {}),
-    } : undefined;
   }
 
   publishSnapshot(): void {
@@ -3435,7 +3115,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       || summary.sessionId !== this.lastPublishedSummary.sessionId
       || summary.phase !== this.lastPublishedSummary.phase
       || summary.foregroundPhase !== this.lastPublishedSummary.foregroundPhase
-      || summary.hasActiveSubagents !== this.lastPublishedSummary.hasActiveSubagents
       || summary.waitingForUser !== this.lastPublishedSummary.waitingForUser
       || summary.name !== this.lastPublishedSummary.name
       || summary.updatedAt !== this.lastPublishedSummary.updatedAt
@@ -3574,29 +3253,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.hooks.idle?.(this);
     if (this.homeRequestPolicy) this.dependencies.modules.policy("runSettled")?.().idle(this.id, this.operationWasHomeWake ? "wake" : "user");
   }
-
-  readonly admitSubagentWake: ManagedInternalWake = async (content, options, owner, messages) => {
-    const operationId = randomUUID();
-    for (const message of messages) message.wakeOperationId = operationId;
-    const text = typeof content === "string" ? content : content.filter(part => part.type === "text").map(part => part.text).join("\n");
-    const images = typeof content === "string" ? [] : content.filter((part): part is ImageContent => part.type === "image");
-    for (;;) try {
-      await this.prompt(text, images, options?.deliverAs, undefined, undefined, {
-        kind: "subagentWake", operationId, expandPromptTemplates: options?.expandPromptTemplates ?? false,
-        origin: { kind: "subagent", ownerId: owner.id, title: owner.title, confidence: "boundary" },
-      });
-      return;
-    } catch (error) {
-      if (error instanceof GatewayError && error.diagnosticReason === "attention-pending" && !this.lifecycle.isDraining && !this.disposed && !this.shuttingDown) {
-        await this.waitForStateChange();
-        continue;
-      }
-      this.emit("session.extensionError", safeJson({ code: "subagent-wake-admission-failed",
-        message: error instanceof Error ? error.message : String(error), owner }));
-      if (this.lifecycle.isDraining) await this.ownedTurns.releaseWaitingTaskForDrain();
-      return;
-    }
-  };
 
   public persistTaskMarker(operationId: string): Promise<void> {
     return this.persistCanonicalCustomEntry(HOME_TASK_MARKER,
@@ -3907,23 +3563,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
 
   async resources(): Promise<JsonValue> {
     this.assertNoTrustReload();
-    const subagents = await this.subagentCatalog();
-    return safeJson({
-      commands: this.commands(),
-      ...this.resourcesValue(),
-      subagents: subagents.subagents.map(availableSubagentRow),
-      ...(subagents.diagnostic ? { subagentDiagnostics: subagents.diagnostic } : {}),
-    });
-  }
-
-  private async subagentCatalog(): Promise<SubagentCatalog> {
-    if (!this.liveProfile().subagentCatalog) return { subagents: [] };
-    return loadSubagentCatalog({
-      agentDir: this.dependencies.agentDir,
-      cwd: this.projectDir,
-      settingsManager: this.runtime.session.settingsManager,
-      ...(this.dependencies.managedSubagents ? { managedSubagents: this.dependencies.managedSubagents } : {}),
-    });
+    return safeJson({ commands: this.commands(), ...this.resourcesValue() });
   }
 
   private resourcesValue(): Record<string, unknown> {
@@ -4309,19 +3949,9 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.detachOpenAIEligibility = undefined;
     this.notifySessionRetired();
     this.unregisterExtensionExpiry();
-    this.unregisterProcessExpiry();
     for (const activity of this.ownedTurns.extensionActivities.values()) {
       this.dependencies.extensionActivityRecency.remove(activity.activityId);
     }
-    for (const processId of this.processActivities.keys()) {
-      this.dependencies.processActivityRecency.remove(processId);
-    }
-    this.processActivities.clear();
-    this.processOperationIDs.clear();
-    this.processIDsByToolCall.clear();
-    this.pendingProcessRemovalsByToolCall.clear();
-    this.childSessionAdmission.clear();
-    this.childSessionBindings.clear();
     if (this.snapshotTimer) clearTimeout(this.snapshotTimer);
     if (this.progressFlushTimer) clearTimeout(this.progressFlushTimer);
     this.progressFlushTimer = undefined;
@@ -4338,7 +3968,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.pendingPromptMessage = undefined;
     this.stopActivityHeartbeat();
     this.clearToolProgressTimers();
-    this.ownedTurns.retireArtifactWatches();
     this.unsubscribe?.();
     this.ui.cancelAll();
     for (const operationId of [...this.ownedTurns.observers.keys()]) {

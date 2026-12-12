@@ -1,7 +1,4 @@
-import { createHash } from "node:crypto";
-import { pathToFileURL } from "node:url";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { ModelRuntime } from "../kernel/pi/coding-agent.js";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions } from "../kernel/pi/ai.js";
 import { GatewayError } from "../errors.js";
@@ -19,7 +16,6 @@ import { ModelUsageLedger, ModelUsageLedgerError, type ModelUsageCaller, type Mo
 
 const MODEL_QUEUE_SKIP_PERCENT = 95;
 const METERED_READING_MS = 5_000;
-const PROJECTION_BYTES = 64 * 1024;
 const SPEND_BYTES = 64 * 1024;
 
 type Spend = { day: string; kind: "balance" | "extra"; last: number; spent: number };
@@ -70,38 +66,17 @@ function validSpend(value: unknown): value is Spend {
 
 export function modelSpendPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-spend.json"); }
 
-export function modelQueueProjectionPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-queue.json"); }
-
-function modelQueueSessionProjectionPath(base: string, sessionId: string): string {
-  return join(dirname(base), "model-queue-sessions", `${createHash("sha256").update(sessionId).digest("hex")}.json`);
-}
-
-async function writeProjectionFile(path: string, contents: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${process.pid}.tmp`;
-  try {
-    await writeFile(temporary, contents, { mode: 0o600 });
-    await rename(temporary, path);
-  } finally { await rm(temporary, { force: true }); }
-}
-
-
 interface QueueAvailability { role: ModelQueueRole; models: QueueModelState[] }
 
 export type ModelQueueRecord =
   | { event: "model-queue.usage-failed"; code: ModelUsageLedgerError["code"] }
-  | { event: "model-queue.skip"; role: ModelQueueRole; model: string; reason: string }
-  | { event: "model-queue.projection"; role: "subagent"; scope: "global" | "task-launch"; sessionId?: string;
-      status: "published"; models: readonly string[] }
-  | { event: "model-queue.projection"; role: "subagent"; scope: "global" | "task-launch"; sessionId?: string;
-      status: "failed"; reason: string };
+  | { event: "model-queue.skip"; role: ModelQueueRole; model: string; reason: string };
 
 export interface ModelQueueOptions {
   tronHome: string;
   runtime: ModelRuntime;
   usage: Pick<ProviderUsageOwner, "read">;
   queue(role: ModelQueueRole): Promise<readonly string[]>;
-  projectionPath?: string;
   log?: (record: ModelQueueRecord) => void;
   now?: () => number;
   dailySpendCents?: () => Promise<Readonly<Record<string, number>>>;
@@ -119,7 +94,6 @@ export class ModelQueueExhausted extends GatewayError {
 export class ModelQueueOwner {
   private readonly records = new Map<string, { reason: string; until: number }>();
   private readonly now: () => number;
-  private publishing: Promise<void> = Promise.resolve();
   private readonly usageLedger: ModelUsageLedger;
   private spend: Promise<Record<string, Spend>> | undefined;
   private spending: Promise<unknown> = Promise.resolve();
@@ -172,7 +146,6 @@ export class ModelQueueOwner {
     if (!skip || (this.records.get(model)?.until ?? 0) >= skip.until) return;
     this.records.set(model, skip);
     this.options.log?.({ event: "model-queue.skip", role, model, reason: skip.reason });
-    void this.publishProjection().catch(() => {});
   }
 
   async complete(role: ModelQueueRole, request: (model: Model<Api>) => { context: Context; options?: SimpleStreamOptions },
@@ -214,55 +187,6 @@ export class ModelQueueOwner {
       availability: async role => (await this.availability(role, undefined, selection?.(role))).models,
       record: (role, model, error) => this.recordUsageLimit(role, model, error),
     };
-  }
-
-  async publishProjection(task?: { sessionId: string; queue: readonly string[] }): Promise<void> {
-    const base = this.options.projectionPath;
-    if (!base) return;
-    const path = task ? modelQueueSessionProjectionPath(base, task.sessionId) : base;
-    const run = this.publishing.then(async () => {
-      const models = await this.states("subagent", undefined, task?.queue);
-      const unavailable: Record<string, { reason: string; until?: number }> = {};
-      for (const entry of models) if (!entry.available) {
-        unavailable[entry.model] = { reason: entry.reason ?? "unavailable", ...(entry.until === undefined ? {} : { until: entry.until }) };
-      }
-      const document = JSON.stringify({ version: 1, queues: { subagent: models.map(entry => entry.model) }, unavailable });
-      if (Buffer.byteLength(document) > PROJECTION_BYTES) throw new GatewayError("conflict", "Model queue projection exceeds its byte limit");
-      await writeProjectionFile(path, document);
-      this.options.log?.({ event: "model-queue.projection", role: "subagent", scope: task ? "task-launch" : "global",
-        ...(task ? { sessionId: task.sessionId } : {}), status: "published", models: models.map(entry => entry.model) });
-    });
-    this.publishing = run.catch(() => {});
-    try { await run; }
-    catch (error) {
-      const code = error && typeof error === "object" && "code" in error ? String(error.code) : "unknown";
-      this.options.log?.({ event: "model-queue.projection", role: "subagent", scope: task ? "task-launch" : "global",
-        ...(task ? { sessionId: task.sessionId } : {}), status: "failed", reason: code });
-      throw error;
-    }
-  }
-
-  async taskChildExtension(sessionId: string, implementation: string): Promise<string> {
-    const base = this.options.projectionPath;
-    if (!base) throw new GatewayError("unsupported", "Task child queues require a projection directory");
-    const projection = modelQueueSessionProjectionPath(base, sessionId);
-    const module = `${projection}.ts`;
-    const contents = `import { createModelQueueExtension, projectionSource } from ${JSON.stringify(pathToFileURL(implementation).href)};\nexport default createModelQueueExtension("subagent", projectionSource(${JSON.stringify(projection)}), { virtualModel: true });\n`;
-    const publishing = this.publishing.then(() => writeProjectionFile(module, contents));
-    this.publishing = publishing.catch(() => {});
-    await publishing;
-    return module;
-  }
-
-  async releaseTaskProjection(sessionId: string): Promise<void> {
-    const base = this.options.projectionPath;
-    if (!base) return;
-    const path = modelQueueSessionProjectionPath(base, sessionId);
-    const release = this.publishing.then(async () => {
-      await Promise.all([rm(path, { force: true }), rm(`${path}.ts`, { force: true })]);
-    });
-    this.publishing = release.catch(() => {});
-    await release;
   }
 
   private async withUsageLedger(action: () => Promise<void>, completed = false): Promise<void> {

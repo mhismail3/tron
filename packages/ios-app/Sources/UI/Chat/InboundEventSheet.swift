@@ -57,7 +57,7 @@ struct InboundEventSheet: View {
         let ids: [(String, String?)] = switch presentation.event {
         case let .decisionAnswered(decisionId, _, _, _, _, _, _)?, let .decisionExpired(decisionId, _, _)?, let .decisionAsk(decisionId, _, _, _, _, _)?:
             [("Decision", decisionId)]
-        case let .taskResult(taskId, _, _, _, _, _, _, _)?, let .taskSilent(taskId, _, _, _)?: [("Task", taskId)]
+        case let .taskResult(taskId, _, _, _, _, _, _)?, let .taskSilent(taskId, _, _, _)?: [("Task", taskId)]
         case let .automation(automationId, _)?: [("Automation", automationId)]
         default: []
         }

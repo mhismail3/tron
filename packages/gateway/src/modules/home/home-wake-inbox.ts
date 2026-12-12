@@ -10,7 +10,6 @@ import { injectedText, INJECTED_TEXT_BODY_BYTES } from "../../kernel/host/inject
 import { EpisodicMemoryError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { type TaskRecord, type TaskStore, type TaskWakeEvent } from "../../kernel/tasks/task-store.js";
-import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import type { InboundEvent } from "../../protocol/types.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
 
@@ -33,7 +32,7 @@ interface Options {
   notify: (input: { sessionId: string; sourceId: string; kind: "agent_finished" | "waiting"; title: string; message: string; route?: { sessionId: string; machineId: string } }) => Promise<unknown>;
   pushSession: (homeId: string) => string | undefined;
   machineId?: string;
-  result: (taskId: string) => Promise<{ task: TaskRecord | undefined; title?: string; text: string; subagents: HomeTaskSubagents }>;
+  result: (taskId: string) => Promise<{ task: TaskRecord | undefined; title?: string; text: string }>;
   evidence: (scope: HomeWakeEvidenceScope) => Promise<HomeWakeEvidence[]>;
   wakeAvailable: (homeId: string) => Promise<boolean>;
   wake: (homeId: string) => void;
@@ -190,13 +189,13 @@ export class WakeInboxOwner {
         const wake = task.wake!;
         const stall = this.isStall(task) ? task.stall! : undefined;
         const side = stall;
-        const result = side ? { task, text: JSON.stringify(side), subagents: { started: 0, stoppedAtEnd: 0 } } : await this.options.result(task.taskId);
+        const result = side ? { task, text: JSON.stringify(side) } : await this.options.result(task.taskId);
         if (!result.task || JSON.stringify(result.task.reportRef) !== JSON.stringify(task.reportRef)
           || JSON.stringify(result.task.terminalEvidence) !== JSON.stringify(task.terminalEvidence)) throw new GatewayError("conflict", "Immutable inbox result is unavailable");
         envelope.signal.throwIfAborted();
         const title = [...task.intent.text.split(/\r?\n/u, 1)[0]!.trim()].slice(0, 160).join("");
         const durationMs = Math.max(0, Date.parse(wake.createdAt) - task.createdAt);
-        const header = `Home task: ${title || "Untitled"} | outcome: ${task.terminalEvidence?.outcome ?? "running"} | subagents: ${result.subagents.started} started, ${result.subagents.stoppedAtEnd ?? "unknown"} stopped at end | duration: ${durationMs}ms`;
+        const header = `Home task: ${title || "Untitled"} | outcome: ${task.terminalEvidence?.outcome ?? "running"} | duration: ${durationMs}ms`;
         const canonical = task.reportRef && !side ? parseHomeTaskReport(JSON.parse(result.text) as unknown) : undefined;
         const reportText = canonical
           ? `${canonical.text}\n\nEvidence:\n${canonical.evidence.map(item => `- ${item}`).join("\n")}`
@@ -209,7 +208,7 @@ export class WakeInboxOwner {
             operationId, routeGeneration: route.routeGeneration, inbound: stall
               ? { kind: "task-silent", taskId: task.taskId, title: result.title ?? title, idleSince: stall.idleSince, ...(stall.runningTool ? { runningTool: stall.runningTool } : {}) }
               : { kind: "task-result", taskId: task.taskId, title: result.title ?? title, outcome: task.terminalEvidence?.outcome ?? "unknown", reported: task.reportRef !== null,
-                ...(task.terminalEvidence?.reason ? { reason: task.terminalEvidence.reason } : {}), durationMs, subagentsStarted: result.subagents.started,
+                ...(task.terminalEvidence?.reason ? { reason: task.terminalEvidence.reason } : {}), durationMs,
                 ...(canonical ? { excerpt: [...canonical.text].slice(0, 1200).join("") } : {}) } } });
         if (Buffer.byteLength(content) > INJECTED_TEXT_BODY_BYTES || cost(message()) > envelope.freshTokens - cost(count)) content = side
           ? `Home worker is silent: ${task.taskId}, worker operation ${side.operationId}.\n[Full text: task ${JSON.stringify({ action: "status", taskId: task.taskId })}.]`

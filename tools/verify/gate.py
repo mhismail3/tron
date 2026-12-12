@@ -43,11 +43,9 @@ GATEWAY_TESTS = [
     'src/machine/chrome-bridge.integration.test.ts',
     'src/modules/home/home-ledger-crash.e2e.test.ts',
     'src/modules/home/home-receipt-crash.e2e.test.ts',
-    'src/sessions/extension-artifact-discovery.integration.test.ts',
     'src/transport/command-receipts.lock.integration.test.ts',
 ]
 PROCESS_TESTS = [
-    'src/e2e/kernel/delegation/managed-run-stop-drain.e2e.test.ts',
     'src/e2e/transport/gateway-process-prompt.e2e.test.ts',
     'src/e2e/transport/gateway-process-restart.e2e.test.ts',
     'src/lifecycle/exit-after-shutdown.e2e.test.ts',

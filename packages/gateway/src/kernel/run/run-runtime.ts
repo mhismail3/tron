@@ -1,6 +1,6 @@
 import type { SettingsManager, FileEntry, AgentSessionRuntime, AgentSession, SessionManager } from "../pi/coding-agent.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT } from "../delegation/task-report.js";
-import type { ExtensionToolOrigin, ExtensionRunActivity, SessionProcessActivity, ChatOrigin, ChatSemanticMetadata, CommandInfo, JsonValue } from "../../protocol/types.js";
+import type { ExtensionToolOrigin, ChatOrigin, ChatSemanticMetadata, CommandInfo, JsonValue } from "../../protocol/types.js";
 import type { InputTrigger } from "../host/input-admission.js";
 import type { TrustService } from "../resources/trust-service.js";
 import type { ExtensionLifecycleCoordinator } from "../host/extension-lifecycle-coordinator.js";
@@ -25,18 +25,10 @@ import type { OwnedTurnOwner } from "../delegation/owned-turn-owner.js";
 import type { ToolReferences } from "../projection/tool-result.js";
 
 export abstract class RunRuntime<FixedAt> {
-  abstract readonly processOperationIDs: OwnedTurnRuntime["processOperationIDs"];
-  abstract readonly processActivities: OwnedTurnRuntime["processActivities"];
-  abstract readonly childSessionAdmission: OwnedTurnRuntime["childSessionAdmission"];
-  abstract updateToolExtensionActivityProjection(toolCallId: string, activity: ExtensionRunActivity): void;
   abstract readonly workerSettlement: OwnedTurnRuntime["workerSettlement"];
   abstract assertNoTrustReload(): void;
   abstract extensionToolOrigin(name: string): ExtensionToolOrigin | undefined;
-  abstract processChildSessionBinding(id: string): { ref: string; producerId: string; sessionOwnerId?: string; runId?: string } | undefined;
-  abstract syncSubagentProcesses(activity: ExtensionRunActivity): void;
-  abstract replaceProcessesForToolCall(id: string, processes: readonly SessionProcessActivity[]): void;
   abstract activitySource(): ActivitySource;
-  abstract publishProcessesForToolCall(id: string): void;
   abstract persistVerifiedCustomEntry(options: { manager: SessionManager; describe: string; existing: () => "absent" | "matching" | "contradictory"; append: () => void }): void;
   abstract toolLabel(name: string): string | undefined;
   abstract publishSummary(): void;
@@ -70,7 +62,6 @@ export abstract class RunRuntime<FixedAt> {
     assistantResponseCompleted(id: string, completion: CanonicalAssistantCompletion, recovery: boolean, observed: boolean): Promise<void>;
   };
   abstract readonly ownedTurns: OwnedTurnOwner;
-  abstract readonly catalogHasActiveSubagents: boolean;
   abstract readonly isAgentAdmissionSettling: boolean;
   abstract administrativeDrainBlockers(): readonly { readonly category: string }[];
   abstract replaceRuntime(): Promise<void>;
@@ -110,9 +101,7 @@ export abstract class RunRuntime<FixedAt> {
   abstract publishConfiguration(): void;
   abstract releaseSettleWaiters(): void;
   abstract noteHomeIdle(): void;
-  abstract pendingBackgroundProcesses(): string[];
   abstract notificationTitle(): string;
-  abstract hasDetachedDashboardWork(): boolean;
   abstract hasLiveChildren(): boolean;
   abstract persistCanonicalCustomEntry(type: string, data: JsonValue, identity: string, work?: GatewayWorkHandle): Promise<void>;
   abstract readonly id: string;
@@ -129,8 +118,6 @@ export abstract class RunRuntime<FixedAt> {
     beforeRunAdmission(id: string): Promise<void>;
     workRegistry: GatewayWorkRegistry;
     extensionActivityRecency: OwnedTurnRuntime["dependencies"]["extensionActivityRecency"];
-    delegatedArtifactRoot?: string;
-    extensionArtifactWarning?: NonNullable<OwnedTurnRuntime["dependencies"]["extensionArtifactWarning"]>;
     markers: RunMarkerStore;
     modules: ModuleHost;
     sessionPresence(id: string, purpose: PresencePurpose): SessionPresence;

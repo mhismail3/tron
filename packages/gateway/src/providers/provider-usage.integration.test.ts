@@ -10,7 +10,6 @@ import { GatewayService, type ClientContext, type GatewayServiceDependencies } f
 import { AuthBroker } from "../admin/auth-broker.js";
 import { GlobalProviderResources } from "../admin/global-provider-resources.js";
 import { ModelQueueOwner } from "./model-queue.js";
-import { projectionSource } from "./model-queue-extension.js";
 import { createProviderModelRuntime } from "./provider-runtime.js";
 import { ProviderUsageOwner } from "./provider-usage.js";
 import { waitFor } from "../../test-support/wait-for.js";
@@ -440,8 +439,7 @@ describe("Antigravity usage from its provider extension", () => {
     await GlobalProviderResources.create({ cwd: root, agentDir, modelRuntime: runtime, auth, eventBus: events, log: () => {}, broadcast: () => {} });
     let clock = Date.parse("2026-11-25T00:30:00Z");
     const providerUsage = new ProviderUsageOwner({ now: () => clock, timeoutMs: 200, events });
-    const projectionPath = join(root, "state", "model-queue.json");
-    const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: providerUsage, queue: async () => ["antigravity-acp/gemini-4-neon"], projectionPath, now: () => clock });
+    const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: providerUsage, queue: async () => ["antigravity-acp/gemini-4-neon"], now: () => clock });
     const service = new GatewayService({ display: {} as never,
       config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: root },
       modelRuntime: runtime, broadcast: () => {}, providerUsage,
@@ -472,15 +470,6 @@ describe("Antigravity usage from its provider extension", () => {
       fivePercentRemaining = 0;
       clock += 61_000;
       expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 100%" }]);
-      await queue.publishProjection();
-      const child = projectionSource(projectionPath, () => clock);
-      expect(JSON.parse(await readFile(projectionPath, "utf8")).unavailable).toEqual({
-        "antigravity-acp/gemini-4-neon": { reason: "5h usage 100%", until: Date.parse("2026-11-25T05:27:00.000Z") } });
-      expect(await child.availability("subagent")).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 100%" }]);
-      const window = clock;
-      clock = Date.parse("2026-11-25T05:27:00.000Z");
-      expect(await child.availability("subagent")).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
-      clock = window;
 
       answering = false;
       clock += 61_000;
@@ -512,7 +501,6 @@ describe("Antigravity usage from its provider extension", () => {
       expect(await usable()).toBe(false);
       clock = resetsAt;
       expect(await usable()).toBe(true);
-      await queue.publishProjection();
     } finally {
       service.dispose();
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;

@@ -10,7 +10,7 @@ read-only browser and native live viewing, and nested-call presentation.
 `tron-display-extension.ts`, `display-contract.ts`, `display-artifact-store.ts`,
 `browser-live-view*.ts`, `browser-live-cdp.ts`, `browser-tool-reference.ts`,
 `native-live-view.ts`, `nested-presentation-extension.ts` and the capture/computer
-extensions, including `computer-contract.ts` and the child `computer-child.ts`. Native capture qualification: [native tool
+extensions, including `computer-contract.ts`. Native capture qualification: [native tool
 settlement](../../docs/native-tool-settlement.md).
 
 ## Contract
@@ -33,9 +33,7 @@ extension attribution consumes that scope without depending on the live-view reg
 **Computer descriptor.** `computer-module.ts` owns `tron-computer` metadata and
 its per-session extension. Availability remains Mac-only, sampled when the
 runtime requests its extension; session identity is read at each operation.
-Native subagent children get `computer` only when their own `tools` list names it
-(pi-subagents `toolNames` gate; its tests show a capability ceiling or exclusion
-never opts a child in). The module writes a 0600 scope module beside a private 0600
+Child tasks get `computer` only through their `tools` list (`inherit` copies the parent's active tools). The module writes a 0600 scope module beside a private 0600
 Unix socket in a 0700 `/tmp` directory; the child holds one lease connection
 authenticated by a per-session token, and the Gateway owns one `CuaComputerClient`
 per lease (its own Cua session and Locked use turn, sharing the module's console

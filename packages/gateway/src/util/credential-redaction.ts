@@ -26,3 +26,25 @@ export function redact(value: string): string {
     .replace(/\/Users\/[^\s'"]+/gu, "[USER_PATH]")
     .replace(/\/private\/var\/[^\s'"]+/gu, "[PRIVATE_PATH]");
 }
+
+export function redactProcessText(value: string): string {
+  const secretName = "(?:api[_-]?key|access[_-]?key|access[_-]?token|auth(?:orization)?[_-]?token|token|password|passwd|secret|client[_-]?secret|private[_-]?key|session[_-]?key|cookie)";
+  const quotedOrToken = "(?:\"[^\"]*\"|'[^']*'|[^\\s]+)";
+  const named = value
+    .replace(/(\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s]+)/gu, "$1[REDACTED]")
+    .replace(new RegExp(`(\\b${secretName}\\b\\s*[=:]\\s*)${quotedOrToken}`, "giu"), "$1[REDACTED]")
+    .replace(new RegExp(`(--${secretName})(?:=|\\s+)${quotedOrToken}`, "giu"), "$1=[REDACTED]")
+    .replace(new RegExp(`(["']${secretName}["']\\s*:\\s*["'])[^"']*(["'])`, "giu"), "$1[REDACTED]$2")
+    .replace(/(authorization\s*:\s*)[^\r\n]+/giu, "$1[REDACTED]")
+    .replace(/((?:-H|--header)\s+)(["']?)([^\r\n"']+)(["']?)/giu, (_match, flag: string, openQuote: string, header: string, closeQuote: string) => {
+      const separator = header.indexOf(":");
+      const name = separator >= 0 ? header.slice(0, separator + 1) : "Header:";
+      return `${flag}${openQuote}${name} [REDACTED]${closeQuote}`;
+    })
+    .replace(/((?:-b|--cookie|--cookie-jar|-u|--user|-p|--password)\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/giu, "$1[REDACTED]")
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|token|password|secret|signature)=)[^&#\s]+/giu, "$1[REDACTED]")
+    .replace(/:\/\/([^\s/:@]+):([^\s/@]+)@/gu, "://$1:[REDACTED]@");
+  const credentials = redactCredentials(named);
+  return credentials.replace(/\b[A-Za-z0-9_+/=-]{32,}\b/gu, (token) =>
+    /[A-Za-z]/u.test(token) && /\d/u.test(token) ? "[REDACTED]" : token);
+}

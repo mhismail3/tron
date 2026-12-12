@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentSessionEvent } from "../pi/coding-agent.js";
 import type { SessionOperationState } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
-import { redactProcessText } from "../projection/process-activity.js";
+import { redactProcessText } from "../../util/credential-redaction.js";
 import type { RunOperations } from "./run-operations.js";
 
 export class RunEventsOwner {

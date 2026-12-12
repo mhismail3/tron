@@ -52,8 +52,8 @@ const MANIFEST_KEYS = [
 ];
 const PAYLOAD_PI_CLI = "app/node_modules/.bin/pi";
 const PAYLOAD_PI_ALIAS_TARGET = "../../app/node_modules/.bin/pi";
-const PROTOCOL_VERSION = 19;
-const MIN_PROTOCOL_VERSION = 19;
+const PROTOCOL_VERSION = 20;
+const MIN_PROTOCOL_VERSION = 20;
 export const PINNED_XCODEGEN_VERSION = "2.45.3";
 export const PINNED_NPM_VERSION = "11.21.3";
 export const PINNED_NPM_TREE_SHA256 = "7cd1bb241d1892c857f8f2004c57e279d0e0abb1dc397c0aa2167a95b52b9ee7";
@@ -1201,47 +1201,6 @@ async function copyTrustedSourceScripts(sourceRoot, candidateRoot) {
     await cp(source, destination, { force: true, errorOnExist: false });
     const copied = await lstat(destination);
     if (!copied.isFile() || copied.isSymbolicLink()) throw new Error(`trusted source script copy is unsafe: ${destination}`);
-  }
-}
-
-async function stageSourceProvider(sourceRoot, candidateRoot) {
-  const gatewayRoot = join(sourceRoot, "packages", "gateway");
-  const appRoot = join(candidateRoot, "app");
-  const pinBytes = await readFile(join(gatewayRoot, "pi-subagents-pin.json"));
-  const pin = JSON.parse(pinBytes.toString("utf8"));
-  if (!pin || typeof pin !== "object" || Array.isArray(pin)) throw new Error("source pi-subagents pin is malformed");
-  const records = [];
-  for (const selection of [pin, pin.previous]) {
-    if (!selection) continue;
-    for (const [record, algorithm] of [
-      [selection.sourceArchive ?? (selection.path ? { path: selection.path, sha512: selection.sha512 } : undefined), selection.sourceArchive ? "sha256" : "sha512"],
-      [selection.lockfile, "sha256"], [selection.closure, "sha512"],
-    ]) {
-      if (!record) continue;
-      const parts = typeof record.path === "string" ? record.path.split("/") : [];
-      if (parts.length !== 2 || parts[0] !== "artifacts" || !validComponent(parts[1], 255) || typeof record[algorithm] !== "string") {
-        throw new Error("source pi-subagents artifact record must name artifacts/<file> with its digest");
-      }
-      records.push({ relative: record.path, digest: record[algorithm], algorithm });
-    }
-  }
-  await rm(join(appRoot, "artifacts"), { recursive: true, force: true });
-  if (records.length > 0) await mkdir(join(appRoot, "artifacts"), { recursive: true });
-  for (const { relative, digest, algorithm } of records) {
-    const source = join(gatewayRoot, relative);
-    const info = await lstat(source).catch(() => undefined);
-    if (!info?.isFile() || info.isSymbolicLink()) throw new Error(`source pi-subagents artifact is missing or unsafe: ${relative}`);
-    const bytes = await readFile(source);
-    if (createHash(algorithm).update(bytes).digest("hex") !== digest) throw new Error(`source pi-subagents artifact digest mismatch: ${relative}`);
-    await writeFile(join(appRoot, relative), bytes);
-  }
-  await writeFile(join(appRoot, "pi-subagents-pin.json"), pinBytes);
-  await mkdir(join(appRoot, "scripts"), { recursive: true });
-  for (const name of ["check-pi-subagents.mjs", "install-pi-subagents.mjs"]) {
-    const source = join(gatewayRoot, "scripts", name);
-    const info = await lstat(source).catch(() => undefined);
-    if (!info?.isFile() || info.isSymbolicLink()) throw new Error(`trusted provider script is missing or unsafe: ${source}`);
-    await cp(source, join(appRoot, "scripts", name), { force: true, errorOnExist: false });
   }
 }
 
@@ -2460,7 +2419,6 @@ export async function buildSourcePayload({ paths, config, candidateVersion, time
           throw new Error("source update changed the active product PushService.xcconfig");
         }
         await copyTrustedSourceScripts(config.sourceRoot, temporary);
-        await stageSourceProvider(config.sourceRoot, temporary);
         if (await gitRevision(config.sourceRoot) !== sourceRevision) {
           throw new Error("Gateway source revision changed during rebuild; retry from the current checkout");
         }

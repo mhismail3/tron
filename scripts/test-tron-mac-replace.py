@@ -229,7 +229,6 @@ class Fixture:
                            'EnvironmentVariables': {
                                'PATH': f'{self.node.parent}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': str(self.home),
                                'TRON_DATA_DIR': str(self.home / '.tron'), 'PI_CODING_AGENT_DIR': str(self.home / '.tron/agent'),
-                               'PI_SUBAGENTS_TEMP_ROOT': str(self.home / '.tron/state/subagents'),
                                'TRON_MACHINE_GROUP_ID': 'tron-mac-replace-e2e', 'TRON_GATEWAY_HOST': self.host,
                                'TRON_GATEWAY_PORT': str(self.port), 'TRON_GATEWAY_SUPERVISED': '1', 'TRON_GATEWAY_CHANNEL': 'stable',
                                'FIXTURE_ROOT': str(self.root), 'FIXTURE_NODE': str(self.node),
@@ -1078,7 +1077,7 @@ SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 
                  *SNAPSHOT_LEGACY_UNKNOWN)
 SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale',
                     'state/local-auth.json', 'cache/history.sqlite', 'state/payloads/stable/current.json',
-                    'state/command-receipts/receipt.json', 'cache/pi-subagents/1/extension.js', 'internal/run/ios-simulator.lease.lock',
+                    'state/command-receipts/receipt.json', 'internal/run/ios-simulator.lease.lock',
                     'internal/ios-test-lane/lease.lock', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa',
                     'workspace/tmp/task/scratch.txt')
 

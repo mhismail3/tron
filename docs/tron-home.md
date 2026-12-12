@@ -30,7 +30,7 @@ performs cleanup nor grants deletion authority. `not pruned` records an owner ga
 |---|---|
 | `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts, subagent definitions and profiles |
 | `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, delegated-run records, selected Gateway payloads, machine identity, Mac progress and private SSH identity |
-| `cache/` | network discovery, search/catalog indexes, managed pi-subagents installs and transform cache |
+| `cache/` | network discovery, search/catalog indexes |
 | `workspace/` | lazy task `tmp/`, indexed documents in `files/`, living owner collections in `state/`, and `builds/ios-ota/`; [workspace policy](../packages/gateway/docs/internal-workspace.md) |
 | `logs/` | bounded Gateway, Mac, launcher, deploy and diagnostic logs, each rotated by its writer |
 | `internal/` | existing host-wide simulator/device/coordination leases, not installation data |
@@ -90,7 +90,6 @@ unregistered-path credential copies rather than silently excluding or redacting 
 
 `workspace/state/x-library` belongs to its installed skill. The private iPhone-install
 feed remains conservatively keep until its owner enforces newest-three-per-app retention.
-Managed pi-subagents retention gaps are not deletion authority.
 
 ## Read-only audit
 
@@ -129,11 +128,6 @@ files `gateway`, `mac-terminal` and `ios-builds` when each is exactly
 `retired by layout 2; merge main`, after backing them up under
 `state/migrations/layout-markers/`; any other content stays. Its manifest stops reruns
 and records the restore command. `state/layout.json` stays as an inert, registered stamp.
-
-The `workflow-status-version` start-up migration, shipped with pi-subagents tron.30, stamps
-`lifecycleArtifactVersion: 3` on workflow `state/subagents/async-subagent-runs/*/status.json`
-files written before that release, after backing them up under
-`state/migrations/workflow-status-version/`; the Gateway admits only version 3 artifacts.
 
 ## Rules
 

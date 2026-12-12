@@ -26,10 +26,10 @@ export function audit(layers) {
       }
     }
   }
-  const budgets = { workerSystem: 11000, homeSystem: 8000, subagent: 6400 };
-  const comparisons = ["worker", "home", "subagent"].map(role => {
+  const budgets = { workerSystem: 11000, homeSystem: 8000 };
+  const comparisons = ["worker", "home"].map(role => {
     const tokens = sizes.filter(layer => layer.role === role).reduce((sum, layer) => sum + layer.tokens, 0);
-    const budget = role === "home" ? budgets.homeSystem : role === "worker" ? budgets.workerSystem : budgets.subagent;
+    const budget = role === "home" ? budgets.homeSystem : budgets.workerSystem;
     return { role, tokens, budget, over: tokens > budget, coverage: "partial source-rendered system layers; see unavailable" };
   });
   return { diagnostics, sizes, comparisons, budgets, unavailable: ["tool declarations", "installed skills", "global user rules", "workflow child prompts"], budgetPolicy: "byte/4 estimates; review signal, not a gate" };
@@ -40,16 +40,16 @@ export async function render() {
   const { createJiti } = require("jiti");
   const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
   const { tronContext } = await jiti.import(resolve(root, "packages/gateway/src/workspace/tron-core-extension.ts"));
-  const { tronCore, tronHandoff } = await jiti.import(resolve(root, "packages/gateway/src/kernel/host/tron-context.ts"));
+  const { tronCore } = await jiti.import(resolve(root, "packages/gateway/src/kernel/host/tron-context.ts"));
   const { homeSystemPrompt } = await jiti.import(resolve(root, "packages/gateway/src/modules/home/tron-home-extension.ts"));
   const { HOME_RULES_SEED, TASK_CONTRACT_SEED: worker } = await jiti.import(resolve(root, "packages/gateway/src/admin/home-rules-migration.ts"));
   const home = await homeSystemPrompt("", () => undefined, "user", async () => HOME_RULES_SEED);
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
-  const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "subagent", "display", "ask_user"])}`;
+  const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;
   const layers = [];
-  for (const role of ["chat", "worker", "subagent", "home"]) {
-    layers.push({ role, name: "core", text: role === "home" ? `${tronCore(workspace)}\n\n${home.instructions}` : role === "subagent" ? tronHandoff() : core, kind: "system", always: true });
+  for (const role of ["chat", "worker", "home"]) {
+    layers.push({ role, name: "core", text: role === "home" ? `${tronCore(workspace)}\n\n${home.instructions}` : core, kind: "system", always: true });
     if (["chat", "worker"].includes(role)) layers.push({ role, name: "project", text: project, kind: "rules", always: true });
     if (role === "worker") layers.push({ role, name: "worker-contract", text: worker, kind: "system", always: true });
   }

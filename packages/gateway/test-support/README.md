@@ -80,7 +80,7 @@ SIGKILL lands at an arbitrary point of a sharded catalog save.
 - **Two Vitest passes.** `vitest.config.ts` runs the parallel suite with at most four
   workers (shared-host bound, not test selection). `vitest.nested.config.ts` runs, one
   file at a time with its own hang bounds, the files that spawn nested Vitest or real
-  pi children or activate the real managed provider; its list is the only owner of
+  pi children; its list is the only owner of
   which files are nested.
 - **Fixture processes.** `fixture-process-owner.mjs` records spawned handles and
   groups, stops and joins them (TERM then one KILL) before roots are removed, and

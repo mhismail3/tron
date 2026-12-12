@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TaskStore, taskIntentDigest } from "../../../kernel/tasks/task-store.js";
 import { type TaskOperations, successorTaskId, TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../kernel/tasks/task-operations.js";
 import { HOME_RECENT_MARKER } from "../../../modules/home/home-recent-window.js";
@@ -18,13 +18,11 @@ import { EpisodicMemoryError } from "../../../errors.js";
 import { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 import { RunOperations } from "../../../kernel/run/run-operations.js";
 import { HOME_TASK_MARKER } from "../../../kernel/delegation/task-report.js";
-import { delegatedArtifactRoot } from "../../../kernel/delegation/delegated-provider.js";
 import { RunMarkerStore } from "../../../kernel/run/run-markers.js";
 import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegation/worker-control.js";
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
 import { OWNED_OPERATION_DEADLINE_MS, DelegationOperations } from "../../../kernel/delegation/delegation-operations.js";
 import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
-import { migrateSubagentRunTasks } from "../../../admin/subagent-run-tasks-migration.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayLogger } from "../../../transport/logger.js";
@@ -342,7 +340,7 @@ describe("Home task authorization RPC", () => {
 });
 
 async function firstHomeRequestTokens(prompt: string): Promise<number> {
-  const f = await fixture(undefined, false, 1_000_000);
+  const f = await fixture(false, 1_000_000);
   await releaseHome(f.registry);
   const home = await f.registry.acquire(f.home.sessionId);
   let tokens = 0;
@@ -362,7 +360,7 @@ const REFERENCE_INBOX_MARGIN = 5_800;
 describe("Home task bounded backlogs", () => {
   it("delivers a backlog across bounded activations exactly once in order without context-overflow", async () => {
     const window = await firstHomeRequestTokens("u".repeat(19000)) + Math.ceil(19000 / 4) + ONE_RESULT_MARGIN;
-    const f = await fixture(undefined, false, window);
+    const f = await fixture(false, window);
     await releaseHome(f.registry);
     const tasks = [];
     await homeOwnerOf(f.registry).pauseMemory();
@@ -459,7 +457,7 @@ describe("Home task bounded backlogs", () => {
 
   it("delivers a never-fit report by reference before its successor and reads immutable bounded pages", async () => {
     const window = await firstHomeRequestTokens("Review") + REFERENCE_INBOX_MARGIN;
-    const f = await fixture(undefined, false, window);
+    const f = await fixture(false, window);
     const owner = homeOwnerOf(f.registry);
     await releaseHome(f.registry);
     await owner.pauseMemory();
@@ -1409,8 +1407,6 @@ describe("Home task production dispatch", () => {
       terminalEvidence: { outcome: "unknown", reason: "settlement-failed", sessionId: run.sessionId, detail: "Canonical session changed during inspection" } });
     expect(task.terminalEvidence!.entryIds).toHaveLength(1);
     expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.transition", transition: "terminal", reason: "settlement-failed" }));
-    const status = await homeOwnerOf(f.registry).taskStatus(run.taskId);
-    expect(status).toMatchObject({ subagents: { started: 0, stoppedAtEnd: 0 }, subagentRuns: { total: 0, runs: [] } });
     await evictWorker(f, run.sessionId);
     await resumeInPlace(f, run.taskId, run.sessionId);
     evidence.push({ case: "usage-limit-settlement-failure", task, providers });
@@ -2044,38 +2040,8 @@ describe("Home task production dispatch", () => {
     evidence.push({ case: "explicit-permission-reconfirmation", refusedBefore: true, admittedAfter: true });
   }, 20_000);
 
-  it("refuses a same-named unmanaged subagent provider at the tool-call boundary", async () => {
-    const f = await fixture(true);
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("subagent", { agent: "worker", task: "work", async: true })], { stopReason: "toolUse" }), fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
-    const result = await (await dispatch(f)).completion;
-    expect(existsSync(join(f.cwd, "subagent-effect.json"))).toBe(false);
-    expect(result.terminalEvidence?.outcome).toBe("final");
-    expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.producer-refused", reason: "unverified-provider" }));
-    evidence.push({ case: "producer-subagent-unmanaged-provider", executed: false, injectedProducer: true });
-  }, 20_000);
-
-  it("refuses a same-named unmanaged bg_wait before it can install later work", async () => {
-    const f = await fixture(true);
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("bg_wait", { id: "run", nonBlocking: false })], { stopReason: "toolUse" }), fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
-    const result = await (await dispatch(f)).completion;
-    expect(existsSync(join(f.cwd, "wait-effect.json"))).toBe(false);
-    expect(result.terminalEvidence?.outcome).toBe("final");
-    expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.producer-refused", reason: "unverified-provider" }));
-    evidence.push({ case: "wait-unmanaged-provider", executed: false });
-  }, 20_000);
-
-  it("applies the same producer refusal to nested codemode calls", async () => {
-    const f = await fixture(true, true);
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code: 'await tools.subagent({agent:"worker",task:"work",async:false});' })], { stopReason: "toolUse" }), fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
-    const result = await (await dispatch(f)).completion;
-    expect(existsSync(join(f.cwd, "subagent-effect.json"))).toBe(false);
-    expect(result.terminalEvidence?.outcome).toBe("final");
-    expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.producer-refused", reason: "unverified-provider" }));
-    evidence.push({ case: "nested-producer-gate", executed: false });
-  }, 20_000);
-
   it("seals a nested report before codemode can start later effects", async () => {
-    const f = await fixture(undefined, true);
+    const f = await fixture(true);
     const later = join(f.cwd, "after-report.txt");
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code: `await tools.report({resultId:"nested-result",outcome:"final",text:"Verified",evidence:[]}); await tools.write({path:${JSON.stringify(later)},content:"forbidden"});` })], { stopReason: "toolUse" }), fauxAssistantMessage("must not continue")]);
     const result = await (await dispatch(f)).completion;
@@ -2092,15 +2058,6 @@ describe("Home task production dispatch", () => {
     expect(existsSync(join(f.cwd, "schedule-effect"))).toBe(false);
     expect(result.terminalEvidence?.outcome).toBe("final");
     evidence.push({ case: "schedule-gate", producerExecuted: false });
-  }, 20_000);
-
-  it("does not apply the task producer gate to ordinary async subagent calls", async () => {
-    const f = await fixture(true);
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("subagent", { agent: "worker", task: "work", async: true })], { stopReason: "toolUse" }), fauxAssistantMessage("ordinary completion")]);
-    const slot = await f.registry.create(f.cwd); await slot.prompt("ordinary delegation");
-    await waitFor(() => existsSync(join(f.cwd, "subagent-effect.json")), "ordinary async producer invocation");
-    await waitFor(() => slot.snapshot().configurationBlocker === null, "ordinary producer terminal");
-    evidence.push({ case: "ordinary-async-negative-control", admitted: true, injectedProducer: true });
   }, 20_000);
 
   it("keeps a failed worker admission from poisoning the unbound chat", async () => {
@@ -2196,101 +2153,6 @@ describe("Home task production dispatch", () => {
 });
 
 describe("Home task production dispatch", () => {
-  const retirement: { f?: Awaited<ReturnType<typeof fixture>>; slot?: Awaited<ReturnType<RuntimeRegistry["create"]>> } = {};
-  beforeEach(async () => {
-    const f = await fixture(false, false, undefined, true);
-    retirement.f = f;
-    const slot = await f.registry.create(f.cwd);
-    retirement.slot = slot;
-    f.faux.setResponses([fauxAssistantMessage("canonical session persisted")]);
-    await slot.prompt("establish the canonical session file");
-    await waitFor(() => !slot.isBusy, "canonical seed settles before the retirement race");
-  }, 60_000);
-
-  it.each(["after-dispose", "during-dispose"] as const)("does not let an ambient artifact read publish or persist at %s", async cut => {
-    const f = retirement.f!, slot = retirement.slot!;
-    const runId = "retired-ambient-run";
-    const toolCallId = "retired-ambient-call";
-    const asyncDir = join(delegatedArtifactRoot(f.tronHome), "async-subagent-runs", runId);
-    await mkdir(asyncDir, { recursive: true, mode: 0o700 });
-    slot.sessionManager.appendMessage({ role: "toolResult", toolCallId, toolName: "subagent",
-      content: [{ type: "text", text: "launched" }], details: { runId, asyncDir, mode: "single", state: "running" },
-      isError: false, timestamp: Date.now() });
-    const owner = slot.ownedTurns;
-    let observeRead!: () => void;
-    const readEntered = new Promise<void>(resolve => { observeRead = resolve; });
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const read = owner.artifacts.readExtensionStatusArtifactWithReplacementRetry.bind(owner.artifacts);
-    const held = vi.spyOn(owner.artifacts, "readExtensionStatusArtifactWithReplacementRetry").mockImplementation(async (...args) => {
-      const value = await read(...args);
-      observeRead();
-      await gate;
-      return value;
-    });
-    let refresh: Promise<unknown> | undefined;
-    let disposal: Promise<void> | undefined;
-    let observeShutdown!: () => void;
-    const shutdownEntered = new Promise<void>(resolve => { observeShutdown = resolve; });
-    let releaseShutdown!: () => void;
-    const shutdownGate = new Promise<void>(resolve => { releaseShutdown = resolve; });
-    const actualDispose = slot.runtime.dispose.bind(slot.runtime);
-    const shutdown = cut === "during-dispose" ? vi.spyOn(slot.runtime, "dispose").mockImplementation(async () => {
-      observeShutdown();
-      await shutdownGate;
-      await actualDispose();
-    }) : undefined;
-    try {
-      const now = Date.now();
-      await writeFile(join(asyncDir, "status.json"), JSON.stringify({ lifecycleArtifactVersion: 3,
-        runId, cwd: f.cwd, sessionId: slot.id, state: cut === "during-dispose" ? "running" : "completed", startedAt: now - 1_000,
-        lastUpdate: now, ...(cut === "after-dispose" ? { endedAt: now } : {}) }));
-      refresh = owner.discoverExtensionArtifact(asyncDir);
-      await awaitsWithin(readEntered, "actual ambient artifact read held before delivery");
-      disposal = slot.dispose();
-      if (cut === "during-dispose") {
-        await awaitsWithin(shutdownEntered, "real native disposal is awaiting physical SDK cleanup");
-        expect(slot.isDisposed).toBe(false);
-      } else await disposal;
-      const canonicalAtRetirement = await readFile(slot.sessionFile!, "utf8");
-      const eventCut = f.events.length;
-      release();
-      await refresh;
-      releaseShutdown();
-      await disposal;
-      await slot.runPersistence.waitForReceiptWrites();
-      expect(await readFile(slot.sessionFile!, "utf8")).toBe(canonicalAtRetirement);
-      expect(f.events.slice(eventCut).filter(event => event.topic === "session.extensionActivity")).toEqual([]);
-    } finally {
-      release();
-      releaseShutdown();
-      await refresh;
-      await disposal;
-      shutdown?.mockRestore();
-      held.mockRestore();
-      owner.retireArtifactWatches();
-    }
-  });
-
-});
-
-describe("Home task production dispatch", () => {
-  it("records unknown rather than final when tracked detached work outlives an explicit report", async () => {
-    const f = await fixture();
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    f.faux.setResponses([async () => { await gate; return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }); }]);
-    const run = await dispatch(f);
-    const slot = await f.registry.acquire(run.sessionId);
-    const tracked = vi.spyOn(slot, "catalogHasActiveSubagents", "get").mockReturnValue(true);
-    release();
-    const result = await run.completion;
-    tracked.mockRestore();
-    expect(result.terminalEvidence).toMatchObject({ outcome: "unknown", reason: "detached-work-outlived-task" });
-    expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.detached-work", taskHash: expect.any(String) }));
-    evidence.push({ case: "unknown-detached-backstop", injectedTracking: true, outcome: "unknown" });
-  }, 20_000);
-
   it("dispatches through Home's real delegate tool, not an unwired internal API", async () => {
     const f = await fixture();
     await releaseHome(f.registry);
@@ -2494,8 +2356,6 @@ describe("Home task production dispatch", () => {
     expect(await homeOwnerOf(registry).taskTool(f.home.sessionId, { action: "list" })).toMatchObject({ tasks: expect.arrayContaining([
       expect.objectContaining({ taskId: run.taskId, outcome: "unknown", failureCause: cause }),
     ]) });
-    expect(status.subagentRuns.total).toBe(0);
-    expect(status.ownerSettlement).toBeNull();
     const entries = await registry.readTaskEvidence(run.sessionId);
     const last = entries.find(entry => entry.id === result.terminalEvidence!.entryIds[0]) as any;
     expect(last.message).toMatchObject({ role: "assistant", stopReason: "error", errorMessage: error });
@@ -2508,7 +2368,7 @@ describe("Home task production dispatch", () => {
     expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.transition", transition: "terminal", failureCause: cause }));
     const restarted = await f.restart();
     expect((await homeOwnerOf(restarted).taskResult(run.taskId)).terminalEvidence).toEqual(result.terminalEvidence);
-    evidence.push({ case: `provider-failure-${cause}-cold-${cold}`, task: result, ownerSettlement: status.ownerSettlement });
+    evidence.push({ case: `provider-failure-${cause}-cold-${cold}`, task: result });
   }, 20_000);
 
   it.each(["progress", "final"] as const)("recovers a normal unreported reply with one report-only reminder: %s", async outcome => {
@@ -2820,74 +2680,6 @@ describe("Session child tasks", () => {
     await parent.abort().catch(() => {});
     await waitFor(async () => (await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle === "terminal", "parent stop stopped its child");
     expect(await childRecord(f, f.registry, parent.id, "a-2")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
-  });
-
-  it("migrates old subagent runs into settled, background, titled child records once, with a backup and no wake", async () => {
-    const f = await fixture();
-    const { parent, tasks } = await children(f);
-    await persisted(f, parent);
-    const earlier = await f.registry.create(f.cwd);
-    f.faux.setResponses([fauxAssistantMessage("titled answer")]);
-    await tasks.start(earlier.id, { taskId: "titled", intent: "Long brief\nmore", title: "Short\n  title", tools: "read-only" });
-    const parentFile = (await f.registry.sessionFile(parent.id))!;
-    const run = (directory: string) => join(directory, "producer-1", "run-0", "session.jsonl");
-    const lines = (id: string, at: string) => [
-      { type: "session", version: 3, id, timestamp: at, cwd: f.cwd },
-      { type: "message", id: "u1", parentId: null, timestamp: at, message: { role: "user", timestamp: 0,
-        content: [{ type: "text", text: "[Tron handoff]\nrules\n[/Tron handoff]\n\nTask: Review the old diff\nin detail" }] } },
-      { type: "message", id: "a1", parentId: "u1", timestamp: "2026-11-01T00:05:00.000Z", message: { role: "assistant", timestamp: 0,
-        content: [{ type: "text", text: "old answer" }], api: "faux", provider: "faux", model: "faux-1", stopReason: "stop",
-        usage: { input: 3, output: 5, cacheRead: 7, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } },
-    ].map(entry => JSON.stringify(entry)).join("\n") + "\n";
-    const childId = "01a00000-0000-7000-8000-00000000c0de";
-    const oldRun = run(parentFile.slice(0, -".jsonl".length));
-    const orphan = run(join(dirname(parentFile), "2026-11-01T00-00-00-000Z_orphan"));
-    const carriage = "01a00000-0000-7000-8000-0000000000cr";
-    for (const [path, id] of [[oldRun, childId], [orphan, "01a00000-0000-7000-8000-0000000000ff"],
-      [join(parentFile.slice(0, -".jsonl".length), "producer-2", "run-0", "session.jsonl"), carriage]] as const) {
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, id === carriage ? lines(id, "2026-11-02T00:00:00.000Z").replace("Review the old diff\\nin detail", "Bare\\rreturn") : lines(id, "2026-11-01T00:00:00.000Z"));
-    }
-    const before = await readFile(oldRun);
-    vi.stubEnv("PI_CODING_AGENT_DIR", f.agentDir);
-    const migrated = await migrateSubagentRunTasks(f.tronHome);
-    vi.unstubAllEnvs();
-    expect(migrated).toMatchObject({ backup: join(f.tronHome, "state/migrations/subagent-run-tasks"), files: 2,
-      counts: { converted: 2, existing: 0, unattributed: 1, unreadable: 0, failed: 0 } });
-    expect(existsSync(join(migrated!.backup, "manifest.json"))).toBe(true);
-    expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([earlier.id]);
-    const scopes = async () => JSON.parse(await readFile(join(f.tronHome, "state/session-tasks", parent.id, "tasks/authorization.json"), "utf8")).scopes;
-    expect(await scopes()).toEqual([]);
-    expect(await migrateSubagentRunTasks(f.tronHome)).toBeUndefined();
-    expect(await readFile(oldRun)).toEqual(before);
-    expect(existsSync(orphan)).toBe(true);
-    const cold = await f.restart();
-    const recovered = childTasksOf(cold);
-    expect(await recovered.recover()).toEqual({ parents: 2, refused: [] });
-    expect(await recovered.wait(parent.id, "all")).toEqual([]);
-    expect(wakes(await cold.acquire(parent.id), childId)).toBe(0);
-    expect((await cold.catalog("user")).sessions.map(session => session.id)).not.toContain(childId);
-    const service = new GatewayService({ display: displayOwnerOf(cold), sessions: cold, home: homeOwnerOf(cold),
-      tasks: new TaskOwners({ home: () => homeOwnerOf(cold).taskPort(), children: () => recovered, sessions: cold }),
-      receipts: new CommandReceiptStore(join(f.root, "migration-receipts")) } as unknown as GatewayServiceDependencies);
-    const rpc = async (method: string, params: Record<string, unknown>) => await service.invoke(maintainerPhone, method, params) as any;
-    const owner = `session:${parent.id}`;
-    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual([[carriage, "Bare return"], [childId, "Review the old diff"]]);
-    expect((await rpc("tasks.list", { owner: `session:${earlier.id}` })).items.map((item: any) => [item.taskId, item.title])).toEqual([["titled", "Short title"]]);
-    expect(await rpc("tasks.status", { owner, taskId: childId })).toMatchObject({ lifecycle: "terminal", operationId: null, sessionId: childId,
-      intent: { text: "Review the old diff\nin detail" }, terminalEvidence: { outcome: "final", reason: "last-message" },
-      spend: { inputTokens: 3, outputTokens: 5, cacheReadTokens: 7, cacheWriteTokens: 0 } });
-    expect(await rpc("tasks.report", { owner, taskId: childId })).toMatchObject({ settled: true, text: "old answer" });
-    expect((await rpc("tasks.transcript", { owner, taskId: childId })).text).toContain("old answer");
-    f.faux.setResponses([fauxAssistantMessage("after answer")]);
-    await recovered.start(parent.id, { taskId: "after", intent: "After the migration", tools: "read-only" });
-    expect(await scopes()).toHaveLength(1);
-    expect(spawnSync("/bin/sh", ["-c", migrated!.restore]).status).toBe(0);
-    const left = await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"));
-    expect(left.filter(name => name.includes(childId))).toEqual([]);
-    expect(left.filter(name => name.endsWith("-after.json"))).toHaveLength(1);
-    expect((await readdir(join(f.tronHome, "state/session-tasks", earlier.id, "tasks"))).filter(name => name.endsWith("-titled.json"))).toHaveLength(1);
-    expect(await scopes()).toHaveLength(1);
   });
 
   it("enforces the read-only tool list on calls the model makes anyway", async () => {

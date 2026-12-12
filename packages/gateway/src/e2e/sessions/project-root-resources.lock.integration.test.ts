@@ -71,7 +71,7 @@ describe("gateway/session-catalog project-root resources lock", () => {
     expect(packagesUntrusted.result).toMatchObject({ packages: [], resources: { extensions: [], prompts: [], skills: [], themes: [] } });
     const rootPackage = join(project, "vendor", "root-package");
     expect(packagesTrusted.result.packages).toEqual([{ filtered: false, installedPath: rootPackage, scope: "project", source: "../vendor/root-package",
-      provides: { commands: [], prompts: [], skills: [], subagents: [], themes: [], tools: ["root_package_tool"] } }]);
+      provides: { commands: [], prompts: [], skills: [], themes: [], tools: ["root_package_tool"] } }]);
     expect(packagesTrusted.result.resources.extensions.map((extension: { path: string }) => extension.path))
       .toEqual([join(project, ".pi", "extensions", "root-hooks.ts"), join(rootPackage, "extensions", "root-package.ts")]);
     const hooks = (response: { result?: any }) => response.result.extensions.map((extension: { name: string; scope: string; source: string; origin: string;

@@ -14,7 +14,7 @@ import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
 
-type HomeTaskToolRequest = { action: HomeTaskToolAction; taskId?: string; text?: string; title?: string; operationId?: string; subagentSessionId?: string; offset?: number; limit?: number; from?: string; to?: string };
+type HomeTaskToolRequest = { action: HomeTaskToolAction; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
 
 const taskIdField = (purpose: string) => Type.String({ minLength: 1, maxLength: 160, description: purpose });
 const HOME_TASK_TOOL_PARAMETERS = Type.Object({
@@ -23,7 +23,6 @@ const HOME_TASK_TOOL_PARAMETERS = Type.Object({
   title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "rename (required): the worker session's new title, at most 80 characters on one line." })),
   text: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "steer: the message for the running worker (required). interrupt: an optional message the worker reads after its interrupted call. resume: an optional instruction for the continued worker, up to 32768 bytes." })),
   operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional guard for steer, interrupt, stop and resume: the operationId you read from list or status. The call is refused if the worker's current operation differs. Omit it normally." })),
-  subagentSessionId: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "transcript: an owned subagent session ID listed by the worker transcript; omit for the worker itself." })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: "report/transcript: the UTF-8 byte offset to start at; default 0. Use the previous page's nextOffset." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "report/transcript: page size in bytes. list/metrics: number of tasks or lineages." })),
   from: Type.Optional(Type.String({ format: "date-time", description: "metrics: inclusive UTC root-delegation cutoff; default 72 hours before to." })),
@@ -61,7 +60,7 @@ export function admitHomeTaskToolRequest(value: unknown): HomeTaskToolRequest {
     throw new GatewayError("invalid_request", `task ${action}: "limit" lists 1 to 50 tasks, not ${String(input.limit)}.`);
   }
   const request: HomeTaskToolRequest = { action: action as HomeTaskToolAction };
-  for (const key of ["taskId", "text", "title", "operationId", "subagentSessionId", "offset", "limit", "from", "to"] as const) {
+  for (const key of ["taskId", "text", "title", "operationId", "offset", "limit", "from", "to"] as const) {
     if (input[key] !== undefined && input[key] !== null) (request as Record<string, unknown>)[key] = input[key];
   }
   return request;

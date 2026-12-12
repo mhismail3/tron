@@ -822,7 +822,6 @@ export class GatewayServer {
 
   rekeySession(previousSessionId: string, nextSessionId: string): void {
     if (previousSessionId === nextSessionId) return;
-    this.options.service.releaseSessionProcessTranscripts(previousSessionId);
     for (const connection of this.clients.values()) {
       const sourceSynchronization = connection.synchronizations.get(previousSessionId);
       const sourceToken = connection.subscriptionTokens.get(previousSessionId);
@@ -890,7 +889,6 @@ export class GatewayServer {
     connection.transcriptBases.delete(sessionId);
     this.clearRekeyedSessionIds(connection, sessionId);
     this.options.sessions.unsubscribe(connection.id, sessionId);
-    this.options.service.releaseSessionProcessTranscripts?.(sessionId, connection.id, token);
     return true;
   }
 
@@ -1717,7 +1715,6 @@ export class GatewayServer {
       connection.transcriptBases.delete(sessionId);
       clearRekeyedSessionIds(sessionId);
       this.options.sessions.unsubscribe(connection.id, sessionId);
-      this.options.service.releaseSessionProcessTranscripts?.(sessionId, connection.id, token);
       return true;
     };
     const revokePresentationOwners = (exceptSessionID: string): void => {

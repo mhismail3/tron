@@ -279,8 +279,7 @@ scripts/tron dev handoff     # maintainer only: tested Debug artifact → inacti
 ```
 
 Debug builds the selected worktree directly, runs the installed signed launcher with the `dev`
-selection and keeps `~/.tron-dev` (provider install in `~/.tron-dev/cache/pi-subagents/`,
-[Gateway install contract](../../gateway/docs/pi-sdk-maintenance.md#tron-owned-pi-subagents-build)). It is
+selection and keeps `~/.tron-dev`. It is
 loopback unless `--tailscale`; later commands inherit the recorded host and reject a conflict.
 A short atomic command lock fails concurrent commands closed; an orphan child with the exact
 recorded identity is stopped, a foreign listener never. Staging takes every Mach-O file under

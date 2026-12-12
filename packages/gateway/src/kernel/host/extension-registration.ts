@@ -5,10 +5,7 @@ import { adaptedExtensionEventHandler, adaptedToolDefinition, adaptMcpAuthComman
 import type { ExtensionOwner } from "../../protocol/types.js";
 import type { BrowserResultObservation } from "../projection/tool-result.js";
 
-export interface ManagedExtensionAdmission { admit(extensions: readonly Extension[]): void }
-
-export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation,
-  managed?: ManagedExtensionAdmission) => LoadExtensionsResult;
+export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation) => LoadExtensionsResult;
 
 type ExtensionHandlerList = Parameters<Extension["handlers"]["set"]>[1];
 type ExtensionShortcutKey = Parameters<Extension["shortcuts"]["set"]>[0];

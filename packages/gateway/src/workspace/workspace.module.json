@@ -4,7 +4,7 @@
     "**"
   ],
   "verify": [
-    "scripts/tron test gateway src/e2e/kernel/delegation/delegation.lock.integration.test.ts"
+    "scripts/tron test gateway src/workspace/tron-workspace.lock.integration.test.ts"
   ],
   "dependsOn": [
     "gateway/integrations-contract",

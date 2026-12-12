@@ -1,5 +1,4 @@
 import type { TaskWorkerControl, TaskControlRefusalReason, TaskWorkerDiagnostic } from "../delegation/worker-contract.js";
-import { settleTaskSubagents } from "../delegation/subagent-settlement.js";
 import { isUsageLimitError } from "../../util/upstream-error.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { AssistantMessage, ImageContent, ModelThinkingLevel } from "../pi/ai.js";
@@ -24,7 +23,6 @@ import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
 import type { FixedSetting, TaskModelQueues } from "../settings/tool-contract.js";
-import { HOME_TASK_SUBAGENTS, HOME_TASK_STATUS_RUN_LIMIT, homeTaskSubagentLaunches, homeTaskSubagentsProjection, parseHomeTaskSubagentsEntry, type HomeTaskSubagentRuns, type HomeTaskSubagents } from "../delegation/task-subagents.js";
 import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, HomeTaskSummary, HomeTaskWaitFor } from "../../protocol/types.js";
 import { basename } from "node:path";
 import { TRON_ASK_USER_INTERRUPTED } from "../../extensions/tron-ask-user-contract.js";
@@ -50,8 +48,6 @@ export type TaskDiagnostic =
   | TaskWorkerDiagnostic
   | TaskAuthorizationDiagnostic
   | TaskStoreDiagnostic
-  | { event: "home.task.detached-work"; taskHash: string; operationHash: string; reason: "detached-work-outlived-task" }
-  | { event: "home.task.subagents"; taskHash: string; operationHash: string; started: number; stoppedAtEnd: number | null; noticesUndelivered: number }
   | { event: "home.task.transition"; taskHash: string; revision: number; transition: TaskRecord["lifecycle"]; reason: string; operationHash: string | null; errorCode?: string; failureCause?: TaskFailureCause }
   | { event: "home.task.history-summary"; taskHash: string; counts: { lineages: number; operations: number; resumes: number; complete: number; rootCreatedAtMs: number } }
   | { event: "home.task.checkin"; taskHash: string; operationHash: string; revision: number }
@@ -82,11 +78,7 @@ export interface TaskDispatchRequest extends TaskWorkerChoice {
   provenance?: { model: Pick<FixedSetting, "via" | "reason">; thinking: Pick<FixedSetting, "via" | "reason"> };
   modelQueues?: TaskModelQueues;
 }
-export interface TaskOwnerSettlement {
-  taskId: string; sessionId: string; operationId: string;
-  markerEntryId: string; terminalEntryId: string; settlementEntryId: string; stoppedAtEnd: number;
-}
-type TaskStatus<P extends TaskParent> = Omit<TaskRecord<P>, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null; subagents: HomeTaskSubagents; subagentRuns: HomeTaskSubagentRuns; ownerSettlement: TaskOwnerSettlement | null };
+type TaskStatus<P extends TaskParent> = Omit<TaskRecord<P>, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null };
 export interface TaskControlRow {
   taskId: string;
   title: string;
@@ -289,7 +281,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     let reason = reasons.none;
     let failureCause: TaskFailureCause | undefined;
     let evidenceRead = false;
-    let detached = false;
     if (task.lifecycle === "active" && task.sessionId && task.operationId) {
       try {
         const entries = await this.sessions.readTaskEvidence(task.sessionId);
@@ -303,10 +294,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         entryIds = entryId ? [entryId] : last ? [last.id] : [];
         if (report) reason = reasons.report;
         else failureCause = providerFailure(last?.type === "message" && last.message.role === "assistant" ? last.message : undefined);
-        const asyncDirs = homeTaskSubagentLaunches(runEntries).flatMap(launch => launch.asyncDir ? [launch.asyncDir] : []);
-        homeTaskSubagentsProjection(entries, task.operationId);
-        detached = (await this.sessions.delegation.liveSubagentRuns(asyncDirs)).length > 0;
-        if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(task.taskId), operationHash: hash(task.operationId), reason: "detached-work-outlived-task" });
         evidenceRead = true;
       } catch (error) {
         if (error instanceof TaskStoreError) throw error;
@@ -315,11 +302,11 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     }
     const final = await this.store.update(task.taskId, current => {
       if (current.lifecycle === "terminal" || current.operationId !== task.operationId) throw new GatewayError("conflict", "Task settled or changed during reconciliation");
-      const stopped = evidenceRead && !report && !detached && current.stopIntent !== null;
-      const settledReason = detached ? "detached-work-outlived-task" : stopped ? "task-stop" : reason;
+      const stopped = evidenceRead && !report && current.stopIntent !== null;
+      const settledReason = stopped ? "task-stop" : reason;
       return { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current),
         reportRef: report && entryId ? { resultId: report.resultId, sessionId: task.sessionId!, entryId, digest: reportDigest(report) } : null,
-        terminalEvidence: { outcome: detached ? "unknown" : stopped ? "interrupted" : report?.outcome ?? "unknown", sessionId: task.sessionId, entryIds,
+        terminalEvidence: { outcome: stopped ? "interrupted" : report?.outcome ?? "unknown", sessionId: task.sessionId, entryIds,
           reason: settledReason, ...(!stopped && failureCause ? { failureCause } : {}), ...(detail ? { detail: [...detail].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } : {}) } };
     });
     this.transition(final, final.terminalEvidence!.reason);
@@ -647,7 +634,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         try { await reports.joinStop(); } catch { reportStopFailed = true; }
         await slot.dependencies.stopChildren?.(slot.id).catch((error: unknown) => slot.emit("session.diagnostic", {
           code: "child-stop-failed", message: error instanceof Error ? error.message : String(error) }));
-        const settled = await settleTaskSubagents(slot, operationId, deadline!.signal);
         await this.commands.settle(slot.id, active.taskId);
         const cut = await this.sessions.readLiveTaskEvidence(slot.id, operationId);
         const entries = cut.state === "present" ? cut.branch : [];
@@ -658,7 +644,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         const lastMessage = last?.type === "message" && last.message.role === "assistant" ? last.message : undefined;
         const failureCause = report ? undefined : providerFailure(lastMessage);
         const deadlineStopped = outcome.state === "deadline-stopped";
-        const detached = slot.catalogHasActiveSubagents;
         const spend = taskSpend(runEntries);
         const interruption = outcome.state !== "terminal" || outcome.terminal.lifecycle !== "interrupted" ? undefined
           : runEntries.find(entry => {
@@ -670,23 +655,20 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         const interrupted = interruption !== undefined || (outcome.state === "terminal" && outcome.terminal.errorCode === TASK_STOP_WAITING);
         const lastMessageResult = child && lastMessage?.stopReason === "stop";
         const stoppedBeforeConversation = cut.state === "absent";
-        if (stoppedBeforeConversation && (!cut.operationSettled || !(await this.store.read(active.taskId))?.stopIntent || deadlineStopFailed || reportStopFailed || detached)) {
+        if (stoppedBeforeConversation && (!cut.operationSettled || !(await this.store.read(active.taskId))?.stopIntent || deadlineStopFailed || reportStopFailed)) {
           throw new GatewayError("conflict", "Task canonical evidence is unavailable");
         }
-        const wait = !report && !stoppedBeforeConversation && !detached && !deadlineStopFailed && !reportStopFailed ? reports.waiting : undefined;
+        const wait = !report && !stoppedBeforeConversation && !deadlineStopFailed && !reportStopFailed ? reports.waiting : undefined;
         const final = await this.store.update(active.taskId, current => wait ? { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current), reportRef: null,
           terminalEvidence: { outcome: "needs-input", sessionId: slot.id, entryIds: last ? [last.id] : [],
             reason: current.stopIntent ? "wait-stopped" : deadlineStopped ? "wait-deadline" : !this.sessions.administrativeWorkRegistry.isAdmissionOpen ? "wait-drained" : "wait-ended",
             detail: [...`Waiting for ${homeTaskWaitText(wait)}`].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } } : { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current),
           reportRef: report && evidence ? { resultId: report.resultId, sessionId: slot.id, entryId: evidence.entryId, digest: reportDigest(report) } : null,
-          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : lastMessageResult ? "final" : "unknown",
+          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : lastMessageResult ? "final" : "unknown",
             sessionId: slot.id, entryIds: evidence ? [evidence.entryId] : [...(interruption ? [interruption.id] : []), ...(last ? [last.id] : [])],
-            reason: stoppedBeforeConversation ? "stopped-before-conversation" : detached ? "detached-work-outlived-task" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : lastMessageResult ? "last-message" : "no-report",
+            reason: stoppedBeforeConversation ? "stopped-before-conversation" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : lastMessageResult ? "last-message" : "no-report",
             ...(failureCause && !current.stopIntent ? { failureCause } : {}) } });
         this.transition(final, final.terminalEvidence!.reason);
-        if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(final.taskId), operationHash: hash(operationId), reason: "detached-work-outlived-task" });
-        const subagents = cut.state === "present" ? homeTaskSubagentsProjection(entries, operationId) : { started: 0, stoppedAtEnd: 0 };
-        this.diagnostic?.({ event: "home.task.subagents", taskHash: hash(final.taskId), operationHash: hash(operationId), started: subagents.started, stoppedAtEnd: subagents.stoppedAtEnd, noticesUndelivered: settled.noticesUndelivered });
         const spendReference = `${hash(final.taskId)}:${final.revision}`;
         this.diagnostic?.({ event: "home.task.spend", taskHash: hash(final.taskId), spendReference, ...spendCounters(spend) });
         if (outcome.state === "deadline-stopped" || outcome.state === "deadline-stop-failed") this.diagnostic?.({ event: "home.task.runaway-stop", taskHash: hash(final.taskId),
@@ -1081,8 +1063,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   async status(taskId: string): Promise<TaskStatus<P>> {
     const task = await this.result(taskId);
     const workerModel = task.sessionId ? await this.sessions.taskWorkerModel(task.sessionId) ?? null : null;
-    const status = { ...task, checkins: currentCheckins(task), ...await this.display(task), workerModel, subagents: await this.subagents(task),
-      subagentRuns: await this.liveSubagentRuns(task), ownerSettlement: await this.ownerSettlement(task) };
+    const status = { ...task, checkins: currentCheckins(task), ...await this.display(task), workerModel };
     if (task.lifecycle === "terminal" && task.terminalEvidence?.reason === "no-report") {
       const current = await this.store.read(taskId);
       if (!current || current.taskId !== task.taskId || current.sessionId !== task.sessionId
@@ -1092,51 +1073,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       }
     }
     return status;
-  }
-
-  private async ownerSettlement(task: TaskRecord<P>): Promise<TaskOwnerSettlement | null> {
-    if (task.lifecycle !== "terminal" || task.terminalEvidence?.outcome !== "unknown"
-      || task.terminalEvidence.reason !== "no-report" || !task.sessionId || !task.operationId
-      || task.terminalEvidence.sessionId !== task.sessionId) return null;
-    try {
-      const entries = await this.sessions.readTaskEvidence(task.sessionId, { appendStable: true });
-      const span = homeTaskOperationSpan(entries, task.operationId);
-      if (span.index < 0) return null;
-      const operation = [entries[span.index]!, ...span.run];
-      const markers = operation.filter(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER);
-      const terminals = operation.filter(entry => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
-        && (entry.data as { receiptKind?: unknown } | null)?.receiptKind === "terminal");
-      const settlements = operation.filter(entry => entry.type === "custom" && entry.customType === HOME_TASK_SUBAGENTS);
-      if (markers.length !== 1 || terminals.length !== 1 || settlements.length !== 1) return null;
-      const marker = markers[0]!, terminal = terminals[0]!, settlement = settlements[0]!;
-      if (marker.type !== "custom" || terminal.type !== "custom" || settlement.type !== "custom") return null;
-      await this.validateMarkerEvidence(task.sessionId, marker.data);
-      const binding = marker.data as { taskId: string; operationId: string } & Record<string, unknown>;
-      if (binding.taskId !== task.taskId || binding.operationId !== task.operationId || !sameWorkerParent(task, binding)) return null;
-      const receipt = parseInvocationReceipt(terminal.data);
-      if (!receipt || receipt.receiptKind !== "terminal" || receipt.operationId !== task.operationId
-        || receipt.sessionId !== task.sessionId || receipt.source !== "plain" || receipt.lifecycle === "outcomeUnknown"
-        || receipt.receiptId !== `terminal:${receipt.invocationId}` || receipt.origin?.kind !== "gateway"
-        || receipt.origin.ownerId !== task.taskId || receipt.origin.confidence !== "boundary") return null;
-      const starts = operation.filter(entry => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
-        && (entry.data as { receiptKind?: unknown } | null)?.receiptKind === "start");
-      if (starts.length !== 1 || starts[0]?.type !== "custom") return null;
-      const start = parseInvocationReceipt(starts[0].data);
-      if (!start || start.receiptKind !== "start" || start.invocationId !== receipt.invocationId
-        || start.operationId !== task.operationId || start.sessionId !== task.sessionId || start.source !== "plain"
-        || start.origin.kind !== receipt.origin.kind || start.origin.ownerId !== receipt.origin.ownerId
-        || start.origin.confidence !== receipt.origin.confidence || start.origin.title !== receipt.origin.title) return null;
-      const fact = parseHomeTaskSubagentsEntry(settlement.data, task.operationId);
-      if (fact.stoppedAtEnd === null || entries.indexOf(marker) >= entries.indexOf(terminal)
-        || entries.indexOf(starts[0]) >= entries.indexOf(terminal) || entries.indexOf(terminal) >= entries.indexOf(settlement)
-        || operation.at(-1)?.id !== settlement.id) return null;
-      const counts = homeTaskSubagentsProjection(entries, task.operationId);
-      if (fact.stoppedAtEnd > counts.started) return null;
-      return { taskId: task.taskId, sessionId: task.sessionId, operationId: task.operationId,
-        markerEntryId: marker.id, terminalEntryId: terminal.id, settlementEntryId: settlement.id, stoppedAtEnd: fact.stoppedAtEnd };
-    } catch {
-      return null;
-    }
   }
 
   async list(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal): Promise<HomeTaskPage> {
@@ -1190,22 +1126,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   async display(task: TaskRecord<P>): Promise<HomeTaskDisplay> {
     const title = task.title ?? homeTaskTitle(task.intent.text, task.sessionId ? await this.sessions.taskWorkerName(task.sessionId) : undefined);
     return { title, project: basename(task.target) };
-  }
-
-  async liveSubagentRuns(task: TaskRecord<P>): Promise<HomeTaskSubagentRuns> {
-    if (task.lifecycle !== "active" || !task.sessionId) return { total: 0, runs: [] };
-    const runs = await (await this.sessions.acquire(task.sessionId)).ownedTurns.liveSubagentRuns();
-    const newestFirst = [...runs].sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
-    return { total: runs.length, runs: newestFirst.slice(0, HOME_TASK_STATUS_RUN_LIMIT) };
-  }
-
-  async subagents(task: TaskRecord<P>): Promise<HomeTaskSubagents> {
-    if (task.sessionId && task.operationId) {
-      const sessionId = task.sessionId;
-      const operationId = task.operationId;
-      return homeTaskSubagentsProjection(await this.sessions.readTaskWorkerEntries(sessionId), operationId);
-    }
-    return { started: 0, stoppedAtEnd: 0 };
   }
 
   async resultText(task: TaskRecord<P>): Promise<string> {

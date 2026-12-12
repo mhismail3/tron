@@ -255,7 +255,7 @@ describe("home-profile-partition", () => {
   let knowledge: ProfileStore | undefined;
   afterEach(async () => { vi.restoreAllMocks(); knowledge = undefined; await disposeFixtures(); });
   async function setup(mode: "v2" | "prior" = "v2") {
-    const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+    const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
     let resource = f.registry.moduleHost.contract(workspaceModule);
     knowledge = new ProfileStore(resource);
     const profile = new HomeProfileItems(() => knowledge), originals: ProfileNoteRecord[] = [];

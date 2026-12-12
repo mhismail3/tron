@@ -18,7 +18,7 @@ the Gateway logger drops it.
 | Level | Meaning | Persisted | Examples |
 | --- | --- | --- | --- |
 | error | Something failed that a user sees, work was lost, or an invariant broke. Someone should look | Yes | `gateway.fatal-startup`, `gateway.shutdown-failed`, `gateway.stop-drain.failed`, `process.uncaught-exception`, `connection.write-error`, `launcher.candidate-rolled-back` |
-| warning | Degraded or abnormal but handled: retries, fallbacks, bounds hit, slow operations over a named threshold, notable rejections | Yes | `gateway.event-loop-delay`, `connection.superseded`, `gateway.restart-drain.stalled`, `extension.artifact-rejected` |
+| warning | Degraded or abnormal but handled: retries, fallbacks, bounds hit, slow operations over a named threshold, notable rejections | Yes | `gateway.event-loop-delay`, `connection.superseded`, `gateway.restart-drain.stalled` |
 | info | Lifecycle and state transitions, one line per boundary; enough to reconstruct a timeline | Yes | `gateway.started`, `connection.opened` for a paired device, `session.compaction.completed`, `deploy.ready`, drain progress |
 | debug | Per-request detail useful only while diagnosing | No, dropped | fast successful `rpc.completed` with its stage breakdown, connection open and close for the Mac app's local probes |
 
@@ -128,6 +128,6 @@ has one:
 | --- | --- |
 | Gateway process lifecycle, `client` | [gateway/foundation](../src/README.md#signals) |
 | Session catalog, search, delegation and extension activity | [gateway/run](../src/sessions/README.md#signals) |
-| Pi SDK and managed-provider updater scripts | [Gateway package](../README.md#signals) |
+| Pi SDK updater scripts | [Gateway package](../README.md#signals) |
 | Mac app, launcher, payload build, deploy and Mac replacement | [Mac package](../../mac-app/README.md#signals) |
 | iOS test tooling (`scripts/`) | [iOS package](../../ios-app/README.md#signals) |

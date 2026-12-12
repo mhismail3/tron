@@ -1,10 +1,8 @@
 [
   {"id": "budget-task"},
   {"id": "layout-markers"},
-  {"id": "workflow-status-version"},
   {"id": "decisions-v1"},
   {"id": "decision-patterns"},
   {"id": "home-summary-memory"},
-  {"id": "home-rules"},
-  {"id": "subagent-run-tasks"}
+  {"id": "home-rules"}
 ]

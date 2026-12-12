@@ -163,7 +163,7 @@ struct InboundEventPresentation: Equatable {
             (self.title, detail, icon, tone, sheetTitle) = ("Decision · \(title)", "Expired", "clock.badge.xmark", .neutral, "Decision expired")
         case let .decisionAsk(_, title, _, _, _, _)?:
             (self.title, detail, icon, tone, sheetTitle) = ("Decision for Home · \(title)", "Asked", "questionmark.bubble.fill", .accent, "Decision for Home")
-        case let .taskResult(_, title, outcome, reported, _, durationMs, _, _)?:
+        case let .taskResult(_, title, outcome, reported, _, durationMs, _)?:
             duration = durationMs
             (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.worker.label) · \(title)", Self.outcome(outcome, reported: reported),
                                                             "arrow.down.message.fill", .worker, "Worker result")
@@ -185,7 +185,7 @@ struct InboundEventPresentation: Equatable {
         case let .modelsExhausted(role, _)?:
             (self.title, detail, icon, tone, sheetTitle) = ("Models unavailable", ComposerResourceNameFormatter.friendly(role), "exclamationmark.triangle.fill",
                                                             .error, "Models unavailable")
-        default:
+        case nil:
             (self.title, detail, icon, tone, sheetTitle) = (InboundProducerPresentationPolicy.compactTitle(for: item.semantic?.origin), nil,
                                                             "arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind),
                                                             "Context details")

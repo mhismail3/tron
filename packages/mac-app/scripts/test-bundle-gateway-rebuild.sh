@@ -24,9 +24,6 @@ source "$REPO_ROOT/config/ci-toolchain.env"
 mkdir -p "$RESULTS_DIR"
 : > "$LOG"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tron-bundle-rebuild.XXXXXX")"
-INSTALLER_SOURCE="$GATEWAY_DIR/scripts/install-pi-subagents.mjs"
-cp -p "$INSTALLER_SOURCE" "$TMP/install-pi-subagents.mjs"
-installer_dirty=0
 tampered=0
 restore_runtime() {
     chmod u+w "$PAYLOAD_DIR/runtime"
@@ -45,7 +42,6 @@ restore_runtime() {
 }
 restore() {
     local status=$?
-    if ((installer_dirty)); then cp -p "$TMP/install-pi-subagents.mjs" "$INSTALLER_SOURCE"; fi
     if ((tampered)); then restore_runtime; fi
     find "$TMP" -type d -exec chmod u+w {} +
     rm -rf "$TMP"
@@ -180,23 +176,6 @@ cat "$TMP/verify-without-source-node.log" >> "$LOG"
 if grep -Eq 'installing locked gateway dependencies|downloading pinned Node' "$TMP/verify-without-source-node.log"; then
     fail "read-only verification attempted an install or download"
 fi
-
-step "Mac verification refuses a receipt after its copied provider installer is reverted"
-chmod u+w "$INSTALLER_SOURCE"
-printf '\n// temporary receipt regression\n' >> "$INSTALLER_SOURCE"
-installer_dirty=1
-bundle --skip-install --skip-download || fail "dirty provider-helper build failed"
-dirty_payload_snapshot="$(snapshot)"
-cp -p "$TMP/install-pi-subagents.mjs" "$INSTALLER_SOURCE"
-installer_dirty=0
-set +e
-"$SCRIPT_DIR/bundle-gateway.sh" --verify-only >"$TMP/reverted-provider-input.log" 2>&1
-stale_receipt_status=$?
-set -e
-cat "$TMP/reverted-provider-input.log" >> "$LOG"
-[[ "$stale_receipt_status" -eq 78 ]] || fail "Mac verification accepted a receipt from a reverted provider helper (status $stale_receipt_status)"
-grep -q 'build-input receipt does not match current build inputs' "$TMP/reverted-provider-input.log" || fail "stale receipt refusal did not name changed provider build inputs"
-[[ "$(snapshot)" == "$dirty_payload_snapshot" ]] || fail "read-only stale receipt verification changed the published payload"
 
 if ((gnu_shadow)); then
     step "repeat publication and refusal controls with real GNU find/stat shadowing macOS tools"

@@ -51,7 +51,7 @@ operation and every owned process settle; otherwise it returns an error. The sam
 owner enforces `bash`'s `timeout` (Pi's message and partial output; the group is
 killed even after the shell exits). After shell exit a call keeps reading while the
 pipe is busy but settles after 100 ms of silence, and at most two seconds after a
-termination request. Detached subagents are not Stop's.
+termination request.
 
 Stop is per invocation: the stopped message carries Pi's `aborted` reason so
 extensions decide whether to continue; Tron never disables continuation. Queued

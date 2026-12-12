@@ -1,19 +1,13 @@
 import { isUserBrowserPackage, BROWSER_DECLARATION_MESSAGE } from "../kernel/pi/packages.js";
-import { isManagedSubagentExtension, isUserSubagentsPackage, IGNORED_SUBAGENTS_MESSAGE, MANAGED_SUBAGENTS_SOURCE, type ManagedSubagents } from "../kernel/delegation/managed-subagents.js";
 import { readFile, stat } from "node:fs/promises";
-import { basename, dirname, join, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import semver from "semver";
 import type {
   Extension,
   ResolvedPaths,
   ResolvedResource,
-  SettingsManager,
 } from "../kernel/pi/coding-agent.js";
 import type { PackageProvides, PackageConflict, PackageNodeRequirement } from "../protocol/types.js";
-import {
-  loadSubagentCatalog,
-  type AvailableSubagent,
-} from "../kernel/delegation/subagent-catalog.js";
 import {
   loadSessionFreeExtensions,
   type SessionFreeExtensionLoad,
@@ -82,7 +76,7 @@ function boundedNames(names: Iterable<string>): string[] {
 }
 
 function isPackageOwned(sourceInfo: { source: string; scope: string; origin: string }, pkg: InstalledPackage): boolean {
-  return sourceInfo.source === pkg.source && (pkg.source === MANAGED_SUBAGENTS_SOURCE || sourceInfo.origin === "package" && sourceInfo.scope === pkg.scope);
+  return sourceInfo.source === pkg.source && sourceInfo.origin === "package" && sourceInfo.scope === pkg.scope;
 }
 
 function resourceNames(kind: ResourceKind, resources: ResolvedResource[], pkg: InstalledPackage): string[] {
@@ -92,37 +86,26 @@ function resourceNames(kind: ResourceKind, resources: ResolvedResource[], pkg: I
 }
 
 function extensionNames(extensions: Extension[], pkg: InstalledPackage): Pick<PackageProvides, "tools" | "commands"> {
-  const owned = extensions.filter((extension) => isPackageOwned(extension.sourceInfo, pkg)
-    || pkg.source === MANAGED_SUBAGENTS_SOURCE && isManagedSubagentExtension(extension));
+  const owned = extensions.filter((extension) => isPackageOwned(extension.sourceInfo, pkg));
   return {
     tools: boundedNames(owned.flatMap((extension) => [...extension.tools.keys()])),
     commands: boundedNames(owned.flatMap((extension) => [...extension.commands.keys()])),
   };
 }
 
-function subagentNames(subagents: AvailableSubagent[], pkg: InstalledPackage): string[] {
-  if (pkg.installedPath === undefined) return [];
-  const prefix = pkg.installedPath.endsWith(sep) ? pkg.installedPath : `${pkg.installedPath}${sep}`;
-  return boundedNames(subagents
-    .filter((subagent) => subagent.filePath?.startsWith(prefix) === true)
-    .map((subagent) => subagent.name));
-}
-
 interface PackageProvidesInput {
   pkg: InstalledPackage;
   resources: ResolvedPaths;
   extensions: Extension[];
-  subagents: AvailableSubagent[];
 }
 
 function packageProvides(input: PackageProvidesInput): PackageProvides {
-  const { pkg, resources, extensions, subagents } = input;
+  const { pkg, resources, extensions } = input;
   const registered = extensionNames(extensions, pkg);
   return {
     skills: resourceNames("skills", resources.skills, pkg),
     prompts: resourceNames("prompts", resources.prompts, pkg),
     themes: resourceNames("themes", resources.themes, pkg),
-    subagents: subagentNames(subagents, pkg),
     tools: registered.tools,
     commands: registered.commands,
   };
@@ -130,15 +113,11 @@ function packageProvides(input: PackageProvidesInput): PackageProvides {
 
 interface PackageProvidesRequest {
   agentDir: string;
-  managedSubagents?: ManagedSubagents;
   trust: TrustService;
   cwd: string;
-  projectDir: string;
-  settingsManager: SettingsManager;
   packages: InstalledPackage[];
   resources: ResolvedPaths;
   loadExtensions?: (agentDir: string, trust: TrustService, cwd?: string) => Promise<SessionFreeExtensionLoad>;
-  loadDiscovery?: (packageRoot: string) => Promise<unknown>;
 }
 
 interface PackageProvidesResult {
@@ -150,14 +129,7 @@ interface PackageProvidesResult {
 export async function loadPackageProvides(request: PackageProvidesRequest): Promise<PackageProvidesResult> {
   const diagnostics: string[] = [];
   let extensions: Extension[] = [];
-  let resources = request.resources;
-  if (request.managedSubagents) {
-    try {
-      const managed = await request.managedSubagents.resources();
-      resources = { extensions: [...resources.extensions, ...managed.extensions], skills: [...resources.skills, ...managed.skills],
-        prompts: [...resources.prompts, ...managed.prompts], themes: resources.themes };
-    } catch (error) { diagnostics.push(`managed resources are unavailable: ${errorText(error)}`); }
-  }
+  const resources = request.resources;
   try {
     const loaded = await (request.loadExtensions ?? loadSessionFreeExtensions)(
       request.agentDir,
@@ -171,36 +143,21 @@ export async function loadPackageProvides(request: PackageProvidesRequest): Prom
   } catch (error) {
     diagnostics.push(`tools and commands are unavailable: ${errorText(error)}`);
   }
-  const catalog = await loadSubagentCatalog({
-    agentDir: request.agentDir,
-    cwd: request.projectDir,
-    settingsManager: request.settingsManager,
-    ...(request.managedSubagents ? { managedSubagents: request.managedSubagents } : {}),
-    ...(request.loadDiscovery ? { loadDiscovery: request.loadDiscovery } : {}),
-  });
-  if (catalog.diagnostic) diagnostics.push(catalog.diagnostic);
   return {
     resources,
-    entries: await Promise.all([...request.packages, ...managedPackage(request)].map(async (pkg) => {
+    entries: await Promise.all(request.packages.map(async (pkg) => {
       const nodeRequirement = await packageNodeRequirement(pkg.installedPath);
       return {
         ...pkg,
-        ...((request.managedSubagents && isUserSubagentsPackage(pkg.source)) || isUserBrowserPackage(pkg.source) ? {
-          conflict: { code: "managed-provider" as const, message: isUserBrowserPackage(pkg.source) ? BROWSER_DECLARATION_MESSAGE : IGNORED_SUBAGENTS_MESSAGE },
-          provides: { skills: [], prompts: [], themes: [], subagents: [], tools: [], commands: [] },
-        } : { provides: packageProvides({ pkg, resources, extensions, subagents: catalog.subagents }) }),
+        ...(isUserBrowserPackage(pkg.source) ? {
+          conflict: { code: "managed-provider" as const, message: BROWSER_DECLARATION_MESSAGE },
+          provides: { skills: [], prompts: [], themes: [], tools: [], commands: [] },
+        } : { provides: packageProvides({ pkg, resources, extensions }) }),
         ...(nodeRequirement ? { nodeRequirement } : {}),
       };
     })),
     ...(diagnostics.length > 0 ? { diagnostic: boundedDiagnostic(diagnostics.join("; ")) } : {}),
   };
-}
-
-function managedPackage(request: PackageProvidesRequest): InstalledPackage[] {
-  try {
-    const installedPath = request.managedSubagents?.verify();
-    return installedPath ? [{ source: MANAGED_SUBAGENTS_SOURCE, scope: "user", filtered: false, installedPath }] : [];
-  } catch { return []; }
 }
 
 function errorText(error: unknown): string {

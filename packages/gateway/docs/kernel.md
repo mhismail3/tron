@@ -13,7 +13,7 @@ span them. The charter's
 | K2 run | `kernel/run/` ([README](../src/kernel/run/README.md)) | prompt admission, queue/steer/follow-up, abort, compaction, receipts, request pipeline, direct bash |
 | K3 host | `kernel/host/` ([README](../src/kernel/host/README.md)) | module descriptors, hook dispatch, extension registration, semantic UI, remote extension host |
 | K4 resources | `kernel/resources/` ([README](../src/kernel/resources/README.md)) | executable resource admission, trust, Project-root identity |
-| K5 delegation | `kernel/delegation/` ([activity](../src/kernel/delegation/delegated-activity.md)) | worker sessions, task reports and check-ins, subagent runs and their settlement |
+| K5 delegation | `kernel/delegation/` ([activity](../src/kernel/delegation/delegated-activity.md)) | worker sessions, task reports and check-ins, worker settlement and extension activity |
 | K6 settings | `kernel/settings/` ([README](../src/kernel/settings/README.md)) | declared settings, resolution and the one change path |
 | K7 projection | `kernel/projection/` ([README](../src/kernel/projection/README.md)) | snapshots, transcript pages, history, activity and attention |
 | K8 Pi seam | `kernel/pi/` ([README](../src/kernel/pi/README.md)) | every `@earendil-works/*` import and resolution |
@@ -35,7 +35,7 @@ and K5 share.
 - **Pi seam**: production code reaches Pi only through `kernel/pi`, type-only imports
   included; `scripts/tron layers gateway` reports any other import or resolution as a failure
   (on demand, not in the gate; [layers](../../../tools/layers/README.md)).
-- **Generic versus Home**: K5 owns worker lifecycle, reports and subagent settlement used by
+- **Generic versus Home**: K5 owns worker lifecycle, reports and settlement used by
   Home and automations alike; Home's task ledger, wake inbox, authorization and worker choice
   stay in `modules/home`.
 - **RPC routing**: a module's `rpc` handlers are routed before `GatewayService`'s switch.

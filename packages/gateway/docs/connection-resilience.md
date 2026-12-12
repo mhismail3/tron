@@ -151,9 +151,6 @@ on a shared network the phone races it against the Tailscale endpoint (E-3c, E-3
 
 ## Remaining limits
 
-Subagent transcript leases keep their reservation until their physical read
-drains after close.
-
 These are not certifications of unlimited sessions or browser processes: cold SDK opens parse
 whole JSONL, snapshots do history-dependent work, and browser viewer bounds do not bound
 provider browser processes. Do not add transcript mirrors, workers or higher queue limits to

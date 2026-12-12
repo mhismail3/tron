@@ -82,7 +82,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const bash = slot.executeBash("printf ok", true);
     await waitFor(() => execute.mock.calls.length === 1, "the tool execution");
     expect(internal.activityHeartbeat).toBeDefined();
-    expect(slot.snapshot().processActivities ?? []).toEqual([]);
     const markerPath = join((registry as unknown as { options: { tronHome: string } }).options.tronHome,
       "state", "runtime-markers", `${slot.id}.json`);
     expect(JSON.parse(await readFile(markerPath, "utf8")).operations).toHaveLength(1);
@@ -98,7 +97,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(registry.administrativeWorkRegistry.size).toBe(0);
     expect(internal.activityHeartbeat).toBeUndefined();
     expect(slot.snapshot()).toMatchObject({ phase: "idle" });
-    expect(slot.snapshot().processActivities ?? []).toEqual([]);
   });
 
   it("filters Gateway-private environment from a real session Bash command", async () => {

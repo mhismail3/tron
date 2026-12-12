@@ -32,7 +32,7 @@ async function fixture() {
   const { WakeInboxOwner } = await import("./home-wake-inbox.js");
   const pushes: unknown[] = []; const entries: any[] = [];
   const options = { notify: async (input: unknown) => { pushes.push(input); return "queued"; }, pushSession: () => "chapter-one", wakeAvailable: async () => false, wake: () => {},
-    result: async () => ({ task: await store.read("task"), text: "immutable evidence", subagents: { started: 0, stoppedAtEnd: 0 } }),
+    result: async () => ({ task: await store.read("task"), text: "immutable evidence" }),
     evidence: async () => entries };
   const owner = new WakeInboxOwner(store, options);
   const terminal = { ...task, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as TaskRecord;
@@ -133,7 +133,7 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     const store = new TaskStore(home, workspace, "home"); await store.initialize();
     const pushes: unknown[] = []; const entries: any[] = []; let failOnce = "";
     const owner = new (await import("./home-wake-inbox.js")).WakeInboxOwner(store, { notify: async input => { pushes.push(input); return "queued"; }, pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
-      result: async id => ({ task: await store.read(id), text: "r", subagents: { started: 0, stoppedAtEnd: 0 } }),
+      result: async id => ({ task: await store.read(id), text: "r" }),
       evidence: async scope => { if (scope.taskId === failOnce) { failOnce = ""; throw new Error("EIO"); } return entries; } });
     for (const id of ["a", "b"]) {
       const base = { version: 1, taskId: id, revision: 1, homeId: "home", generation: 1, routeGeneration: 1, intent: { text: id }, intentDigest: taskIntentDigest(id), target: root,
@@ -230,7 +230,7 @@ describe("Wake inbox quiet proof", () => {
     const authority = await store.authorization.load();
     await store.authorization.save({ ...authority, scopes: [{ id: "scope", kind: "all-trusted-projects", active: true, restoreEpoch: "epoch", createdAt: 1 }] });
     const options = { notify: async () => "queued", pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
-      result: async () => ({ task: undefined, text: "", subagents: { started: 0, stoppedAtEnd: 0 } }), evidence: async () => [] };
+      result: async () => ({ task: undefined, text: "" }), evidence: async () => [] };
     const owner = () => new WakeInboxOwner(store, options);
     const record = (taskId: string): TaskRecord => ({ version: 1, taskId, revision: 1, homeId: "home", generation: 1, routeGeneration: 1,
       intent: { text: taskId }, intentDigest: taskIntentDigest(taskId), target: root, grantRef: null, scopeRef: null, lifecycle: "pending",

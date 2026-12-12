@@ -71,8 +71,7 @@ measured: a real TCC prompt changes system permissions and refusal needs a locke
 [`surfaces.json`](surfaces.json) records, with code citations, whether each tool is a
 first-class tool (`first-class`), reachable
 only through bash (`shell`) or absent (`none`)
-on Home turns, delegated workers and ordinary/automation sessions, and pi-subagents
-children. Home admits `computer` and its managed native browser on every activation. A tool
+on Home turns, delegated workers and ordinary/automation sessions. Home admits `computer` and its managed native browser on every activation. A tool
 scores on a surface only where it is first-class: an availability gap is a failure.
 Update the file in the same change that moves a tool onto or off a surface.
 

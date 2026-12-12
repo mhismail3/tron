@@ -368,16 +368,14 @@ HERE_FIXES = {
     "untracked": "commit it with an owner, or delete it",
     "residue": "ignored path with no named writer: delete it, or name its writer in tools/ownership/tidy.py",
     "scratch": "your scratch: delete it before you report (keep evidence in test-results/ or the issue)",
-    "subagent_worktrees": "a worktree your subagents left: remove it with `git worktree remove` and delete its branch",
 }
 
 
 def here(tree: Path) -> dict[str, list[str]]:
     """The residue one agent's worktree holds: what it must clean before it reports or parks.
 
-    Untracked files and ignored paths no writer is named for, any `.scratch/` or loose `.pi/`
-    entry (scratch is for the task, not after it), and worktrees registered under
-    `<checkout>-worktrees/worktrees/<this worktree>/`, where pi-subagents places a delegated child's tree.
+    Untracked files and ignored paths no writer is named for, and any `.scratch/` or loose `.pi/`
+    entry (scratch is for the task, not after it).
     """
     out: dict[str, list[str]] = {key: [] for key in HERE_FIXES}
     status = git("status", "--porcelain", "--ignored", "--untracked-files=normal", cwd=tree, check=False)
@@ -397,10 +395,6 @@ def here(tree: Path) -> dict[str, list[str]]:
         ignored = set(git("ls-files", "-o", "-i", "--exclude-standard", "--directory", "--", PI_SCRATCH,
                           cwd=tree, check=False).splitlines())
         out["scratch"] += sorted(rel for rel in ignored if pi_scratch(rel) and (tree / rel).is_file())
-    primary = Path(worktrees()[0]["worktree"])
-    children = os.path.realpath(primary.parent / f"{primary.name}-worktrees" / "worktrees" / tree.name)
-    out["subagent_worktrees"] = [w["worktree"] for w in worktrees()
-                                 if os.path.realpath(w["worktree"]).startswith(children + os.sep)]
     return out
 
 

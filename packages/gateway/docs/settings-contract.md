@@ -52,7 +52,7 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 ## Keys
 
 <!-- tron docs settings -->
-50 keys, declared in `packages/gateway/src/kernel/settings/settings-schema.ts` (`KEYS`).
+49 keys, declared in `packages/gateway/src/kernel/settings/settings-schema.ts` (`KEYS`).
 
 | Key | Qualifier | Group | Layers | Home layers | Timing | Effect | Native tap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -101,7 +101,6 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 | `sources.themes` | — | sources | project, global | as allowed | fixed | reload | — |
 | `sources.packages` | — | sources | project, global | as allowed | fixed | reload | install |
 | `sources.npmCommand` | — | sources | global | as allowed | live | next-change | trust |
-| `subagents.settings` | — | workers | global | as allowed | live | next-request | trust |
 | `notifications.push.inputNeeded` | — | notifications | global | none | live | next-request | privacy |
 | `notifications.push.finished` | — | notifications | global | none | live | next-request | privacy |
 | `notifications.push.waiting` | — | notifications | global | none | live | next-request | privacy |
@@ -114,7 +113,6 @@ Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 | `tools.mcp.server` | tools | server |
 | `accounts.models.provider` | accounts | provider |
 | `context.lesson` | context | lesson |
-| `subagents.agent` | workers | agent |
 <!-- /tron docs -->
 
 `writers` (`ui`, `home`, `worker`, `agent`) is the grant. Record subjects compare by digest.
@@ -139,13 +137,6 @@ Each record subject's value shape is validated in `src/kernel/settings/`; the au
   log, and an approval without it is refused. A 1Password card shows the `op://` path and takes no
   key and has no intent. Pi resolves either reference at request time with direct arguments (`/usr/bin/security` or
   `op read`), never a shell. Effect `next-request`: the shared runtime refreshes before the change returns.
-- **`subagents.settings`** and **`subagents.agent`** (Global only; writers `ui`, `home`): closed to
-  the fields pi-subagents accepts and refused when carrying a credential shape or secret-named
-  field. Setting or adding taps; unsetting or removing applies; effect at the next subagent launch.
-  Outside edits compare by digest and are recorded redacted when `carriesSecret` flags them (a
-  secret in a shape it does not detect is recorded as written); a flagged stored value is not changed through this path. Symlinked `agents/*.md` files are read as
-  pi-subagents reads them; directories and dangling links are skipped; an unreadable entry skips
-  only that store's comparison.
 
 ## Timing
 
@@ -197,8 +188,7 @@ size; corrupt indexed segments refuse rather than restoring a partial group. **A
 installs one exact version of one configured user-scope package: an npm version `x.y.z[-pre][+build]`
 for `npm:` sources (pinned or ranged), or a full 40-character commit SHA for git sources (`git:` or
 hosted URLs, unpinned or pinned). Tags,
-ranges, local sources, sources with URL credentials, repository-scope packages and the managed
-pi-subagents source are refused. The card shows the package, the installed version or commit, the
+ranges, local sources, sources with URL credentials, repository-scope packages are refused. The card shows the package, the installed version or commit, the
 exact target and, when the configured entry changes, a `Configured source` before/after item. Only
 the native tap confirms it; the apply re-derives the candidate under the owner mutex and refuses a
 changed digest. The configured entry is pinned atomically before the install (other entries and
@@ -256,11 +246,11 @@ agent writer. `grep`, `find`, `ls` and `bash` are not guarded; the guard steers 
 
 `OutsideChanges` (`src/admin/settings-outside.ts`) compares stores with the values last observed
 (`<tronHome>/state/settings/observed.json`) on every read and on debounced directory events:
-the Mac `settings.json`, `trust.json`, `mcp.json`, `models.json`, the user subagent definitions in `agents/*.md` and each known project's `.pi/`
+the Mac `settings.json`, `trust.json`, `mcp.json`, `models.json` and each known project's `.pi/`
 files; first sight is the baseline. Known projects have no count bound: a project leaves
 observed state only when its root no longer exists on disk. A comparison that changed nothing but the
 read instant writes nothing, so reads never queue behind a durable write. Each differing instance is one `outside`
-entry (with `HEAD` and branch for repository files); MCP servers, custom providers and subagent definitions
+entry (with `HEAD` and branch for repository files); MCP servers and custom providers
 compare by digest and report only added/changed/removed, then `mcp.changed` or `settings.changed`. Tron's own `mcp.json` writes are bracketed (`begin`/`end`); a provider written through the change path is bracketed the same way and refreshes the runtime before the change returns.
 
 ## Project git state
@@ -279,7 +269,7 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 | Queue role | Runs | Resolves | Empty means |
 |---|---|---|---|
 | `worker` | Home task workers | Home recipe > Global, captured at admission | Home's model |
-| `subagent` | Managed subagent children (`tron/subagent`) | Global; task children use the captured queue | Each agent's model |
+| `subagent` | Child tasks (`child` tool) | Global; a task's children use the parent's fixed queue when it has one | The parent's model |
 | `background` | Home memory (Home recipe > Global), Knowledge (Global) | as stated | The subagent queue |
 
 `ModelQueueOwner` (`src/providers/model-queue.ts`) skips unregistered, virtual or
@@ -299,12 +289,7 @@ older than `METERED_READING_MS`, bypassing the usage cache, so concurrent admiss
 only by what starts inside that window plus spend the provider has not yet reported. A top-up and spend between two
 readings net out: only the net drop counts, so a balance provider can undercount spend by up to the
 top-up amount that day. Raising a limit needs the native
-spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
-at each subagent launch and each recorded limit, or for a task's children
-`state/model-queue-sessions/<sha256(sessionId)>.json`, republished at each subagent launch from
-that session. An entry with `until` expires then; one without (no reset named, unregistered,
-uncredentialed) holds until the next republish. It moves on after a
-usage-limit error; captured queues are read-only. Global and Home expose
+spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. A child task's worker queue is captured when it starts; captured queues are read-only. It moves on after a usage-limit error. Global and Home expose
 all three ordered queue editors, including an empty inherited queue. Add uses the physical-model
 catalog and account availability; Save uses the canonical typed change path, while Reset/Revert
 removes only the owned override. Empty lists retain the role-specific meanings above. Worker thinking is

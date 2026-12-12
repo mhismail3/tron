@@ -3,7 +3,7 @@ import { TEST_SETTINGS_SCHEMA } from "./settings-schema.js";
 import { DisplayArtifactStore } from "../src/display/display-artifact-store.js";
 import { DisplayOwner } from "../src/display/display-modules.js";
 import type { BrowserLiveViewRegistry } from "../src/display/browser-live-view.js";
-import { ModelQueueOwner, modelQueueProjectionPath, type ModelQueueOptions } from "../src/providers/model-queue.js";
+import { ModelQueueOwner, type ModelQueueOptions } from "../src/providers/model-queue.js";
 import { ProviderUsageOwner } from "../src/providers/provider-usage.js";
 import type { RecentModelStore } from "../src/providers/recent-models.js";
 import { RuntimeRegistry } from "../src/kernel/session/runtime-registry.js";
@@ -84,7 +84,6 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     runtime: gatewayModelRuntime,
     usage: providerUsage ?? new ProviderUsageOwner(),
     queue: role => registry.modelQueueOf(role),
-    projectionPath: modelQueueProjectionPath(options.tronHome),
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
   }) : undefined;
   await modelQueue?.initialize();
