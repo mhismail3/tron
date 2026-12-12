@@ -37,7 +37,7 @@ import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES,
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
 import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
-import { HomeRulesFiles } from "./home-rules.js";
+import { ContextFiles } from "../../kernel/resources/context-files.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
@@ -144,7 +144,7 @@ export class HomeOwner {
   private disposed = false;
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
-  readonly rules: HomeRulesFiles;
+  readonly rules: ContextFiles;
 
   constructor(private readonly options: HomeOwnerOptions) {
     this.directory = tronHomePath(options.tronHome, "state/home");
@@ -167,7 +167,7 @@ export class HomeOwner {
       wakeAvailable: homeId => this.wakeAvailable(homeId),
       wake: () => this.requestWake(),
     });
-    this.rules = new HomeRulesFiles(options.tronHome, options.diagnostic);
+    this.rules = new ContextFiles(options.tronHome, (file, reason) => options.diagnostic?.({ outcome: "rules-unreadable", file, reason }));
     this.materializer = new HomeChapterMaterializer(this, options.runtimes, options.trust, options.diagnostic);
     this.tasks = new TaskOperations(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
       (decisionId, sessionId) => options.decisionWait?.(decisionId, sessionId) ?? "foreign", decisionId => options.decisionWaitChanged?.(decisionId));
@@ -179,7 +179,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) {
       throw new GatewayError("conflict", "Task dispatch is unavailable for this Home");
     }
-    await this.rules.task();
+    await this.rules.read("home/task.md");
     const choice = request.model || request.provenance ? request : { ...request, ...await this.currentChatChoice(sessionId),
       ...(request.thinking === undefined ? {} : { thinking: request.thinking }) };
     if (this.record !== record) throw new GatewayError("conflict", "Home changed during task admission");
@@ -377,7 +377,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || (sessionId !== undefined && homeSessionId(record) !== sessionId)) {
       throw new GatewayError("conflict", "Task resume is unavailable for this Home");
     }
-    await this.rules.task();
+    await this.rules.read("home/task.md");
     return this.tasks.resume({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration }, request, { ...(workToken ? { exceptWorkToken: workToken } : {}), images, ...(approval ? { approval } : {}) });
   }
 
@@ -966,7 +966,7 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
-        prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.home()),
+        prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md")),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
       this.policies.set(sessionId, policy);

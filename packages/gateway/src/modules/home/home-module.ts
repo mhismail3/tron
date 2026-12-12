@@ -201,7 +201,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
     taskLedger: {
       validateMarker: (sessionId, marker) => (marker as { parentSessionId?: unknown } | null)?.parentSessionId !== undefined && platform.validateChildMarker
         ? platform.validateChildMarker(sessionId, marker) : owner.validateTaskMarker(sessionId, marker),
-      contract: () => owner.rules.task(),
+      contract: () => owner.rules.read("home/task.md"),
       assertWorkersKnown: () => owner.assertTaskWorkersKnown(),
       settingsTarget: (sessionId, taskId, purpose) => owner.taskSettingsTarget(sessionId, taskId, purpose),
     },

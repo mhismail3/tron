@@ -235,14 +235,15 @@ window (Activation, above) and `history` reaches everything older. Nothing summa
 
 ### Home rules
 
-`home-rules.ts` reads Home's rules (`context/home/rules.md`) on every Home request and the worker task contract
+`kernel/resources/context-files.ts` reads Home's rules (`context/home/rules.md`) on every Home request and the worker task contract
 (`context/home/task.md`) on every worker turn, so an approved edit applies on the next request with no restart.
-A missing, empty, non-UTF-8 or over-`HOME_RULES_MAX_BYTES` file logs `home.rules-unreadable` (warning, `code` = file, `reason`) and
+A missing, empty, non-UTF-8 or over-`CONTEXT_FILE_MAX_BYTES` file logs `home.rules-unreadable` (warning, `code` = file, `reason`) and
 the last good text of this process stays in use; with none, the request is refused. The context folder
 `<tronHome>/context` is a git repository of guidance only: no code reads a meaning from its wording. The start-up
 migration `context-seed` creates it once, moving the live `state/home/rules.md` and `task.md` into it (or, on a fresh
-home, writing `admin/context-seed.json`) and committing `seed`; Tron never writes the folder again except through
-lesson moves.
+home, writing `admin/context-seed.json`) and committing `seed`; `context-core` then adds the absent `core.md`,
+`workspace.md` and `workspace-unavailable.md` from the same seed and commits `core`, never replacing an existing file. Tron never writes the folder
+again except through lesson moves.
 
 ### Lesson moves
 
@@ -256,7 +257,7 @@ time.
 2. Refuses a stale anchor or replaced text. A skill description must name its current value in
    `replaces`, compared against Pi's parsed frontmatter.
 3. Edits the global `AGENTS.md`, Home's rules `context/home/rules.md` or the task contract `context/home/task.md`
-   (destination `home-rules`, file `rules.md` or `task.md`; the result must be non-empty and within `HOME_RULES_MAX_BYTES`) (after an exact anchor line, in place of exact text, deleting exact text when
+   (destination `home-rules`, file `rules.md` or `task.md`; the result must be non-empty and within `CONTEXT_FILE_MAX_BYTES`) (after an exact anchor line, in place of exact text, deleting exact text when
    `text` is empty, or appended) or a global skill's `description:` line. The description is written JSON-quoted and must round-trip through
    `parseFrontmatter`.
 4. Retires the notes through `HomeProfileItems`. A move may retire none: an approved rule edit with no

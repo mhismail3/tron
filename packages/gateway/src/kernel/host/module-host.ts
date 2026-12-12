@@ -141,7 +141,7 @@ export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "reso
   extensionAdmission: ExtensionAdmission;
   resourceRoot(): ResourceRoot;
   operatingContext(workspace: TronWorkspaceDescriptor, cwd: string, tools: readonly string[]): string;
-  commonCore(workspace: TronWorkspaceDescriptor): string;
+  commonCore(workspace: TronWorkspaceDescriptor): Promise<string>;
   modelRuntimeInstalled(): ModelRuntimePolicy;
   modelUsed(sessionId: string, model: { provider: string; id: string }): void;
   sessionRetired(sessionId: string): void;

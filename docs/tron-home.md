@@ -29,7 +29,7 @@ performs cleanup nor grants deletion authority. `not pruned` records an owner ga
 | Root | Holds |
 |---|---|
 | `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts |
-| `context/` | git repository of guidance text (Home rules and task contract), seeded once by the `context-seed` migration; guidance only, never enforcement |
+| `context/` | git repository of guidance text (core, workspace guidance, Home rules and task contract), seeded once by the `context-seed` and `context-core` migrations; guidance only, never enforcement |
 | `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, selected Gateway payloads, machine identity, Mac progress and private SSH identity |
 | `cache/` | network discovery, search/catalog indexes |
 | `workspace/` | lazy task `tmp/`, indexed documents in `files/`, living owner collections in `state/`, and `builds/ios-ota/`; [workspace policy](../packages/gateway/docs/internal-workspace.md) |

@@ -44,7 +44,7 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
-import { contextSeedBackup, migrateContextSeed } from "../../admin/context-seed-migration.js";
+import { contextCoreBackup, contextSeedBackup, migrateContextCore, migrateContextSeed } from "../../admin/context-seed-migration.js";
 import contextSeed from "../../admin/context-seed.json" with { type: "json" };
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
@@ -814,7 +814,7 @@ describe("context seed migration", () => {
     }
     expect(git("log", "--format=%s")).toBe("seed");
     expect(git("status", "--porcelain")).toBe("");
-    expect(git("ls-files").split("\n")).toEqual(["home/rules.md", "home/task.md"]);
+    expect(git("ls-files").split("\n")).toEqual(["core.md", "home/rules.md", "home/task.md", "workspace-unavailable.md", "workspace.md"]);
 
     await writeFile(join(home, "context/home/rules.md"), "Edited in the folder\n");
     expect(await migrateContextSeed(home)).toBeUndefined();
@@ -850,6 +850,50 @@ describe("context seed migration", () => {
     expect(await migrateContextSeed(home)).toMatchObject({ files: 0 });
     expect(await readFile(join(home, "context/home/rules.md"), "utf8")).toBe(contextSeed["home/rules.md"]);
     expect(await readFile(join(home, "context/home/task.md"), "utf8")).toBe(contextSeed["home/task.md"]);
+    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(contextSeed["core.md"]);
     expect(await migrateContextSeed(home)).toBeUndefined();
+    expect(await migrateContextCore(home)).toBeUndefined();
   });
+
+  it("adds the core text to a seeded folder once, keeps an existing file, restores and rolls back a failed manifest", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-context-core-"));
+    roots.push(home);
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
+    await migrateContextSeed(home);
+    await rm(join(home, "context/core.md"));
+    await rm(join(home, "context/workspace.md"));
+    await rm(join(home, "context/workspace-unavailable.md"));
+    git("-c", "user.name=T", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "--amend", "-m", "seed", "--", "core.md", "workspace.md", "workspace-unavailable.md");
+    await writeFile(join(home, "context/home/rules.md"), "Uncommitted edit\n");
+
+    const migrated = await migrateContextCore(home);
+    expect(migrated).toMatchObject({ backup: contextCoreBackup(home), files: 3 });
+    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(contextSeed["core.md"]);
+    expect(await readFile(join(home, "context/workspace.md"), "utf8")).toBe(contextSeed["workspace.md"]);
+    expect(git("log", "--format=%s")).toBe("core\nseed");
+    expect(git("status", "--porcelain")).toBe("M home/rules.md");
+    expect(await migrateContextCore(home)).toBeUndefined();
+
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    await expect(readFile(join(home, "context/core.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(git("ls-files").split("\n")).toEqual(["home/rules.md", "home/task.md"]);
+    expect(git("status", "--porcelain")).toBe("M home/rules.md");
+
+    publication.failBefore = join(contextCoreBackup(home), "manifest.json");
+    await expect(migrateContextCore(home)).rejects.toThrow("injected write failure");
+    await expect(readFile(join(home, "context/core.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(git("ls-files").split("\n")).toEqual(["home/rules.md", "home/task.md"]);
+    expect(git("status", "--porcelain")).toBe("M home/rules.md");
+
+    await writeFile(join(home, "context/core.md"), "His own core\n");
+    expect(await migrateContextCore(home)).toMatchObject({ files: 2 });
+    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe("His own core\n");
+    expect(await readFile(join(home, "context/workspace.md"), "utf8")).toBe(contextSeed["workspace.md"]);
+    expect(git("ls-files", "core.md")).toBe("");
+
+    await rm(contextCoreBackup(home), { recursive: true });
+    await rm(join(home, "context"), { recursive: true });
+    await expect(migrateContextCore(home)).rejects.toThrow("is missing or not a directory");
+  });
+
 });

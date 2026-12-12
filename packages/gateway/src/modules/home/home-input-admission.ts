@@ -26,7 +26,7 @@ export function homeInputAdmission(owner: HomeOwner, diagnostic?: (record: HomeT
 
 async function homeInputEnvelope(context: InputEnvelopeContext, owner: HomeOwner): Promise<InputEnvelope> {
   const { session, policy, text, images, signal } = context;
-  const headroom = await policy.deliveryHeadroom(session, { role: "user", content: [{ type: "text", text }, ...(images ?? [])], timestamp: Date.now() }, `${session.systemPrompt}\n\n${await owner.rules.home()}\n\n${HOME_PROFILE_HEADROOM_TEXT}`, signal);
+  const headroom = await policy.deliveryHeadroom(session, { role: "user", content: [{ type: "text", text }, ...(images ?? [])], timestamp: Date.now() }, `${session.systemPrompt}\n\n${await owner.rules.read("home/rules.md")}\n\n${HOME_PROFILE_HEADROOM_TEXT}`, signal);
   let chapterBytes = 0;
   if (context.sessionFile()) {
     try { chapterBytes = statSync(context.sessionFile()!).size; }
