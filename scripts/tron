@@ -45,6 +45,9 @@ Commands:
   bundle gateway                    Stage the Mac gateway payload and Node runtimes
   ios generate                      Regenerate iOS with pinned XcodeGen
   ios source                        Resolve fetched origin/main for install/share
+  report-share add <report> | list | revoke <token|report> | off
+                                    Public per-report links through Tailscale Funnel
+                                    :443, off by default (scripts/tron-ios-device help)
   mac generate                      Regenerate macOS with pinned XcodeGen
   mac verify [--require-bundled]    Verify installed app, payload, LaunchAgent, and PID
   mac replace --plan|--start|--status [--follow] [--json]
@@ -293,6 +296,7 @@ case "$cmd" in
     [[ "${1:-}" == gateway ]] || { usage >&2; exit 64; }
     exec "$ROOT/packages/mac-app/scripts/bundle-gateway.sh" "${@:2}"
     ;;
+  report-share) exec "$ROOT/scripts/tron-ios-device" report-share "$@" ;;
   ios)
     case "${1:-}" in
       generate) exec "$ROOT/scripts/generate-xcode-project" ios "${@:2}" ;;

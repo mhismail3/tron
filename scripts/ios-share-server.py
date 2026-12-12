@@ -1,4 +1,4 @@
-"""Loopback static server for over-the-air development builds and Tron artifacts.
+"""Loopback static server for over-the-air development builds, Tron artifacts and shared reports.
 
 `scripts/tron-ios-device share-host enable` embeds this source in the
 com.tron.ios-builds LaunchAgent (`python3 -c`), so the running server never
@@ -6,20 +6,40 @@ depends on a checkout path. Tailscale Serve terminates HTTPS with the node's
 *.ts.net certificate and proxies to it; the macOS Tailscale app cannot serve a
 directory itself (sandbox). It binds loopback only, serves files, never lists
 directories, and disables caching so pages always show the newest content.
-`/artifacts/` and `/reports/` map to the internal workspace's folders of the
-same names; every other path maps to the builds folder. Hidden names, traversal and symlinks that
-leave their folder are not found.
+On the tailnet port, `/artifacts/` and `/reports/` map to the internal workspace's
+folders of the same names; every other path maps to the builds folder. The public
+port (behind Tailscale Funnel) serves only `/s/<token>/...` from the report the
+share file names for that token, reread on every request; everything else is not
+found. Hidden names, traversal and symlinks that leave their folder are not found.
 """
 
 import functools
 import http.server
+import json
 import os
 import posixpath
 import sys
+import threading
 import urllib.parse
 
-directory, artifacts, reports, port = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+directory, artifacts, reports, port, shares, public_port = sys.argv[1:4] + [int(sys.argv[4]), sys.argv[5], int(sys.argv[6])]
 mounts = {"/artifacts": artifacts, "/reports": reports}
+
+
+def contained(root, route, path):
+    if "\x00" in route:
+        return None
+    candidate = os.path.join(root, *[part for part in route.split("/") if part])
+    real_root, real = os.path.realpath(root), os.path.realpath(candidate)
+    if os.path.commonpath([real_root, real]) != real_root:
+        return None
+    if any(part.startswith(".") for part in os.path.relpath(real, real_root).split(os.sep) if part != "."):
+        return None
+    return candidate + "/" if path.split("?", 1)[0].endswith("/") else candidate
+
+
+def normalized(path):
+    return posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(path).path))
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -30,25 +50,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".json": "application/json",
     }
 
-    def translate_path(self, path):
-        route = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(path).path))
-        root = self.directory
+    def resolve(self, path):
+        route, root = normalized(path), self.directory
         for prefix, folder in mounts.items():
             if route == prefix or route.startswith(prefix + "/"):
                 root, route = folder, route[len(prefix):]
                 break
-        if "\x00" in route:
-            return None
-        candidate = os.path.join(root, *[part for part in route.split("/") if part])
-        real_root, real = os.path.realpath(root), os.path.realpath(candidate)
-        if os.path.commonpath([real_root, real]) != real_root:
-            return None
-        if any(part.startswith(".") for part in os.path.relpath(real, real_root).split(os.sep) if part != "."):
-            return None
-        return candidate + "/" if path.split("?", 1)[0].endswith("/") else candidate
+        return contained(root, route, path)
+
+    def translate_path(self, path):
+        return self.resolved
 
     def send_head(self):
-        if self.translate_path(self.path) is None:
+        self.resolved = self.resolve(self.path)
+        if self.resolved is not None and self.resolved.endswith("/") and os.path.isdir(self.resolved):
+            self.resolved = self.resolve(urllib.parse.urlsplit(self.path).path + "index.html")
+        if self.resolved is None:
             self.send_error(404)
             return None
         return super().send_head()
@@ -62,6 +79,33 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return None
 
 
+class Public(Handler):
+    def resolve(self, path):
+        parts = normalized(path).split("/", 3)
+        if len(parts) < 3 or parts[:2] != ["", "s"]:
+            return None
+        try:
+            with open(shares) as handle:
+                name = json.load(handle)[parts[2]]["report"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        if not isinstance(name, str) or name.startswith(".") or "/" in name or "\x00" in name:
+            return None
+        root = os.path.realpath(os.path.join(reports, name))
+        if root != os.path.join(os.path.realpath(reports), name):
+            return None
+        return contained(root, "/" + (parts[3] if len(parts) > 3 else ""), path)
+
+    def end_headers(self):
+        self.send_header("Referrer-Policy", "no-referrer")
+        super().end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+
+public = http.server.ThreadingHTTPServer(("127.0.0.1", public_port), Public)
+threading.Thread(target=public.serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(
     ("127.0.0.1", port), functools.partial(Handler, directory=directory)
 ).serve_forever()

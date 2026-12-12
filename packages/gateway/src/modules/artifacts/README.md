@@ -32,6 +32,14 @@ content, logic and data; this module knows only the folder convention.
   says so.
 - The installed LaunchAgent embeds the server source and its arguments when
   `share-host enable` runs, so a new route starts serving only after enable runs again.
+- Public report links are off by default. `scripts/tron report-share add <report>` gives one
+  report a 256-bit token in `~/.tron/state/report-shares/shares.json` (0600, report names only)
+  and prints `https://<tailnet name>/s/<token>/`, which anyone with the link can open: Tailscale
+  Funnel on :443 proxies to the share host's second loopback listener (127.0.0.1:8448), which
+  serves only files inside a shared report's folder and 404s everything else (unknown or revoked
+  tokens, listings, artifacts, builds, other reports). `list` shows shares and the Funnel state;
+  `revoke <token|report>` removes shares and turns Funnel off with the last; `off` removes all
+  and turns Funnel off. :8443 stays tailnet only.
 
 ## Verify
 

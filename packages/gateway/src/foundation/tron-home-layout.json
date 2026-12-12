@@ -36,6 +36,7 @@
     "state/update-config.json": {"owner": "gateway/admin"},
     "state/payloads": {"owner": "gateway/admin", "backup": false, "subtree": true, "prune": {"when": "current plus the retired rollback set"}},
     "state/ios-device-installs": {"owner": "gateway/admin", "subtree": true},
+    "state/report-shares": {"owner": "repo/ios", "credential": true, "subtree": true},
     "state/home": {"owner": "gateway/home", "container": true},
     "state/home/home.json": {"owner": "gateway/home"},
     "state/home/lessons.json": {"owner": "gateway/home"},
