@@ -129,9 +129,6 @@ final class TronTopBlurFade {
     func update(offset: CGFloat, distance: CGFloat) {
         let next = offset.isFinite ? min(1, max(0, offset / distance)) : 0
         guard next != progress else { return }
-        #if HOSTED_TEST
-        HostedPresentationProbe.record?("top-blur", "\(next)")
-        #endif
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) { progress = next }

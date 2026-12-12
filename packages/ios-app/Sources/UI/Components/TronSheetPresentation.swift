@@ -202,10 +202,6 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
         }
-        HostedPresentationProbe.sheetPan = { controller, point, state, translation, velocity in
-            guard let stage = TronSheetStage.stage(of: controller) else { return }
-            stage.pan(state, at: stage.card.convert(point, from: nil), translation: translation, velocity: velocity)
-        }
         HostedPresentationProbe.sheetDragBegins = { controller, point in
             guard let stage = TronSheetStage.stage(of: controller) else { return false }
             return stage.beginsDrag(at: stage.card.convert(point, from: nil))

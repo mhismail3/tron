@@ -78,12 +78,11 @@ the hosted test targets link.
   hostnames remain prohibited.
 - **Models.** Model identity is always `(provider, id)`. Cross-file references are plain value
   composition; no model is a second cache or reducer. Wire records (snapshot, transcript, tool
-  execution, process, extension activity and surface values) are the generated types themselves:
+  execution, extension activity and surface values) are the generated types themselves:
   they decode through `decodeWire` inside its corruption-error boundary and serialize through the
-  generated `encode()`, which also measures process byte budgets. Helpers are extensions beside their
+  generated `encode()`. Helpers are extensions beside their
   consumer. Client-only duration sample anchors stay outside the wire values: `SessionPresentationStore`
-  owns tool anchors keyed by `toolCallId`, and `SessionProcessPresentation` owns process anchors keyed
-  by `processId`.
+  owns tool anchors keyed by `toolCallId`.
 
 `UpstreamErrorInfo` decodes disposable Gateway error classification beside the
 redacted raw assistant error. Swift does not classify provider/HTTP failures;
