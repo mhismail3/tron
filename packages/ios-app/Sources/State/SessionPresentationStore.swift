@@ -52,8 +52,6 @@ final class SessionPresentationStore {
             if sessionContextPresentation != next { sessionContextPresentation = next }
             let history = snapshot.map(SessionHistoryPresentation.init)
             if historyPresentation != history { historyPresentation = history }
-            let processes = snapshot.map { SessionProcessPresentation($0, previous: processPresentation) }
-            if processPresentation != processes { processPresentation = processes }
             let queue = snapshot.map(SessionQueuePresentation.init)
             if queuePresentation != queue { queuePresentation = queue }
             let tools = snapshot.map { SessionToolDetailSource($0, durationAnchors: toolDurationAnchors) }
@@ -63,7 +61,6 @@ final class SessionPresentationStore {
     private(set) var toolDurationAnchors: [String: ToolDurationSampleAnchor] = [:]
     private(set) var sessionContextPresentation: SessionContextPresentation?
     private var historyPresentation: SessionHistoryPresentation?
-    private var processPresentation: SessionProcessPresentation?
     private var queuePresentation: SessionQueuePresentation?
     private var toolDetailSource: SessionToolDetailSource?
     private(set) var chatCanonicalGeneration = 0
@@ -190,11 +187,6 @@ extension SessionPresentationStore {
     func historyPresentation(for sessionID: String) -> SessionHistoryPresentation? {
         guard isAuthoritative, historyPresentation?.sessionID == sessionID else { return nil }
         return historyPresentation
-    }
-
-    func processPresentation(for sessionID: String) -> SessionProcessPresentation? {
-        guard isAuthoritative, processPresentation?.sessionID == sessionID else { return nil }
-        return processPresentation
     }
 
     func queuePresentation(for sessionID: String) -> SessionQueuePresentation? {
@@ -2205,54 +2197,6 @@ extension SessionPresentationStore {
         return result
     }
 
-    private static func installingProcessActivities(
-        _ snapshot: SessionSnapshot,
-        preserving previous: [SessionProcessActivity],
-        previousOverview: SessionProcessOverview?
-    ) -> SessionSnapshot {
-        var result = snapshot
-        var admitted = SessionProcessAdmissionPolicy.admitted(snapshot.processActivities ?? [])
-        let stale = previousOverview.map { previous in
-            snapshot.processOverview.map { $0.revision < previous.revision } ?? true
-        } ?? false
-        if stale {
-            admitted = previous
-            result.processOverview = previousOverview
-        } else {
-            for prior in previous where prior.lifecycle.state.isTerminal {
-                guard let index = admitted.firstIndex(where: { $0.processId == prior.processId }) else { continue }
-                let candidate = admitted[index]
-                if !candidate.lifecycle.state.isTerminal
-                    || candidate.lifecycle.state != prior.lifecycle.state
-                    || candidate.lifecycle.sequence < prior.lifecycle.sequence {
-                    admitted[index] = prior
-                }
-            }
-        }
-        result.processActivities = snapshot.processActivities == nil && admitted.isEmpty
-            ? nil : SessionProcessAdmissionPolicy.admitted(admitted)
-        return result
-    }
-
-    private static func upsertingProcessActivity(
-        _ activity: SessionProcessActivity,
-        into activities: [SessionProcessActivity]
-    ) -> ([SessionProcessActivity], Bool) {
-        var result = activities
-        guard let index = result.firstIndex(where: { $0.processId == activity.processId }) else {
-            result.append(activity)
-            return (SessionProcessAdmissionPolicy.admitted(result), true)
-        }
-        let previous = result[index]
-        if previous.lifecycle.state.isTerminal {
-            guard activity.lifecycle.state.isTerminal,
-                  activity.lifecycle.state == previous.lifecycle.state else { return (activities, false) }
-        }
-        guard activity.lifecycle.sequence > previous.lifecycle.sequence else { return (activities, false) }
-        result[index] = activity
-        return (SessionProcessAdmissionPolicy.admitted(result), true)
-    }
-
     private static func upsertingExtensionActivity(
         _ activity: ExtensionRunActivity,
         into activities: [ExtensionRunActivity]
@@ -2435,16 +2379,11 @@ extension SessionPresentationStore {
                 incoming: incoming
             ) {
             case .install:
-                let extensionAdmitted = Self.installingExtensionActivities(
+                snapshot = Self.installingExtensionActivities(
                     incoming,
                     preserving: snapshot.extensionActivities ?? [],
                     previousLiveRevision: snapshot.liveActivityRevision,
                     previousActivityAsOf: snapshot.extensionActivityAsOf
-                )
-                snapshot = Self.installingProcessActivities(
-                    extensionAdmitted,
-                    preserving: snapshot.processActivities ?? [],
-                    previousOverview: snapshot.processOverview
                 )
             case .ignore:
                 break
@@ -2556,28 +2495,6 @@ extension SessionPresentationStore {
                 into: snapshot.extensionActivities ?? []
             )
             if changed { snapshot.extensionActivities = next }
-            advance(&snapshot, envelope)
-        case "session.processActivity":
-            guard let envelope = admitEnvelope(event, snapshot: snapshot),
-                  case .processActivity(let delta)? = event.preparedSessionEvent?.data else {
-                return resyncIfNeeded(event, snapshot: snapshot)
-            }
-            let previousRevision = snapshot.processOverview?.revision
-            if let previousRevision, delta.processRevision < previousRevision {
-                advance(&snapshot, envelope)
-                return nil
-            }
-            guard SessionProcessAdmissionPolicy.admits(delta) else { return snapshot.sessionId }
-
-            let removals = Set(delta.removedProcessIds ?? [])
-            var next = (snapshot.processActivities ?? []).filter { !removals.contains($0.processId) }
-            if let activity = delta.activity {
-                let result = Self.upsertingProcessActivity(activity, into: next)
-                guard result.1 else { return snapshot.sessionId }
-                next = result.0
-            }
-            snapshot.processOverview = delta.overview
-            snapshot.processActivities = next
             advance(&snapshot, envelope)
         case "session.extensionPresentation":
             guard let envelope = admitEnvelope(event, snapshot: snapshot),
@@ -2710,16 +2627,11 @@ extension SessionPresentationStore {
             incoming: incoming
         ) {
         case .install:
-            let extensionAdmitted = Self.installingExtensionActivities(
+            let admitted = Self.installingExtensionActivities(
                 incoming,
                 preserving: snapshot?.extensionActivities ?? [],
                 previousLiveRevision: snapshot?.liveActivityRevision,
                 previousActivityAsOf: snapshot?.extensionActivityAsOf
-            )
-            let admitted = Self.installingProcessActivities(
-                extensionAdmitted,
-                preserving: snapshot?.processActivities ?? [],
-                previousOverview: snapshot?.processOverview
             )
             let reconciledPrefix = reconcilePrefix(
                 mountedTranscriptWindow,
@@ -2823,16 +2735,11 @@ extension SessionPresentationStore {
                   current.sessionId == authoritative.sessionId,
                   current.runtimeGeneration == authoritative.runtimeGeneration else { return authoritative }
             guard authoritative.eventSequence >= current.eventSequence else { return current }
-            let extensionAdmitted = installingExtensionActivities(
+            return installingExtensionActivities(
                 authoritative,
                 preserving: current.extensionActivities ?? [],
                 previousLiveRevision: current.liveActivityRevision,
                 previousActivityAsOf: current.extensionActivityAsOf
-            )
-            return installingProcessActivities(
-                extensionAdmitted,
-                preserving: current.processActivities ?? [],
-                previousOverview: current.processOverview
             )
         }
     }

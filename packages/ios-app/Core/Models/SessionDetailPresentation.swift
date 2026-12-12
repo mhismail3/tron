@@ -14,30 +14,6 @@ package struct SessionHistoryPresentation: Hashable, Sendable {
     }
 }
 
-package struct SessionProcessPresentation: Hashable, Sendable {
-    package let sessionID: String
-    package let activities: [SessionProcessActivity]
-    package let durationSampleAnchors: [String: ToolDurationSampleAnchor]
-
-    package init(_ snapshot: SessionSnapshot, previous: Self? = nil,
-                 uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        sessionID = snapshot.sessionId
-        activities = snapshot.processActivities ?? []
-        let prior = previous?.sessionID == sessionID ? previous : nil
-        durationSampleAnchors = Dictionary(activities.compactMap { process in
-            guard process.lifecycle.state == .running, process.durationMs != nil else { return nil }
-            return (process.processId, prior?.retainedAnchor(for: process) ?? ToolDurationSampleAnchor(uptime: uptime))
-        }, uniquingKeysWith: { first, _ in first })
-    }
-
-    private func retainedAnchor(for process: SessionProcessActivity) -> ToolDurationSampleAnchor? {
-        guard let previous = activities.first(where: { $0.processId == process.processId }),
-              process.runId == previous.runId, process.startedAt == previous.startedAt,
-              previous.lifecycle.state == .running, process.durationMs == previous.durationMs else { return nil }
-        return durationSampleAnchors[process.processId]
-    }
-}
-
 package struct SessionQueuePresentation: Hashable, Sendable {
     package let sessionID: String
     package let runtimeGeneration: String

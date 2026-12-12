@@ -11,7 +11,6 @@ extension ChatNotificationTone {
         case .information: ChatCompactPillPalette.informationPrimary
         case .automation: .tronAutomationText
         case .worker: ChatCompactPillPalette.workerPrimary
-        case .subagent: ChatCompactPillPalette.subagentPrimary
         case .warning: ChatCompactPillPalette.warningPrimary
         case .success: ChatCompactPillPalette.successPrimary
         case .error: .tronError
@@ -27,7 +26,6 @@ extension ChatNotificationTone {
         case .information: ChatCompactPillPalette.informationSecondary
         case .automation: ChatCompactPillPalette.automationSecondary
         case .worker: ChatCompactPillPalette.workerSecondary
-        case .subagent: ChatCompactPillPalette.subagentSecondary
         case .warning: ChatCompactPillPalette.warningSecondary
         case .success: ChatCompactPillPalette.successSecondary
         case .error: ChatCompactPillPalette.errorSecondary
@@ -43,7 +41,6 @@ extension ChatNotificationTone {
         case .information: .tronBlue
         case .automation: .tronAutomation
         case .worker: .tronSteel
-        case .subagent: .tronSubagent
         case .warning: .tronAmber
         case .success: .tronSuccess
         case .error: .tronError
@@ -56,7 +53,6 @@ private enum ChatCompactPillPalette {
     static let commandPrimary = Color(lightHex: "#4338CA", darkHex: "#C7D2FE")
     static let informationPrimary = Color(lightHex: "#0369A1", darkHex: "#38BDF8")
     static let workerPrimary = Color(lightHex: "#2F4C63", darkHex: "#A9C4D8")
-    static let subagentPrimary = Color(lightHex: "#006657", darkHex: "#5DE0CE")
     static let warningPrimary = Color(lightHex: "#92400E", darkHex: "#FBBF24")
     static let successPrimary = Color(lightHex: "#166534", darkHex: "#86EFAC")
     static let neutralPrimary = Color(lightHex: "#475569", darkHex: "#CBD5E1")
@@ -65,7 +61,6 @@ private enum ChatCompactPillPalette {
     static let informationSecondary = Color(lightHex: "#075985", darkHex: "#7DD3FC")
     static let automationSecondary = Color(lightHex: "#17525E", darkHex: "#B8EAF1")
     static let workerSecondary = Color(lightHex: "#263F53", darkHex: "#CFDEEA")
-    static let subagentSecondary = Color(lightHex: "#00594D", darkHex: "#A0EFE3")
     static let warningSecondary = Color(lightHex: "#78350F", darkHex: "#FDE68A")
     static let successSecondary = Color(lightHex: "#14532D", darkHex: "#BBF7D0")
     static let errorSecondary = Color(lightHex: "#991B1B", darkHex: "#FCA5A5")

@@ -94,8 +94,6 @@ struct HostedAskUserFixtureView: View {
                 activityPresented: $activityPresented,
                 extensionContent: ExtensionRetainedContent(entries: []),
                 omittedExtensionContentCount: 0,
-                processActivities: [],
-                processDurationAnchors: [:],
                 interaction: $interaction,
                 onInteractionClosed: { value in
                     interaction = nil

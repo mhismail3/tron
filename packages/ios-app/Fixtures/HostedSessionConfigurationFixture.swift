@@ -9,9 +9,6 @@ struct HostedSessionConfigurationFixture: View {
     @State private var presented = false
     @State private var deliveredSupersededReceipt = false
     @State private var decisionState = "none"
-    @State private var subagent: SessionProcessActivity?
-    @State private var subagentFinished = false
-    @State private var subagentLeases = ""
     @State private var error: String?
     @State private var modelRequests = 0
     @State private var presentationActivity = PresentationActivityCoordinator()
@@ -57,13 +54,6 @@ struct HostedSessionConfigurationFixture: View {
                         presented = true
                     }
                 }
-                if HostedSubagentTranscript.enabled {
-                    Button("Open subagent") { subagent = HostedSubagentTranscript.activity(finished: subagentFinished) }
-                    Button("Finish subagent") { subagentFinished = true }
-                    Button("Hold subagent opens") { Task { await socket.holdSubagentOpens() } }
-                    Button("Release subagent opens") { Task { try? await socket.releaseSubagentOpens() } }
-                    Text(subagentLeases).accessibilityIdentifier("fixture.subagent-leases")
-                }
             } else if let error { Text(error) }
         }
         .tronManagedSheet(isPresented: $presented, identity: "session-configuration") {
@@ -71,9 +61,6 @@ struct HostedSessionConfigurationFixture: View {
                 .safeAreaInset(edge: .bottom) {
                     if !HostedManageSessionReview.enabled { probes }
                 }
-        }
-        .tronManagedSheet(item: $subagent, identity: { "fixture.subagent.\($0.id)" }) { process in
-            ReadOnlySubagentSessionSheet(parentSessionID: snapshot.sessionId, process: process)
         }
         .environment(model)
         .environment(\.tronPresentationActivityCoordinator, presentationActivity)
@@ -100,7 +87,6 @@ struct HostedSessionConfigurationFixture: View {
         .task {
             while !Task.isCancelled {
                 decisionState = await socket.decisionSummary()
-                subagentLeases = await socket.subagentLeaseSummary()
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
@@ -144,10 +130,6 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
     nonisolated let modelRequestCounts: AsyncStream<Int>
     private let modelRequestContinuation: AsyncStream<Int>.Continuation
     private var decisions: [String] = []
-    private var subagentLeases: Set<String> = []
-    private var subagentOpening: Set<String> = []
-    private var heldSubagentOpens: [(id: String, viewer: String)] = []
-    private var holdsSubagentOpens = false
     init(snapshot: SessionSnapshot) {
         self.snapshot = snapshot
         (modelRequestCounts, modelRequestContinuation) = AsyncStream.makeStream(of: Int.self)
@@ -176,23 +158,6 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
     }
 
     func decisionSummary() -> String { decisions.isEmpty ? "none" : decisions.joined(separator: ",") }
-    func subagentLeaseSummary() -> String { "leases:\(subagentLeases.count) opening:\(subagentOpening.count)" }
-    func holdSubagentOpens() { holdsSubagentOpens = true }
-    func releaseSubagentOpens() throws {
-        holdsSubagentOpens = false
-        let held = heldSubagentOpens
-        heldSubagentOpens.removeAll()
-        for open in held { try completeSubagentOpen(id: open.id, viewer: open.viewer) }
-    }
-    private func completeSubagentOpen(id: String, viewer: String) throws {
-        guard subagentOpening.remove(viewer) != nil else {
-            try enqueue(.object(["type": .string("response"), "id": .string(id), "ok": .bool(false),
-                "error": .object(["code": .string("conflict"), "message": .string("Subagent viewer opening was retired"), "retryable": .bool(true)])]))
-            return
-        }
-        subagentLeases.insert(viewer)
-        try enqueue(.object(["type": .string("response"), "id": .string(id), "ok": .bool(true), "result": HostedSubagentTranscript.lease(viewer: viewer)]))
-    }
     func resume() async { }
     func ping() async throws { }
     func send(_ data: Data) async throws {
@@ -326,24 +291,6 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
             snapshot.revision += 1
             pendingThinking = (id, snapshot.revision)
             return
-        case "session.processHistory.list" where HostedLaunch.arguments.contains("-history-long"):
-            try await Task.sleep(for: .milliseconds(750))
-            result = .object(["historyRevision": .string("fixture-history"),
-                            "activities": .array(try HostedSubagentParityFixture.historyProcesses(sequence: 1, stage: 6, resumed: false).map { try JSONValue.wire($0.encode()) }),
-                            "nextCursor": .null])
-        case "session.processTranscript.open" where HostedSubagentTranscript.enabled:
-            let viewer = params["viewerId"]?.stringValue ?? ""
-            guard subagentLeases.count + subagentOpening.count < 2 else {
-                try enqueue(.object(["type": .string("response"), "id": .string(id), "ok": .bool(false),
-                    "error": .object(["code": .string("busy"), "message": .string("Read-only subagent viewer capacity is full"), "retryable": .bool(true)])]))
-                return
-            }
-            subagentOpening.insert(viewer)
-            if holdsSubagentOpens { heldSubagentOpens.append((id, viewer)) } else { try completeSubagentOpen(id: id, viewer: viewer) }
-            return
-        case "session.processTranscript.close" where HostedSubagentTranscript.enabled:
-            let lease = params["leaseId"]?.stringValue ?? ""
-            result = .object(["closed": .bool(subagentLeases.remove(lease) != nil || subagentOpening.remove(lease) != nil)])
         case "session.history.list" where HostedLargeHistory.enabled:
             result = try HostedLargeHistory.page(params, runtime: snapshot.runtimeGeneration)
         case "session.history.entry" where HostedLargeHistory.enabled:
@@ -432,8 +379,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         guard !closed else { throw CancellationError() }
         if hello {
             hello = false
-            let transcript = HostedSubagentTranscript.enabled ? ",\"\(SessionProcessAdmissionPolicy.transcriptCapability)\"" : ""
-            return Data(#"{"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\#(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\#(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"fixture-machine","machineName":"Fixture","gatewayChannel":"stable","capabilities":["sessions.v1","session-history-pages.v1"\#(transcript)],"limits":\#(HostedGatewayLimits.json)}"#.utf8)
+            return Data(#"{"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\#(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\#(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"fixture-machine","machineName":"Fixture","gatewayChannel":"stable","capabilities":["sessions.v1","session-history-pages.v1"],"limits":\#(HostedGatewayLimits.json)}"#.utf8)
         }
         if !pending.isEmpty { return pending.removeFirst() }
         return try await withCheckedThrowingContinuation { receiver = $0 }

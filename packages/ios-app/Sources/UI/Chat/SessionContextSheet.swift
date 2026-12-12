@@ -2,7 +2,7 @@ import SwiftUI
 import TronMobileCore
 
 private enum ManageSessionDestination: String, Identifiable {
-    case agentInstructions, history, processHistory, childTasks, workspace
+    case agentInstructions, history, childTasks, workspace
     var id: String { rawValue }
 }
 
@@ -308,8 +308,6 @@ struct SessionContextSheet: View {
                             onForkCreated: handleForkCreated,
                             onNavigated: handleNavigation
                         )
-                    case .processHistory:
-                        ProcessHistorySheet(sessionID: sessionID)
                     case .childTasks:
                         if let profileID = model.selectedGatewayProfileID() {
                             TasksSheet(owner: .session(sessionID), profileID: profileID)
@@ -407,27 +405,6 @@ struct SessionContextSheet: View {
 
     private var exportRowAccent: Color { .tronAccent }
 
-    private func processHistoryRow(_ snapshot: SessionContextPresentation) -> some View {
-        let overview = snapshot.processOverview
-        let durable = model.gatewayInfo?.capabilities.contains(SessionProcessAdmissionPolicy.historyCapability) == true
-        let subtitle: String
-        if let overview, overview.activeCount > 0 || overview.recentCount > 0 {
-            let parts = [
-                overview.activeCount > 0 ? "\(overview.activeCount) active" : nil,
-                overview.recentCount > 0 ? "\(overview.recentCount) recent" : nil,
-            ].compactMap { $0 }
-            subtitle = parts.joined(separator: " · ")
-        } else {
-            subtitle = durable ? "Canonical history available" : "History unavailable"
-        }
-        return manageRow(
-            icon: "clock.arrow.circlepath",
-            title: ProcessHistorySheet.title,
-            subtitle: subtitle,
-            accent: .tronAccent
-        ) { destination = .processHistory }
-    }
-
     private func reconcilePresentation(_ value: SessionContextPresentation?) {
         if presentation != value { presentation = value }
     }
@@ -450,8 +427,6 @@ struct SessionContextSheet: View {
                     subtitle: "Review history, continue, or fork",
                     accent: .tronAccent
                 ) { destination = .history }
-                divider()
-                processHistoryRow(snapshot)
                 divider()
                 manageRow(icon: "checklist", title: "Tasks", subtitle: "Workers this session starts", accent: .tronAccent) {
                     destination = .childTasks

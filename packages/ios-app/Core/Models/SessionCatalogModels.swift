@@ -34,10 +34,6 @@ extension SessionSummary {
 
     package var isArchived: Bool { archivedAt != nil }
 
-    package var hasOnlyActiveSubagents: Bool {
-        phase.isActive && hasActiveSubagents && foregroundPhase == .idle
-    }
-
     package var isFork: Bool { parentSessionId != nil }
     package var isAutomationCreated: Bool { creationOrigin?.kind == .automation }
     package var isHomeWorker: Bool { homeTaskId != nil }

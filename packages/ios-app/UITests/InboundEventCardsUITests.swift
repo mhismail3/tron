@@ -1,7 +1,7 @@
 import XCTest
 
 final class InboundEventCardsUITests: XCTestCase {
-    private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "subagent", "automation", "device", "updated", "pending", "silent", "noreport", "result",
+    private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "automation", "device", "updated", "pending", "silent", "noreport", "result",
                          "ask", "expired", "answered", "generic"]
 
     @MainActor

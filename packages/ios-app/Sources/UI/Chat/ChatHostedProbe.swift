@@ -8,17 +8,6 @@ final class ChatHostedNativeRowMarker: UIView {
     var hostIdentity = UUID()
 }
 
-struct ChatHostedStableRowProbe: UIViewRepresentable {
-    let id: String
-    func makeUIView(context: Context) -> ChatHostedNativeRowMarker { ChatHostedNativeRowMarker() }
-    func updateUIView(_ view: ChatHostedNativeRowMarker, context: Context) {
-        view.physicalID = id
-        view.semanticID = id
-        view.isUserInteractionEnabled = false
-        view.accessibilityElementsHidden = true
-    }
-}
-
 struct ChatHostedNativeRowProbe: UIViewRepresentable {
     static let composerID = "hosted-composer"
     let physicalID: String

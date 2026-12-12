@@ -434,7 +434,7 @@ struct HomeChapterTranscriptView: View {
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(presentation.timeline.items) { item in
-                    ReadOnlySubagentTranscriptRow(item: item, preparedText: .empty, toolPayloads: presentation.toolPayloads)
+                    ReadOnlyTranscriptRow(item: item, preparedText: .empty, toolPayloads: presentation.toolPayloads)
                         .environment(\.chatTranscriptSheetRoutes, routes)
                         .environment(\.tronSettingsVisualTheme, nil)
                 }
@@ -445,5 +445,52 @@ struct HomeChapterTranscriptView: View {
         .tronScrollEdgeChrome()
         .modifier(ChatTranscriptSheetHost(routes: routes))
         .accessibilityIdentifier("home-chapter-transcript")
+    }
+}
+
+struct ReadOnlyTranscriptRow: View, Equatable {
+    let item: ChatTranscriptRenderItem
+    let preparedText: ChatTextPreparationSnapshot
+    let toolPayloads: ChatToolPayloadIndex
+
+    var body: some View {
+        Group {
+            switch item {
+            case .transcript(let transcript):
+                TranscriptRow(
+                    item: transcript,
+                    rendersToolCalls: false,
+                    preparedText: preparedText
+                )
+            case .message(let message):
+                TranscriptRow(
+                    item: message.item,
+                    streaming: false,
+                    rendersToolCalls: false,
+                    projectedMessageParts: message.parts,
+                    preparedText: preparedText,
+                    showsMessageFooter: message.showsFooter
+                )
+            case .toolRun(let run):
+                ReadOnlyToolRunView(
+                    run: run,
+                    tools: run.tools.compactMap(toolPayloads.resolving)
+                )
+            case .notification(let notification):
+                ChatNotificationView(presentation: notification)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: alignment)
+    }
+
+    private var alignment: Alignment {
+        switch item {
+        case .transcript(let transcript):
+            transcript.role == .user ? .trailing : .leading
+        case .message(let message):
+            message.item.role == .user ? .trailing : .leading
+        case .toolRun, .notification:
+            .leading
+        }
     }
 }

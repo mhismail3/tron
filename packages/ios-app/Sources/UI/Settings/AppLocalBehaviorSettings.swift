@@ -6,10 +6,6 @@ import Observation
 final class AppLocalBehaviorSettings {
     static let shared = AppLocalBehaviorSettings(defaults: .standard)
 
-    static let subagentRecentFinishedRetentionKey = "subagentRecentFinishedRetentionMinutes.v1"
-    static let defaultSubagentRecentFinishedRetentionMinutes = 5
-    static let subagentRecentFinishedRetentionRange = 0...5
-
     static let dashboardChatsPerProjectKey = "dashboardChatsPerProject.v1"
     nonisolated static let defaultDashboardChatsPerProject = 10
     nonisolated static let dashboardChatsPerProjectRange = 1...100
@@ -40,16 +36,6 @@ final class AppLocalBehaviorSettings {
         }
     }
 
-    var subagentRecentFinishedRetentionMinutes: Int {
-        didSet {
-            let bounded = Self.subagentRecentFinishedRetentionRange.clamp(subagentRecentFinishedRetentionMinutes)
-            if bounded != subagentRecentFinishedRetentionMinutes {
-                subagentRecentFinishedRetentionMinutes = bounded
-            }
-            defaults.set(bounded, forKey: Self.subagentRecentFinishedRetentionKey)
-        }
-    }
-
     init(defaults: UserDefaults) {
         self.defaults = defaults
         dashboardFilter = DashboardServerFilterPreferences.load(from: defaults)
@@ -57,10 +43,6 @@ final class AppLocalBehaviorSettings {
         dashboardChatsPerProject = Self.boundedDashboardChatsPerProject(
             (defaults.object(forKey: Self.dashboardChatsPerProjectKey) as? Int)
                 ?? Self.defaultDashboardChatsPerProject
-        )
-        let stored = defaults.object(forKey: Self.subagentRecentFinishedRetentionKey) as? Int
-        subagentRecentFinishedRetentionMinutes = Self.subagentRecentFinishedRetentionRange.clamp(
-            stored ?? Self.defaultSubagentRecentFinishedRetentionMinutes
         )
     }
 }

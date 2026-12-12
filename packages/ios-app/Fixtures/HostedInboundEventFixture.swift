@@ -25,8 +25,6 @@ enum HostedInboundEventFixture {
          #"{"kind":"device","event":"Messages notification","payload":"Ali: dinner at 7?"}"#),
         ("automation", "tron.home-trigger.v1", "[from: automation; kind: trigger; authority: task]\nAutomation · Morning review\n\nReview yesterday's open loops and draft today's plan.",
          #"{"kind":"automation","automationId":"auto-1","name":"Morning review"}"#),
-        ("subagent", "subagent_supervisor_request", "[from: pi-subagents; kind: subagent-notice; authority: none]\nscout asks: which build matrix row applies to the share?",
-         #"{"kind":"subagent","notice":"needs-attention","runId":"94b44515","agent":"scout"}"#),
         ("released", "tron.home-task-wait-release.v1", "[from: gateway; kind: steer; authority: none]\nThe wait is over: a heavy slot is free. Check in heavy start, then run your heavy work.",
          #"{"kind":"wait-released"}"#),
         ("models", "tron.model-queue", "All worker models are unavailable: openai/gpt-6-luna — usage-limit error; anthropic/claude-haiku-5-5 — not registered.",
@@ -45,7 +43,6 @@ enum HostedInboundEventFixture {
         "updated": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Tron updated", "summary": "291b29d7c7aa11bb22cc33dd44ee55ff66aa77bb → 66317b02f4aa11bb22cc33dd44ee55ff66aa77bb", "body": [{"kind": "list", "title": "Migrations", "items": [{"title": "decisions-v2"}]}, {"kind": "list", "title": "Released workers", "items": [{"title": "ios-annotate"}, {"title": "gateway-sweep"}]}]}"###,
         "device": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Messages notification", "summary": "iPhone", "body": [{"kind": "markdown", "title": "Payload", "text": "Ali: dinner at 7?"}]}"###,
         "automation": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Morning review", "summary": "Automation", "body": [{"kind": "markdown", "title": "Message", "text": "Automation · Morning review\n\nReview yesterday's open loops and draft today's plan."}]}"###,
-        "subagent": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "scout", "summary": "Needs attention", "body": [{"kind": "markdown", "text": "scout asks: which build matrix row applies to the share?"}]}"###,
         "released": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Wait released", "body": [{"kind": "markdown", "text": "The wait is over: a heavy slot is free. Check in heavy start, then run your heavy work."}]}"###,
         "models": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "No worker model is available", "body": [{"kind": "list", "title": "Models", "items": [{"title": "openai/gpt-6-luna", "detail": "usage-limit error: Monthly usage 100%"}, {"title": "anthropic/claude-haiku-5-5", "detail": "not registered"}]}]}"###,
     ]

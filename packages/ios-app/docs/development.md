@@ -380,8 +380,6 @@ Local-network and camera usage only. Provider credentials never enter fixtures, 
 [Chat](../Sources/UI/Chat/README.md#verify).
 ### Push notification release configuration
 [Notifications](../Sources/Notifications/README.md#verify).
-### Session subagent activity
-[Chat](../Sources/UI/Chat/README.md#verify).
 ### Chat transcript layout
 [Chat](../Sources/UI/Chat/README.md#verify).
 ### Inline display orientation evidence (CT-23)

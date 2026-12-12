@@ -72,8 +72,8 @@ struct ChatLiveHapticLedger {
     static func isWorkerMessage(_ item: TranscriptItem) -> Bool {
         guard item.kind == .customMessage, item.semantic?.direction != .hiddenInternal else { return false }
         switch InboundEventPresentation.event(item) {
-        case .taskResult?, .taskSilent?, .subagent?: return true
-        default: return item.semantic?.origin.kind == .subagent
+        case .taskResult?, .taskSilent?: return true
+        default: return false
         }
     }
 

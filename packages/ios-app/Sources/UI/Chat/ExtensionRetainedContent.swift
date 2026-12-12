@@ -74,7 +74,6 @@ enum ExtensionRetainedContentPolicy {
     ) -> ExtensionRetainedContent {
         var entries: [ExtensionRetainedContent.Entry] = []
         for widget in widgets ?? [] {
-            guard widget.owner?.kind != .subagent else { continue }
             let lines = presentableWidgetLines(widget)
             guard !lines.isEmpty else { continue }
             entries.append(.init(
@@ -84,7 +83,6 @@ enum ExtensionRetainedContentPolicy {
             ))
         }
         for surface in presentableSurfaces(surfaces ?? []) {
-            guard surface.provenance?.kind != .subagent else { continue }
             entries.append(.init(
                 id: "surface:\(surface.id)",
                 producer: surfaceProvenanceTitle(surface.provenance?.source),
@@ -92,7 +90,6 @@ enum ExtensionRetainedContentPolicy {
             ))
         }
         for status in presentableStatuses(statuses) {
-            guard statusOwners?[status.key]?.kind != .subagent else { continue }
             entries.append(.init(
                 id: "status:\(status.key)",
                 producer: statusOwners?[status.key]?.title ?? ExtensionRetainedContent.unknownProducer,
@@ -114,56 +111,21 @@ enum ExtensionRetainedContentPolicy {
     static let maximumProvenanceTitleLength = 64
 }
 
-enum UnifiedActivityButtonKind: Equatable {
-    case activeSubagents
-    case extensionContent
-    case recentSubagents
-
-    static func select(
-        hasActiveSubagents: Bool,
-        hasExtensionContent: Bool,
-        hasRecentSubagents: Bool
-    ) -> Self? {
-        if hasActiveSubagents { return .activeSubagents }
-        if hasExtensionContent { return .extensionContent }
-        if hasRecentSubagents { return .recentSubagents }
-        return nil
-    }
-
-    var symbolName: String {
-        switch self {
-        case .activeSubagents, .recentSubagents: "person.2"
-        case .extensionContent: "square.on.square.dashed"
-        }
-    }
-}
-
 struct UnifiedActivityButton: View {
-    let kind: UnifiedActivityButtonKind
     let contentCount: Int
     let glassNamespace: Namespace.ID
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
-            ZStack {
-                if kind == .extensionContent {
-                    Image(systemName: kind.symbolName)
-                        .font(TronTypography.sans(
-                            size: ComposerControlMetrics.symbolSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(Color.tronAccent)
-                        .transition(.opacity)
-                } else {
-                    ProcessActivityOrb(
-                        mode: kind == .activeSubagents ? .solving : .thinking
-                    )
-                    .transition(.opacity)
-                }
-            }
-            .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
-            .contentShape(Circle())
+            Image(systemName: "square.on.square.dashed")
+                .font(TronTypography.sans(
+                    size: ComposerControlMetrics.symbolSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(Color.tronAccent)
+                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(
@@ -173,8 +135,8 @@ struct UnifiedActivityButton: View {
         .glassEffectID("chat-unified-activity", in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
         .transition(.opacity)
-        .accessibilityLabel(kind == .extensionContent ? "Extension content" : "Subagents")
-        .accessibilityValue(kind == .extensionContent ? "\(contentCount) available" : "Shows current and recently finished subagents")
+        .accessibilityLabel("Extension content")
+        .accessibilityValue("\(contentCount) available")
         .accessibilityHint("Shows activity details")
     }
 }

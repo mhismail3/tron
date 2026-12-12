@@ -2,100 +2,37 @@ import SwiftUI
 import TronMobileCore
 
 struct SessionActivitySheet: View {
-    let sessionID: String
     let extensionContent: ExtensionRetainedContent
     let omittedExtensionContentCount: Int
-    let processActivities: [SessionProcessActivity]
-    let processDurationAnchors: [String: ToolDurationSampleAnchor]
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.tronPresentationActivity) private var presentationActivity
-    @Environment(\.scenePhase) private var scenePhase
-    @PresentationState private var selectedProcess: SessionProcessActivity?
-    @PresentationState private var appSettings = AppLocalBehaviorSettings.shared
 
     var body: some View {
         NavigationStack {
-            TimelineView(.animation(minimumInterval: 1, paused: activities.isEmpty || !PresentationClockPolicy.runs(
-                surfaceActive: presentationActivity.allowsContinuousAnimation,
-                sceneActive: scenePhase == .active
-            ))) { context in
-                let processes = SessionProcessButtonPolicy.visibleActivities(
-                    activities,
-                    retentionMinutes: appSettings.subagentRecentFinishedRetentionMinutes,
-                    now: context.date
-                )
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        let sections = SessionProcessProjection.sections(processes)
-                        ForEach(rows(sections)) { row in
-                            switch row {
-                            case .heading(let title):
-                                ActivitySectionHeader(title: title)
-                            case .process(let process):
-                                TronListCard(SessionProcessRowPresentation.activityContent(
-                                    process, anchor: processDurationAnchors[process.processId], now: context.date
-                                ), identifier: "subagent-row-\(process.id)") {
-                                    selectedProcess = process
-                                }
-                            case .extensions:
-                                VStack(alignment: .leading, spacing: 8) { retainedContent }
-                            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    if extensionContent.isEmpty {
+                        TronGlassCard {
+                            TronPlaceholderState(
+                                title: "No activity",
+                                detail: "Retained extension content appears here.",
+                                icon: "square.on.square.dashed",
+                                accent: .tronAccent
+                            )
                         }
-                        if sections.active.isEmpty && sections.recent.isEmpty && extensionContent.isEmpty {
-                            TronGlassCard {
-                                TronPlaceholderState(
-                                    title: "No activity",
-                                    detail: "Running subagents and retained extension content appear here.",
-                                    icon: "square.on.square.dashed",
-                                    accent: .tronAccent
-                                )
-                            }
-                        }
+                    } else {
+                        retainedContent
                     }
-                    .tronSheetContentInsets()
                 }
-                .tronScrollEdgeChrome()
+                .tronSheetContentInsets()
             }
+            .tronScrollEdgeChrome()
             .tronNavigationTitle("Activity", accent: .tronAccent)
             .toolbar { doneToolbar }
-        }
-        .tronManagedSheet(item: $selectedProcess, identity: { "activity-process.\($0.id)" }) { process in
-            ReadOnlySubagentSessionSheet(parentSessionID: sessionID, process: process)
         }
         .tronTopBlur(.sheet)
         .tronSettingsVisualTheme(accent: .tronAccent)
         .tronPresentation()
         .accessibilityIdentifier("session-activity-sheet")
-    }
-
-    private var activities: [SessionProcessActivity] { processActivities }
-
-    private enum Row: Identifiable {
-        case heading(String)
-        case process(SessionProcessActivity)
-        case extensions
-
-        var id: String {
-            switch self {
-            case .heading(let title): "heading.\(title)"
-            case .process(let process): "process.\(process.id)"
-            case .extensions: "extensions"
-            }
-        }
-    }
-
-    private func rows(_ sections: SessionProcessProjection.Sections) -> [Row] {
-        var rows: [Row] = []
-        if !sections.active.isEmpty {
-            rows.append(.heading("Running subagents"))
-            rows += sections.active.map(Row.process)
-        }
-        if !extensionContent.isEmpty { rows.append(.extensions) }
-        if !sections.recent.isEmpty {
-            rows.append(.heading("Completed subagents"))
-            rows += sections.recent.map(Row.process)
-        }
-        return rows
     }
 
     @ViewBuilder

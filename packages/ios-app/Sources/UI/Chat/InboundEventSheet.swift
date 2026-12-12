@@ -59,7 +59,6 @@ struct InboundEventSheet: View {
             [("Decision", decisionId)]
         case let .taskResult(taskId, _, _, _, _, _, _, _)?, let .taskSilent(taskId, _, _, _)?: [("Task", taskId)]
         case let .automation(automationId, _)?: [("Automation", automationId)]
-        case let .subagent(_, runId, _)?: [("Run", runId)]
         default: []
         }
         return [("Entry", item.id, "number"), ("Type", item.customType, "tag"), ("Time", item.timestamp, "clock")].compactMap { title, value, icon in

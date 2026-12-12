@@ -1196,7 +1196,6 @@ enum ChatNotificationTone: Hashable, Sendable {
     case information
     case automation
     case worker
-    case subagent
     case warning
     case success
     case error
@@ -1264,15 +1263,14 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
     }
 
     static func forkBoundary(_ boundary: TranscriptForkBoundary) -> ChatNotificationPresentation {
-        let subagent = boundary.kind == .subagentFork
-        return ChatNotificationPresentation(
+        ChatNotificationPresentation(
             id: "notification-fork-boundary-\(boundary.kind.rawValue)-\(boundary.inheritedAnchorId)",
             semanticID: nil,
             icon: "arrow.triangle.branch",
-            title: subagent ? "Subagent created" : "Session forked",
+            title: "Session forked",
             detail: nil,
             body: nil,
-            tone: subagent ? .subagent : .accent,
+            tone: .accent,
             material: .flat
         )
     }
@@ -1338,7 +1336,7 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
                   let message = data["message"]?.stringValue,
                   !message.isEmpty else { return nil }
             let severity: String
-            var tone: ChatNotificationTone
+            let tone: ChatNotificationTone
             switch data["tone"]?.stringValue {
             case "error":
                 severity = "Error"
@@ -1350,7 +1348,6 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
                 severity = "Info"
                 tone = ChatSemanticPillRole.notification.tone
             }
-            if item.semantic?.origin.kind == .subagent { tone = .subagent }
             let producer = if let title = item.semantic?.origin.title, !title.isEmpty {
                 title
             } else {

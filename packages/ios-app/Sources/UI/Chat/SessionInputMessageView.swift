@@ -6,12 +6,11 @@ enum InboundProducerPresentationPolicy {
         if let title = origin?.title, !title.isEmpty { return title }
         switch origin?.kind {
         case .user: return "User"
-        case .subagent: return "Subagent"
         case .process: return "Process"
         case .extension: return "Extension"
         case .gateway: return "Tron"
         case .assistant: return "Assistant"
-        case .unknown, nil: return "Unknown source"
+        case .subagent, .unknown, nil: return "Unknown source"
         }
     }
 
@@ -24,10 +23,9 @@ enum InboundProducerPresentationPolicy {
 
     static func tone(for origin: ChatOriginKind?) -> ChatNotificationTone {
         switch origin {
-        case .subagent: return .subagent
         case .process: return .information
         case .user: return .accent
-        case .extension, .gateway, .assistant, .unknown, nil: return ChatSemanticPillRole.context.tone
+        case .subagent, .extension, .gateway, .assistant, .unknown, nil: return ChatSemanticPillRole.context.tone
         }
     }
 }
@@ -152,20 +150,6 @@ struct InboundEventPresentation: Equatable {
         }
     }
 
-    static func notice(_ notice: InboundSubagentNotice) -> String {
-        switch notice {
-        case .result: "Result"
-        case .waitFired: "Wait fired"
-        case .childUpdate: "Child update"
-        case .progress: "Progress"
-        case .needsAttention: "Needs attention"
-        case .stillWorking: "Still working"
-        case .steering: "Steering"
-        case .watchdog: "Watchdog"
-        case .other: "Update"
-        }
-    }
-
     init(item: TranscriptItem) {
         let event = Self.event(item)
         self.event = event
@@ -194,14 +178,12 @@ struct InboundEventPresentation: Equatable {
         case let .automation(_, name)?:
             (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.automation.label) · \(name)", "Message", "clock.arrow.circlepath",
                                                             .automation, "Automation message")
-        case let .subagent(notice, _, agent)?:
-            (self.title, detail, icon, tone, sheetTitle) = (agent.map { "Subagent · \($0)" } ?? "Subagent", Self.notice(notice), "person.2.fill", .subagent, "Subagent update")
         case .waitReleased?:
             (self.title, detail, icon, tone, sheetTitle) = ("Wait released", "Resumed", "play.circle.fill", .worker, "Wait released")
         case let .modelsExhausted(role, _)?:
             (self.title, detail, icon, tone, sheetTitle) = ("Models unavailable", ComposerResourceNameFormatter.friendly(role), "exclamationmark.triangle.fill",
                                                             .error, "Models unavailable")
-        case nil:
+        case .subagent?, nil:
             (self.title, detail, icon, tone, sheetTitle) = (InboundProducerPresentationPolicy.compactTitle(for: item.semantic?.origin), nil,
                                                             "arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind),
                                                             "Context details")

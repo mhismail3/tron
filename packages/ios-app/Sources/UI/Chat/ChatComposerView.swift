@@ -6,8 +6,6 @@ import UIKit
 
 struct ChatComposerView: View {
     let sessionFacts: ChatVisibleSessionFacts?
-    let processOverview: SessionProcessOverview?
-    let processActivities: [SessionProcessActivity]?
     let extensionRetainedContent: ExtensionRetainedContent
     let pendingAttachments: [PendingAttachment]
     let selectedResources: [ComposerResourceEntry]
@@ -44,9 +42,6 @@ struct ChatComposerView: View {
     let promptPickerAvailable: Bool
     let glassNamespace: Namespace.ID
 
-    @State private var locallyExpiredRecentExpiry: String?
-    @State private var appBehaviorSettings = AppLocalBehaviorSettings.shared
-
     let onActivityTap: () -> Void
     let onRemoveAttachment: (String) -> Void
     let onRemoveResource: (ComposerResourceEntry) -> Void
@@ -64,7 +59,7 @@ struct ChatComposerView: View {
     let onComposerHeightSettled: (CGFloat) -> Void
 
     var body: some View {
-        let activityKind = activityButtonKind
+        let showsActivity = !extensionRetainedContent.isEmpty
         ChatComposerStructuralHost(
             accessoryIdentity: ChatComposerAccessoryLayoutIdentity(
                 attachmentIDs: pendingAttachments.map(\.id),
@@ -85,9 +80,8 @@ struct ChatComposerView: View {
                 resourcePickerView
                 GlassEffectContainer(spacing: 8) {
                     HStack(alignment: .bottom, spacing: 8) {
-                        if let activityKind {
+                        if showsActivity {
                             UnifiedActivityButton(
-                                kind: activityKind,
                                 contentCount: extensionRetainedContent.entries.count,
                                 glassNamespace: glassNamespace,
                                 onTap: onActivityTap
@@ -99,7 +93,7 @@ struct ChatComposerView: View {
                     }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
-                .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: activityKind)
+                .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
@@ -128,47 +122,11 @@ struct ChatComposerView: View {
                 value: resourcePicker?.kind
             )
         }
-        .task(id: recentExpiryIdentity) {
-            guard let expiryText = recentExpiryIdentity,
-                  let expiry = GatewayTimestamp.parse(expiryText) else { return }
-            let milliseconds = max(0, Int(expiry.timeIntervalSinceNow * 1_000))
-            if milliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(milliseconds))
-            }
-            guard !Task.isCancelled else { return }
-            locallyExpiredRecentExpiry = expiryText
-        }
         .background(alignment: .bottom) {
             ChatBottomActivityBlur(isActive: showsAmbientWorkingBlur)
                 .offset(y: ChatBottomActivityBlurLayout.translation)
                 .ignoresSafeArea(edges: .bottom)
         }
-    }
-
-    private var activityButtonKind: UnifiedActivityButtonKind? {
-        let admitted = (processActivities ?? []).filter(SessionProcessAdmissionPolicy.admits)
-        let activeSubagents = admitted.contains {
-            $0.kind == .subagent && $0.visibility == .active
-        }
-        let recentAvailable = if let expiryText = recentExpiryIdentity,
-                                  locallyExpiredRecentExpiry != expiryText {
-            GatewayTimestamp.parse(expiryText).map { $0 > .now } == true
-        } else {
-            false
-        }
-        return UnifiedActivityButtonKind.select(
-            hasActiveSubagents: activeSubagents,
-            hasExtensionContent: !extensionRetainedContent.isEmpty,
-            hasRecentSubagents: recentAvailable
-        )
-    }
-
-    private var recentExpiryIdentity: String? {
-        SessionProcessButtonPolicy.preferredRecentExpiry(
-            overview: processOverview,
-            activities: processActivities,
-            retentionMinutes: appBehaviorSettings.subagentRecentFinishedRetentionMinutes
-        )
     }
 
     private var attachmentStrip: some View {

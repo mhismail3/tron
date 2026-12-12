@@ -110,7 +110,6 @@ package enum PreparedSessionEventData: Sendable, Equatable {
     case toolProgress(ToolExecutionState)
     case transcriptDelta(SessionTranscriptDelta)
     case extensionActivity(ExtensionActivityDelta)
-    case processActivity(SessionProcessDelta)
     case extensionPresentation(ExtensionPresentationMutation)
     case raw
     case invalid
@@ -142,7 +141,6 @@ package enum GatewayEventPreparation: Sendable, Equatable {
     case sessionSnapshot(SessionSnapshot)
     case sessionRebaseline(PreparedSessionRebaseline)
     case sessionEvent(PreparedSessionEvent)
-    case processTranscriptChanged(ProcessTranscriptChanged)
     case automationChanged(AutomationChanged)
     case notificationInboxChanged(NotificationInboxChanged)
 }
@@ -233,7 +231,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                 runtimeGeneration: event.envelope.runtimeGeneration,
                 eventSequence: event.envelope.eventSequence
             )
-        case .none, .sessionSummary, .processTranscriptChanged, .automationChanged, .notificationInboxChanged:
+        case .none, .sessionSummary, .automationChanged, .notificationInboxChanged:
             return nil
         }
     }
@@ -249,7 +247,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
             return true
         case .none:
             return !topic.hasPrefix("session.")
-        case .sessionSummary, .processTranscriptChanged, .automationChanged, .notificationInboxChanged:
+        case .sessionSummary, .automationChanged, .notificationInboxChanged:
             return true
         }
     }
@@ -290,7 +288,6 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
             && SessionSnapshotQueueAdmissionPolicy.admit(snapshot)
             && ExtensionPresentationPolicy.admit(snapshot.extensionPresentation)
             && ExtensionActivityAdmissionPolicy.admitsSnapshotFacts(snapshot)
-            && SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot)
     }
 
     private static func prepare(topic: String, adapter: some PayloadAdapter) -> GatewayEventPreparation {
@@ -312,10 +309,6 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                   GatewayTokenAdmissionPolicy.admit(payload.subscriptionToken),
                   admitsSnapshot(payload.snapshot) else { return .none }
             return .sessionRebaseline(PreparedSessionRebaseline(snapshot: payload.snapshot, subscriptionToken: payload.subscriptionToken))
-        case "session.processTranscript.changed":
-            guard let changed = try? adapter.decodeWire(ProcessTranscriptChanged.decode),
-                  SessionProcessAdmissionPolicy.admits(changed) else { return .none }
-            return .processTranscriptChanged(changed)
         case let topic where topic.hasPrefix("session.") && topic != "session.listChanged":
             guard let envelope = try? adapter.decode(SessionEventEnvelope.self) else { return .none }
             let preparedData: PreparedSessionEventData
@@ -357,10 +350,6 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
             case "session.extensionActivity":
                 if let delta = try? envelope.data.decodeWire(ExtensionActivityDelta.decode),
                    ExtensionActivityAdmissionPolicy.admitsDelta(delta) { preparedData = .extensionActivity(delta) }
-                else { preparedData = .invalid }
-            case "session.processActivity":
-                if let delta = try? envelope.data.decodeWire(SessionProcessDelta.decode),
-                   SessionProcessAdmissionPolicy.admits(delta) { preparedData = .processActivity(delta) }
                 else { preparedData = .invalid }
             case "session.extensionPresentation":
                 if let mutation = try? envelope.data.decodeWire(ExtensionPresentationMutation.decode),
@@ -560,9 +549,6 @@ package struct GatewaySessionOpenResponse: Sendable {
         }
         guard ExtensionActivityAdmissionPolicy.admitsSnapshotFacts(session) else {
             throw invalid("extensionActivities", "Invalid extension activity snapshot")
-        }
-        guard SessionProcessAdmissionPolicy.admitsSnapshotFacts(session) else {
-            throw invalid("processOverview", "Invalid process activity snapshot")
         }
         let syncToken = try wStr(try field("syncToken"), p + ".syncToken")
         let subscriptionToken = try wStr(try field("subscriptionToken"), p + ".subscriptionToken")
