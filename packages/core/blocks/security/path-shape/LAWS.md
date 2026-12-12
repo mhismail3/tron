@@ -6,7 +6,7 @@ Block hash: `72a01acc645fcbde` (over `blocks/security/path-shape/Block.dfy`, `la
 | Gate | Status |
 |---|---|
 | Proof (pinned Dafny, --verify-included-files) | PASS: blocks/security/path-shape/Block.dfy: Dafny program verifier finished with 8 verified, 0 errors;  |
-| Independent review | NOT ACCEPTED: STALE (reviewed 7b9bd5421f227385, current 72a01acc645fcbde); reviewer transcript never mentions the current block hash (it did not review this version) |
+| Independent review | ACCEPT by child subagents-residue-review-2 (anthropic/claude-haiku-5-5, transcript-verified); writer parent (Home task, pi-subagents residue) (anthropic/claude-opus-5-5); 2026-12-11 |
 | Mutation check | PASS: 9 valid mutants, 9 killed by laws, 0 survived, 0 accepted (blocks/security/path-shape/MUTATION.json; statuses 6c4679830f0d63a0) |
 | Cut over | the only implementation: `packages/gateway/src/core/security/path-shape` runs this block's compiled core (scripts/tron proof facade) |
 
@@ -31,7 +31,7 @@ lemma ContainedSpec(root: List<Token>, path: List<Token>)
 
 **Mutation results.** kills 9 of 9 valid mutants; 5 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: The Dafny iff states whole-component prefix containment, matching the English and Node path.relative behavior for resolved paths. The premise is satisfiable (root [a], path [a,b]); the empty root also correctly accepts all paths. It kills 9 mutants, 5 alone.
+**Reviewer notes.** ACCEPT: The Dafny iff Contained(root,path) <==> Under(Elems(root),Elems(path)) matches the English whole-component prefix rule, including the empty-root case and the sibling /a/bc refusal. The premise is satisfiable, and A1 (token identity) and A2 (resolved, ..-free components) cover what the shell must supply.
 
 ## Proof helpers (statements only; not laws, but part of what is proven)
 
@@ -85,4 +85,4 @@ ghost function Elems<T>(l: List<T>): seq<T> { if l.Nil? then [] else [l.head] + 
 
 ## Reviewer: general notes
 
-High-stakes is appropriate because these decisions constrain filesystem reads and workspace containment. A1-A3 are stated as shell assumptions: token identity, resolved components and backslash splitting, and shell-side validation. C1/A1/A2 give exact-result iff laws; mutation evidence reports 69/69 valid mutants killed and no accepted or surviving mutants. Recovery, stale-input, and uncertain-outcome kinds are reasonably n/a for a stateless boolean block; safety, progress, and exact-results are covered by the iff laws. The supplied materials did not include SHADOW.json, so the separate differential result remains unreviewed.
+The C1 lemma and its ContainedSpec proof verify; mutation shows 9/9 valid mutants killed. The assumptions sit after the law. ArtifactAllowed is gone everywhere; the only caller is packages/gateway/src/machine/path-containment.ts, which uses Contained.
