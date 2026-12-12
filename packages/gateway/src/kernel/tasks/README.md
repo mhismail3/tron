@@ -53,7 +53,8 @@ the full task contract.
   keeps its list. `stopChildren` and the start signal stop them; stopping the parent session's agent
   operation (`RunAbortOwner.abort`, kind `agent`, through the registry's `stopChildren` hook) stops every
   running child of that parent once the abort succeeds: a user Stop, a chapter-limit or automation cancel
-  alike, since each ends the parent's operation. A refused (stale) abort
+  alike, since each ends the parent's operation; a child still in admission is stopped once it binds. Once Gateway
+  shutdown requests work cancellation, `stopChildren` stops nothing, so restart recovery wakes the parent. A refused (stale) abort
   stops nothing; a failed cascade is a `child-stop-failed` session diagnostic. A child settled by Stop
   (reason `task-stop`) is acknowledged without a wake, so a stopped parent is not prompted again. A parent's first child start creates its namespace and, as Home's first task does,
   writes one standing `all-trusted-projects` scope when that child namespace has none yet (a migrated namespace has none, so its first child start adds it) into that namespace's `authorization.json`; the

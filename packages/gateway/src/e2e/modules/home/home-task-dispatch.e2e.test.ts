@@ -2721,6 +2721,21 @@ describe("Session child tasks", () => {
     expect((await tasks.stopChildren(parent.id)).sort()).toEqual(Array.from({ length: 7 }, (_unused, index) => `held-${index + 1}`).sort());
     for (const run of await Promise.all(runs.slice(1))) expect(run.task.terminalEvidence).toMatchObject({ outcome: "interrupted", reason: "task-stop" });
     expect(await tasks.stopChildren(parent.id)).toEqual([]);
+    let bind!: () => void;
+    const bound = new Promise<void>(resolve => { bind = resolve; });
+    const put = TaskStore.prototype.put;
+    vi.spyOn(TaskStore.prototype, "put").mockImplementation(async function(this: TaskStore<any>, record, expected) {
+      if (record.taskId === "admitting" && record.lifecycle === "active") await bound;
+      return put.call(this, record, expected);
+    });
+    f.faux.setResponses([held]);
+    const admitting = tasks.start(parent.id, { taskId: "admitting", intent: "Hold", tools: "read-only", wake: true });
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "admitting"))?.lifecycle === "pending", "child in admission");
+    expect(await tasks.stopChildren(parent.id)).toEqual([]);
+    bind();
+    await admitting;
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "admitting"))?.lifecycle === "terminal", "child stopped once admitted");
+    expect(await childRecord(f, f.registry, parent.id, "admitting")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "stopped-before-conversation" } });
   });
 
   it("wakes an idle parent once with a wake-mode child's last message, also across a restart", async () => {
@@ -2814,6 +2829,9 @@ describe("Session child tasks", () => {
     });
     const run = await tasks.start(parent.id, { taskId: "cut-1", intent: "Long work", tools: "read-only", wake: true });
     await waitFor(() => started, "child running");
+    await f.registry.administrativeWorkRegistry.requestCancellation();
+    await parent.abort().catch(() => {});
+    expect(await childRecord(f, f.registry, parent.id, "cut-1")).toMatchObject({ lifecycle: "active", stopIntent: null });
     await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
     vi.restoreAllMocks();
     f.faux.setResponses([fauxAssistantMessage("parent saw the interruption"), fauxAssistantMessage("resumed answer")]);
