@@ -20,6 +20,11 @@ the full task contract.
   | `home` | `state/home/tasks/authorization.json`, `state/home/tasks/<13-digit createdAt>-<taskId>.json` | `state/workspace-state/home-tasks-initialized.json` | `homeId`, `generation`, `routeGeneration` |
   | `session:<parentSessionId>` | `state/session-tasks/<parentSessionId>/tasks/` with the same two file kinds | `state/workspace-state/session-tasks-<parentSessionId>-initialized.json` | `parent: { sessionId }` |
 
+  A record may carry an immutable one-line `title` (at most 80 characters): a child's `start` title, or a
+  migrated run's first brief line. Display is the record's title, else the worker session's name,
+  else the brief's first line. `importSettled` writes an already-terminal revision-1 record once
+  (used only by the `subagent-run-tasks` start-up migration); such a record has no operation, so it
+  is not resumable, and its result text is the assistant message its `terminalEvidence.entryIds[0]` names.
   Directories are 0700 and files 0600; a marker holds `{"version":1}`. A session namespace is
   created on that parent's first child start, never before. A session record's wake route
   generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
@@ -55,7 +60,7 @@ the full task contract.
   and a foreground subagent stop alike, since each ends the parent's operation. A refused (stale) abort
   stops nothing; a failed cascade is a `child-stop-failed` session diagnostic. A child settled by Stop
   (reason `task-stop`) is acknowledged without a wake, so a stopped parent is not prompted again. A parent's first child start creates its namespace and, as Home's first task does,
-  writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`; the
+  writes one standing `all-trusted-projects` scope when that child namespace has none yet (a migrated namespace has none, so its first child start adds it) into that namespace's `authorization.json`; the
   child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
   scope reaches only what the parent itself may touch. Child owners record no Home worker
   attribution or attention and run no stall or command sweep timer: a stall wake is Home's
