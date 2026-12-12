@@ -48,7 +48,7 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
   changes no observable behaviour and is never mixed with a fix.
 - Code carries no comments; rationale goes in the commit and the owning README, updated in the same
   change.
-- Node runs via `scripts/tron-node exec`; Pi SDK and `pi-subagents` change only through their updaters.
+- Node runs via `scripts/tron-node exec`; the Pi SDK changes only through its updater.
 
 ## Testing policy
 
