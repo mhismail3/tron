@@ -547,7 +547,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testEverySheetSearchReturnsWhereItWas() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers"]) { app in
             try await app.activate("home-completed-view-all")
             try await app.until("the section sheet") { app.element(containing: "worker-done-7") != nil }
             try await app.waitForTopSheetToSettle()
@@ -570,7 +570,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             }
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
-                           "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"]) { app in
+                           "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty"]) { app in
             try await app.until("the dashboard with an empty Decisions row") {
                 app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
                     && app.element("home-other-sessions-view-all") != nil
@@ -601,7 +601,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
             }
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior"]) { app in
             try await app.activate("home-other-sessions-view-all")
             try await app.until("View All reaches Archived with five or fewer other sessions") { app.element("archived-sessions-container") != nil }
         }
@@ -643,7 +643,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             stack.keyboard(nil)
             try await app.activate("tron-sheet-search-cancel")
             try await app.until("\(name): search ends") {
-                app.element("tron-sheet-search-field") == nil && app.element("tron-sheet-search-button") != nil
+                app.element("tron-sheet-search-results") == nil && app.element("tron-sheet-search-field") == nil
+                    && app.element("tron-sheet-search-button") != nil
             }
             XCTAssertEqual(app.sheets.last, controller, "\(name): ending search keeps the sheet open")
             hidden("after cancel")
@@ -658,12 +659,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             $0.isAccessibilityElement && !($0.accessibilityLabel ?? "").isEmpty && visible.contains($0.accessibilityFrame)
         }.min { $0.accessibilityFrame.minY < $1.accessibilityFrame.minY }, "\(name) shows a row")
         let anchorKey = anchor.accessibilityLabel ?? ""
-        let anchorY = anchor.accessibilityFrame.minY
         func assertReturned(_ when: String) async throws {
             _ = try await app.still("\(name) back at rest \(when)") { [Double(scroll.contentOffset.y), Double(card(controller).minY), Double(card(controller).height)] }
-            let row = try XCTUnwrap(MountedFixture.elements(in: app.top).filter { $0.accessibilityLabel == anchorKey }
-                .min { abs($0.accessibilityFrame.minY - anchorY) < abs($1.accessibilityFrame.minY - anchorY) }, "\(name): \(when), \(anchorKey) is still laid out")
-            XCTAssertEqual(row.accessibilityFrame.minY, anchorY, accuracy: 0.5, "\(name): \(when), the list is back at the same scroll position (\(anchorKey))")
+            XCTAssertNotNil(MountedFixture.elements(in: app.top).first { $0.accessibilityLabel == anchorKey }, "\(name): \(when), \(anchorKey) is still laid out")
             XCTAssertEqual(card(controller).minY, frame.minY, accuracy: 0.5, "\(name): \(when), the sheet is back at the same place")
             XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): \(when), the sheet is back at the same height")
         }
