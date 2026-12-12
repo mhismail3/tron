@@ -227,6 +227,11 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
   bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
   edge gesture). UI tests find it as `chat.top-bar`.
+- **Back swipe with the keyboard up.** UIKit drops the keyboard's safe area when the interactive pop
+  begins while the keyboard keeps sliding with the chat. `InteractivePopKeyboardHold` holds the bottom
+  inset measured at the gesture's start for the whole swipe, so the transcript and composer stay where
+  they were; a cancelled swipe releases it once the returning keyboard restores that inset (or after
+  one second), and a completed swipe leaves with it held.
 - **Back to the opening sheet.** A chat opened from a dashboard sheet (Automations and its detail,
   a View All section, Decisions) or from a Home sheet inside a chat (Tasks' Open
   Session, Manage Home's Automations) records that sheet with its route; when the chat is popped (Back or
