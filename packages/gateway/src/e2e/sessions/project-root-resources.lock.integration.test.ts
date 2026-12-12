@@ -78,7 +78,8 @@ describe("gateway/session-catalog project-root resources lock", () => {
       tools: string[]; commands: string[]; handlers: Array<{ event: string; count: number }> }) =>
       `${extension.name} ${extension.scope} ${extension.source} ${extension.origin} [${extension.tools.join(",")}] (${extension.commands.join(",")}) {${extension.handlers.map((handler) => `${handler.event}×${handler.count}`).join(",")}}`);
     const builtins = ["builtin:codemode temporary builtin top-level [codemode] () {before_agent_start×1}", "builtin:tool-search temporary builtin top-level [tool_search] () {session_start×1}",
-      "builtin:mcp temporary builtin top-level [] (mcp) {session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1}"];
+      "builtin:mcp temporary builtin top-level [] (mcp) {session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1}",
+      "builtin:agent-browser temporary builtin top-level [agent_browser,agent_browser_action,agent_browser_qa,agent_browser_electron,agent_browser_source,agent_browser_network_source] () {message_end×1,before_agent_start×2,session_start×2,session_tree×2,session_shutdown×1}"];
     expect(hooks(hooksUntrusted)).toEqual(builtins);
     expect(hooks(hooksTrusted)).toEqual(["root-hooks.ts project auto top-level [root_project_tool] () {tool_call×1}",
       "root-package.ts project ../vendor/root-package package [root_package_tool] () {tool_call×1}", ...builtins]);

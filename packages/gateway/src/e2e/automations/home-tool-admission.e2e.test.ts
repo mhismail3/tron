@@ -76,7 +76,7 @@ const options = { automations: true, home: true as const,
 };
 const originalTools = ["ask_user", "display", "notify", "history",
   "session_import", "delegate", "web_search", "settings", "task", "profile"];
-const userTools = [...originalTools.filter(name => name !== "session_import"), "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer"].sort();
+const userTools = [...originalTools.filter(name => name !== "session_import"), "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer", "agent_browser"].sort();
 
 async function refusedCalls(gateway: LockGateway, sessionId: string): Promise<Array<{ tool: string | undefined; text: string }>> {
   const slot = await gateway.registry.acquire(sessionId);
@@ -135,7 +135,7 @@ for (const kind of ["maintainer", "automation"] as const) {
     const { gateway, phone, sessionId } = await resumedHome(kind);
     const resolved = await phone.request("settings.resolve", { target: { kind: "home" }, keys: ["tools.active"] });
     expect(resolved.ok, JSON.stringify(resolved)).toBe(true);
-    expect([...resolved.result.keys[0].value].sort()).toEqual([...userTools, "agent_browser"].sort());
+    expect([...resolved.result.keys[0].value].sort()).toEqual(userTools);
     gateway.script([() => fauxAssistantMessage("Observed the current activation tools.")]);
     if (kind === "maintainer") {
       expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Inspect my files if needed." })).ok).toBe(true);
@@ -445,7 +445,7 @@ it("real Gateway: Home uses the packaged managed browser", async () => {
     expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Open and read the local browser fixture." })).ok).toBe(true);
     await waitFor(() => gateway.record().providerRequests.length > 0, "Home browser provider request");
     await gateway.settled(sessionId);
-    expect([...gateway.record().providerRequests[0]!.tools].sort()).toEqual([...userTools, "agent_browser"].sort());
+    expect([...gateway.record().providerRequests[0]!.tools].sort()).toEqual(userTools);
     const slot = await gateway.registry.acquire(sessionId);
     const browser = slot.runtime.session.resourceLoader.getExtensions().extensions.filter(extension => extension.tools.has("agent_browser"));
     expect(browser).toHaveLength(1);

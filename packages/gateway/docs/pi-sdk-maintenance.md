@@ -184,8 +184,7 @@ saved state is removed, rather than ending when the browser quits.
 The managed builtin is always registered for ordinary sessions, Home (`builtin:agent-browser`)
 and the admin catalog; no package declaration or setting switches it, and `tools.active` decides
 whether a session offers `agent_browser`. `agent_browser*` tool names are reserved to it, and
-browser live views are admitted only from `builtin:agent-browser`. A user package that declares
-`pi-agent-browser-native` is an ordinary package whose tools collide with the reserved names.
+browser live views are admitted only from `builtin:agent-browser`.
 
 ## Persisted-state corpus
 
