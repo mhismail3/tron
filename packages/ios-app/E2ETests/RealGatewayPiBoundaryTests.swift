@@ -1581,7 +1581,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         let instructions = try XCTUnwrap(AgentInstructionsProjection(context: context), "session.context must carry instructions")
         let outline = instructions.sections.map { section in
             "\(section.id) timing=\(section.perTurn ? "turn" : "session") chars=\(section.text.count) entries="
-                + section.entries.map { "\($0.name ?? "-")@\($0.source.kind)" }.joined(separator: ",")
+                + section.entries.map { "\($0.name ?? "-")@\($0.source)" }.joined(separator: ",")
         }.joined(separator: "\n")
         let attachment = XCTAttachment(string: outline)
         attachment.name = "agent-instructions-outline"
@@ -1597,10 +1597,10 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         let project = try XCTUnwrap(instructions.sections.first { $0.id == "project_context" })
         XCTAssertEqual(project.entries.map(\.path), ["\(workspace)/AGENTS.md"])
         XCTAssertEqual(project.entries.first?.text, "# E2E Project Rules\n\nKeep the boundary fixture honest.\n")
-        XCTAssertEqual(project.entries.first?.source.kind, "file")
+        XCTAssertEqual(project.entries.first?.source, .file("\(workspace)/AGENTS.md"))
         let tools = try XCTUnwrap(instructions.sections.first { $0.id == "tools" })
-        XCTAssertEqual(tools.entries.first { $0.name == "bash" }?.source.kind, "pi")
-        XCTAssertEqual(tools.entries.first { $0.name == "ask_user" }?.source.name, "tron-ask-user")
+        XCTAssertEqual(tools.entries.first { $0.name == "bash" }?.source, .pi)
+        XCTAssertEqual(tools.entries.first { $0.name == "ask_user" }?.source, .module("tron-ask-user"))
     }
 
     private func synchronizedOpen(

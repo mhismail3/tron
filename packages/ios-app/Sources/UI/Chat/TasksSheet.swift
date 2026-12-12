@@ -205,7 +205,7 @@ struct TaskSheet: View {
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if onOpenSession != nil, let worker = loaded?.task?.sessionId.value {
+                if onOpenSession != nil, let worker = loaded.map({ $0.task?.sessionId.value }) ?? row.sessionId.value {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { onOpenSession?(worker) } label: {
                             TronToolbarTextLabel("Open Session", systemImage: "arrow.up.right.square")
