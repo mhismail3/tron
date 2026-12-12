@@ -1597,13 +1597,6 @@ module Protocol {
       status: PackageNodeRequirementStatus
     )
 
-  // @wire enum
-  datatype PackageConflictCode = {:wire "managed-provider"} managedProvider
-
-  /// A configured user package excluded from execution by Tron's managed owner.
-  // @wire
-  datatype PackageConflict = PackageConflict(code: PackageConflictCode, message: string)
-
   // @wire
   datatype PackageProvides = PackageProvides(
       skills: seq<string>,
@@ -1617,7 +1610,7 @@ module Protocol {
   datatype PackageScope = user | project
 
   /// One configured package as the settings inventory reads it: Pi's configured package, what it
-  /// provides, and why it is ignored or may not run, when it is.
+  /// provides, and why it may not run, when it is.
   // @wire
   datatype PackageSummary = PackageSummary(
       source: string,
@@ -1625,7 +1618,6 @@ module Protocol {
       filtered: bool,
       installedPath: Option<string>,
       provides_: Option<PackageProvides>,
-      conflict: Option<PackageConflict>,
       nodeRequirement: Option<PackageNodeRequirement>
     )
 

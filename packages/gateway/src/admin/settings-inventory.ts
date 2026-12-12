@@ -48,7 +48,6 @@ export class SettingsInventoryReader implements SettingsInventorySource {
           skills: bounded(pkg.provides.skills), prompts: bounded(pkg.provides.prompts), themes: bounded(pkg.provides.themes),
           tools: bounded(pkg.provides.tools), commands: bounded(pkg.provides.commands),
         } } : {}),
-        ...(pkg.conflict ? { conflict: `${pkg.conflict.code}: ${pkg.conflict.message}` } : {}),
         ...(pkg.nodeRequirement ? { nodeRequirement: pkg.nodeRequirement.status } : {}),
       })),
       modules: bounded(tronModuleSummaries(this.modules)).map(module => ({ name: module.name, purpose: module.purpose, tools: module.tools, commands: module.commands })),

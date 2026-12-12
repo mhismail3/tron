@@ -49,6 +49,7 @@ import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-ma
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
 import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
+import { browserDeclarationBackup, migrateBrowserDeclaration } from "../../admin/browser-declaration-migration.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
@@ -755,6 +756,35 @@ describe("layout-2 marker migration", () => {
     try { await expect(migrateLayoutMarkers(home)).rejects.toThrow(); }
     finally { await chmod(layoutMarkersBackup(home), 0o700); }
     expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
+  });
+});
+
+describe("browser declaration migration", () => {
+  it("backs up first, removes only the exact retired source once, restores byte-exact and rolls back a failed write", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-browser-declaration-"));
+    roots.push(home);
+    const retired = "git:github.com/fitchmultz/pi-agent-browser-native@d6cde09af8d7757bbfba5a4ffaf83381bb392683";
+    const kept = ["npm:pi-agent-browser-native@1.0.0", { source: retired, extensions: [] }, "git:github.com/example/provider@0123456789abcdef0123456789abcdef01234567"];
+    const path = join(home, "agent/settings.json");
+    await mkdir(dirname(path), { recursive: true });
+    const before = Buffer.from(`${JSON.stringify({ defaultModel: "m", packages: [retired, ...kept], extensions: ["-x"] }, null, 2)}\n`);
+    await writeFile(path, before);
+    const migrated = await migrateBrowserDeclaration(home);
+    expect(migrated).toMatchObject({ backup: browserDeclarationBackup(home), files: 1 });
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ defaultModel: "m", packages: kept, extensions: ["-x"] });
+    expect(await readFile(join(browserDeclarationBackup(home), "files/agent/settings.json"))).toEqual(before);
+    expect(await migrateBrowserDeclaration(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(path)).toEqual(before);
+    await rm(browserDeclarationBackup(home), { recursive: true });
+    publication.failBefore = join(browserDeclarationBackup(home), "manifest.json");
+    await expect(migrateBrowserDeclaration(home)).rejects.toThrow("injected write failure");
+    expect(await readFile(path)).toEqual(before);
+    const other = Buffer.from(JSON.stringify({ packages: kept }));
+    await writeFile(path, other);
+    expect(await migrateBrowserDeclaration(home)).toBeUndefined();
+    expect(await readFile(path)).toEqual(other);
+    expect(await migrateBrowserDeclaration(home)).toBeUndefined();
   });
 });
 

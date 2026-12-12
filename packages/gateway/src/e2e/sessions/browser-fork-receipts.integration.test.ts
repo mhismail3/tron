@@ -22,7 +22,6 @@ const require = createRequire(import.meta.url);
 const installedFork = dirname(require.resolve("pi-agent-browser-native/package.json"));
 const engineRoot = dirname(require.resolve("agent-browser/package.json", { paths: [installedFork] }));
 const executable = join(engineRoot, "bin", "agent-browser.js");
-const installedForkSource = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
 const registries: RuntimeRegistry[] = [];
 const roots: string[] = [];
 const browserCleanups: Array<() => void> = [];
@@ -118,7 +117,7 @@ describe("packaged agent-browser receipts", () => {
     const address=site.address(); if(!address || typeof address==="string")throw new Error("No fixture address");
     base=`http://127.0.0.1:${address.port}`;
     const faux=fauxProvider({provider:"tron-owned-browser",tokensPerSecond:10000});
-    await writeFile(join(agentDir,"settings.json"),JSON.stringify({packages:[installedForkSource],defaultTools:["+agent_browser","+agent_browser_electron"]}));
+    await writeFile(join(agentDir,"settings.json"),JSON.stringify({defaultTools:["+agent_browser","+agent_browser_electron"]}));
     const trust=new TrustService(agentDir);await trust.set(cwd,true);
     createRegistry=async()=>{
       const registry=await createTestRegistry({agentDir,tronHome:join(root,"tron"),trust,idleRuntimeMs:60000,
@@ -326,7 +325,6 @@ describe("packaged agent-browser receipts", () => {
     process.env.PATH = `${fakeBin}:${oldPath ?? "/usr/bin:/bin"}`;
     await writeFile(join(agentDir, "settings.json"), JSON.stringify({
       sessionDir,
-      packages: [installedForkSource],
       defaultTools: ["+codemode", "+agent_browser", "+receipt_gate"],
     }));
     const sdkUrl = import.meta.resolve("@earendil-works/pi-coding-agent");

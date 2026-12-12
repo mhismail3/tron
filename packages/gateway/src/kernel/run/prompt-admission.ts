@@ -157,7 +157,7 @@ operations: RunOperations<unknown>,
         if (held) operations.heldQueue.removeHeldPrompt(held.id);
         operations.revision += 1;
         operations.publishSnapshot();
-        operations.homeRequestPolicy?.admit(operationId, session.sessionManager.getLeafId() ?? null, session.systemPrompt, homeDelivery);
+        operations.homeRequestPolicy?.admit(operationId, session.sessionManager.getLeafId() ?? null, () => session.systemPrompt, homeDelivery);
         operations.operationWasHomeWake = ownership?.kind === "homeWake";
         if (operations.homeRequestPolicy) {
           const inboxAdmissionStarted = performance.now();

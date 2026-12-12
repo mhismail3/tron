@@ -157,7 +157,7 @@ export interface SettingsInventory {
     events: Array<{ event: string; count: number; extensions: string[] }>;
     loadErrors: number;
   };
-  packages: Array<{ source: string; scope: string; filtered: boolean; provides?: Record<string, string[]>; conflict?: string; nodeRequirement?: string }>;
+  packages: Array<{ source: string; scope: string; filtered: boolean; provides?: Record<string, string[]>; nodeRequirement?: string }>;
   modules: Array<{ name: string; purpose: string; tools: string[]; commands: string[] }>;
   mcp: { servers: Array<{ name: string; scope: "global" | "project"; state: "configured" | "disabled"; enabled: boolean; exposure: string; transport: "stdio" | "http" }>; errors: number };
   models: { providers: Array<{ id: string; host?: string; api?: string; models: string[] }>; errors: number };

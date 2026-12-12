@@ -57,6 +57,7 @@ async function loadedExtensions(gateway: LockGateway, sessionId: string): Promis
     ...(extension.commands.size ? [`commands ${[...extension.commands.keys()].join(",")}`] : [])].join(" | "));
 }
 const HOME_EXTENSIONS = [
+  "builtin:agent-browser | tools agent_browser,agent_browser_action,agent_browser_qa,agent_browser_electron,agent_browser_source,agent_browser_network_source | on message_end×1,before_agent_start×2,session_start×2,session_tree×2,session_shutdown×1",
   "<inline:tron-context-window> | on session_start×1,session_tree×1,model_select×1,before_agent_start×1,turn_start×1",
   "<inline:tron-compaction-policy> | on message_end×1,session_start×1,session_before_compact×1",
   "<inline:tron-settings> | tools settings | on tool_call×1,tool_result×1",
@@ -73,6 +74,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-tool-search> | tools tool_search",
 ];
 const WORKER_EXTENSIONS = [
+  "builtin:agent-browser | tools agent_browser,agent_browser_action,agent_browser_qa,agent_browser_electron,agent_browser_source,agent_browser_network_source | on message_end×1,before_agent_start×2,session_start×2,session_tree×2,session_shutdown×1",
   "builtin:codemode | tools codemode | on before_agent_start×1",
   "builtin:tool-search | tools tool_search | on session_start×1",
   "builtin:mcp | on session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1 | commands mcp",
@@ -437,8 +439,8 @@ describe("gateway/home scenario lock", () => {
     };
     const FIXED = { "context.images.autoResize": { value: true }, "model.contextWindow": { qualifiers: { model: MODEL }, value: 128000 } };
     const HOME_TOOLS = ["ask_user", "display", "notify", "delegate", "task", "profile", "decision", "web_search", "history",
-      "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
-    const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "ask_user", "display", "computer", "notify", "decision", "message", "child", "checkin", "report", "tool_search"];
+      "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer", "agent_browser"];
+    const WORKER_TOOLS = ["read", "bash", "edit", "write", "agent_browser", "web_search", "settings", "ask_user", "display", "computer", "notify", "decision", "message", "child", "checkin", "report", "tool_search"];
     expect(values(homeSessionJsonl), "Home's resolved settings").toEqual({ requestPins: { "context.images.block": false }, fixed: { ...FIXED,
       "model.ref[role=chat]": { qualifiers: { role: "chat" }, value: MODEL_REF },
       "model.thinking[role=chat]": { qualifiers: { model: MODEL, role: "chat" }, value: "off" }, "tools.active": { value: HOME_TOOLS } } });

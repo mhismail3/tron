@@ -154,7 +154,7 @@ interface ActivationState extends HomeActivationIdentity {
   cancellation: AbortController;
   kind: HomeActivationKind;
   startedAt: string;
-  systemBase: string;
+  systemBase: () => string;
   system: Promise<HomeSystemPrompt> | undefined;
   view: Promise<HomeActivationView> | undefined;
   viewRefusal: HomeRequestPolicyError | undefined;
@@ -217,7 +217,7 @@ export class HomeRequestPolicy {
     return this.lastClosed;
   }
 
-  admit(operationId: string, boundaryEntryId: string | null, systemBase: string, kind: HomeActivationKind): void {
+  admit(operationId: string, boundaryEntryId: string | null, systemBase: () => string, kind: HomeActivationKind): void {
     this.activation?.cancellation.abort();
     this.activation = {
       operationId,
@@ -466,7 +466,7 @@ export class HomeRequestPolicy {
   }
 
   private systemPromptFor(activation: ActivationState): Promise<HomeSystemPrompt> {
-    activation.system ??= this.options.prepareSystemPrompt(activation.systemBase, activation.kind).catch(error => {
+    activation.system ??= this.options.prepareSystemPrompt(activation.systemBase(), activation.kind).catch(error => {
       throw this.refuse("system-unavailable", error instanceof Error ? error.message : String(error), activation);
     });
     return activation.system;
