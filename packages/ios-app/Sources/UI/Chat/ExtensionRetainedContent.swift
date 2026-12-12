@@ -74,6 +74,7 @@ enum ExtensionRetainedContentPolicy {
     ) -> ExtensionRetainedContent {
         var entries: [ExtensionRetainedContent.Entry] = []
         for widget in widgets ?? [] {
+            guard widget.owner?.kind != .subagent else { continue }
             let lines = presentableWidgetLines(widget)
             guard !lines.isEmpty else { continue }
             entries.append(.init(
@@ -83,6 +84,7 @@ enum ExtensionRetainedContentPolicy {
             ))
         }
         for surface in presentableSurfaces(surfaces ?? []) {
+            guard surface.provenance?.kind != .subagent else { continue }
             entries.append(.init(
                 id: "surface:\(surface.id)",
                 producer: surfaceProvenanceTitle(surface.provenance?.source),
@@ -90,6 +92,7 @@ enum ExtensionRetainedContentPolicy {
             ))
         }
         for status in presentableStatuses(statuses) {
+            guard statusOwners?[status.key]?.kind != .subagent else { continue }
             entries.append(.init(
                 id: "status:\(status.key)",
                 producer: statusOwners?[status.key]?.title ?? ExtensionRetainedContent.unknownProducer,

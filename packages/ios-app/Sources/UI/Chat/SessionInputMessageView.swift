@@ -10,7 +10,8 @@ enum InboundProducerPresentationPolicy {
         case .extension: return "Extension"
         case .gateway: return "Tron"
         case .assistant: return "Assistant"
-        case .subagent, .unknown, nil: return "Unknown source"
+        case .subagent: return "Subagent"
+        case .unknown, nil: return "Unknown source"
         }
     }
 
@@ -25,7 +26,8 @@ enum InboundProducerPresentationPolicy {
         switch origin {
         case .process: return .information
         case .user: return .accent
-        case .subagent, .extension, .gateway, .assistant, .unknown, nil: return ChatSemanticPillRole.context.tone
+        case .subagent: return .subagent
+        case .extension, .gateway, .assistant, .unknown, nil: return ChatSemanticPillRole.context.tone
         }
     }
 }
@@ -183,7 +185,7 @@ struct InboundEventPresentation: Equatable {
         case let .modelsExhausted(role, _)?:
             (self.title, detail, icon, tone, sheetTitle) = ("Models unavailable", ComposerResourceNameFormatter.friendly(role), "exclamationmark.triangle.fill",
                                                             .error, "Models unavailable")
-        case .subagent?, nil:
+        default:
             (self.title, detail, icon, tone, sheetTitle) = (InboundProducerPresentationPolicy.compactTitle(for: item.semantic?.origin), nil,
                                                             "arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind),
                                                             "Context details")

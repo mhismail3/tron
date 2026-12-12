@@ -73,7 +73,7 @@ struct ChatLiveHapticLedger {
         guard item.kind == .customMessage, item.semantic?.direction != .hiddenInternal else { return false }
         switch InboundEventPresentation.event(item) {
         case .taskResult?, .taskSilent?: return true
-        default: return false
+        default: return item.semantic?.origin.kind == .subagent
         }
     }
 

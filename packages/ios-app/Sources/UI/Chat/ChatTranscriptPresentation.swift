@@ -1196,6 +1196,7 @@ enum ChatNotificationTone: Hashable, Sendable {
     case information
     case automation
     case worker
+    case subagent
     case warning
     case success
     case error
@@ -1336,7 +1337,7 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
                   let message = data["message"]?.stringValue,
                   !message.isEmpty else { return nil }
             let severity: String
-            let tone: ChatNotificationTone
+            var tone: ChatNotificationTone
             switch data["tone"]?.stringValue {
             case "error":
                 severity = "Error"
@@ -1348,6 +1349,7 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
                 severity = "Info"
                 tone = ChatSemanticPillRole.notification.tone
             }
+            if item.semantic?.origin.kind == .subagent { tone = .subagent }
             let producer = if let title = item.semantic?.origin.title, !title.isEmpty {
                 title
             } else {
