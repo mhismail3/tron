@@ -19,7 +19,7 @@ export function oneLineTitle(title: string): string {
   return title.replace(/\s*[\r\n]+\s*/gu, " ").trim();
 }
 export function taskTitle(brief: string): string {
-  return [...brief.split("\n").map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? ""].slice(0, TASK_TITLE_CHARACTERS).join("");
+  return [...oneLineTitle(brief.split("\n").map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? "")].slice(0, TASK_TITLE_CHARACTERS).join("");
 }
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u;
 const OUTCOMES = ["progress", "needs-input", "final", "limited", "interrupted", "unknown"] as const;

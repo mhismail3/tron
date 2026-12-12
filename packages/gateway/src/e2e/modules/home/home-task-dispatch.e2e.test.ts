@@ -2842,16 +2842,18 @@ describe("Session child tasks", () => {
     const childId = "01a00000-0000-7000-8000-00000000c0de";
     const oldRun = run(parentFile.slice(0, -".jsonl".length));
     const orphan = run(join(dirname(parentFile), "2026-11-01T00-00-00-000Z_orphan"));
-    for (const [path, id] of [[oldRun, childId], [orphan, "01a00000-0000-7000-8000-0000000000ff"]] as const) {
+    const carriage = "01a00000-0000-7000-8000-0000000000cr";
+    for (const [path, id] of [[oldRun, childId], [orphan, "01a00000-0000-7000-8000-0000000000ff"],
+      [join(parentFile.slice(0, -".jsonl".length), "producer-2", "run-0", "session.jsonl"), carriage]] as const) {
       await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, lines(id, "2026-11-01T00:00:00.000Z"));
+      await writeFile(path, id === carriage ? lines(id, "2026-11-02T00:00:00.000Z").replace("Review the old diff\\nin detail", "Bare\\rreturn") : lines(id, "2026-11-01T00:00:00.000Z"));
     }
     const before = await readFile(oldRun);
     vi.stubEnv("PI_CODING_AGENT_DIR", f.agentDir);
     const migrated = await migrateSubagentRunTasks(f.tronHome);
     vi.unstubAllEnvs();
-    expect(migrated).toMatchObject({ backup: join(f.tronHome, "state/migrations/subagent-run-tasks"), files: 1,
-      counts: { converted: 1, existing: 0, unattributed: 1, unreadable: 0, failed: 0 } });
+    expect(migrated).toMatchObject({ backup: join(f.tronHome, "state/migrations/subagent-run-tasks"), files: 2,
+      counts: { converted: 2, existing: 0, unattributed: 1, unreadable: 0, failed: 0 } });
     expect(existsSync(join(migrated!.backup, "manifest.json"))).toBe(true);
     expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([earlier.id]);
     const scopes = async () => JSON.parse(await readFile(join(f.tronHome, "state/session-tasks", parent.id, "tasks/authorization.json"), "utf8")).scopes;
@@ -2870,7 +2872,7 @@ describe("Session child tasks", () => {
       receipts: new CommandReceiptStore(join(f.root, "migration-receipts")) } as unknown as GatewayServiceDependencies);
     const rpc = async (method: string, params: Record<string, unknown>) => await service.invoke(maintainerPhone, method, params) as any;
     const owner = `session:${parent.id}`;
-    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual([[childId, "Review the old diff"]]);
+    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual([[carriage, "Bare return"], [childId, "Review the old diff"]]);
     expect((await rpc("tasks.list", { owner: `session:${earlier.id}` })).items.map((item: any) => [item.taskId, item.title])).toEqual([["titled", "Short title"]]);
     expect(await rpc("tasks.status", { owner, taskId: childId })).toMatchObject({ lifecycle: "terminal", operationId: null, sessionId: childId,
       intent: { text: "Review the old diff\nin detail" }, terminalEvidence: { outcome: "final", reason: "last-message" },

@@ -53,7 +53,7 @@ export async function migrateSubagentRunTasks(tronHome: string): Promise<{ backu
     await durableAtomicWriteJson(manifest, { version: 1, counts, restore });
   } catch (error) {
     const paths = (await readFile(created, "utf8")).split("\0").filter(Boolean);
-    await Promise.all(paths.map(path => rm(path, { force: true })));
+    await Promise.all([...paths, manifest].map(path => rm(path, { force: true })));
     throw error;
   }
   return { backup, files: counts.converted, restore, counts };
@@ -107,16 +107,20 @@ async function migrateParent(tronHome: string, workspace: TaskNamespaceWorkspace
   for (const record of records) {
     if (await store.read(record.taskId)) { counts.existing += 1; continue; }
     await appendFile(created, `${tronHomePath(tronHome, "state/session-tasks", parent.id, "tasks", `${String(record.createdAt).padStart(13, "0")}-${record.taskId}.json`)}\0`);
-    if (await store.importSettled(record)) counts.converted += 1;
-    else counts.existing += 1;
+    try {
+      if (await store.importSettled(record)) counts.converted += 1;
+      else counts.existing += 1;
+    } catch (error) { if (!(error instanceof TaskStoreError && error.code === "invalid-record")) throw error; counts.unreadable += 1; }
   }
 }
 
 async function header(path: string): Promise<{ id: string; cwd: string } | undefined> {
   let first: string | undefined;
+  const input = createReadStream(path, { encoding: "utf8" });
   try {
-    for await (const line of createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity })) { first = line; break; }
+    for await (const line of createInterface({ input, crlfDelay: Infinity })) { first = line; break; }
   } catch (error) { if (missing(error)) return undefined; throw error; }
+  finally { input.destroy(); }
   try {
     const value = JSON.parse(first ?? "") as unknown;
     return object(value) && value.type === "session" && typeof value.id === "string" && ID.test(value.id) && typeof value.cwd === "string"
