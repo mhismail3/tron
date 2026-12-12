@@ -745,12 +745,16 @@ def retire_runners(platform):
             capture(['/bin/launchctl', 'bootout', f'gui/{os.getuid()}/{fields[2]}'], timeout=30)
 
 
-def stage_runner(platform, journal, script_dir):
+def stage_runner(platform, journal):
+    """The runner's private modules and registry, read from the revision it builds, never from the invoking checkout."""
     runtime = private_mkdir(journal.directory / 'runner')
-    for name in (*(f'tron_mac_replace{part}.py' for part in ('', '_journal', '_platform', '_rpc')), 'tron_rebuild_lock.py', *platform.runner_files()):
-        shutil.copy2(Path(script_dir) / name, runtime / name)
-    for source in ('tools/home-layout/home_layout.py', home_layout.REGISTRY):
-        shutil.copy2(Path(script_dir).parent / source, runtime / Path(source).name)
+    root, revision = journal.data['source']['root'], journal.data['source']['revision']
+    for path in (*(f'scripts/tron_mac_replace{part}.py' for part in ('', '_journal', '_platform', '_rpc')), 'scripts/tron_rebuild_lock.py',
+                 *(f'scripts/{name}' for name in platform.runner_files()), 'tools/home-layout/home_layout.py', home_layout.REGISTRY):
+        result = subprocess.run(['/usr/bin/git', '-C', root, 'cat-file', 'blob', f'{revision}:{path}'], capture_output=True, timeout=60)
+        if result.returncode != 0:
+            raise Failure(f'cannot stage {path} from {revision[:9]}: {result.stderr.decode(errors="replace").strip()[-300:]}')
+        (runtime / Path(path).name).write_bytes(result.stdout)
     staged_registry(runtime)
     return runtime
 
@@ -766,10 +770,10 @@ def staged_registry(runtime):
     return registry['paths']
 
 
-def launch_runner(platform, journal, script_dir):
-    """Detach the runner as its own launchd job, from a private copy of this script."""
+def launch_runner(platform, journal):
+    """Detach the runner as its own launchd job, from its private copy of the source revision."""
     operation = journal.directory
-    runtime = stage_runner(platform, journal, script_dir)
+    runtime = stage_runner(platform, journal)
     label = runner_label(journal.data['id'])
     plist = operation / 'runner.plist'
     with plist.open('wb') as stream:
@@ -786,7 +790,7 @@ def launch_runner(platform, journal, script_dir):
     journal.note(f'runner launched as launchd job {label}')
 
 
-def start(platform, root, client_protocol=None, script_dir=None, expected=None):
+def start(platform, root, client_protocol=None, expected=None):
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
@@ -798,7 +802,7 @@ def start(platform, root, client_protocol=None, script_dir=None, expected=None):
             journal.data['source'].update(clientProtocol=client_protocol)
             journal.save()
             retire_runners(platform)
-            launch_runner(platform, journal, script_dir or Path(__file__).resolve().parent)
+            launch_runner(platform, journal)
             return journal, 'resuming interrupted'
         retire_runners(platform)
         decided = plan(platform, root)
@@ -822,7 +826,7 @@ def start(platform, root, client_protocol=None, script_dir=None, expected=None):
             journal.data['source'].update(clientProtocol=client_protocol)
             journal.data['state'] = 'queued'
             journal.save()
-        launch_runner(platform, journal, script_dir or Path(__file__).resolve().parent)
+        launch_runner(platform, journal)
         return journal, 'retrying' if retry else 'started'
 
 

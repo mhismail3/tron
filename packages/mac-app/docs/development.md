@@ -209,7 +209,8 @@ scripts/tron mac replace --status --follow
 - **Path and revision.** Fetched `origin/main`. Quick (the Gateway's source update) when the
   payload lock, dependency manifest and protocol match and `packages/mac-app` is unchanged;
   otherwise a full signed Release build and swap.
-- **Runner.** Its own launchd job (`com.tron.mac.replace.<id>`) on a private script copy:
+- **Runner.** Its own launchd job (`com.tron.mac.replace.<id>`) on a private copy of its scripts
+  read from the revision it builds, never from the invoking checkout:
   preflight → build → verify signature → stop workers → stop Gateway → swap → start → verify →
   finish. RPC goes to the listener the `com.tron.server` PID holds on 9847 with the
   `local-auth.json` bearer; failures name `client-output`, the Gateway code,
