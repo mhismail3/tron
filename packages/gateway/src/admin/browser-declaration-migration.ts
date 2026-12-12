@@ -49,5 +49,5 @@ export async function migrateBrowserDeclaration(tronHome: string): Promise<{ bac
     if (written) { await copyFile(copy, path); await syncPath(path); }
     throw error;
   }
-  return { backup, files: saved.length, restore };
+  return change ? { backup, files: 1, restore } : undefined;
 }

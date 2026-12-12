@@ -782,8 +782,9 @@ describe("browser declaration migration", () => {
     expect(await readFile(path)).toEqual(before);
     const other = Buffer.from(JSON.stringify({ packages: kept }));
     await writeFile(path, other);
-    expect(await migrateBrowserDeclaration(home)).toMatchObject({ files: 0 });
+    expect(await migrateBrowserDeclaration(home)).toBeUndefined();
     expect(await readFile(path)).toEqual(other);
+    expect(await migrateBrowserDeclaration(home)).toBeUndefined();
   });
 });
 
