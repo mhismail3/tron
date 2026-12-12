@@ -252,7 +252,7 @@ class Fixture:
         raise AssertionError(f'fixture Gateway did not report {revision} (last: {last})\n{log}')
 
     def start(self):
-        journal, outcome = replace.start(self.platform, self.source, self.client_protocol, script_dir=HERE)
+        journal, outcome = replace.start(self.platform, self.source, self.client_protocol)
         return journal.data['id'], outcome
 
     def wait_settled(self, operation, timeout=400):
@@ -856,8 +856,9 @@ def launch_services_journey():
 
         for directory in (platform.maintenance, platform.store):
             replace.private_mkdir(directory)
-        journal = replace.Journal.create(platform.store / 'fixture', 'fixture', 'full', 'Launch Services fixture', {'revision': 'fixture'})
-        replace.stage_runner(platform, journal, HERE)
+        journal = replace.Journal.create(platform.store / 'fixture', 'fixture', 'full', 'Launch Services fixture',
+                                         {'root': str(REPO), 'revision': 'HEAD'})
+        replace.stage_runner(platform, journal)
         journal.begin_attempt({'pid': os.getpid()})
         journal.data['artifact'] = {'path': str(candidate)}
         replace.Runner(platform, journal).step_swap_app()
@@ -1084,7 +1085,8 @@ SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gate
 
 def snapshot_journey():
     """The swap's rollback point holds what the Tron-home registry backs up and every unknown path; the
-    staged runner makes it alone, from its private copy of the registry and its reader."""
+    staged runner makes it alone, from its private copy of the registry and its reader, staged from the
+    revision it builds rather than the invoking checkout (#2903)."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-snapshot-e2e.json'
     try:
@@ -1101,8 +1103,20 @@ def snapshot_journey():
             (home / 'gateway').chmod(0o755)
             (home / 'gateway/local-auth.json').chmod(0o644)
             (home / 'state/unregistered-link').symlink_to('devices.json')
-            journal = replace.Journal.create(operation, 'operation', 'full', 'fixture', {'revision': 'b' * 40})
-            runtime = replace.stage_runner(SimpleNamespace(runner_files=lambda: ()), journal, HERE)
+            source, index = root / 'source', {**os.environ, 'GIT_INDEX_FILE': str(root / 'index')}
+            subprocess.run(['git', 'clone', '--shared', '--no-checkout', '--quiet', REPO, source], check=True)
+
+            def git(*arguments, **options):
+                return subprocess.run(['git', '-C', source, *arguments], check=True, capture_output=True, text=True, **options).stdout.strip()
+
+            staged = '\n' + (HERE / 'tron_mac_replace.py').read_text() + 'STAGED_FROM_REVISION = True\n\n'
+            blob = git('hash-object', '-w', '--stdin', input=staged)
+            git('read-tree', 'HEAD', env=index)
+            git('update-index', '--cacheinfo', f'100644,{blob},scripts/tron_mac_replace.py', env=index)
+            revision = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', 'commit-tree', git('write-tree', env=index),
+                           '-p', 'HEAD', '-m', 'fixture revision')
+            journal = replace.Journal.create(operation, 'operation', 'full', 'fixture', {'root': str(source), 'revision': revision})
+            runtime = replace.stage_runner(SimpleNamespace(runner_files=lambda: ()), journal)
 
             def record(condition, message):
                 evidence.append({'check': message, 'pass': bool(condition)})
@@ -1112,6 +1126,8 @@ def snapshot_journey():
                                       env={'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': str(root / 'home')},
                                       capture_output=True, text=True, timeout=120)
 
+            record((runtime / 'tron_mac_replace.py').read_text() == staged,
+                   'the runner is staged byte for byte from the revision it builds, not the invoking checkout (#2903)')
             result = snapshot(1)
             first = operation / 'state-snapshot-1'
             record(result.returncode == 0 and result.stdout.strip() == str(first),
