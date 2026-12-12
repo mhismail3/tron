@@ -29,6 +29,11 @@ SHARE_HTTPS_PORT=8443
 SHARE_BACKEND_PORT=8444
 SHARE_AGENT_LABEL="com.tron.ios-builds"
 SHARE_AGENT_PLIST="$HOME/Library/LaunchAgents/$SHARE_AGENT_LABEL.plist"
+PUBLIC_HTTPS_PORT=443
+PUBLIC_BACKEND_PORT=8448
+PUBLIC_HANDLER="/ http://127.0.0.1:$PUBLIC_BACKEND_PORT"$'\n'"funnel on"
+SHARES_DIR="$HOME/.tron/state/report-shares"
+REPORT_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9][A-Za-z0-9._-]{0,120}$'
 SHARE_KEEP=5
 SHARE_TITLE=""
 SHARE_NOTES=""
@@ -43,6 +48,7 @@ Usage:
   scripts/tron-ios-device source             # resolve fetched origin/main, no build/install
   scripts/tron-ios-device share --title TITLE --notes NOTES [--ref BRANCH|TAG|SHA] [--fast-debug]
   scripts/tron-ios-device share-host enable|status|disable
+  scripts/tron-ios-device report-share add REPORT | list | revoke TOKEN|REPORT | off
   scripts/tron-ios-device compile [--fast-debug]
 
 Environment overrides:
@@ -91,7 +97,19 @@ at /, ~/.tron/workspace/artifacts at /artifacts/ and ~/.tron/workspace/reports a
 only from the tailnet at https://<this Mac>.ts.net:8443/ with Tailscale's
 certificate. An existing agent picks up a new route when enable runs again. The Gateway serving
 that home stops the agent on an intentional stop (Quit) and starts it again on launch. `disable` reverses both and keeps the builds;
-both refuse, changing nothing, when :8443 serves anything else as well.
+enable refuses, changing nothing, when :8443 has another / handler, a TCP forward or
+Funnel; disable refuses when :8443 serves anything else as well.
+
+The same agent also listens on 127.0.0.1:8448, the public handler: it serves only
+/s/<token>/... from the report ~/.tron/state/report-shares/shares.json names for that
+token (reread per request), and 404 for everything else. `report-share add REPORT`
+(a ~/.tron/workspace/reports/<yyyy-mm-dd_slug>/ folder with index.html) records a new
+256-bit token and, with the first share, runs
+`tailscale funnel --bg --https=443 http://127.0.0.1:8448`; it prints
+https://<this Mac>.ts.net/s/<token>/, reachable by anyone with the link. `list` prints
+each share and the :443 Funnel state. `revoke` removes one token, or every share of a
+report, and turns Funnel off with the last one; `off` removes every share and turns
+Funnel off. All refuse to change a :443 that serves anything else. :8443 never gets Funnel.
 USAGE
 }
 
@@ -497,12 +515,18 @@ tailscale_cli() {
     command -v tailscale 2>/dev/null || printf '%s\n' /Applications/Tailscale.app/Contents/MacOS/Tailscale
 }
 
-share_base_url() {
+tailnet_name() {
     local name
     name="$("$(tailscale_cli)" status --self --json 2>/dev/null \
         | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null)" \
         || die "Tailscale is not running or this Mac has no tailnet DNS name"
     [[ "$name" == *.ts.net ]] || die "unexpected tailnet DNS name: $name"
+    printf '%s\n' "$name"
+}
+
+share_base_url() {
+    local name
+    name="$(tailnet_name)"
     printf 'https://%s:%s\n' "$name" "$SHARE_HTTPS_PORT"
 }
 
@@ -535,7 +559,7 @@ if tcp.get("TCPForward"):
 for host, enabled in (config.get("AllowFunnel") or {}).items():
     if enabled and host.endswith(":" + port):
         print("funnel on")
-' "$SHARE_HTTPS_PORT"
+' "$1"
 }
 
 share_host_status() {
@@ -547,7 +571,7 @@ share_host_status() {
     else
         echo "LaunchAgent: $SHARE_AGENT_LABEL not loaded"
     fi
-    handler="$(share_serve_handler)" || handler="unreadable (is Tailscale running?)"
+    handler="$(share_serve_handler "$SHARE_HTTPS_PORT")" || handler="unreadable (is Tailscale running?)"
     echo "Tailscale serve :$SHARE_HTTPS_PORT: ${handler:-not configured}"
     if share_host_reachable "$url"; then
         echo "Reachable: $url/"
@@ -560,19 +584,21 @@ share_host_status() {
 share_host_enable() {
     local url handler
     url="$(share_base_url)"
-    handler="$(share_serve_handler)" || die "cannot read Tailscale serve status; nothing changed"
-    if [[ -n "$handler" && "$handler" != "/ http://127.0.0.1:$SHARE_BACKEND_PORT" ]]; then
-        die "port $SHARE_HTTPS_PORT already serves '$handler'; refusing to replace another serve config"
+    handler="$(share_serve_handler "$SHARE_HTTPS_PORT")" || die "cannot read Tailscale serve status; nothing changed"
+    if [[ -n "$handler" ]] && { ! grep -qx "/ http://127.0.0.1:$SHARE_BACKEND_PORT" <<<"$handler" \
+        || grep -qE '^(funnel on|tcp-forward)' <<<"$handler"; }; then
+        die "port $SHARE_HTTPS_PORT already serves '${handler//$'\n'/; }'; refusing to replace another serve config (nothing changed)"
     fi
     mkdir -p "$SHARE_DIR" "$HOME/Library/LaunchAgents" "$HOME/.tron/logs"
     python3 - "$SHARE_AGENT_PLIST" "$SHARE_AGENT_LABEL" "$ROOT_DIR/scripts/ios-share-server.py" \
-        "$SHARE_DIR" "$ARTIFACTS_DIR" "$REPORTS_DIR" "$SHARE_BACKEND_PORT" "$HOME/.tron/logs/ios-builds.log" <<'PY'
+        "$SHARE_DIR" "$ARTIFACTS_DIR" "$REPORTS_DIR" "$SHARE_BACKEND_PORT" "$SHARES_DIR/shares.json" \
+        "$PUBLIC_BACKEND_PORT" "$HOME/.tron/logs/ios-builds.log" <<'PY'
 import plistlib, sys
-plist, label, source, directory, artifacts, reports, port, log = sys.argv[1:]
+plist, label, source, directory, artifacts, reports, port, shares, public_port, log = sys.argv[1:]
 with open(plist, "wb") as handle:
     plistlib.dump({
         "Label": label,
-        "ProgramArguments": ["/usr/bin/python3", "-c", open(source).read(), directory, artifacts, reports, port],
+        "ProgramArguments": ["/usr/bin/python3", "-c", open(source).read(), directory, artifacts, reports, port, shares, public_port],
         "RunAtLoad": True,
         "KeepAlive": True,
         "ProcessType": "Background",
@@ -602,7 +628,7 @@ PY
 
 share_host_disable() {
     local handler
-    handler="$(share_serve_handler)" || die "cannot read Tailscale serve status; nothing changed"
+    handler="$(share_serve_handler "$SHARE_HTTPS_PORT")" || die "cannot read Tailscale serve status; nothing changed"
     if [[ -n "$handler" && "$handler" != "/ http://127.0.0.1:$SHARE_BACKEND_PORT" ]]; then
         die "port $SHARE_HTTPS_PORT serves '${handler//$'\n'/; }', not only the share host; refusing to disable another serve config (nothing changed)"
     fi
@@ -613,6 +639,105 @@ share_host_disable() {
     launchctl bootout "gui/$(id -u)/$SHARE_AGENT_LABEL" 2>/dev/null || true
     rm -f "$SHARE_AGENT_PLIST"
     echo "Share host disabled; builds remain in $SHARE_DIR (delete it to remove them)."
+}
+
+report_shares() {
+    mkdir -p "$SHARES_DIR"
+    chmod 700 "$SHARES_DIR"
+    python3 - "$SHARES_DIR" "$@" <<'PY'
+import fcntl, json, os, secrets, sys, time
+directory, action, *args = sys.argv[1:]
+path = os.path.join(directory, "shares.json")
+lock = os.open(directory, os.O_RDONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+try:
+    with open(path) as handle:
+        shares = json.load(handle)
+except FileNotFoundError:
+    shares = {}
+if action == "list":
+    for token, share in sorted(shares.items(), key=lambda item: item[1]["created"]):
+        print(token, share["report"], share["created"])
+    sys.exit(0)
+if action == "add":
+    token = secrets.token_urlsafe(32)
+    shares[token] = {"report": args[0], "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    print(token)
+elif action == "revoke":
+    gone = [token for token, share in shares.items() if args[0] in (token, share["report"])]
+    if not gone:
+        sys.exit("error: no share has that token or report name")
+    for token in gone:
+        del shares[token]
+    print(f"Revoked {len(gone)} share(s); {len(shares)} remain.")
+else:
+    print(f"Revoked {len(shares)} share(s).")
+    shares = {}
+with os.fdopen(os.open(os.path.join(directory, "README.md"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+    handle.write("# report-shares\n\nOwner: `scripts/tron report-share` (repo/ios). `shares.json` maps each public link\n"
+                 "token to `{report, created}`: a report folder name under `~/.tron/workspace/reports/`, never a path.\n"
+                 "The share host's public handler rereads it on every request. Read it with\n"
+                 "`scripts/tron report-share list`; change it only with `add`, `revoke` or `off`.\n")
+temporary = path + ".tmp"
+with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+    json.dump(shares, handle, indent=2, sort_keys=True)
+os.replace(temporary, path)
+PY
+}
+
+public_funnel() {
+    local handler
+    handler="$(share_serve_handler "$PUBLIC_HTTPS_PORT")" || die "cannot read Tailscale serve status; Funnel unchanged"
+    if [[ -n "$handler" && "$handler" != "$PUBLIC_HANDLER" ]]; then
+        die "port $PUBLIC_HTTPS_PORT serves '${handler//$'\n'/; }'; refusing to change another serve config (Funnel unchanged)"
+    fi
+    if [[ "$1" == on && -z "$handler" ]]; then
+        echo "+ tailscale funnel --bg --https=$PUBLIC_HTTPS_PORT http://127.0.0.1:$PUBLIC_BACKEND_PORT"
+        "$(tailscale_cli)" funnel --bg --https="$PUBLIC_HTTPS_PORT" "http://127.0.0.1:$PUBLIC_BACKEND_PORT" >/dev/null
+    elif [[ "$1" == off && -n "$handler" ]]; then
+        echo "+ tailscale funnel --https=$PUBLIC_HTTPS_PORT off"
+        "$(tailscale_cli)" funnel --https="$PUBLIC_HTTPS_PORT" off >/dev/null
+    fi
+}
+
+report_share() {
+    local name host token created
+    case "${1:-}" in
+        add)
+            name="${2:-}"
+            [[ "$name" =~ $REPORT_NAME && -d "$REPORTS_DIR/$name" && ! -L "$REPORTS_DIR/$name" && -f "$REPORTS_DIR/$name/index.html" ]] \
+                || die "'$name' is not a report folder with index.html in $REPORTS_DIR"
+            [[ "$(curl -s -o /dev/null -w '%{http_code} %header{referrer-policy}' --max-time 5 "http://127.0.0.1:$PUBLIC_BACKEND_PORT/" || true)" == "404 no-referrer" ]] \
+                || die "the share host's public handler is not running; run scripts/tron-ios-device share-host enable"
+            host="$(tailnet_name)"
+            public_funnel check
+            token="$(report_shares add "$name")"
+            if ! (public_funnel on); then
+                report_shares revoke "$token" >/dev/null
+                exit 1
+            fi
+            echo "Shared $name: https://$host/s/$token/"
+            ;;
+        list)
+            host="$(tailnet_name)"
+            report_shares list | while read -r token name created; do
+                echo "https://$host/s/$token/ $name $created"
+            done
+            echo "Funnel :$PUBLIC_HTTPS_PORT: $( (share_serve_handler "$PUBLIC_HTTPS_PORT" || echo unreadable) | tr '\n' ' ')"
+            ;;
+        revoke)
+            [[ -n "${2:-}" ]] || die "revoke takes a token or report name"
+            public_funnel check
+            report_shares revoke "$2"
+            [[ -n "$(report_shares list)" ]] || public_funnel off
+            ;;
+        off)
+            public_funnel check
+            report_shares off
+            public_funnel off
+            ;;
+        *) die "report-share takes add REPORT, list, revoke TOKEN|REPORT or off" ;;
+    esac
 }
 
 share_build() {
@@ -748,6 +873,9 @@ main() {
                 disable) share_host_disable ;;
                 *) die "share-host takes enable, status or disable" ;;
             esac
+            ;;
+        report-share)
+            report_share "$@"
             ;;
         install)
             local rebuild_lock="$HOME/.tron-maintenance/rebuild.lock"
