@@ -9,11 +9,6 @@ abstract module SecurityPathShapeLaws {
   // List: a linked list, crossing to the shell as an array.
   datatype List<T> = Nil | Cons(head: T, tail: List<T>)
 
-  // Assumption A1: the shell gives equal names equal tokens and distinct names distinct tokens within one call.
-  // Assumption A2: every path is absolute and resolved, given as its non-empty components in order, none `.` or
-  // `..`: the shell resolves the root and the candidate as Node's path.relative did, so a candidate that names `..`
-  // is judged where it points.
-
   // Elems: the items of a linked list, in order.
   ghost function Elems<T>(l: List<T>): seq<T> { if l.Nil? then [] else [l.head] + Elems(l.tail) }
 
@@ -30,4 +25,9 @@ abstract module SecurityPathShapeLaws {
   // points once resolved, so `..` never escapes.
   lemma C1Containment(root: List<Token>, path: List<Token>)
     ensures Contained(root, path) <==> Under(Elems(root), Elems(path))
+
+  // Assumption A1: the shell gives equal names equal tokens and distinct names distinct tokens within one call.
+  // Assumption A2: every path is absolute and resolved, given as its non-empty components in order, none `.` or
+  // `..`: the shell resolves the root and the candidate as Node's path.relative did, so a candidate that names `..`
+  // is judged where it points.
 }
