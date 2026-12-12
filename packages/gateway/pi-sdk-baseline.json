@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "rollbackVersion": "1.6.0",
+  "rollbackVersion": "1.8.0",
   "knownOneWayDeltas": [
     {
       "store": "mcp-auth",
