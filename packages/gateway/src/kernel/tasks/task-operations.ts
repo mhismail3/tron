@@ -500,9 +500,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const taskId = input.taskId;
     const choice = await this.stage("choice", taskId, signal, () => this.policy.admitChoice(deferredThinking === undefined ? input : {}));
     const epoch = await this.stage("setup", taskId, signal, () => this.setup.run(async () => {
-      await this.store.initialize();
+      const created = await this.store.initialize();
       const current = await this.store.restoreEpoch();
-      if ((await this.store.authorization.load()).scopes.length === 0) await this.authorization.enableInitialScope(current);
+      if (created || (this.store.parentSessionId !== undefined && (await this.store.authorization.load()).scopes.length === 0)) await this.authorization.enableInitialScope(current);
       return current;
     }));
     if (await this.stage("lookup", taskId, signal, () => this.store.read(taskId))) throw new GatewayError("conflict", "Task already exists; accepted work is never replayed");
