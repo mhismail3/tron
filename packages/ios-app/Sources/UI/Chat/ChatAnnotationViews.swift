@@ -144,21 +144,6 @@ struct ChatAnnotationSheet: View {
             ScrollView(.vertical, showsIndicators: true) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader("Quote")
-                        ChatQuoteBlock(rule: accent) {
-                            Text(annotation.quote)
-                                .font(TronTypography.body)
-                                .foregroundStyle(Color.tronPrimary)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("chat.annotation.quote")
-                        .modifier(ChatAnnotationQuoteReveal(enabled: presenter != nil && annotation.anchor != nil) {
-                            presenter?.reveal(annotation)
-                        })
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
                         sectionHeader("Comment")
                         if editing != nil {
                             TextField("Add a comment", text: $comment, axis: .vertical)
@@ -174,9 +159,25 @@ struct ChatAnnotationSheet: View {
                                 .accessibilityIdentifier("chat.annotation.comment")
                         }
                     }
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionHeader("Quote")
+                        ChatQuoteBlock(rule: accent) {
+                            Text(annotation.quote)
+                                .font(TronTypography.body)
+                                .foregroundStyle(Color.tronPrimary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("chat.annotation.quote")
+                        .modifier(ChatAnnotationQuoteReveal(enabled: presenter != nil && annotation.anchor != nil) {
+                            presenter?.reveal(annotation)
+                        })
+                    }
+                    .modifier(TronSheetLastSurfaceClearance(radius: 0))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
+                .tronSheetContentInsets()
             }
             .scrollDismissesKeyboard(.interactively)
             .tronScrollEdgeChrome()
