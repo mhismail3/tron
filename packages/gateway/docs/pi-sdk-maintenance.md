@@ -108,7 +108,7 @@ The bridge is removed when upstream offers an equivalent host identity option.
 Sections render by stability: preamble, role, tools, rules, docs, addendum, `global_context` (the
 agent directory's AGENTS file, flagged `global` by the loader) and user-scope `skills`, then
 `project_context`, `project_skills` (list only when global skills already carry the instructions),
-`cwd` and extension sections, so two projects share the prefix up to `project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
+Pi's `model` section (the model the request goes to), `cwd` and extension sections, so two projects share the prefix up to `project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
 passes the context index renderer, so Pi's skills block remains only for hosts that pass none. A host
 `renderDocs` option renders the docs section (the Gateway passes a short README pointer), and the
 MCP extension's `renderServers` option (with the exported `serversSectionIntro`) renders `mcp_servers`

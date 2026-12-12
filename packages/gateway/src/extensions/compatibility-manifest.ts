@@ -92,6 +92,7 @@ export const extensionAPICompatibility = {
   sendMessage: entry("pi-runtime", "control.send-message"), sendUserMessage: entry("pi-runtime", "control.send-user-message"), appendEntry: entry("pi-runtime", "control.append-entry"), appendUsage: entry("pi-runtime", "control.append-usage"),
   setSessionName: entry("pi-runtime", "control.session-name"), getSessionName: entry("pi-runtime", "control.session-name"), setLabel: entry("pi-runtime", "control.label"),
   exec: entry("pi-runtime", "control.exec"), getActiveTools: entry("pi-runtime", "control.tools"), getAllTools: entry("pi-runtime", "control.tools"), setActiveTools: entry("pi-runtime", "control.tools"),
+  registerPendingNamespace: entry("pi-runtime", "registration.pending-namespaces"), getPendingNamespaces: entry("pi-runtime", "registration.pending-namespaces"),
   getCommands: entry("pi-runtime", "control.commands"), setModel: entry("pi-runtime", "control.model"), getThinkingLevel: entry("pi-runtime", "control.thinking"), setThinkingLevel: entry("pi-runtime", "control.thinking"),
   registerProvider: entry("pi-runtime", "registration.providers"), unregisterProvider: entry("pi-runtime", "registration.providers"),
   getSettings: entry("pi-runtime", "control.settings"), registerMcpServer: entry("pi-runtime", "registration.mcp-servers"),

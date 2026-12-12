@@ -41,7 +41,7 @@ interface AgentInstructionsInput {
   tools: { name: string; promptGuidelines?: string[]; sourceInfo: SourceInfoLike }[];
 }
 
-const SESSION_SECTIONS = new Set(["preamble", "role", "tools", "rules", "docs", "global_context", "skills", "project_context", "project_skills", "cwd", "mcp_servers"]);
+const SESSION_SECTIONS = new Set(["preamble", "role", "tools", "rules", "docs", "global_context", "skills", "project_context", "project_skills", "model", "cwd", "mcp_servers", "codemode"]);
 const OPEN_TAG = /\n\n<([a-z][a-z0-9_-]*)>\n/y;
 
 export function projectAgentInstructions(input: AgentInstructionsInput): AgentInstructions {
