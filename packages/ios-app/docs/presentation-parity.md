@@ -122,9 +122,12 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   place and an in-place list's inset changes without animation. The field focuses once the spring is
   logically complete, so the keyboard's first appearance never stalls the morph. A results sheet swaps
   its content for its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
-  and chips use the sheet tint (`TronSheetTint`), never system grey. On the iPhone stage the sheet keeps
-  its frame while search is active (the stage neither refits nor lets the keyboard shorten it; results
-  scroll under the keyboard), the sheet does not swipe-dismiss, and cancel (the X beside the field)
+  and chips use the sheet tint (`TronSheetTint`), never system grey. While search is active the
+  sheet keeps the fitted height it had settled when search opened (the measure stays live and is taken
+  again when search closes), so neither the fitted height (stage or native detent) nor the
+  fitted-content state follows a filtered list; on the iPhone stage the sheet keeps its frame
+  (the stage neither refits nor lets the keyboard shorten it; results scroll under the keyboard), the
+  sheet does not swipe-dismiss, and cancel (the X beside the field)
   clears and hides the field and returns the content, its scroll position and the sheet's height
   exactly as they were, since the content stays mounted underneath. `TronDashboardFilterSheet` takes a
   `TronSheetSearchField` and results. `presentation-source-policy.py` refuses `.searchable`,

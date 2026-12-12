@@ -34,7 +34,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
 
     private var settledContent: CGFloat? {
         guard padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
-        return loading ? settled : measured
+        return loading || holdsHeight ? settled : measured
     }
 
     private var fitHeight: CGFloat? {
@@ -69,11 +69,14 @@ private struct TronContentFitSheetModifier: ViewModifier {
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }
                 update {
                     measured = next
-                    if !loading { settled = next }
+                    if !loading, !holdsHeight { settled = next }
                 }
             }
             .transformPreference(TronSheetFitKey.self) { $0 = nil }
-            .onPreferenceChange(TronSheetHeightHoldKey.self) { holdsHeight = $0 }
+            .onPreferenceChange(TronSheetHeightHoldKey.self) { held in
+                holdsHeight = held
+                if !loading { settled = measured }
+            }
             .transformPreference(TronSheetHeightHoldKey.self) { $0 = false }
             .onPreferenceChange(TronSheetLoadingPreferenceKey.self) { request in
                 let next = request != nil
