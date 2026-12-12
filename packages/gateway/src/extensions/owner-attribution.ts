@@ -59,8 +59,8 @@ function extensionOwnerFor(extension: Extension): ExtensionOwner {
   return producerIdentity(source, extension.resolvedPath, humanizedDisplayName(extension), "extension");
 }
 
-function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean, requireManagedBrowser: boolean): void {
-  if ((name === "agent_browser" || name.startsWith("agent_browser_")) && requireManagedBrowser && extension.path !== "builtin:agent-browser") {
+function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean): void {
+  if ((name === "agent_browser" || name.startsWith("agent_browser_")) && extension.path !== "builtin:agent-browser") {
     throw new GatewayError("conflict", "Browser tools are reserved by the Tron-managed native owner");
   }
   if (name === "bash") throw new GatewayError("conflict", "The bash tool name is reserved by Tron");
@@ -109,10 +109,9 @@ export function attributeExtensions(base: LoadExtensionsResult, browserLiveView?
   options?: { requireTronAskUser?: boolean }): LoadExtensionsResult {
   validateReservedCapabilities(base, options);
   const requireTronAskUser = options?.requireTronAskUser === true;
-  const requireManagedBrowser = base.extensions.some(extension => extension.path === "builtin:agent-browser");
   for (const extension of base.extensions) installExtensionRegistration(extension,
     () => extensionOwnerFor(extension),
-    name => assertAdmissibleToolName(extension, name, requireTronAskUser, requireManagedBrowser),
+    name => assertAdmissibleToolName(extension, name, requireTronAskUser),
     browserLiveView);
   return base;
 }

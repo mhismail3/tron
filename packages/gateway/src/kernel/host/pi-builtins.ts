@@ -9,11 +9,9 @@ import {
   type McpElicitation,
 } from "../pi/coding-agent.js";
 import { mcpServersIndex } from "../resources/context-index.js";
-import { managedBrowserEnabled } from "../pi/packages.js";
 
-export function managedBrowserExtensions(agentDir: string, settings: Parameters<typeof managedBrowserEnabled>[0]): Array<{ name: string; factory: ExtensionFactory; builtin: true; replaceable: false }> {
-  if (!managedBrowserEnabled(settings)) return [];
-  return [{ name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir) }];
+export function managedBrowserExtension(agentDir: string): { name: string; factory: ExtensionFactory; builtin: true; replaceable: false } {
+  return { name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir) };
 }
 
 export function toolSearchExtension(): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {

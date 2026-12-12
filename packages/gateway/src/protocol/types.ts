@@ -2424,20 +2424,6 @@ export function decodePackageNodeRequirement(v: unknown, p = "$"): PackageNodeRe
 export function encodePackageNodeRequirement(v: PackageNodeRequirement): string {
   return "{" + (',"range":' + JSON.stringify(v.range) + ',"runtime":' + JSON.stringify(v.runtime) + ',"status":' + encodePackageNodeRequirementStatus(v.status)).slice(1) + "}";
 }
-export type PackageConflictCode = "managed-provider";
-const PackageConflictCodeValues: ReadonlyArray<unknown> = ["managed-provider"];
-export function decodePackageConflictCode(v: unknown, p = "$"): PackageConflictCode { if (!PackageConflictCodeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as PackageConflictCode; }
-export function encodePackageConflictCode(v: PackageConflictCode): string { return JSON.stringify(v); }
-/** A configured user package excluded from execution by Tron's managed owner. */
-export interface PackageConflict { code: PackageConflictCode; message: string }
-export function decodePackageConflict(v: unknown, p = "$"): PackageConflict {
-  const o = obj(v, p);
-  only(o, p, ["code","message"]);
-  return { code: decodePackageConflictCode(own(o, "code"), p + ".code"), message: str(own(o, "message"), p + ".message") };
-}
-export function encodePackageConflict(v: PackageConflict): string {
-  return "{" + (',"code":' + encodePackageConflictCode(v.code) + ',"message":' + JSON.stringify(v.message)).slice(1) + "}";
-}
 export interface PackageProvides {
   skills: string[];
   prompts: string[];
@@ -2459,7 +2445,7 @@ export function decodePackageScope(v: unknown, p = "$"): PackageScope { if (!Pac
 export function encodePackageScope(v: PackageScope): string { return JSON.stringify(v); }
 /**
  * One configured package as the settings inventory reads it: Pi's configured package, what it
- * provides, and why it is ignored or may not run, when it is.
+ * provides, and why it may not run, when it is.
  */
 export interface PackageSummary {
   source: string;
@@ -2467,16 +2453,15 @@ export interface PackageSummary {
   filtered: boolean;
   installedPath?: string;
   provides?: PackageProvides;
-  conflict?: PackageConflict;
   nodeRequirement?: PackageNodeRequirement;
 }
 export function decodePackageSummary(v: unknown, p = "$"): PackageSummary {
   const o = obj(v, p);
-  only(o, p, ["source","scope","filtered","installedPath","provides","conflict","nodeRequirement"]);
-  return { source: str(own(o, "source"), p + ".source"), scope: decodePackageScope(own(o, "scope"), p + ".scope"), filtered: bool(own(o, "filtered"), p + ".filtered"), ...(own(o, "installedPath") === undefined ? {} : { installedPath: str(own(o, "installedPath"), p + ".installedPath") }), ...(own(o, "provides") === undefined ? {} : { provides: decodePackageProvides(own(o, "provides"), p + ".provides") }), ...(own(o, "conflict") === undefined ? {} : { conflict: decodePackageConflict(own(o, "conflict"), p + ".conflict") }), ...(own(o, "nodeRequirement") === undefined ? {} : { nodeRequirement: decodePackageNodeRequirement(own(o, "nodeRequirement"), p + ".nodeRequirement") }) };
+  only(o, p, ["source","scope","filtered","installedPath","provides","nodeRequirement"]);
+  return { source: str(own(o, "source"), p + ".source"), scope: decodePackageScope(own(o, "scope"), p + ".scope"), filtered: bool(own(o, "filtered"), p + ".filtered"), ...(own(o, "installedPath") === undefined ? {} : { installedPath: str(own(o, "installedPath"), p + ".installedPath") }), ...(own(o, "provides") === undefined ? {} : { provides: decodePackageProvides(own(o, "provides"), p + ".provides") }), ...(own(o, "nodeRequirement") === undefined ? {} : { nodeRequirement: decodePackageNodeRequirement(own(o, "nodeRequirement"), p + ".nodeRequirement") }) };
 }
 export function encodePackageSummary(v: PackageSummary): string {
-  return "{" + (',"source":' + JSON.stringify(v.source) + ',"scope":' + encodePackageScope(v.scope) + ',"filtered":' + JSON.stringify(v.filtered) + (v.installedPath === undefined ? "" : ',"installedPath":' + JSON.stringify(v.installedPath)) + (v.provides === undefined ? "" : ',"provides":' + encodePackageProvides(v.provides)) + (v.conflict === undefined ? "" : ',"conflict":' + encodePackageConflict(v.conflict)) + (v.nodeRequirement === undefined ? "" : ',"nodeRequirement":' + encodePackageNodeRequirement(v.nodeRequirement))).slice(1) + "}";
+  return "{" + (',"source":' + JSON.stringify(v.source) + ',"scope":' + encodePackageScope(v.scope) + ',"filtered":' + JSON.stringify(v.filtered) + (v.installedPath === undefined ? "" : ',"installedPath":' + JSON.stringify(v.installedPath)) + (v.provides === undefined ? "" : ',"provides":' + encodePackageProvides(v.provides)) + (v.nodeRequirement === undefined ? "" : ',"nodeRequirement":' + encodePackageNodeRequirement(v.nodeRequirement))).slice(1) + "}";
 }
 /** The configured packages and Pi's resolved resources for the directory. */
 export interface PackageInventory { packages: PackageSummary[]; resources: JsonValue; providesDiagnostic?: string }

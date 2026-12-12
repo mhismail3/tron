@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { DefaultResourceLoader, SettingsManager, type Extension } from "../kernel/pi/coding-agent.js";
 import { GatewayError } from "../errors.js";
 import type { TrustService } from "../kernel/resources/trust-service.js";
-import { piBuiltinExtensions, managedBrowserExtensions } from "../kernel/host/pi-builtins.js";
+import { piBuiltinExtensions, managedBrowserExtension } from "../kernel/host/pi-builtins.js";
 
 export interface SessionFreeExtensionLoad {
   extensions: Extension[];
@@ -32,7 +32,7 @@ export async function loadSessionFreeExtensions(
     agentDir,
     settingsManager: managedProviderSettingsView(settings),
     extensionsOverride: (base) => attributeExtensions(base),
-    extensionFactories: [...piBuiltinExtensions(agentDir), ...managedBrowserExtensions(agentDir, settings)],
+    extensionFactories: [...piBuiltinExtensions(agentDir), managedBrowserExtension(agentDir)],
   });
   await loader.reload({
     resolveProjectTrust: async () => inspection === undefined

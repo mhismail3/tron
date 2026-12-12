@@ -5,22 +5,11 @@ import { fileURLToPath } from "node:url";
 import { GatewayError } from "../../errors.js";
 import type { SettingsManager } from "./coding-agent.js";
 
-export const BROWSER_DECLARATION_MESSAGE = "This declaration enables Tron's managed agent-browser from its pinned artifact; the declared source itself is not loaded.";
-export function isUserBrowserPackage(pkg: string | { source: string }): boolean {
-  const source = typeof pkg === "string" ? pkg : pkg.source;
-  return /^npm:pi-agent-browser-native(?:@|$)/u.test(source)
-    || /^(?:git:)?(?:https:\/\/github\.com\/|github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)fitchmultz\/pi-agent-browser-native(?:\.git)?(?:@|$)/u.test(source);
-}
-
-export function managedBrowserEnabled(settings: { getGlobalSettings(): { packages?: Array<string | { source: string }> } }): boolean {
-  return (settings.getGlobalSettings().packages ?? []).some(isUserBrowserPackage);
-}
-
 type Settings = ReturnType<SettingsManager["getSettings"]>;
 type PackageSource = NonNullable<Settings["packages"]>[number];
 
 export function managedProviderSettingsView(settings: SettingsManager): SettingsManager {
-  const admitted = (pkg: PackageSource) => !isUserBrowserPackage(pkg) && !/^npm:pi-web-access(?:@|$)/u.test(typeof pkg === "string" ? pkg : pkg.source);
+  const admitted = (pkg: PackageSource) => !/^npm:pi-web-access(?:@|$)/u.test(typeof pkg === "string" ? pkg : pkg.source);
   const filter = (value: Settings): Settings => ({ ...value, ...(value.packages ? { packages: value.packages.filter(admitted) } : {}) });
   const refuse = (): never => { throw new GatewayError("conflict", "Managed provider settings view is read-only for packages"); };
   return new Proxy(settings, {

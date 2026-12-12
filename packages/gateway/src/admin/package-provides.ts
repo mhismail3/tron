@@ -1,4 +1,3 @@
-import { isUserBrowserPackage, BROWSER_DECLARATION_MESSAGE } from "../kernel/pi/packages.js";
 import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import semver from "semver";
@@ -7,7 +6,7 @@ import type {
   ResolvedPaths,
   ResolvedResource,
 } from "../kernel/pi/coding-agent.js";
-import type { PackageProvides, PackageConflict, PackageNodeRequirement } from "../protocol/types.js";
+import type { PackageProvides, PackageNodeRequirement } from "../protocol/types.js";
 import {
   loadSessionFreeExtensions,
   type SessionFreeExtensionLoad,
@@ -29,7 +28,6 @@ export interface InstalledPackage {
 
 type PackageProvidesEntry = InstalledPackage & {
   provides: PackageProvides;
-  conflict?: PackageConflict;
   nodeRequirement?: PackageNodeRequirement;
 };
 
@@ -149,10 +147,7 @@ export async function loadPackageProvides(request: PackageProvidesRequest): Prom
       const nodeRequirement = await packageNodeRequirement(pkg.installedPath);
       return {
         ...pkg,
-        ...(isUserBrowserPackage(pkg.source) ? {
-          conflict: { code: "managed-provider" as const, message: BROWSER_DECLARATION_MESSAGE },
-          provides: { skills: [], prompts: [], themes: [], tools: [], commands: [] },
-        } : { provides: packageProvides({ pkg, resources, extensions }) }),
+        provides: packageProvides({ pkg, resources, extensions }),
         ...(nodeRequirement ? { nodeRequirement } : {}),
       };
     })),

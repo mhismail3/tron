@@ -62,7 +62,7 @@ import { setPath, type SessionSettingsSource, type SettingsModel } from "../sett
 import { SETTINGS_OUTCOME_MESSAGE, CONTEXT_DELIVERY_RECEIPT_TYPE } from "../receipts/delivery-tags.js";
 import { explicitChoice, type SettingsSignal, type SettingsInventorySource, type SettingsToolAccess, type TaskWorkerSettingsState, type FixedSetting, type LayerId } from "../settings/tool-contract.js";
 import type { Actor } from "../settings/settings-record.js";
-import { piBuiltinExtensions, managedBrowserExtensions } from "../host/pi-builtins.js";
+import { piBuiltinExtensions, managedBrowserExtension } from "../host/pi-builtins.js";
 import { mcpElicitation } from "../host/mcp-elicitation.js";
 import { currentMcpAuthOperationId, currentMcpAuthTarget } from "../host/extension-adapters.js";
 import type {
@@ -1166,10 +1166,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
             session: { settings: readSessionSettings(branch), requestPins: readSessionRequestPins(branch), fixed: this.explicitReloadSettings(readSessionFixedSettings(branch)) } });
         });
       const extensionFactories = profile.extensions !== "ordinary"
-        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager),
+        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), managedBrowserExtension(this.dependencies.agentDir),
           { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
-            ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager),
+            managedBrowserExtension(this.dependencies.agentDir),
             ...piBuiltinExtensions(this.dependencies.agentDir, (url) => {
               const operationId = currentMcpAuthOperationId();
               if (!operationId || !this.dependencies.mcpAuth) {

@@ -181,12 +181,11 @@ native restore, saving cookie and storage state under the private browser HOME
 (`<agent dir>/browser/home/.agent-browser/sessions/`, below 0700 directories). Trade-off: session
 cookies now outlive browser close, so a session-only login lasts until the site expires it or the
 saved state is removed, rather than ending when the browser quits.
-Only a user-scope declaration of `pi-agent-browser-native` (npm or its GitHub fork source)
-enables the browser: `managedBrowserEnabled` then registers the managed builtin for ordinary
-sessions, Home (`builtin:agent-browser`) and the admin catalog. The declared source itself is
-never loaded. While the builtin is loaded, `agent_browser*` tool names are reserved to it; without
-the declaration Tron registers no browser, reserves no browser names and never runs the builtin's
-artifact checks. Browser live views are admitted only from `builtin:agent-browser` either way.
+The managed builtin is always registered for ordinary sessions, Home (`builtin:agent-browser`)
+and the admin catalog; no package declaration or setting switches it, and `tools.active` decides
+whether a session offers `agent_browser`. `agent_browser*` tool names are reserved to it, and
+browser live views are admitted only from `builtin:agent-browser`. A user package that declares
+`pi-agent-browser-native` is an ordinary package whose tools collide with the reserved names.
 
 ## Persisted-state corpus
 

@@ -98,7 +98,7 @@ SIGKILL lands at an arbitrary point of a sharded catalog save.
   supplies it directly to Home and native installation, and starts expiry explicitly.
   `f.settings` reads the current Root-created actual owners, not Registry readback;
   cold restart constructs and exposes the successor. Registry disposal joins expiry before stores.
-- Browser receipt journeys declare the browser package, so the builtin loads the
+- Browser receipt journeys load the always-registered builtin, which loads the
   production pinned artifact with its managed engine and the runner's repo-owned Chrome
   for Testing fixture (tools/verify/README.md); no user installation, upstream-only fork
   copy or PATH engine qualifies. Direct/nested/reload/abort assertions remain at the

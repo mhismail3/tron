@@ -216,7 +216,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
       publicationUncertain: () => owner.publicationUncertain,
     },
     profile: {
-      agentDir: platform.agentDir, globalRulesPath: join(platform.agentDir, "AGENTS.md"),
+      globalRulesPath: join(platform.agentDir, "AGENTS.md"),
       decision: (sessionId, cwd) => owner.profileFor(sessionId, cwd), runtime: platform.runtime,
     },
     appendGuard: {
