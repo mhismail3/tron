@@ -192,6 +192,7 @@ struct ChatView: View {
 
     private var contentChrome: some View {
         contentLayers
+        .modifier(InteractivePopKeyboardHold(keyboardVisible: keyboardObserver.isVisible))
         .background { TronBackdrop().ignoresSafeArea(.all) }
         .environment(\.canonicalResourceSessionID, sessionID)
         .environment(\.chatAnnotationPresenter, annotationPresenter)
@@ -212,7 +213,6 @@ struct ChatView: View {
             annotationPresenter.reduceMotion = reduce
         }
         .toolbar(.hidden, for: .navigationBar)
-        .background(InteractivePopGestureEnabler())
         .tint(Color.tronAccent)
     }
 
