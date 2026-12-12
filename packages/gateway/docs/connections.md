@@ -16,9 +16,6 @@ authority is Pi's `mcp.json`; MCP administration and OAuth use the separate `mcp
 RPCs ([MCP servers](mcp.md)). Model-provider credentials and sign-in likewise stay
 with their existing provider owners and Provider Settings.
 
-Jev uses Pi's `ModelRuntime.classify()` and provider credential store, not a
-ConnectionOwner definition.
-
 ## Snapshot contract
 
 Snapshots carry redacted instances, setup operations and the state revision;

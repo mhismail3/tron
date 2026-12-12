@@ -11,7 +11,7 @@ workspace is and how to maintain scratch, finished artifacts and living data.
 `tron-workspace.ts` (`TronWorkspace`: root resolution, initialization, recovery),
 `workspace-module.ts` (the module descriptor whose contract is the Gateway's one
 `TronWorkspace`; peers read it through `dependsOn`, and the session registry drives its
-initialize/dispose order around Home), `core-module.ts` (core descriptor, per-runtime Jev)
+initialize/dispose order around Home), `core-module.ts` (core descriptor)
 and `tron-core-extension.ts`. `web-research-module.ts` composes the shared public-web
 owner for all runtime profiles. The workspace layout, recovery, display and managed-state
 guidance is [internal-workspace.md](../../docs/internal-workspace.md).

@@ -75,7 +75,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     settlementModule,
     providers,
     compactionPolicyModule,
-    createCoreModule(() => ({ knowledge: owners().home.knowledge(), connections: owners().connections })),
+    createCoreModule(() => ({ connections: owners().connections })),
     createWebResearchModule(() => owners().home.homeWebTransport),
     settingsModule,
     sessionImportModule(() => ({ registry: registry(), maxBytes: owners().maxUploadBytes })),

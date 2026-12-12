@@ -11,7 +11,7 @@ release dates, virtual models and provider-specific request policy (Moonshot Kim
 `provider-usage.ts`, `model-usage-ledger.ts`, `openai-model-eligibility.ts` (`OpenAIModelEligibility`),
 `context-window-policy.ts`, `model-queue.ts` and `model-queue-extension.ts`,
 `recent-models.ts`, `model-release-date-catalog.ts` (+ JSON data), `virtual-model.ts`,
-`kimi-k3-policy.ts`, `claude-code-identity.ts`, `anthropic-full-context.ts`, `jev-model-pricing.ts`,
+`kimi-k3-policy.ts`, `claude-code-identity.ts`, `anthropic-full-context.ts`,
 `provider-runtime.ts`.
 
 Queue roles, setting-key addresses and lexical model-reference parsing belong to
@@ -33,10 +33,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   reconciliation; new global auth is refused retryably while it is pending.
 - **Virtual models** are replayed by `GlobalProviderResources`; the picker marks them
   virtual while assistant rows, context limits, usage and cost use Pi's routed
-  physical model. Jev uses Pi `ModelRuntime.classify()` with TypeSafe's `jev-latest`;
-  `jev-model-pricing.ts` owns the shared qualified model identity and catalog price;
-  the bounded provider decision client consumes that metadata and retains its
-  input bounds and price ceilings.
+  physical model.
 - **`provider.usage`** (`provider-usage.v1`) queries only exact first-party shapes:
   Anthropic OAuth (subscription quota `/api/oauth/usage`, with the bearer Pi's
   built-in `anthropic` OAuth login resolves from `auth.json`; Pi alone refreshes it,
@@ -82,7 +79,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   state (account, OAuth flag, slugs, names) or the stored-credential set changes, never per read, so `provider.list`
   and `model.list` cost does not grow with the open sessions.
 - **Runtime construction.** `createProviderModelRuntime` supplies canonical auth/model paths,
-  offline refresh defaults and Kimi, Claude Code identity, Anthropic full-context, then Jev policy
+  offline refresh defaults and Kimi, Claude Code identity, then Anthropic full-context policy
   wrapping for Gateway and session runtimes. The identity policy sends the Gateway's Claude Code version
   (`claude-code-identity.json`) as the `user-agent` of stored-OAuth `anthropic` requests. The
   full-context policy (`anthropic-full-context.ts`) turns Pi's Anthropic message threads off, so

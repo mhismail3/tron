@@ -34,10 +34,6 @@
           "exposure": "direct"
         },
         {
-          "name": "jev",
-          "exposure": "deferred"
-        },
-        {
           "name": "list_mcp_resource_templates",
           "exposure": "direct"
         },
@@ -995,10 +991,6 @@
         {
           "name": "edit",
           "exposure": "direct"
-        },
-        {
-          "name": "jev",
-          "exposure": "deferred"
         },
         {
           "name": "list_mcp_resource_templates",

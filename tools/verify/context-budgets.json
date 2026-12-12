@@ -27,7 +27,6 @@
   "packages/gateway/src/modules/projects/module.ts": 670,
   "packages/gateway/src/modules/session-import/session-import-module.ts": 841,
   "packages/gateway/src/notifications/tron-notify-extension.ts": 1166,
-  "packages/gateway/src/providers/jev-extension.ts": 648,
   "packages/gateway/src/workspace/tron-core-extension.ts": 2113,
   "packages/gateway/src/workspace/web-research-contract.ts": 514,
   "packages/gateway/src/workspace/web-research-module.ts": 73

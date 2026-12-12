@@ -2,8 +2,6 @@ import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import type { ResourceRoot, TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
 import { tronCore } from "../kernel/host/tron-context.js";
-import type { JevDecisionClient } from "../providers/jev-client.js";
-import { createJevExtension } from "../providers/jev-extension.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
 
 const CONNECTIONS_TOOL_PARAMETERS = Type.Object({ action: Type.Literal("list") }, { additionalProperties: false });
@@ -20,9 +18,8 @@ export function tronContext(workspace: TronWorkspaceDescriptor, cwd: string, too
   return lines.join("\n");
 }
 
-export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, jev?: JevDecisionClient, connections?: Pick<ConnectionAccess, "snapshot">): ExtensionFactory {
+export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, connections?: Pick<ConnectionAccess, "snapshot">): ExtensionFactory {
   return async (pi) => {
-    if (jev) createJevExtension(jev)(pi);
     if (connections) {
       pi.registerTool({
         name: "connections",

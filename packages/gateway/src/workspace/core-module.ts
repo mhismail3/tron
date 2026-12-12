@@ -3,7 +3,6 @@ import type { ModuleDescriptor } from "../kernel/host/module-host.js";
 import { createTronCoreExtension, tronContext } from "./tron-core-extension.js";
 import { tronCore } from "../kernel/host/tron-context.js";
 import { workspaceModule } from "./workspace-module.js";
-import { JevDecisionClient } from "../providers/jev-client.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
 
 interface CoreModuleServices { connections: Pick<ConnectionAccess, "snapshot"> | undefined }
@@ -11,17 +10,17 @@ interface CoreModuleServices { connections: Pick<ConnectionAccess, "snapshot"> |
 export function createCoreModule(services: () => CoreModuleServices): ModuleDescriptor {
   return {
     name: "tron-core",
-    purpose: "Adds Tron's operating context and the connections and Jev tools.",
-    tools: ["connections", "jev"], commands: [], dependsOn: [workspaceModule],
+    purpose: "Adds Tron's operating context and the connections tool.",
+    tools: ["connections"], commands: [], dependsOn: [workspaceModule],
     start: host => {
       const workspace = host.contract(workspaceModule);
       return { hooks: {
         operatingContext: tronContext,
         commonCore: tronCore,
         extensionAdmission: (base, browserLiveView) => attributeExtensions(base, browserLiveView, { requireTronAskUser: true }),
-      }, extension: session => {
+      }, extension: () => {
         const owners = services();
-        return createTronCoreExtension(workspace, new JevDecisionClient(session.modelRuntime), owners.connections);
+        return createTronCoreExtension(workspace, owners.connections);
       } };
     },
   };

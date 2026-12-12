@@ -40,9 +40,6 @@
     "src/e2e/display/display-image-lifetime.integration.test.ts": {
       "timeout-literal": 2
     },
-    "src/e2e/kernel/delegation/codemode-nested-delegation.integration.test.ts": {
-      "sleep": 1
-    },
     "src/e2e/kernel/run/task-lifecycle.conformance.integration.test.ts": {
       "timeout-literal": 3
     },
