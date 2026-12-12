@@ -2,18 +2,21 @@ import SwiftUI
 import TronMobileCore
 
 struct AgentInstructionsProjection: Equatable {
-    struct Source: Equatable {
-        let kind: String
-        let name: String?
-        let path: String?
-        let scope: String?
+    enum Source: Hashable {
+        case pi, module(String), package(String), local(scope: String, path: String), file(String), extensionAdded
 
-        init(_ value: JSONValue?) {
-            let object = value?.objectValue ?? [:]
-            kind = object["kind"]?.stringValue ?? "unknown"
-            name = object["name"]?.stringValue
-            path = object["path"]?.stringValue
-            scope = object["scope"]?.stringValue
+        init?(_ value: JSONValue?) {
+            guard let object = value?.objectValue else { return nil }
+            let name = object["name"]?.stringValue, path = object["path"]?.stringValue
+            switch object["kind"]?.stringValue {
+            case "pi": self = .pi
+            case "module": guard let name else { return nil }; self = .module(name)
+            case "package": guard let name else { return nil }; self = .package(name)
+            case "local": guard let path, let scope = object["scope"]?.stringValue else { return nil }; self = .local(scope: scope, path: path)
+            case "file": guard let path else { return nil }; self = .file(path)
+            case "extension": self = .extensionAdded
+            default: return nil
+            }
         }
     }
 
@@ -47,21 +50,22 @@ struct AgentInstructionsProjection: Equatable {
                   let id = section["id"]?.stringValue,
                   let body = section["text"]?.stringValue else { return nil }
             let entries = (section["entries"]?.arrayValue ?? []).enumerated().compactMap { index, value -> Entry? in
-                guard let entry = value.objectValue, let text = entry["text"]?.stringValue else { return nil }
+                guard let entry = value.objectValue, let text = entry["text"]?.stringValue,
+                      let source = Source(entry["source"]) else { return nil }
                 return Entry(
                     id: "\(id).\(index)",
                     name: entry["name"]?.stringValue,
                     path: entry["path"]?.stringValue,
                     text: text,
                     tools: entry["tools"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                    source: Source(entry["source"])
+                    source: source
                 )
             }
             return Section(
                 id: id,
                 perTurn: section["timing"]?.stringValue == "turn",
                 text: body,
-                source: section["source"].map { Source($0) },
+                source: Source(section["source"]),
                 entries: entries
             )
         }
@@ -71,48 +75,50 @@ struct AgentInstructionsProjection: Equatable {
 enum AgentInstructionsPresentation {
     struct SectionCopy: Equatable {
         let title: String
-        let icon: String
         let purpose: String
     }
 
     static func copy(for section: AgentInstructionsProjection.Section) -> SectionCopy {
         switch section.id {
         case "preamble":
-            SectionCopy(title: "Opening", icon: "text.quote",
-                        purpose: "Sets the agent's basic role. Pi writes it.")
+            SectionCopy(title: "Opening", purpose: "Sets the agent's basic role. Tron writes it.")
         case "tools":
-            SectionCopy(title: "Tools", icon: "wrench.and.screwdriver",
-                        purpose: "A one-line summary of each tool the model can call right now. Pi builds this list from the active tools; each tool's full input schema is sent separately.")
+            SectionCopy(title: "Tools", purpose: "A one-line summary of each tool the model can call right now. Pi builds this list from the active tools; each tool's full input schema is sent separately.")
         case "rules":
-            SectionCopy(title: "Rules", icon: "checklist",
-                        purpose: "Working rules. Pi adds its own defaults, then the guidelines each active tool contributes, with duplicates removed.")
+            SectionCopy(title: "Rules", purpose: "Working rules. Pi adds its own defaults, then the guidelines each active tool contributes, with duplicates removed.")
         case "docs":
-            SectionCopy(title: "Pi Documentation", icon: "book",
-                        purpose: "Where the agent finds Pi's SDK documentation, used only when you ask about Pi itself.")
+            SectionCopy(title: "Pi Documentation", purpose: "Where the agent finds Pi's SDK documentation, used only when you ask about Pi itself.")
+        case "global_context":
+            SectionCopy(title: "Global Context", purpose: "The AGENTS.md in Tron's agent folder, included in full. It applies to every project and session.")
         case "project_context":
-            SectionCopy(title: "Project Instructions", icon: "doc.text",
-                        purpose: "AGENTS.md or CLAUDE.md files, included in full. Pi reads the one in Tron's agent folder, then one per folder from the root down to the working directory.")
+            SectionCopy(title: "Project Instructions", purpose: "AGENTS.md or CLAUDE.md files, included in full: one per folder from the root down to the working directory.")
         case "skills":
-            SectionCopy(title: "Skills", icon: "sparkles",
-                        purpose: "An index of available skills. Only each name, description and location is included; the agent reads a skill's file when a task matches it.")
+            SectionCopy(title: "Skills", purpose: "An index of available skills. Only each name, description and location is included; the agent reads a skill's file when a task matches it.")
+        case "project_skills":
+            SectionCopy(title: "Project Skills", purpose: "An index of this project's skills, read the same way as Skills.")
+        case "model":
+            SectionCopy(title: "Model", purpose: "Names the model answering this session. Pi writes it.")
         case "cwd":
-            SectionCopy(title: "Working Directory", icon: "folder",
-                        purpose: "The folder this session works in. Relative paths resolve against it.")
+            SectionCopy(title: "Working Directory", purpose: "The folder this session works in. Relative paths resolve against it.")
         case "mcp_servers":
-            SectionCopy(title: "MCP Servers", icon: "server.rack",
-                        purpose: "MCP servers whose tools are reached through codemode or search, with a short description of each server.")
+            SectionCopy(title: "MCP Servers", purpose: "MCP servers whose tools are reached through codemode or search, with a short description of each server.")
+        case "codemode":
+            SectionCopy(title: "Codemode", purpose: "The tool namespaces codemode scripts can call. Pi writes it.")
+        case "agent_browser":
+            SectionCopy(title: "Agent Browser", purpose: "How to use Tron's managed browser. Tron's browser module adds it at the start of every turn.")
+        case "subagent_models":
+            SectionCopy(title: "Subagent Models", purpose: "How a task worker picks models for the child sessions it starts. Tron adds it to task workers each turn.")
+        case "task":
+            SectionCopy(title: "Task", purpose: "The contract of a delegated task: how the worker checks in, asks and reports. Tron adds it to task workers each turn.")
         case "tron":
-            SectionCopy(title: "Tron Operating Context", icon: "iphone.and.arrow.forward",
-                        purpose: "Added by Tron at the start of every turn: who the agent is, where it works, and Tron's safety rules. It reflects the current tools and workspace and is never saved in the session.")
+            SectionCopy(title: "Tron Operating Context", purpose: "Added by Tron at the start of every turn: who the agent is, where it works, and Tron's safety rules. It reflects the current tools and workspace and is never saved in the session.")
         case "appended":
-            SectionCopy(title: "Added This Turn", icon: "plus.bubble",
-                        purpose: "Text an extension appended to the prompt for the current turn.")
+            SectionCopy(title: "Added This Turn", purpose: "Text an extension appended to the prompt for the current turn.")
         case "prompt":
-            SectionCopy(title: "Replaced Prompt", icon: "exclamationmark.bubble",
-                        purpose: "An extension replaced the prompt for this turn, so it can't be split into sections. This is the exact text the model receives.")
+            SectionCopy(title: "Replaced Prompt", purpose: "An extension replaced the prompt for this turn, so it can't be split into sections. This is the exact text the model receives.")
         default:
-            SectionCopy(title: section.id.replacingOccurrences(of: "_", with: " ").capitalized, icon: "puzzlepiece.extension",
-                        purpose: "A section an extension added for the current turn.")
+            SectionCopy(title: section.id.replacingOccurrences(of: "_", with: " ").capitalized,
+                        purpose: "A section an extension added to the prompt.")
         }
     }
 
@@ -122,31 +128,43 @@ enum AgentInstructionsPresentation {
         case "rules":
             let fromTools = section.entries.filter { !$0.tools.isEmpty }.count
             return "\(count(section.entries.count, "rule")) · \(fromTools) from tools"
-        case "project_context": return section.entries.compactMap { $0.name }.joined(separator: ", ")
+        case "global_context", "project_context": return section.entries.compactMap { $0.name }.joined(separator: ", ")
         case "skills": return count(section.entries.count, "skill")
         case "cwd": return displayPath(section.text)
-        default: return section.source.map(sourceDetail) ?? ""
+        default: return ""
         }
     }
 
+    static func owner(_ section: AgentInstructionsProjection.Section) -> String? {
+        if let source = shared(section) { return sourceTag(source) }
+        let tags = Set(section.entries.map { sourceTag($0.source) })
+        return tags.count == 1 ? tags.first : nil
+    }
+
+    static func shared(_ section: AgentInstructionsProjection.Section) -> AgentInstructionsProjection.Source? {
+        if let source = section.source { return source }
+        let sources = Set(section.entries.map(\.source))
+        return sources.count == 1 ? sources.first : nil
+    }
+
     static func sourceTag(_ source: AgentInstructionsProjection.Source) -> String {
-        switch source.kind {
-        case "pi": "Pi"
-        case "module": "Tron"
-        case "package": "Package"
-        case "local": source.scope == "project" ? "Project" : "User"
-        case "file": "File"
-        default: "Unknown"
+        switch source {
+        case .pi: "Pi"
+        case .module: "Tron"
+        case .package: "Package"
+        case .local(let scope, _): scope == "project" ? "Project" : "User"
+        case .file: "File"
+        case .extensionAdded: "Extension"
         }
     }
 
     static func sourceDetail(_ source: AgentInstructionsProjection.Source) -> String {
-        switch source.kind {
-        case "pi": "Built into Pi"
-        case "module": "Tron module \(source.name ?? "")"
-        case "package": "Package \(source.name ?? "")"
-        case "local", "file": source.path.map(displayPath) ?? "Local file"
-        default: "Unknown source"
+        switch source {
+        case .pi: "Built into Pi"
+        case .module(let name): "Tron module \(name)"
+        case .package(let name): "Package \(name)"
+        case .local(_, let path), .file(let path): displayPath(path)
+        case .extensionAdded: "Added by an extension"
         }
     }
 
@@ -250,25 +268,23 @@ struct AgentInstructionsOverview: View {
 
     var body: some View {
         ScrollView {
-            TronSettingsSections(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                 TronSettingsCaption("The model reads these sections in this order for every turn. Open one to see where it comes from.").containerValue(\.tronSettingsSection, false)
-                    .padding(.bottom, -8)
-                TronListGroup(Array(projection.sections.enumerated()).map(NumberedSection.init), hasLeading: true,
-                              identifier: "agent-instructions-sections") { numbered in
-                    TronListButton(AgentInstructionsPresentation.rowContent(numbered.section, number: numbered.number),
-                                   identifier: "agent-instructions-section-\(numbered.section.id)") {
-                        selection = numbered.section
+                TronListSectionHeader(title: "Sections", count: projection.sections.count)
+                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
+                ForEach(projection.sections) { section in
+                    TronListCard(AgentInstructionsPresentation.rowContent(section), identifier: "agent-instructions-section-\(section.id)") {
+                        selection = section
                     }
                 }
-                TronListGroup([FullPrompt(characters: projection.text.count)]) { prompt in
-                    TronListButton(TronListRowContent(title: "View Full Prompt", subtext: "\(prompt.characters.formatted()) characters"),
-                                   identifier: "agent-instructions-full-prompt") {
-                        reading = AgentInstructionsReading(id: "full", title: "Full Prompt", text: projection.text)
-                    }
+                TronListCard(TronListRowContent(title: "View Full Prompt", subtext: "\(projection.text.count.formatted()) characters"),
+                             identifier: "agent-instructions-full-prompt") {
+                    reading = AgentInstructionsReading(id: "full", title: "Full Prompt", text: projection.text)
                 }
+                .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
                 TronSettingsCaption("Some model providers add their own text to each request. That text is not part of these instructions.").containerValue(\.tronSettingsSection, false)
             }
-            .tronSheetContentInsets(top: 12)
+            .tronSheetContentInsets(top: 4)
         }
         .tronScrollEdgeChrome()
         .tronManagedSheet(item: $selection, identity: { "agent-instructions.section.\($0.id)" }) { selection in
@@ -278,33 +294,17 @@ struct AgentInstructionsOverview: View {
             AgentInstructionsReader(reading: reading)
         }
     }
-
-    private struct NumberedSection: Identifiable {
-        let number: Int
-        let section: AgentInstructionsProjection.Section
-        var id: String { section.id }
-        init(_ pair: (offset: Int, element: AgentInstructionsProjection.Section)) { number = pair.offset + 1; section = pair.element }
-    }
-
-    private struct FullPrompt: Identifiable {
-        let characters: Int
-        var id: String { "full" }
-    }
 }
 
 extension AgentInstructionsPresentation {
-    static func rowContent(_ section: AgentInstructionsProjection.Section, number: Int) -> TronListRowContent {
-        let copy = copy(for: section)
-        var sources = section.source.map { [sourceTag($0)] } ?? []
-        if sources.isEmpty {
-            for entry in section.entries where !sources.contains(sourceTag(entry.source)) { sources.append(sourceTag(entry.source)) }
-        }
+    static func rowContent(_ section: AgentInstructionsProjection.Section) -> TronListRowContent {
         let summary = summary(for: section)
         return TronListRowContent(
-            leading: .ordinal(number), title: copy.title,
+            title: copy(for: section).title,
+            status: section.perTurn ? TronListStatus(text: "Each turn", tone: .tronSlate) : nil,
             subtext: summary.isEmpty ? nil : summary,
             monoSubtext: summary.hasPrefix("/") || summary.hasPrefix("~/"),
-            tags: Array(sources.prefix(2)).map { TronListTag(text: $0) } + (section.perTurn ? [TronListTag(text: "Each turn")] : []))
+            tags: owner(section).map { [TronListTag(text: $0)] } ?? [])
     }
 }
 
@@ -329,7 +329,7 @@ private struct AgentInstructionsSectionSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .tronGlassSurface()
                         .accessibilityIdentifier("agent-instructions-purpose")
-                    if section.source != nil || section.perTurn {
+                    if source != nil || section.perTurn {
                         sourceGroup
                     }
                     if section.entries.isEmpty {
@@ -349,19 +349,15 @@ private struct AgentInstructionsSectionSheet: View {
         }
     }
 
+    private var source: AgentInstructionsProjection.Source? { AgentInstructionsPresentation.shared(section) }
+
     private var sourceGroup: some View {
         TronSettingsGroup("Source") {
-            if let source = section.source {
-                TronSettingsRow(
-                    icon: "shippingbox",
-                    title: AgentInstructionsPresentation.sourceDetail(source),
-                    accent: accent
-                ) {
-                    ResourceTagLabel(title: AgentInstructionsPresentation.sourceTag(source), accent: accent)
-                }
+            if let source {
+                TronSettingsRow(icon: "shippingbox", title: AgentInstructionsPresentation.sourceDetail(source), accent: accent)
             }
             if section.perTurn {
-                if section.source != nil { TronSettingsDivider(accent: accent) }
+                if source != nil { TronSettingsDivider(accent: accent) }
                 TronSettingsRow(
                     icon: "arrow.clockwise",
                     title: "Added each turn",
@@ -411,7 +407,7 @@ private struct AgentInstructionsSectionSheet: View {
                 if isFileSection {
                     fileRow(entry)
                 } else {
-                    AgentInstructionsEntryRow(entry: entry, icon: copy.icon)
+                    AgentInstructionsEntryRow(entry: entry, shared: source)
                         .accessibilityIdentifier("agent-instructions-entry-\(entry.id)")
                         .tronListMarkers("agent-instructions-entry-\(entry.id)")
                 }
@@ -419,7 +415,7 @@ private struct AgentInstructionsSectionSheet: View {
         }
     }
 
-    private var isFileSection: Bool { section.id == "project_context" }
+    private var isFileSection: Bool { section.id == "project_context" || section.id == "global_context" }
 
     private var entryGroupTitle: String {
         switch section.id {
@@ -436,10 +432,9 @@ private struct AgentInstructionsSectionSheet: View {
             reading = AgentInstructionsReading(id: entry.id, title: entry.name ?? "Instructions", text: entry.text)
         } label: {
             TronSettingsRow(
-                icon: "doc.text",
+                icon: nil,
                 title: entry.name ?? "Instructions",
-                subtitle: [path, "\(entry.text.count.formatted()) characters"].compactMap { $0 }.joined(separator: " · "),
-                accent: .tronPrimary
+                subtitle: [path, "\(entry.text.count.formatted()) characters"].compactMap { $0 }.joined(separator: " · ")
             )
         }
         .buttonStyle(.plain)
@@ -449,21 +444,20 @@ private struct AgentInstructionsSectionSheet: View {
 
 private struct AgentInstructionsEntryRow: View {
     let entry: AgentInstructionsProjection.Entry
-    let icon: String
+    let shared: AgentInstructionsProjection.Source?
 
     var body: some View {
-        let tag = ResourceTagLabel(title: AgentInstructionsPresentation.sourceTag(entry.source), accent: .tronAccent)
-        TronSettingsRow(icon: icon, title: entry.name ?? entry.text,
+        TronSettingsRow(icon: nil, title: entry.name ?? entry.text,
                         subtitle: entry.name == nil ? nil : entry.text, subtitleLineLimit: nil,
                         titleFont: entry.name == nil ? TronTypography.body
                             : TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
-                        footnote: attribution) { tag }
+                        footnote: attribution) { EmptyView() }
             .textSelection(.enabled)
     }
 
     private var attribution: String? {
         if !entry.tools.isEmpty { return "from \(entry.tools.joined(separator: ", "))" }
-        return entry.source.kind == "pi" ? nil : AgentInstructionsPresentation.sourceDetail(entry.source)
+        return entry.source == .pi || entry.source == shared ? nil : AgentInstructionsPresentation.sourceDetail(entry.source)
     }
 }
 

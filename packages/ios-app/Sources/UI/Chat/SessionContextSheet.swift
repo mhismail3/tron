@@ -310,7 +310,10 @@ struct SessionContextSheet: View {
                         )
                     case .childTasks:
                         if let profileID = model.selectedGatewayProfileID() {
-                            TasksSheet(owner: .session(sessionID), profileID: profileID)
+                            TasksSheet(owner: .session(sessionID), profileID: profileID) { worker in
+                                guard let route = try? model.navigationRouteForHomeSession(profileID: profileID, sessionID: worker) else { return }
+                                handleForkCreated(route)
+                            }
                         } else {
                             TronSheetLoadingState(label: "Waiting for the Gateway…", accent: .tronAccent)
                         }

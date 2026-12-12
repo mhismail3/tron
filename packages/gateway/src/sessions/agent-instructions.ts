@@ -7,7 +7,7 @@ type InstructionSource =
   | { kind: "package"; name: string }
   | { kind: "local"; scope: string; path: string }
   | { kind: "file"; path: string }
-  | { kind: "unknown" };
+  | { kind: "extension" };
 
 interface InstructionEntry {
   name?: string;
@@ -42,6 +42,14 @@ interface AgentInstructionsInput {
 }
 
 const SESSION_SECTIONS = new Set(["preamble", "role", "tools", "rules", "docs", "global_context", "skills", "project_context", "project_skills", "model", "cwd", "mcp_servers", "codemode"]);
+const TRON_CORE: InstructionSource = { kind: "module", name: "tron-core" };
+const BROWSER: InstructionSource = { kind: "module", name: "agent-browser" };
+const TRON_SECTIONS = new Map<string, InstructionSource>([
+  ["tron", TRON_CORE],
+  ["agent_browser", BROWSER],
+  ["subagent_models", { kind: "module", name: "tron-model-queue" }],
+  ["task", { kind: "module", name: "tron-home-task-worker" }],
+]);
 const OPEN_TAG = /\n\n<([a-z][a-z0-9_-]*)>\n/y;
 
 export function projectAgentInstructions(input: AgentInstructionsInput): AgentInstructions {
@@ -53,31 +61,30 @@ export function projectAgentInstructions(input: AgentInstructionsInput): AgentIn
     input = { ...input, prompt: input.prompt.slice(0, at) + `<tron>\n${input.tronContext}\n</tron>` + input.prompt.slice(at + previous.length) };
     parsed = splitPrompt(input);
   }
-  if (!parsed) return { text: input.prompt, sections: [{ id: "prompt", timing: "turn", text: input.prompt }] };
+  if (!parsed) return { text: input.prompt, sections: [{ id: "prompt", timing: "turn", text: input.prompt, source: { kind: "extension" } }] };
 
   const tools = new Map(input.tools.map((tool) => [tool.name, tool]));
   const sections: InstructionSection[] = [{
     id: "preamble",
     timing: "session",
     text: parsed.preamble,
-    source: { kind: "module", name: "tron-core" },
+    source: TRON_CORE,
   }];
   for (const block of parsed.blocks) {
     const section: InstructionSection = { id: block.name, timing: SESSION_SECTIONS.has(block.name) ? "session" : "turn", text: block.body };
     const entries = sectionEntries(block.name, block.body, input, tools);
     if (entries) section.entries = entries;
-    else section.source = block.name === "tron" ? { kind: "module", name: "tron-core" }
-      : block.name !== "role" && SESSION_SECTIONS.has(block.name) ? { kind: "pi" } : { kind: "unknown" };
+    else section.source = TRON_SECTIONS.get(block.name) ?? (block.name !== "role" && SESSION_SECTIONS.has(block.name) ? { kind: "pi" } : { kind: "extension" });
     sections.push(section);
   }
 
   if (parsed.blocks.some(block => block.name === "tron")) return { text: input.prompt, sections };
 
   if (parsed.rest !== "") {
-    sections.push({ id: "appended", timing: "turn", text: parsed.rest.slice(2), source: { kind: "unknown" } });
+    sections.push({ id: "appended", timing: "turn", text: parsed.rest.slice(2), source: { kind: "extension" } });
     return { text: input.prompt, sections };
   }
-  sections.push({ id: "tron", timing: "turn", text: input.tronContext, source: { kind: "module", name: "tron-core" } });
+  sections.push({ id: "tron", timing: "turn", text: input.tronContext, source: TRON_CORE });
   return { text: `${input.prompt}\n\n<tron>\n${input.tronContext}\n</tron>`, sections };
 }
 
@@ -184,6 +191,7 @@ function ruleEntries(body: string, tools: AgentInstructionsInput["tools"]): Inst
 }
 
 function sourceOf(info: SourceInfoLike): InstructionSource {
+  if (info.path === "builtin:agent-browser") return BROWSER;
   if (info.source === "builtin" || info.source === "sdk") return { kind: "pi" };
   const inline = /^<inline:(.+)>$/.exec(info.path);
   if (inline) return { kind: "module", name: inline[1]! };

@@ -143,7 +143,9 @@ or `only` (newest archived first).
   admitted parent (≤ 64 MiB read, 100,000 entries) or omitted.
 - `session.context` adds `instructions` (`agent-instructions.ts`): the exact system
   prompt split into Pi's sections plus the turn context, each attributed to Pi, a Tron
-  module, a package, a local file or an MCP connection; between runs, Pi's idle prompt.
+  module (Tron's own sections name theirs: `tron-core`, `agent-browser`, `tron-model-queue`,
+  `tron-home-task-worker`), a package, a local file or, for a section no owner declares, an
+  extension; there is no unknown source. Between runs, Pi's idle prompt.
   `session.resources` projects extensions, prompts, skills, context files and
   tools with handler names, counts and load errors in one byte envelope; every row has
   `distribution` (`external`, `module`, `local`).

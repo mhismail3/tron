@@ -211,10 +211,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
-  and settings containers share one primary-ink theme scope. The plain context usage bar,
-  attributed Tools/Rules/Skills source capsules, and history prompt/response icons and Current
-  pill resolve `tronPrimary` in their shared owners; source capsule fill and Current pill
-  fill/border derive from the same ink. Other history kinds retain semantic colors.
+  and settings containers share one primary-ink theme scope. The plain context usage bar
+  and history prompt/response icons and Current pill resolve `tronPrimary` in their shared owners;
+  Current pill fill/border derive from the same ink. Instructions lists its sections as the shared
+  `TronListCard` feed (title, Each turn status, summary, one owner tag) and names a section's shared source
+  once, in its Source group; entry rows carry no icon or source column, and a footnote names an entry's
+  source only when it differs from that shared source (or its contributing tools for a rule). Other history kinds retain semantic colors.
   A sub-sheet's `title` constant (or
   `HomeSheetDestination.title`) is also its row's label.
 - **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, Settings) as a
@@ -293,6 +295,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `tasks.transcript`, each paged in `TaskTextSheet`), Control (Steer and Stop while active, Resume once settled,
   through `tasks.steer`/`tasks.stop`/`tasks.resume` with a confirmation or text entry). Home adds View all
   check-ins (`home.taskHistory`) and Redeliver (`home.redeliverTaskResult`), which carry Home's route.
+  While the task has a worker session, the top-leading Open Session dismisses the whole sheet stack and
+  opens it: from Home through the Home sheet's staged return, from Manage Session through its staged route.
   Accessibility identifiers take the owner's prefix (`home-…`, `session-…`); the caption's token total covers every
   task of the owner, whatever the filter; it is read after the first page and again on the next poll after a task sheet closes.
 - Tasks default to all work; the top-leading `TronFilterMenu` narrows to in-progress or finished. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
