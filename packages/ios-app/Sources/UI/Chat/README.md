@@ -117,8 +117,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   prompts keep their attachment content in the same card; empty typed text remains editable/sendable. `/` completes commands and
   prompts, `@` skills only (`skill-prompt.v1`). Picker secondary copy uses
   `TronTypography.subheadline`, matching sheet row subtitles; quote annotations (#899) compose `<annotation>`
-  blocks into the sent text; Save hands the keyboard straight to the composer input (#1597); the annotation sheet's comment grows
-  with its text and the sheet scrolls, with no inner box. On iPad
+  blocks into the sent text; Save hands the keyboard straight to the composer input (#1597); the annotation sheet shows its comment
+  above its quote; the comment grows with its text and the sheet scrolls, with no inner box. On iPad
   only, Return sends like an enabled Send (hardware Shift+Return, IME commits, paste and dictation
   still edit) and saves the annotation bubble like its check (hardware Shift+Return adds a line). The `testPad*` journeys run on an iPad
   simulator and skip elsewhere; `testPhoneReturnInsertsNewline` keeps iPhone Return a newline.

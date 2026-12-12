@@ -232,7 +232,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   that inset; the floating card's own 8 pt margin plus the inset clears the home indicator. Because that
   concentric corner is wider than the card's own radius, tables apply
   `TronSheetLastSurfaceClearance`: on the iPhone stage, in a fitted sheet, a `TronMetadataTable`, tool-view
-  table, terminal or flat text block whose bottom is the content's bottom adds
+  table, terminal, flat text block or annotation-sheet section whose bottom is the content's bottom adds
   `TronSheetStage.lastSurfaceClearance`, `(stage radius − inset − card radius)·(1 − 1/√2)`, below its last row, so dense table text clears the
   corner. Row containers, cards and fields take no clearance: their row padding already clears it.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
