@@ -24,7 +24,7 @@ ENTRY_FIELDS = {"owner", "class", "backup", "credential", "container", "subtree"
 PRUNE_BOUNDS = {"when": str, "maxAge": str, "maxEntries": int, "maxBytes": int, "keepNewest": int}
 PRUNE_FIELDS = {"by": str, **PRUNE_BOUNDS}
 AGE = re.compile(r"[1-9]\d*[mhd]")
-EXTERNAL_OWNERS = re.compile(r"(?:pi-sdk|pi-subagents|extension \S+)")
+EXTERNAL_OWNERS = re.compile(r"(?:pi-sdk|extension \S+)")
 
 
 class LayoutError(Exception):

@@ -11,7 +11,6 @@
     "agent/mcp.log": {"owner": "gateway/host", "class": "log"},
     "agent/trust.json": {"owner": "gateway/admin"},
     "agent/auth.json": {"owner": "gateway/providers", "credential": true},
-    "agent/agents": {"owner": "pi-subagents", "subtree": true},
     "agent/prompts": {"owner": "pi-sdk", "subtree": true},
     "agent/skills": {"owner": "pi-sdk", "subtree": true},
     "agent/npm": {"owner": "pi-sdk", "class": "rebuild", "subtree": true, "prune": {"when": "replaced on install"}},

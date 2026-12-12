@@ -38,7 +38,7 @@ PATHS = {
     "workspace": entry(**{"class": "keep"}), "workspace/files": entry(subtree=True),
     "workspace/files/Profile.json": entry(), "workspace/state": entry(), "workspace/state/profile": entry(subtree=True),
     "internal": entry(**{"class": "scratch"}),
-    "internal/pi-subagents": entry(subtree=True, prune={"when": "replaced on install"}),
+    "internal/vendor": entry(subtree=True, prune={"when": "replaced on install"}),
     "agent": entry(**{"class": "keep"}),
 }
 
@@ -113,13 +113,13 @@ class HomeLayoutTests(unittest.TestCase):
 
     def test_check_requires_exact_external_owner_names(self) -> None:
         fixture = Fixture(self.base)
-        for owner in ("pi-sdk-typo", "pi-subagentsOld", "extensionX", "extension", "extension "):
+        for owner in ("pi-sdk-typo", "pi-subagents", "extensionX", "extension", "extension "):
             with self.subTest(owner=owner):
                 fixture.write(REGISTRY, registry({**PATHS, "logs": entry(owner, **{"class": "log"})}))
                 result = fixture.run("check")
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"logs: owner {owner} is not a module", result.stdout)
-        for owner in ("pi-sdk", "pi-subagents", "extension pi-web-access", "extension @scope/package"):
+        for owner in ("pi-sdk", "extension pi-web-access", "extension @scope/package"):
             with self.subTest(owner=owner):
                 fixture.write(REGISTRY, registry({**PATHS, "logs": entry(owner, **{"class": "log"})}))
                 result = fixture.run("check")
@@ -244,14 +244,14 @@ class AuditTests(unittest.TestCase):
         devices = self.home / "gateway/devices.json"
         devices.write_text("SECRET_SENTINEL_DO_NOT_DISCLOSE")
         devices.chmod(0o600)
-        (self.home / "internal/pi-subagents").mkdir(parents=True)
+        (self.home / "internal/vendor").mkdir(parents=True)
         (self.home / "logs").mkdir()
         (self.home / "logs/event-a.json").touch()
         code, report = self.audit()
         self.assertEqual((code, report["findings"]), (0, []))
         rows = {item["path"]: (item["class"], item["backup"]) for item in report["entries"]}
         self.assertEqual(rows, {"gateway": ("keep", True), "gateway/devices.json": ("keep", True), "internal": ("scratch", False),
-                                "internal/pi-subagents": ("scratch", False), "logs": ("log", False), "logs/event-a.json": ("log", False)})
+                                "internal/vendor": ("scratch", False), "logs": ("log", False), "logs/event-a.json": ("log", False)})
         devices.chmod(0o640)
         code, report = self.audit()
         self.assertEqual(code, 1)
@@ -263,16 +263,16 @@ class AuditTests(unittest.TestCase):
         (self.home / "workspace/files/topic/not-registry-owned").write_text("document")
         (self.home / "workspace/files/Profile.json").write_text("private")
         (self.home / "workspace/state/unknown-owner").mkdir(parents=True)
-        (self.home / "internal/pi-subagents/version").mkdir(parents=True)
-        (self.home / "internal/pi-subagents/version/arbitrary").write_text("external")
+        (self.home / "internal/vendor/version").mkdir(parents=True)
+        (self.home / "internal/vendor/version/arbitrary").write_text("external")
         code, report = self.audit()
         self.assertEqual(code, 1)
         entries = {item["path"]: item for item in report["entries"]}
         self.assertEqual(entries["workspace/files/Profile.json"]["classification"], "registered")
         self.assertEqual(entries["workspace/files/Profile.json"]["registration"], "workspace/files/Profile.json")
         self.assertEqual(entries["workspace/files/topic"]["classification"], "delegated")
-        self.assertTrue(entries["internal/pi-subagents"]["opaque"])
-        self.assertNotIn("internal/pi-subagents/version", entries)
+        self.assertTrue(entries["internal/vendor"]["opaque"])
+        self.assertNotIn("internal/vendor/version", entries)
         self.assertNotIn("workspace/files/topic/not-registry-owned", entries)
         self.assertEqual([item["path"] for item in report["findings"]], ["workspace/state/unknown-owner"])
 

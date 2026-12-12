@@ -71,5 +71,3 @@ traversal, hidden components, symlinks, directories and escaping paths are rejec
 Session-relative `path` sources and public URLs are unchanged. Existing artifact
 bounds, immutable authenticated copies, cancellation and retention still apply;
 a presentation snapshot is not an editable canonical document.
-
-`<tronHome>/state/subagents` holds retired delegated-run records; no Gateway code reads or cleans it, and workspace tmp is not a replacement.

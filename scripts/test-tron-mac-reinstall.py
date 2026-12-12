@@ -168,7 +168,7 @@ class ReinstallWindow(unittest.TestCase):
     def test_backups_hold_what_the_home_registry_backs_up_and_every_unknown_path(self):
         tron = self.home / '.tron'
         kept = ('agent/sessions/project/session.jsonl', 'agent/auth.json', 'state/devices.json', 'state/unregistered/only-copy',
-                'state/machine-group-id', 'state/subagents/run/status.json', 'unregistered/only-copy', 'logs/unregistered.txt',
+                'state/machine-group-id', 'unregistered/only-copy', 'logs/unregistered.txt',
                 'workspace/builds/ios-ota/unregistered/only-copy')
         skipped = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale', 'state/local-auth.json',
                    'cache/history.sqlite', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa')

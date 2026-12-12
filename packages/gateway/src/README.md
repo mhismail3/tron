@@ -40,8 +40,7 @@ read by the transport stall sampler and Home's host reading.
   `~/.tron/state/machine-group-id` for both Stable and Debug, used only for
   connection grouping.
 - The internal workspace is the sibling `<tronHome>/workspace`
-  ([workspace](workspace/README.md)). Retired delegated-run records remain under
-  `<tronHome>/state/subagents/`, which no Gateway code reads ([internal-workspace.md](../docs/internal-workspace.md#agent-context-and-display)).
+  ([workspace](workspace/README.md)).
 - Uploads are transient and bounded; prompt attachments stay session-owned until
   canonical deletion. Upload expiry, Automation timestamps and catalog windows use the
   host wall clock; upload and Automation IDs use the platform cryptographic UUID.

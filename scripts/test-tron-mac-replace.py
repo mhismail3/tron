@@ -1068,9 +1068,9 @@ except replace.Failure as failure:
 SNAPSHOT_LEGACY_UNKNOWN = ('gateway/local-auth.json', 'gateway/enrollment.json', 'gateway/session-search.sqlite',
                            'gateway/payloads/stable/current.json', 'internal/subagents/run/status.json',
                            'ios-builds/builds/1/TronMobile.ipa')
-SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 'agent/missions/index/mission.json', 'agent/auth.json',
+SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 'agent/auth.json',
                  'logs/unregistered.txt', 'workspace/builds/ios-ota/unregistered/only-copy', 'internal/run/unregistered.lock',
-                 'state/devices.json', 'state/home/home.json', 'state/settings/observed.json', 'state/subagents/run/status.json',
+                 'state/devices.json', 'state/home/home.json', 'state/settings/observed.json',
                  'state/unregistered/only-copy', 'state/machine-group-id', 'state/mac/wizard-state.json',
                  'state/mac/.onboarded', 'internal/unregistered-file', 'workspace/files/report/REPORT.md',
                  'workspace/state/notes/memory.json', 'backup-20200101/only-copy', 'state/mac-terminal/ssh_host_ed25519_key',
