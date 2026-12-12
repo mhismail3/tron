@@ -710,6 +710,7 @@ report_share() {
             [[ "$(curl -s -o /dev/null -w '%{http_code} %header{referrer-policy}' --max-time 5 "http://127.0.0.1:$PUBLIC_BACKEND_PORT/" || true)" == "404 no-referrer" ]] \
                 || die "the share host's public handler is not running; run scripts/tron-ios-device share-host enable"
             host="$(tailnet_name)"
+            public_funnel check
             token="$(report_shares add "$name")"
             if ! (public_funnel on); then
                 report_shares revoke "$token" >/dev/null
@@ -726,10 +727,12 @@ report_share() {
             ;;
         revoke)
             [[ -n "${2:-}" ]] || die "revoke takes a token or report name"
+            public_funnel check
             report_shares revoke "$2"
             [[ -n "$(report_shares list)" ]] || public_funnel off
             ;;
         off)
+            public_funnel check
             report_shares off
             public_funnel off
             ;;

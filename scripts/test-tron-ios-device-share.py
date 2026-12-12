@@ -280,10 +280,14 @@ runpy.run_path(sys.argv.pop(1), run_name='__main__')
                           "/s/number/", "/s/good/%00"):
                 check(status(public + route) == 404, f"the public port does not serve {route}")
             for request in (b"GET http://evil.example/artifacts/status/ HTTP/1.1\r\nHost: evil.example\r\n\r\n",
+                            b"GET http://evil.example/s/good HTTP/1.1\r\nHost: evil.example\r\n\r\n",
                             b"GET /reports/2026-11-23_weekly/ HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n\r\n" % port):
                 with socket.create_connection(("127.0.0.1", public_port), timeout=10) as raw:
                     raw.sendall(request)
-                    check(raw.recv(64).startswith(b"HTTP/1.0 404"), "an absolute URI or tailnet Host header reaches no other route")
+                    check(raw.recv(64).startswith(b"HTTP/1.0 404"),
+                          "an absolute URI or tailnet Host header reaches no other route and redirects nowhere")
+            with socket.create_connection(("127.0.0.1", public_port), timeout=30) as idle:
+                check(idle.recv(64) == b"", "the public port closes a connection that sends nothing")
             shares.write_text(json.dumps({key: value for key, value in shared.items() if key != "good"}))
             check(status(public + "/s/good/") == 404, "a revoked token is not found on the next request")
             for link in links:
@@ -542,6 +546,12 @@ def report_share_journey() -> None:
         refused = run(env, "add", "2026-12-12_alpha")
         check(refused.returncode != 0 and not changes(env) and not shared(directory),
               "add refuses a :443 that serves something else and keeps no share")
+        directory.mkdir(parents=True, exist_ok=True)
+        kept = {"kept": {"report": "2026-12-12_alpha", "created": "2026-12-12T00:00:00Z"}}
+        (directory / "shares.json").write_text(json.dumps(kept))
+        for args in (("revoke", "kept"), ("off",)):
+            check(run(env, *args).returncode != 0 and shared(directory) == kept and not changes(env),
+                  f"{args[0]} refuses a foreign :443 before changing any share")
 
 
 def main() -> None:

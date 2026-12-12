@@ -81,9 +81,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Public(Handler):
+    timeout = 10
+
     def resolve(self, path):
         parts = normalized(path).split("/", 3)
-        if len(parts) < 3 or parts[:2] != ["", "s"]:
+        if not path.startswith("/") or len(parts) < 3 or parts[:2] != ["", "s"]:
             return None
         try:
             with open(shares) as handle:
