@@ -9,7 +9,7 @@ its contents, or load it as global instructions. Secrets stay in their owned sto
 ## Maintain files by lifetime
 
 The lifetime rules for `tmp/`, `artifacts/`, `reports/`, `files/` and `state/` are the
-workspace guidance every Gateway-owned parent agent receives (`WORKSPACE_GUIDANCE` in
+workspace guidance every Gateway-owned parent agent receives (`<tronHome>/context/workspace.md`, read by
 `src/kernel/host/tron-context.ts`); pages are listed by
 [artifacts](../src/modules/artifacts/README.md). Scratch age never overrides a running
 task's ownership. A `state/<name>/` folder's owning skill needs no Gateway code owner or

@@ -24,13 +24,15 @@ moving its product copy or changing prompt timing.
 
 ## Contract
 
-- **One core.** `kernel/host/tron-context.ts` owns the fixed common core; the one approval list is global AGENTS.md. Every runtime, Home
+- **One core.** `kernel/host/tron-context.ts` renders the common core from `<tronHome>/context/core.md`, then
+  `context/workspace.md` after the generated workspace-path line, or `context/workspace-unavailable.md`; the one approval list is global AGENTS.md. Every runtime, Home
   included, receives the core as the SDK host `preamble`, replacing Pi's generic
   identity while Pi keeps its tool, rule and docs sections; a custom system prompt
   renders as the separate `role` section. Repository rules keep their own approval
   routing, not a second list. Wording grants no authority.
 - `tron-core` adds a trailing `tron` section with the cwd, the resolved workspace
-  path and availability, and active-tool guidance. It does not change `cwd`, load
+  path and availability, and active-tool guidance (its lines stay in code because each depends on the cwd,
+  workspace or active tools). It does not change `cwd`, load
   workspace contents or write JSONL.
 - **Browser preference.** The `agent_browser` section states the browser rule; core
   context adds on-screen and web-versus-`computer` guidance only for active tools.
@@ -52,6 +54,7 @@ preamble and `tron` section).
 
 | Signal | Level | Meaning |
 |---|---|---|
+| `context.unreadable` | warning | `context/core.md`, `workspace.md` or `workspace-unavailable.md` could not be used (`code` names the file; `reason`: `ENOENT`, `empty`, `too-large`, `invalid-utf8`); the last good text of this process stays in use, else the runtime is refused |
 | `workspace.unavailable` | warning | The internal workspace could not be initialized, or its root was lost or replaced (`tron-workspace.ts`): `cause` (`invalid-record`, `unsafe-directory`, `missing-root`, `owned-elsewhere`, `record-write-failed`, `root-changed`) |
 
 ## Verify

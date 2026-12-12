@@ -6,6 +6,7 @@ import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { runGit } from "../util/git-inspection.js";
 
 const MOVED = [["state/home/rules.md", "home/rules.md"], ["state/home/task.md", "home/task.md"]] as const;
+const CORE = ["core.md", "workspace.md", "workspace-unavailable.md"] as const;
 const LESSONS = "state/home/lessons.json";
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -15,9 +16,10 @@ async function syncPath(path: string): Promise<void> {
   try { await syncDurably(handle); } finally { await handle.close(); }
 }
 
+const GIT_CONFIG = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", "-c", "user.name=Tron", "-c", "user.email=tron@localhost"];
+
 async function git(cwd: string, args: string[]): Promise<void> {
-  await runGit(cwd, ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
-    "-c", "user.name=Tron", "-c", "user.email=tron@localhost", ...args], { timeoutMs: 30_000 });
+  await runGit(cwd, [...GIT_CONFIG, ...args], { timeoutMs: 30_000 });
 }
 
 export function contextSeedBackup(tronHome: string): string { return tronHomePath(tronHome, "state/migrations", "context-seed"); }
@@ -65,6 +67,7 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
   let manifestReached = false;
   try {
     for (const [index, [, to]] of MOVED.entries()) await durableAtomicWriteText(join(staged, to), texts[index]!);
+    for (const file of CORE) await durableAtomicWriteText(join(staged, file), seed[file]);
     await git(staged, ["init", "-q"]);
     await git(staged, ["add", "-A"]);
     await git(staged, ["commit", "-q", "-m", "seed"]);
@@ -88,4 +91,38 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
     throw error;
   }
   return { backup, files: saved.size, restore };
+}
+
+export function contextCoreBackup(tronHome: string): string { return tronHomePath(tronHome, "state/migrations", "context-core"); }
+
+export async function migrateContextCore(tronHome: string): Promise<{ backup: string; files: number; restore: string } | undefined> {
+  const backup = contextCoreBackup(tronHome);
+  const manifest = join(backup, "manifest.json");
+  try { await readFile(manifest); return undefined; } catch (error) { if (!missing(error)) throw error; }
+  const context = tronHomePath(tronHome, "context");
+  const info = await stat(context).catch((error: unknown) => { if (missing(error)) return undefined; throw error; });
+  if (!info?.isDirectory()) throw new Error(`${context} is missing or not a directory; restore it, then restart`);
+  const added: string[] = [];
+  for (const file of CORE) await stat(join(context, file)).catch((error: unknown) => { if (!missing(error)) throw error; added.push(file); });
+  const paths = added.map(quote).join(" ");
+  const restore = added.length ? `cd ${quote(context)} && rm -f -- ${paths} && git ${GIT_CONFIG.join(" ")} commit -q -m restore -- ${paths} && rm -f ${quote(manifest)}` : `rm -f ${quote(manifest)}`;
+  let committed = false;
+  let manifestReached = false;
+  try {
+    if (added.length) {
+      for (const file of added) await durableAtomicWriteText(join(context, file), seed[file as typeof CORE[number]]);
+      await git(context, ["add", "--", ...added]);
+      await git(context, ["commit", "-q", "-m", "core", "--", ...added]);
+      committed = true;
+    }
+    manifestReached = true;
+    await durableAtomicWriteJson(manifest, { version: 1, files: added.map(file => `context/${file}`), restore });
+  } catch (error) {
+    if (manifestReached && isDurablePublicationUncertain(error)) throw error;
+    for (const file of added) await rm(join(context, file), { force: true });
+    if (committed) await git(context, ["commit", "-q", "-m", "restore", "--", ...added]);
+    else await git(context, ["reset", "-q", "--", ...added]);
+    throw error;
+  }
+  return added.length ? { backup, files: added.length, restore } : undefined;
 }

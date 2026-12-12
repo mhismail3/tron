@@ -41,6 +41,10 @@ view lists its diagnostics as skill warnings. `docsIndex` renders Pi's docs sect
 intro sentence. An index given a listing locator keeps whole sorted rows within its budget and ends with
 `- more: List the remaining items. | <locator>` (`searchTools()` for MCP servers).
 
+`context-files.ts` reads `<tronHome>/context` guidance files (`core.md`, `workspace.md`, `workspace-unavailable.md`, `home/*.md`) for
+the core and Home: each read is UTF-8 within `CONTEXT_FILE_MAX_BYTES`; a bad read reports the file and reason
+and returns this process's last good text, or refuses when there is none.
+
 `context-rules.ts` admits context files for every non-Home runtime: the global `AGENTS.md` unless
 `context.rules.global` is off, project and ancestor `AGENTS.md` files only for a trusted project and
 unless `context.rules.project` is off. `SYSTEM.md` and `APPEND_SYSTEM.md` are never read. Home keeps its

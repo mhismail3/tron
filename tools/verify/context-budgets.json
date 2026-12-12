@@ -11,7 +11,7 @@
   "packages/gateway/src/kernel/delegation/task-report.ts": 1299,
   "packages/gateway/src/kernel/delegation/task-worker-extension.ts": 140,
   "packages/gateway/src/kernel/host/extension-adapters.ts": 920,
-  "packages/gateway/src/kernel/host/tron-context.ts": 3648,
+  "packages/gateway/src/kernel/host/tron-context.ts": 290,
   "packages/gateway/src/kernel/tasks/child-tool.ts": 2073,
   "packages/gateway/src/kernel/tasks/task-operations.ts": 4613,
   "packages/gateway/src/modules/decisions/decision-tool.ts": 3724,

@@ -2,6 +2,8 @@ import { attributeExtensions } from "../extensions/owner-attribution.js";
 import type { ModuleDescriptor } from "../kernel/host/module-host.js";
 import { createTronCoreExtension, tronContext } from "./tron-core-extension.js";
 import { tronCore } from "../kernel/host/tron-context.js";
+import { ContextFiles } from "../kernel/resources/context-files.js";
+import type { TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
 import { workspaceModule } from "./workspace-module.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
 
@@ -14,13 +16,17 @@ export function createCoreModule(services: () => CoreModuleServices): ModuleDesc
     tools: ["connections"], commands: [], dependsOn: [workspaceModule],
     start: host => {
       const workspace = host.contract(workspaceModule);
+      const context = new ContextFiles(host.tronHome, (file, reason) => host.log.log("warning", "Tron context file is unreadable", {
+        event: "context.unreadable", source: "workspace", code: file, reason,
+      }));
+      const core = (descriptor: TronWorkspaceDescriptor) => tronCore(descriptor, context);
       return { hooks: {
         operatingContext: tronContext,
-        commonCore: tronCore,
+        commonCore: core,
         extensionAdmission: (base, browserLiveView) => attributeExtensions(base, browserLiveView, { requireTronAskUser: true }),
       }, extension: () => {
         const owners = services();
-        return createTronCoreExtension(workspace, owners.connections);
+        return createTronCoreExtension(workspace, core, owners.connections);
       } };
     },
   };

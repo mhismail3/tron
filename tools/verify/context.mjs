@@ -47,10 +47,12 @@ export async function render() {
   const home = await homeSystemPrompt("", () => undefined, "user", async () => seed["home/rules.md"].trimEnd());
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
-  const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;
+  const files = { read: async file => seed[file].trimEnd() };
+  const common = await tronCore(workspace, files);
+  const core = `${common}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;
   const layers = [];
   for (const role of ["chat", "worker", "home"]) {
-    layers.push({ role, name: "core", text: role === "home" ? `${tronCore(workspace)}\n\n${home.instructions}` : core, kind: "system", always: true });
+    layers.push({ role, name: "core", text: role === "home" ? `${common}\n\n${home.instructions}` : core, kind: "system", always: true });
     if (["chat", "worker"].includes(role)) layers.push({ role, name: "project", text: project, kind: "rules", always: true });
     if (role === "worker") layers.push({ role, name: "worker-contract", text: worker, kind: "system", always: true });
   }

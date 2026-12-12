@@ -8,7 +8,7 @@ import { parseFrontmatter } from "../../kernel/pi/coding-agent.js";
 import type { LessonMoveValue } from "../../kernel/settings/lesson-move-value.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import type { HomeProfileItems } from "./home-profile.js";
-import { HOME_RULES_MAX_BYTES } from "./home-rules.js";
+import { CONTEXT_FILE_MAX_BYTES } from "../../kernel/resources/context-files.js";
 
 type NoteValue = Awaited<ReturnType<HomeProfileItems["values"]>> extends Map<string, infer V> ? V : never;
 
@@ -97,7 +97,7 @@ export class LessonMoves {
     try { before = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path)); }
     catch { stale("The destination is missing or not UTF-8; fix it first"); }
     const after = edited(before, value);
-    if (value.destination.kind === "home-rules" && (after.trim() === "" || Buffer.byteLength(after) > HOME_RULES_MAX_BYTES)) stale("The edited Home rules would be empty or over 32 KiB");
+    if (value.destination.kind === "home-rules" && (after.trim() === "" || Buffer.byteLength(after) > CONTEXT_FILE_MAX_BYTES)) stale("The edited Home rules would be empty or over 32 KiB");
     const mode = (await stat(path)).mode & 0o777;
     if (digest(await readFile(path, "utf8")) !== digest(before)) stale("The destination changed while the move was prepared; read it again");
     await durableAtomicWriteText(path, after, mode);
