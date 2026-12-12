@@ -181,7 +181,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
   the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
-  red), Automation `tronAutomation` teal, Worker `tronSteel`, notifications and
+  red), Automation `tronAutomation` teal, Worker `tronSteel`, subagent-origin context seafoam, notifications and
   processes blue, commands and prompt templates indigo, other inbound context neutral slate.
 - **Provider errors.** The projection kernel joins all adjacent assistant-error occurrences,
   including mixed types. Every visible non-error row (user Continue, model change, assistant
