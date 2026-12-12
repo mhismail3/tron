@@ -90,7 +90,6 @@ enum DashboardSessionActivity: Equatable, Sendable {
     case idle
     case active
     case waitingForUser
-    case subagentsWorking
     case resuming
     case interrupted
 }
@@ -749,9 +748,7 @@ struct SessionCatalogCoordinator: Equatable {
             return phase == .idle ? .idle : .resuming
         }
         if sessions[index].waitingForUser { return .waitingForUser }
-        if phase.isActive {
-            return sessions[index].hasOnlyActiveSubagents ? .subagentsWorking : .active
-        }
+        if phase.isActive { return .active }
         return phase == .interrupted ? .interrupted : .idle
     }
 
@@ -821,7 +818,6 @@ struct SessionCatalogCoordinator: Equatable {
                 summaryRevision: update.summaryRevision,
                 phase: update.phase,
                 foregroundPhase: update.foregroundPhase,
-                hasActiveSubagents: update.hasActiveSubagents,
                 waitingForUser: update.waitingForUser,
                 name: update.name,
                 updatedAt: update.updatedAt,
@@ -852,7 +848,6 @@ struct SessionCatalogCoordinator: Equatable {
             firstMessage: current.firstMessage,
             phase: current.phase,
             foregroundPhase: current.foregroundPhase,
-            hasActiveSubagents: current.hasActiveSubagents,
             waitingForUser: current.waitingForUser,
             summaryRevision: current.summaryRevision,
             completionRevision: projection.completionRevision,
@@ -934,7 +929,6 @@ struct SessionCatalogCoordinator: Equatable {
             summaryRevision: update.summaryRevision,
             phase: update.phase,
             foregroundPhase: update.foregroundPhase,
-            hasActiveSubagents: update.hasActiveSubagents,
             waitingForUser: update.waitingForUser,
             name: update.name,
             updatedAt: update.updatedAt,
@@ -972,7 +966,6 @@ struct SessionCatalogCoordinator: Equatable {
             firstMessage: update.firstMessage,
             phase: update.phase,
             foregroundPhase: update.foregroundPhase,
-            hasActiveSubagents: update.hasActiveSubagents,
             waitingForUser: update.waitingForUser,
             summaryRevision: update.summaryRevision,
             completionRevision: preserve ? summary.completionRevision : update.completionRevision,

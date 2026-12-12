@@ -3,7 +3,7 @@
 ## Purpose
 
 The session shell, Sessions dashboard, chat route (transcript, composer, tool and context details),
-Manage Session, Home's chat and sheets, New Session, session history and subagent activity.
+Manage Session, Home's chat and sheets, New Session and session history.
 
 ## Owns
 
@@ -25,7 +25,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `ChatScrollCoordinator`, `ChatComposerView`, `ChatTranscriptPresentationStore`,
   `ChatTranscriptProjectionKernel`, `ChatCommittedLedger`, `TranscriptRow`, `TronMarkdownView`.
 - Details: `ToolDetailSheet` and `ToolViewBody` (`ToolViewSheet.swift`), extension interaction,
-  form and widget sheets, `SessionProcessSheets`, attachment previews and camera capture.
+  form and widget sheets, attachment previews and camera capture.
 - Manage Session and Home: `SessionContextSheet`, `WorkspaceInspectorSheet`,
   `AgentInstructionsSheet`, `SessionTreeSheet`, `HomeManageSheet` and the `Home*Sheet(s)` files.
 - `NewSessionSheet`, `NewSessionConfigurationOwner` (`NewSessionCreationOwner`), `ProjectSettingsSheet`.
@@ -174,14 +174,14 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   command pills never show arguments. `custom_message` is right-aligned context drawn only from
   its typed `details.inbound` (`InboundEvent` in `Protocol.dfy`; `InboundEventPresentation`), never
   from its text: decisions (answered, expired, for Home), worker results and silences, Tron updated,
-  iPhone events, **Automation · name**, the seafoam **Subagent** chip, wait releases and unavailable
+  iPhone events, **Automation · name**, wait releases and unavailable
   models each have their own pill; the pending count is a footnote. `InboundEventSheet` draws the
   row's Gateway view (`inbound.<kind>` template) through `ToolViewBody`; a row without one shows its
   message. Every sheet hides the attribution line
   and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
   the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
-  red), Automation `tronAutomation` teal, Worker `tronSteel`, Subagent seafoam, notifications and
+  red), Automation `tronAutomation` teal, Worker `tronSteel`, subagent-origin context seafoam, notifications and
   processes blue, commands and prompt templates indigo, other inbound context neutral slate.
 - **Provider errors.** The projection kernel joins all adjacent assistant-error occurrences,
   including mixed types. Every visible non-error row (user Continue, model change, assistant
@@ -201,18 +201,13 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   interactions only after the first ready frame. Forms (one to eight questions) keep a device-local
   draft; swipe-down preserves it and only Cancel resolves. Retained extension state is reachable
   only through the one **Activity** sheet.
-- **Subagents.** The composer's activity orb reflects admitted process rows only. Activity lists
-  running, retained and recent work; Manage Session › Subagent History pages terminal receipts.
-  Its newest-first caption has eight points of extra top breathing room beneath the sheet chrome.
-  A child transcript is a read-only `ReadOnlySubagentSessionStore` lease whose only mutation is the
-  capability-gated stop (`process-transcript-abort.v1`).
 - **Manage Session.** Usage card (tokens left over the used line, Compact Now trailing), then
   `MCPSignInCard` (only while an MCP server reported by `mcp.list` needs sign-in; Sign In starts
   `mcp.auth.start` for this session and opens `MCPAuthSheet`), then the shared system-primary `ManageModelConfigurationCard` (catalog model/provider, Switch Model, Effort and
   Context Window), read from `settings.resolve`, the model catalog and the session's thinking levels; writes
   go through `settings.change`; the shared approval sheet owns request review.
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
-  History (`session-history-pages.v1`), Subagent History, Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks);
+  History (`session-history-pages.v1`), Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks);
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history

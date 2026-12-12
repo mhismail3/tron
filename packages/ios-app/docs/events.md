@@ -148,7 +148,7 @@ transcript paging and session-keyed context/tree/commands.
 `AppModel.handle(_:)` routes cross-domain topics; feature owners consume them:
 
 - `session.summary` updates `SessionCatalogCoordinator`'s monotonic row projection synchronously
-  (phase, name, counts, attention, `activeSince`, `foregroundPhase`, `hasActiveSubagents`,
+  (phase, name, counts, attention, `activeSince`, `foregroundPhase`,
   `waitingForUser`). An unknown summary requests discovery and never fabricates a row.
   `session.listChanged` marks the shared catalog traversal dirty; a traversal may revalidate its
   previous projection token and receive `notModified`.
@@ -194,9 +194,6 @@ transcript paging and session-keyed context/tree/commands.
   revision of the installed host epoch; gaps, reordering, malformed payloads or epoch mismatch
   resynchronize. Surface removal is explicit by ID; unknown kinds keep plain text. Closing an
   interaction sheet is local intent, never a cancellation.
-- **Processes.** `processOverview`, `processActivities` and `session.processActivity` drive the
-  subagent projection; lifecycle is latched and the Gateway owns the five-minute recent boundary.
-  `session.processTranscript.changed` is lease-scoped, dispatched before the generic session path.
 - **Mac Terminal.** SSH output belongs to the current connection generation, not the
   Gateway event stream. Reconnect creates a new attachment and emulator for tmux's
   authoritative screen repaint; it never replays input or Gateway terminal events.

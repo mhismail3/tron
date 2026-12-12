@@ -971,7 +971,6 @@ enum DashboardSessionIndicatorState: Hashable {
     case idleUnread
     case active
     case waitingForUser
-    case subagentsWorking
     case resuming
     case interrupted
 
@@ -980,16 +979,10 @@ enum DashboardSessionIndicatorState: Hashable {
         case .idle: isUnread ? .idleUnread : .idleRead
         case .active: .active
         case .waitingForUser: .waitingForUser
-        case .subagentsWorking: .subagentsWorking
         case .resuming: .resuming
         case .interrupted: .interrupted
         }
     }
-}
-
-@MainActor
-enum DashboardSessionIndicatorPresentation {
-    static let subagentOrbSize = TronTypography.sizeBody3
 }
 
 struct DashboardIndicatorSwap<State: Hashable, Content: View>: View {
@@ -1096,12 +1089,6 @@ struct HistoricalSessionRow: View {
     @ViewBuilder
     private var sessionIndicator: some View {
         switch indicatorState {
-        case .subagentsWorking:
-            ProcessActivityOrb(
-                mode: .solving,
-                size: DashboardSessionIndicatorPresentation.subagentOrbSize,
-                isVisible: isVisible
-            )
         case .active, .resuming:
             TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
         case .waitingForUser:
@@ -1139,7 +1126,6 @@ private extension DashboardSessionActivity {
         case .idle: "idle"
         case .active: "active"
         case .waitingForUser: "waiting for you"
-        case .subagentsWorking: "subagents working"
         case .resuming: "resuming"
         case .interrupted: "interrupted"
         }

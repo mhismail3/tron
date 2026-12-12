@@ -5,25 +5,6 @@ import XCTest
 final class GatewayDecisionOwnershipTests: XCTestCase {
     private let observed = "2026-11-24T00:00:00.000Z"
 
-    private func activity(_ id: String, visibility: SessionProcessVisibility, lifecycle: SessionProcessLifecycle) -> SessionProcessActivity {
-        SessionProcessActivity(version: .v1, processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
-                                 lifecycle: lifecycle, visibility: visibility, title: id, outputTruncated: false)
-    }
-
-    func testTheAppInstallsTheGatewaysDecidedProcessOverviewAndRecency() {
-        var snapshot = SnapshotCacheFixtureGateway.snapshot()
-        let running = activity("running", visibility: .active, lifecycle: SessionProcessLifecycle(version: .v1, state: .running, attention: .none, sequence: 1, observedAt: observed))
-        let recent = activity("recent", visibility: .recent, lifecycle: SessionProcessLifecycle(
-            version: .v1, state: .completed, attention: .none, sequence: 2, observedAt: observed, terminalAt: observed, recentUntil: "2026-11-24T00:01:00.000Z"))
-        snapshot.processActivities = [running, recent]
-        snapshot.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: 3, recentCount: 1, problemCount: 0,
-                                                            visibility: .active, nearestExpiry: "2026-11-24T00:01:00.000Z")
-        XCTAssertTrue(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "The app installs the Gateway's counts and expiry as sent")
-        snapshot.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: -1, recentCount: 1, problemCount: 0,
-                                                            visibility: .active)
-        XCTAssertFalse(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "Bounds admission of untrusted input stays")
-    }
-
     private func extensionActivity(_ id: String, updatedAt: String, lifecycle: ExtensionRunLifecycle,
                                    status: ExtensionRunStatus = .completed, title: String? = nil,
                                    children: [ExtensionRunChild] = []) -> ExtensionRunActivity {
@@ -207,8 +188,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         guard case .transcriptDelta(let mismatched)? = foreign.preparedSessionEvent?.data else { return XCTFail("The replacement decodes") }
         XCTAssertNil(mismatched.applied(to: base), "A replacement must keep the retained row's identity")
         var badFacts = next
-        badFacts.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: -1, recentCount: 0, problemCount: 0,
-                                                            visibility: .active)
+        badFacts.liveActivityRevision = -1
         let refusedFacts = try JSONDecoder.gateway.decode(GatewayEvent.self, from: transcriptDeltaFrame(base: base, next: badFacts))
         guard case .invalid? = refusedFacts.preparedSessionEvent?.data else {
             return XCTFail("A delta is admitted by the same snapshot checks as a full snapshot")
@@ -324,29 +304,6 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
                     XCTAssertEqual(failure?.details?.objectValue?["method"]?.stringValue, method)
                     XCTAssertEqual(failure?.details?.objectValue?["category"]?.stringValue, "invalid_data")
                 }
-            }
-        }
-    }
-
-    func testProcessHistoryPagesDecodeThroughTheGeneratedPageAndRefuseMalformedPagesAsInvalidResponses() throws {
-        let method = "session.processHistory.list"
-        let row = try JSONValue.wire(activity("running", visibility: .active,
-                                                lifecycle: SessionProcessLifecycle(version: .v1, state: .running, attention: .none, sequence: 1, observedAt: observed)).encode())
-        let valid: [String: JSONValue] = ["activities": .array([row]), "historyRevision": .string("rev"), "nextCursor": .string("rev:q:1")]
-        let decoded = try GatewayResponseDecoding.decode(.object(valid), method: method, SessionProcessHistoryPage.admitted)
-        XCTAssertEqual(decoded.activities.map(\.processId), ["running"])
-        XCTAssertEqual(decoded.nextCursor, "rev:q:1")
-        let malformed: [(String, JSONValue?)] = [
-            ("activities", nil), ("activities", .array([row, row])), ("historyRevision", .string("")),
-            ("omissions", .object(["count": .number(0.5), "bytes": .number(1), "reason": .string("bytes")])),
-        ]
-        for (field, value) in malformed {
-            var page = valid
-            page[field] = value
-            XCTAssertThrowsError(try GatewayResponseDecoding.decode(.object(page), method: method, SessionProcessHistoryPage.admitted)) { error in
-                let failure = error as? GatewayFailure
-                XCTAssertEqual(failure?.code, "invalid_response", "\(field) escaped as \(error)")
-                XCTAssertEqual(failure?.details?.objectValue?["category"]?.stringValue, "invalid_data")
             }
         }
     }

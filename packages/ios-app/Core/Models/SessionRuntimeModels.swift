@@ -277,7 +277,6 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let stats: SessionStats
     package let lastTranscriptKind: TranscriptItem.Kind?
     package let automaticCompactionEnabled: Bool
-    package let processOverview: SessionProcessOverview?
     package let model: ModelRef?
     package let thinkingLevel: String
     package let availableThinkingLevels: [String]
@@ -298,7 +297,6 @@ package struct SessionContextPresentation: Hashable, Sendable {
         stats = snapshot.stats
         lastTranscriptKind = snapshot.transcript.last?.kind
         automaticCompactionEnabled = snapshot.automaticCompactionEnabled
-        processOverview = snapshot.processOverview
         model = snapshot.model
         thinkingLevel = snapshot.thinkingLevel
         availableThinkingLevels = snapshot.availableThinkingLevels

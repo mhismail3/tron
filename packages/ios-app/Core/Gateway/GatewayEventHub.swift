@@ -4,10 +4,10 @@ package enum GatewayDiagnosticTopicAdmission {
     static let recognizedTopics: Set<String> = [
         "session.snapshot", "session.transcriptDelta", "session.rebaseline", "session.summary", "session.listChanged",
         "session.message", "session.progress", "session.toolProgress", "session.extensionActivity",
-        "session.extensionPresentation", "session.compaction", "session.processActivity",
+        "session.extensionPresentation", "session.compaction",
         "session.closed", "session.operationFailed", "session.extensionError",
         "session.structureChanged", "session.contextChanged", "session.resourcesChanged",
-        "session.processTranscript.changed", "transport.disconnected", "transport.resyncRequired",
+        "transport.disconnected", "transport.resyncRequired",
         "system.stopping", "system.status", "notification.inbox.changed", "auth.prompt", "auth.event",
         "auth.completed", "automation.changed", "settings.changed", "trust.changed",
         "providers.changed",

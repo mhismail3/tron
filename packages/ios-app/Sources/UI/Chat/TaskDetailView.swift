@@ -67,7 +67,6 @@ struct TaskDetailView: View {
     }
 
     @ViewBuilder private func workerCard(_ task: TaskStatusResult) -> some View {
-        let runs = task.subagentRuns.total > 0 ? task.subagentRuns : nil
         TronSettingsGroup("Worker") {
                 VStack(spacing: 0) {
                     let rows = workerRows(task)
@@ -96,22 +95,6 @@ struct TaskDetailView: View {
                             .accessibilityIdentifier(row.id)
                             .tronListMarkers(row.id)
                     }
-                    if let runs {
-                        TronSettingsDivider(accent: accent)
-                        ForEach(Array(runs.runs.enumerated()), id: \.element.id) { index, run in
-                            if index > 0 { TronSettingsDivider(accent: accent) }
-                            TronSettingsRow(icon: "person.crop.circle.badge.clock", title: run.agent,
-                                            subtitle: HomeSheetTime.relative(run.lastActivityAt.value ?? run.startedAt),
-                                            subtitleLineLimit: nil, accent: accent) {
-                                TronStatusPill(text: run.state.rawValue.capitalized, accent: accent)
-                            }
-                            .tronListMarkers("\(idPrefix)-task-run-\(run.id)")
-                        }
-                        if runs.total > runs.runs.count {
-                            TronSettingsDivider(accent: accent)
-                            TronSettingsRow(icon: "ellipsis", title: "\(runs.total - runs.runs.count) more live runs", accent: accent)
-                        }
-                    }
                 }
             }
     }
@@ -119,19 +102,12 @@ struct TaskDetailView: View {
     private func workerRows(_ task: TaskStatusResult) -> [(icon: String, title: String, value: String, id: String)] {
         var rows: [(icon: String, title: String, value: String, id: String)] = []
         if let model = task.workerModel.value { rows.append(("cpu", "Model", model.displayName, "\(idPrefix)-task-model")) }
-        rows.append(("person.2", "Subagents", Self.subagentLine(task.subagents), "\(idPrefix)-task-subagents"))
         if let spend = task.spend.value {
             rows.append(("gauge.with.dots.needle.33percent", "Tokens",
                          HomeTaskPresentation.spendText(spend),
                          "\(idPrefix)-task-spend"))
         }
         return rows
-    }
-
-    static func subagentLine(_ subagents: HomeTaskSubagents) -> String {
-        let started = "\(subagents.started.formatted()) started"
-        guard let stopped = subagents.stoppedAtEnd.value else { return started }
-        return "\(started) · \(stopped.formatted()) stopped at end"
     }
 
     static func taskIcon(_ lifecycle: HomeTaskLifecycle, outcome: HomeTaskOutcome?) -> String {

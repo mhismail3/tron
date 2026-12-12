@@ -42,8 +42,6 @@ struct ChatRoutes: ViewModifier {
     @Binding var activityPresented: Bool
     let extensionContent: ExtensionRetainedContent
     let omittedExtensionContentCount: Int
-    let processActivities: [SessionProcessActivity]
-    let processDurationAnchors: [String: ToolDurationSampleAnchor]
     @Binding var interaction: ExtensionInteraction?
     let onInteractionClosed: (ExtensionInteraction) -> Void
     @Binding var filesPresented: Bool
@@ -131,11 +129,8 @@ struct ChatRoutes: ViewModifier {
                 identity: "chat.\(sessionID).activity"
             ) {
                 SessionActivitySheet(
-                    sessionID: sessionID,
                     extensionContent: extensionContent,
-                    omittedExtensionContentCount: omittedExtensionContentCount,
-                    processActivities: processActivities,
-                    processDurationAnchors: processDurationAnchors
+                    omittedExtensionContentCount: omittedExtensionContentCount
                 )
             }
             .tronManagedSheet(

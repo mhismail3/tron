@@ -95,8 +95,6 @@ extension TaskStatusResult {
               (task.lifecycle == .terminal) == (task.wake != .null),
               task.operationId.value.map(homeID) ?? true, task.lifecycle != .active || task.operationId != .null,
               task.wake.value.map({ $0.routeGeneration > 0 }) ?? true,
-              task.subagents.started >= 0 && (task.subagents.stoppedAtEnd.value ?? 0) >= 0,
-              task.subagentRuns.total >= 0 && task.subagentRuns.runs.count <= 20 && task.subagentRuns.runs.count <= task.subagentRuns.total,
               task.workerModel.value.map({ !$0.provider.isEmpty && !$0.id.isEmpty }) ?? true else { throw invalidHomeTask() }
         return task
     }
@@ -124,10 +122,6 @@ extension TaskSpendTotal {
 
 extension HomeTaskWorkerModel {
     var displayName: String { ModelDisplayFormatting.model(id) }
-}
-
-extension HomeTaskSubagentRun: Identifiable {
-    package var id: String { runId }
 }
 
 struct HomeTaskPermissionsDTO: Equatable, Sendable {

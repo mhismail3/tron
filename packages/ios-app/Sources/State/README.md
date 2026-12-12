@@ -17,7 +17,7 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
 | `GatewayLifecycleCoordinator` | Enrollment, focused profile, connection state and identity, reconnect, foreground reconciliation, serial retire/close, teardown. |
 | `DashboardGatewayConnectionPool` | Shallow catalog connections for the other paired Macs. |
 | [`ChatSessionPresentation`](../Features/Chat/State/ChatSessionPresentation.swift) | ChatView-owned presentation reference and its opening, sheet, selection and composer-view state. |
-| `SessionPresentationStore` | The mounted session: target, subscription lease, synchronization, cursor, paging, presentation lease, process activity, session-keyed secondary reads. |
+| `SessionPresentationStore` | The mounted session: target, subscription lease, synchronization, cursor, paging, presentation lease, session-keyed secondary reads. |
 | [`SessionPresentationContracts`](../Features/Chat/State/SessionPresentationContracts.swift) | Mounted identity, transcript-window values and the store delegate contract; open-response admission is `GatewaySessionOpenResponse` in Core's `GatewayProtocol`. |
 | `SessionCatalogCoordinator`, `AutomationDashboardPreferencesOwner` (`DashboardStateOwners`) | Dashboard rows per `(profileID, sessionID)`; Automations sheet preferences. |
 | [`ConfirmedMutationExecutor`](../Kernel/ConfirmedMutationExecutor.swift), `SessionMutationService` | Kernel receipt policy for every mutation; session command DTOs. |
@@ -31,7 +31,7 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
 | `AutomationCatalogCoordinator`, `AutomationRPCClient` | Automation summaries per Gateway. |
 | `KnowledgePresentationIdentity`, `KnowledgeDestinationIdentity` | Shared transport/read and accepted-result identities used by settings, uploads, auth and Profile; no corpus projection. |
 | `IntegrationsRPCClient` | Connection-owner projections and mutations. |
-| `SessionHistoryStore`, `SessionProcessHistoryStore`, `ReadOnlySubagentSessionStore`, `FeedStore` | History pages, subagent history, read-only child transcripts, shared accumulating feed paging. |
+| `SessionHistoryStore`, `FeedStore` | History pages, shared accumulating feed paging. |
 | `PresentationActivityCoordinator`, `PresentationRefreshPolicy`, `ManagedSheetPresentation`, `PresentationScopedState` | Foremost read demand, native sheet graphs, binding leases and presentation-lifetime state ([parity](../../docs/presentation-parity.md#presentation-activity)). |
 | `InAppNoticeCenter` | The one in-app notice queue. |
 | `SnapshotCache` | Disposable session-summary cache. |

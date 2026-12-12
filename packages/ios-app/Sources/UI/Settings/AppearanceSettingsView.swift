@@ -140,27 +140,6 @@ struct AppearanceSettingsView: View {
                 .tronSettingsVisualTheme(inheriting: .tronAccent)
                 .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
 
-                TronSettingsGroup("Subagent Activity") {
-                    TronValueRow(
-                        icon: "circle.dotted",
-                        title: "Show finished subagents",
-                        detail: "Keep the subagent button visible after work finishes",
-                        accent: .tronAccent
-                    ) {
-                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronAccent) {
-                            ForEach(Array(AppLocalBehaviorSettings.subagentRecentFinishedRetentionRange), id: \.self) { minutes in
-                                Button(retentionLabel(minutes)) {
-                                    behavior.subagentRecentFinishedRetentionMinutes = minutes
-                                }
-                            }
-                        }
-                        .accessibilityLabel("Show finished subagents")
-                        .accessibilityValue(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes))
-                    }
-                }
-                .tronSettingsVisualTheme(inheriting: .tronAccent)
-                .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
-
                 TronSettingsGroup("Notifications") {
                     TronToggleRow(
                         icon: "text.bubble",
@@ -181,10 +160,6 @@ struct AppearanceSettingsView: View {
             behavior.dashboardFilter.reconcile(profileIDs: ids)
         }
         .tronNavigationTitle("Appearance")
-    }
-
-    private func retentionLabel(_ minutes: Int) -> String {
-        minutes == 0 ? "Only active" : "\(minutes) minute\(minutes == 1 ? "" : "s")"
     }
 
     private func axisSlider(

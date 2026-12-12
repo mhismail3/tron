@@ -67,10 +67,6 @@ enum ChatMotion {
     }
 
     static let layoutSmoothDuration: TimeInterval = 0.34
-    static let processOrbModeDuration: TimeInterval = 0.34
-    static func processOrbMode(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: processOrbModeDuration)
-    }
     static func smooth(duration: TimeInterval) -> Animation { .smooth(duration: duration) }
     static func keyboardCurve(_ curve: UIView.AnimationCurve, duration: TimeInterval) -> Animation {
         switch curve {

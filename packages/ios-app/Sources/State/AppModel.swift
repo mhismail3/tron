@@ -253,7 +253,6 @@ final class AppModel {
     var mcpConfigurationRevision = 0
     let notificationInbox: NotificationInboxCoordinator
     private(set) var pushNavigationRequest: PushNavigationRequest?
-    private var processTranscriptInvalidationSinks: [UUID: (ProcessTranscriptChanged) -> Void] = [:]
     var actionablePushNavigationRequest: PushNavigationRequest? {
         guard didStart, sceneAllowsCatalogRefresh, pushNavigationActivationReady else { return nil }
         return pushNavigationRequest
@@ -698,10 +697,6 @@ extension AppModel {
         sessionPresentation.historyPresentation(for: sessionID)
     }
 
-    func sessionProcessPresentation(for sessionID: String) -> SessionProcessPresentation? {
-        sessionPresentation.processPresentation(for: sessionID)
-    }
-
     func sessionQueuePresentation(for sessionID: String) -> SessionQueuePresentation? {
         sessionPresentation.queuePresentation(for: sessionID)
     }
@@ -855,17 +850,6 @@ extension AppModel {
 
     func presentationSubscriptionToken(for sessionID: String) -> String? {
         sessionPresentation.installedSubscriptionToken(for: sessionID)
-    }
-
-    @discardableResult
-    func registerProcessTranscriptInvalidationSink(_ sink: @escaping (ProcessTranscriptChanged) -> Void) -> UUID {
-        let id = UUID()
-        processTranscriptInvalidationSinks[id] = sink
-        return id
-    }
-
-    func removeProcessTranscriptInvalidationSink(_ id: UUID) {
-        processTranscriptInvalidationSinks.removeValue(forKey: id)
     }
 
     func ownsPresentation(_ target: SessionPresentationTarget) -> Bool {
@@ -1209,9 +1193,7 @@ extension AppModel {
         let live = dashboardStatesByProfile[profileID] == .connected
         guard live else { return session.phase == .idle ? .idle : .resuming }
         if session.waitingForUser { return .waitingForUser }
-        if session.phase.isActive {
-            return session.hasOnlyActiveSubagents ? .subagentsWorking : .active
-        }
+        if session.phase.isActive { return .active }
         return session.phase == .interrupted ? .interrupted : .idle
     }
 
@@ -3122,21 +3104,6 @@ extension AppModel {
         } catch { surface(error) }
     }
 
-    @discardableResult
-    func abortSubagent(leaseID: String) async -> Bool {
-        do {
-            try await sessionMutations.abortSubagent(leaseID: leaseID)
-            return true
-        } catch is CancellationError {
-            guard !Task.isCancelled else { return false }
-            presentError("Stop could not be delivered to the Mac. Reopen the subagent session and try again.")
-            return false
-        } catch {
-            surface(error)
-            return false
-        }
-    }
-
     func clearQueue(sessionID: String) async throws {
         guard let target = presentationTarget(for: sessionID),
               admitsLiveSessionCommands(target) else { throw CancellationError() }
@@ -4139,8 +4106,7 @@ extension AppModel {
         }
         if event.topic.hasPrefix("session."),
            event.topic != "session.listChanged",
-           event.topic != "session.summary",
-           event.topic != "session.processTranscript.changed" {
+           event.topic != "session.summary" {
             sessionPresentation.admitSynchronously(event)
             return
         }
@@ -4228,10 +4194,6 @@ extension AppModel {
         case "automation.changed":
             guard case .automationChanged = event.preparation else { return }
             automationCatalog.invalidate()
-        case "session.processTranscript.changed":
-            if case .processTranscriptChanged(let changed) = event.preparation {
-                for sink in processTranscriptInvalidationSinks.values { sink(changed) }
-            }
         default:
             break
         }

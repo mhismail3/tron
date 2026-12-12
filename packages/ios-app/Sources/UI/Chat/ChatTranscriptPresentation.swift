@@ -1264,15 +1264,14 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
     }
 
     static func forkBoundary(_ boundary: TranscriptForkBoundary) -> ChatNotificationPresentation {
-        let subagent = boundary.kind == .subagentFork
-        return ChatNotificationPresentation(
+        ChatNotificationPresentation(
             id: "notification-fork-boundary-\(boundary.kind.rawValue)-\(boundary.inheritedAnchorId)",
             semanticID: nil,
             icon: "arrow.triangle.branch",
-            title: subagent ? "Subagent created" : "Session forked",
+            title: "Session forked",
             detail: nil,
             body: nil,
-            tone: subagent ? .subagent : .accent,
+            tone: .accent,
             material: .flat
         )
     }

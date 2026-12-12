@@ -238,8 +238,6 @@ struct ChatView: View {
             activityPresented: activityPresentationBinding,
             extensionContent: extensionRetainedContent,
             omittedExtensionContentCount: omittedExtensionContentCount,
-            processActivities: model.sessionProcessPresentation(for: sessionID)?.activities ?? [],
-            processDurationAnchors: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors ?? [:],
             interaction: interactionBinding,
             onInteractionClosed: closeInteractionPresentation,
             filesPresented: attachmentPresentationBinding(for: .files),
@@ -2540,8 +2538,6 @@ struct ChatView: View {
     private var composer: some View {
         ChatComposerView(
             sessionFacts: visibleSessionFacts,
-            processOverview: selectedAuthoritativeSnapshot?.processOverview,
-            processActivities: model.sessionProcessPresentation(for: sessionID)?.activities,
             extensionRetainedContent: extensionRetainedContent,
             pendingAttachments: pendingAttachments,
             selectedResources: selectedComposerResources,

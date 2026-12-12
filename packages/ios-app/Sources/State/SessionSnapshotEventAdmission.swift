@@ -19,10 +19,6 @@ enum SessionRebaselineAdmission: Equatable, Sendable {
         guard incoming.eventSequence > current.eventSequence else { return .ignore }
         guard incoming.revision >= current.revision else { return .resynchronize }
         guard incoming.liveActivityRevision >= current.liveActivityRevision else { return .resynchronize }
-        if let currentProcessRevision = current.processOverview?.revision {
-            guard let incomingProcessRevision = incoming.processOverview?.revision,
-                  incomingProcessRevision >= currentProcessRevision else { return .resynchronize }
-        }
         return .install
     }
 }
@@ -55,14 +51,6 @@ enum SessionSnapshotEventAdmission: Equatable, Sendable {
         if incoming.eventSequence <= current.eventSequence { return .ignore }
         guard incoming.revision >= current.revision else {
             return .resynchronize(eventSessionID)
-        }
-        if let currentProcessRevision = current.processOverview?.revision {
-            guard let incomingProcessRevision = incoming.processOverview?.revision else {
-                return .resynchronize(eventSessionID)
-            }
-            if incomingProcessRevision < currentProcessRevision {
-                return .resynchronize(eventSessionID)
-            }
         }
         if incoming.liveActivityRevision < current.liveActivityRevision {
             return .resynchronize(eventSessionID)

@@ -845,8 +845,6 @@ private actor HostedHomeShellGateway {
         record["intentDigest"] = .string(String(repeating: "a", count: 64)); record["grantRef"] = .null; record["scopeRef"] = .string("scope-one")
         record["sessionId"] = .string("worker-session"); record["stopIntent"] = .null
         record["workerModel"] = .object(["provider": .string("anthropic"), "id": .string("claude-opus-5-5")])
-        record["subagents"] = .object(["started": .number(2), "stoppedAtEnd": .number(1)])
-        record["subagentRuns"] = .object(["total": .number(id == "active" ? 1 : 0), "runs": .array(id == "active" ? [.object(["runId": .string("run-live"), "agent": .string("researcher"), "state": .string("running"), "startedAt": .string(isoAgo(900)), "lastActivityAt": .string(isoAgo(120))])] : [])])
         record["reportRef"] = id == "terminal" ? .object(["resultId": .string("report-one"), "sessionId": .string("worker-session"),
             "entryId": .string("report-entry"), "digest": .string(String(repeating: "b", count: 64))]) : .null
         record["intent"] = .object(["text": .string(id == "active"
