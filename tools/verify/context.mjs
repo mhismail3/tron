@@ -42,8 +42,9 @@ export async function render() {
   const { tronContext } = await jiti.import(resolve(root, "packages/gateway/src/workspace/tron-core-extension.ts"));
   const { tronCore } = await jiti.import(resolve(root, "packages/gateway/src/kernel/host/tron-context.ts"));
   const { homeSystemPrompt } = await jiti.import(resolve(root, "packages/gateway/src/modules/home/tron-home-extension.ts"));
-  const { HOME_RULES_SEED, TASK_CONTRACT_SEED: worker } = await jiti.import(resolve(root, "packages/gateway/src/admin/home-rules-migration.ts"));
-  const home = await homeSystemPrompt("", () => undefined, "user", async () => HOME_RULES_SEED);
+  const seed = JSON.parse(await readFile(resolve(root, "packages/gateway/src/admin/context-seed.json"), "utf8"));
+  const worker = seed["home/task.md"].trimEnd();
+  const home = await homeSystemPrompt("", () => undefined, "user", async () => seed["home/rules.md"].trimEnd());
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
   const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;

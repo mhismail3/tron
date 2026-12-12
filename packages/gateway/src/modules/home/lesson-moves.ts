@@ -84,7 +84,7 @@ export class LessonMoves {
     const state = await this.load();
     if (Object.hasOwn(state, lesson)) stale(`Lesson ${lesson} has already moved; undo it first`);
     const path = value.destination.kind === "global-rule" ? join(this.agentDir, "AGENTS.md")
-      : value.destination.kind === "home-rules" ? join(tronHomePath(this.tronHome, "state/home"), value.destination.file)
+      : value.destination.kind === "home-rules" ? tronHomePath(this.tronHome, "context", "home", value.destination.file)
       : join(this.agentDir, "skills", value.destination.skill, "SKILL.md");
     const profile = this.profile();
     const ids = value.retire.notes.map(note => note.id);

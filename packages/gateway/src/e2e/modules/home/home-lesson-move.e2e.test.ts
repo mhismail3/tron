@@ -125,7 +125,7 @@ it("moves a lesson into a global skill description with YAML-hostile text, appli
   await undo((await applied("drop-artifacts"))!.changeId, "undo-drop-artifacts");
   expect(await readFile(rules, "utf8")).toBe(original);
 
-  const homeRules = join(f.tronHome, "state/home/rules.md");
+  const homeRules = join(f.tronHome, "context/home/rules.md");
   const seeded = await readFile(homeRules, "utf8");
   const homeMove = { destination: { kind: "home-rules", file: "rules.md", anchor: "## Tron Home" }, text: "Hot rule lesson.", retire: { notes: [] } };
   expect((await propose("home-rule", homeMove)).outcome).toBeUndefined();
