@@ -37,7 +37,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   decoding; an oversized row stays unproven (`catalog-index.failure step=line-limit`).
 - `cache/catalog-metadata-v3/` is the owner's debounced acceleration only
   (identity, classification, file identity, size/mtime/EOF, tail hash; text only as the bounded
-  name, first-message and, for Automation-created rows, last-reply previews),
+  name and first-message previews),
   root-bound, 0600. Rows hash by root-relative path into 64 `shard-XX.json` files
   (each ≤ 8 MiB, warned once per process past 2 MiB; ~160 KiB each at 6,500
   sessions) and ≤ 25,000 rows (warned past 20,000). A save writes changed shards
@@ -52,8 +52,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   demand (a version mismatch rebuilds every row from its JSONL); `messageCount` excludes Pi `system` deltas.
 - Placement (`session-placement.ts`): a session is `background` while it has an Automation
   `creationOrigin` or is a `child` task's session, and has no invocation start receipt with origin `user`; the live slot folds the same
-  entries, so the first typed message clears it on the next summary. `lastReply` is the latest
-  assistant text, bounded to 280 bytes, kept only for Automation-created rows.
+  entries, so the first typed message clears it on the next summary.
 - A file the owner cannot prove keeps its old row and refuses retryably
   (`catalog_not_ready`). User-scoped reads filter by each row's delegated flag and
   duplicates are quarantined, so a child write cannot fail a dashboard list. A read

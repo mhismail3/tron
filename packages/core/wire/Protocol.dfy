@@ -134,8 +134,6 @@ module Protocol {
       homeTaskId: Option<string>,
       /// True while an Automation or another session's `child` task created the session and the maintainer has never typed in it.
       background: Option<bool> := Some(false),
-      /// One bounded line of the latest assistant reply; sent only for Automation-created sessions.
-      lastReply: Option<string>,
       createdAt: string,
       updatedAt: string,
       /// Stable Gateway-observed start of the current active dashboard period.
@@ -195,8 +193,7 @@ module Protocol {
       attentionRevision: Option<int> := Some(0),
       isUnread: Option<bool> := Some(false),
       /// Same rule as `SessionSummary.background`; typing in the session clears it.
-      background: Option<bool> := Some(false),
-      lastReply: Option<string>
+      background: Option<bool> := Some(false)
     )
 
   // @wire

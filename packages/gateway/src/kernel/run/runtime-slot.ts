@@ -328,7 +328,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     firstMessage: string;
     updatedAt: string | undefined;
     maintainerTyped: boolean;
-    lastReply: string | undefined;
     entryCount: number;
     lastEntryId: string | undefined;
   } | undefined;
@@ -2075,7 +2074,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         firstMessage: "",
         updatedAt: undefined,
         maintainerTyped: false,
-        lastReply: undefined,
         entryCount: 0,
         lastEntryId: undefined,
       });

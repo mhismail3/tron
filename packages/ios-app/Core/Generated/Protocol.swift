@@ -574,7 +574,6 @@ package struct SessionSummary: Hashable, Sendable {
   package var creationOrigin: SessionCreationOrigin?
   package var homeTaskId: String?
   package var background: Bool
-  package var lastReply: String?
   package var createdAt: String
   package var updatedAt: String
   package var activeSince: String?
@@ -588,7 +587,7 @@ package struct SessionSummary: Hashable, Sendable {
   package var attentionRevision: Int
   package var isUnread: Bool
   package var archivedAt: String?
-  package init(id: String, name: String? = nil, cwd: String, kind: SessionKind = .user, parentSessionId: String? = nil, creationOrigin: SessionCreationOrigin? = nil, homeTaskId: String? = nil, background: Bool = false, lastReply: String? = nil, createdAt: String, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, summaryRevision: Int = 0, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, archivedAt: String? = nil) {
+  package init(id: String, name: String? = nil, cwd: String, kind: SessionKind = .user, parentSessionId: String? = nil, creationOrigin: SessionCreationOrigin? = nil, homeTaskId: String? = nil, background: Bool = false, createdAt: String, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, summaryRevision: Int = 0, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, archivedAt: String? = nil) {
     self.id = id
     self.name = name
     self.cwd = cwd
@@ -597,7 +596,6 @@ package struct SessionSummary: Hashable, Sendable {
     self.creationOrigin = creationOrigin
     self.homeTaskId = homeTaskId
     self.background = background
-    self.lastReply = lastReply
     self.createdAt = createdAt
     self.updatedAt = updatedAt
     self.activeSince = activeSince
@@ -622,7 +620,6 @@ package struct SessionSummary: Hashable, Sendable {
     let f_creationOrigin: SessionCreationOrigin? = wAbsent(o.value("creationOrigin")) ? nil : try SessionCreationOrigin.decode(o.value("creationOrigin")!, p + ".creationOrigin")
     let f_homeTaskId: String? = wAbsent(o.value("homeTaskId")) ? nil : try wStr(o.value("homeTaskId")!, p + ".homeTaskId")
     let f_background: Bool = wAbsent(o.value("background")) ? false : try wBool(o.value("background")!, p + ".background")
-    let f_lastReply: String? = wAbsent(o.value("lastReply")) ? nil : try wStr(o.value("lastReply")!, p + ".lastReply")
     let f_createdAt: String = wAbsent(o.value("createdAt")) ? "" : try wStr(o.value("createdAt")!, p + ".createdAt")
     let f_updatedAt: String = wAbsent(o.value("updatedAt")) ? "" : try wStr(o.value("updatedAt")!, p + ".updatedAt")
     let f_activeSince: String? = wAbsent(o.value("activeSince")) ? nil : try wStr(o.value("activeSince")!, p + ".activeSince")
@@ -636,7 +633,7 @@ package struct SessionSummary: Hashable, Sendable {
     let f_attentionRevision: Int = wAbsent(o.value("attentionRevision")) ? 0 : try wInt(o.value("attentionRevision")!, p + ".attentionRevision", nat: false)
     let f_isUnread: Bool = wAbsent(o.value("isUnread")) ? false : try wBool(o.value("isUnread")!, p + ".isUnread")
     let f_archivedAt: String? = wAbsent(o.value("archivedAt")) ? nil : try wStr(o.value("archivedAt")!, p + ".archivedAt")
-    return SessionSummary(id: f_id, name: f_name, cwd: f_cwd, kind: f_kind, parentSessionId: f_parentSessionId, creationOrigin: f_creationOrigin, homeTaskId: f_homeTaskId, background: f_background, lastReply: f_lastReply, createdAt: f_createdAt, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, summaryRevision: f_summaryRevision, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, archivedAt: f_archivedAt)
+    return SessionSummary(id: f_id, name: f_name, cwd: f_cwd, kind: f_kind, parentSessionId: f_parentSessionId, creationOrigin: f_creationOrigin, homeTaskId: f_homeTaskId, background: f_background, createdAt: f_createdAt, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, summaryRevision: f_summaryRevision, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, archivedAt: f_archivedAt)
   }
   package func encode() -> String {
     var s = ""
@@ -648,7 +645,6 @@ package struct SessionSummary: Hashable, Sendable {
     s += (self.creationOrigin == nil ? "" : ",\"creationOrigin\":" + self.creationOrigin!.encode())
     s += (self.homeTaskId == nil ? "" : ",\"homeTaskId\":" + wEscape(self.homeTaskId!))
     s += ",\"background\":" + (self.background ? "true" : "false")
-    s += (self.lastReply == nil ? "" : ",\"lastReply\":" + wEscape(self.lastReply!))
     s += ",\"createdAt\":" + wEscape(self.createdAt)
     s += ",\"updatedAt\":" + wEscape(self.updatedAt)
     s += (self.activeSince == nil ? "" : ",\"activeSince\":" + wEscape(self.activeSince!))
@@ -716,8 +712,7 @@ package struct SessionSummaryUpdate: Hashable, Sendable {
   package var attentionRevision: Int
   package var isUnread: Bool
   package var background: Bool
-  package var lastReply: String?
-  package init(sessionId: String, summaryRevision: Int, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, name: String? = nil, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, background: Bool = false, lastReply: String? = nil) {
+  package init(sessionId: String, summaryRevision: Int, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, name: String? = nil, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, background: Bool = false) {
     self.sessionId = sessionId
     self.summaryRevision = summaryRevision
     self.phase = phase
@@ -732,7 +727,6 @@ package struct SessionSummaryUpdate: Hashable, Sendable {
     self.attentionRevision = attentionRevision
     self.isUnread = isUnread
     self.background = background
-    self.lastReply = lastReply
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionSummaryUpdate {
     let o = try wObj(v, p)
@@ -750,8 +744,7 @@ package struct SessionSummaryUpdate: Hashable, Sendable {
     let f_attentionRevision: Int = wAbsent(o.value("attentionRevision")) ? 0 : try wInt(o.value("attentionRevision")!, p + ".attentionRevision", nat: false)
     let f_isUnread: Bool = wAbsent(o.value("isUnread")) ? false : try wBool(o.value("isUnread")!, p + ".isUnread")
     let f_background: Bool = wAbsent(o.value("background")) ? false : try wBool(o.value("background")!, p + ".background")
-    let f_lastReply: String? = wAbsent(o.value("lastReply")) ? nil : try wStr(o.value("lastReply")!, p + ".lastReply")
-    return SessionSummaryUpdate(sessionId: f_sessionId, summaryRevision: f_summaryRevision, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, name: f_name, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, background: f_background, lastReply: f_lastReply)
+    return SessionSummaryUpdate(sessionId: f_sessionId, summaryRevision: f_summaryRevision, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, name: f_name, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, background: f_background)
   }
   package func encode() -> String {
     var s = ""
@@ -769,7 +762,6 @@ package struct SessionSummaryUpdate: Hashable, Sendable {
     s += ",\"attentionRevision\":" + String(self.attentionRevision)
     s += ",\"isUnread\":" + (self.isUnread ? "true" : "false")
     s += ",\"background\":" + (self.background ? "true" : "false")
-    s += (self.lastReply == nil ? "" : ",\"lastReply\":" + wEscape(self.lastReply!))
     return "{" + String(s.dropFirst()) + "}"
   }
 }

@@ -61,7 +61,6 @@ export type CatalogSessionInfo = Omit<SessionInfo, "allMessagesText"> & {
   fileIdentity?: string;
   creationOrigin?: SessionCreationOrigin;
   maintainerTyped?: true;
-  lastReply?: string;
 };
 
 export async function buildCatalogSessionInfo(
@@ -82,7 +81,6 @@ export async function buildCatalogSessionInfo(
       name: undefined,
       updatedAt: "",
       maintainerTyped: false,
-      lastReply: undefined,
     };
     const automationStarts = new Map<string, { automationId: string; sessionId: string }>();
     let sawPrePromptMessage = false;
@@ -150,7 +148,6 @@ export async function buildCatalogSessionInfo(
         ? { creationOrigin: { kind: "automation", automationId: automationCreation!.automationId } as const }
         : {}),
       ...(metadata.maintainerTyped ? { maintainerTyped: true } as const : {}),
-      ...(automationCreated && metadata.lastReply ? { lastReply: metadata.lastReply } : {}),
       created: new Date(typeof header.timestamp === "string" ? header.timestamp : stats.birthtime),
       modified,
       messageCount: metadata.messageCount,
