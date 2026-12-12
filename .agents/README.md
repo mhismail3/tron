@@ -14,6 +14,6 @@ skill's metadata is valid.
 | [tron-workspace-housekeeping](skills/tron-workspace-housekeeping/SKILL.md) | Evidence-based post-merge cleanup of branches, inactive worktrees, and stale Git metadata; protect active agents and unmerged work |
 | [tron-tool-views](skills/tron-tool-views/SKILL.md) | Change a tool or inbound-event sheet through its Gateway template or a `state/tool-views` override, with validation feedback |
 
-Capability-use skills (`jev`, `raindrop`, `x`) are global, not project skills. Reusable webpage
+Capability-use skills (`jev`, `x`) are global, not project skills. Reusable webpage
 source follows [tools/web](../tools/web/README.md). Attribution for adapted guidance:
 [NOTICE.md](skills/NOTICE.md).

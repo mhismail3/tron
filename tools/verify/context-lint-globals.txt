@@ -7,7 +7,6 @@ jev
 last30days
 model-craft
 qaf
-raindrop
 remarkable-notebook
 remarkable-page
 repo-craft

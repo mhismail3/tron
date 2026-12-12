@@ -1,4 +1,3 @@
-import { APPROVAL_RULE } from "../../kernel/host/tron-context.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createServer } from "node:http";
@@ -106,7 +105,6 @@ async function resumedHome(label: string, seedStale = true, initialNotifications
   const sessionId = designated.result.sessionId as string;
   await gateway.settled(sessionId);
   expect(homePrompt).toContain("GLOBAL_HOME_RULES_MARKER");
-  expect(homePrompt.split(APPROVAL_RULE)).toHaveLength(2);
   expect(homePrompt).not.toContain("PROJECT_HOME_RULES_MARKER");
   expect([...gateway.record().providerRequests[0]!.tools].sort()).toEqual(userTools.filter(name => initialNotifications || name !== "notify"));
   const slot = await gateway.registry.acquire(sessionId);

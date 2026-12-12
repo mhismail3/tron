@@ -28,8 +28,7 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
 
 ## Architecture invariants
 
-- One live Gateway runtime per canonical session; never a second client. Home file/shell mutations
-  need maintainer origin.
+- One live Gateway runtime per canonical session; never a second client.
 - Accepted prompts survive disconnects; interrupted prompts are never replayed automatically. Runtime
   JSONL, settings and credentials are canonical; iOS caches and Gateway snapshots are projections.
 - Trust gates executable project resources but is not a sandbox, and copy says so.

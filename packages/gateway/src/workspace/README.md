@@ -24,7 +24,7 @@ moving its product copy or changing prompt timing.
 
 ## Contract
 
-- **One core.** `kernel/host/tron-context.ts` owns the fixed common core and `APPROVAL_RULE`, the one literal approval list. Every runtime, Home
+- **One core.** `kernel/host/tron-context.ts` owns the fixed common core; the one approval list is global AGENTS.md. Every runtime, Home
   included, receives the core as the SDK host `preamble`, replacing Pi's generic
   identity while Pi keeps its tool, rule and docs sections; a custom system prompt
   renders as the separate `role` section. Repository rules keep their own approval
