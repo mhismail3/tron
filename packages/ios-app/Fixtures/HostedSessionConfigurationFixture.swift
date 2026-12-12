@@ -295,8 +295,6 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
             result = try HostedLargeHistory.page(params, runtime: snapshot.runtimeGeneration)
         case "session.history.entry" where HostedLargeHistory.enabled:
             result = try HostedLargeHistory.entry(params, runtime: snapshot.runtimeGeneration)
-        case "session.processHistory.list":
-            result = .object(["historyRevision": .string("fixture-history"), "activities": .array([]), "nextCursor": .null])
         case "session.history.entry":
             let text = "Nested history prompt"
             result = try JSONValue.encode(SessionHistoryEntryPage(
