@@ -574,11 +574,24 @@ final class TronDocumentTextView: UITextView {
 
 }
 
-struct TronReadOnlyTextView: UIViewRepresentable {
+struct TronReadOnlyTextView: View {
     let text: String
     var style: TronReadOnlyTextStyle = .body
     var inset: CGFloat = 18
-    var onContentHeight: ((CGFloat) -> Void)?
+    @State private var contentHeight: CGFloat? // view-local: the reader's measured UIKit content height, re-measured on every mount
+    @Environment(\.tronSheetMeasuresContent) private var measures
+
+    var body: some View {
+        TronReadOnlyTextReader(text: text, style: style, inset: inset, onContentHeight: measures ? { contentHeight = $0 } : nil)
+            .tronSheetFitHeight(measures ? contentHeight : nil)
+    }
+}
+
+private struct TronReadOnlyTextReader: UIViewRepresentable {
+    let text: String
+    let style: TronReadOnlyTextStyle
+    let inset: CGFloat
+    let onContentHeight: ((CGFloat) -> Void)?
 
     func makeUIView(context: Context) -> TronDocumentTextView {
         let view = TronDocumentTextView()

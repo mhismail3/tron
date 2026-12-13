@@ -794,10 +794,10 @@ private struct DisplayTextArtifactView: View {
             }
         case .plainText(let text):
             TronReadOnlyTextView(text: text)
-                .frame(minHeight: context == .inline ? 180 : 320, maxHeight: context == .inline ? 520 : .infinity)
+                .frame(minHeight: context == .inline ? 180 : nil, maxHeight: context == .inline ? 520 : .infinity)
         case .code(let text):
             TronReadOnlyTextView(text: text, style: .code)
-                .frame(minHeight: context == .inline ? 180 : 320, maxHeight: context == .inline ? 520 : .infinity)
+                .frame(minHeight: context == .inline ? 180 : nil, maxHeight: context == .inline ? 520 : .infinity)
         case .pdf(let preview):
             AttachmentPDFView(document: preview.document)
                 .frame(minHeight: context == .inline ? 320 : 480)

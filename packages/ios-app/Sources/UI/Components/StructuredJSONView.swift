@@ -49,7 +49,6 @@ struct TechnicalJSONSheet: View {
     let onEdit: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @PresentationState private var document: (source: JSONValue, text: String)?
-    @PresentationState private var documentHeight: CGFloat?
     private var currentDocument: String? { document?.source == value ? document?.text : nil }
     @Environment(\.tronPresentationActivity) private var activity
     @Environment(\.tronPresentationActivityCoordinator) private var activityCoordinator
@@ -67,10 +66,9 @@ struct TechnicalJSONSheet: View {
                 if currentDocument == nil {
                     TronSheetLoadingState(label: "Preparing JSON…", accent: resolvedAccent)
                 } else {
-                    TronReadOnlyTextView(text: currentDocument ?? "", style: .code) { documentHeight = $0 }
+                    TronReadOnlyTextView(text: currentDocument ?? "", style: .code)
                 }
             }
-            .tronSheetFitHeight(currentDocument == nil ? nil : documentHeight)
             .tronDocumentTopBlurSurface()
             .ignoresSafeArea(.container, edges: .bottom)
             .navigationBarTitleDisplayMode(.inline)
