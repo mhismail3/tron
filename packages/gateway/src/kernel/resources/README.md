@@ -45,8 +45,8 @@ intro sentence. An index given a listing locator keeps whole sorted rows within 
 the core and Home: each read is UTF-8 within `CONTEXT_FILE_MAX_BYTES`; a bad read reports the file and reason
 and returns this process's last good text, or refuses naming the context folder whose last commit can be reverted.
 Each new non-Home session records the context folder's HEAD as a `tron.context-pin.v1` entry `{version: 1, sha}` and reads
-`core.md`, `workspace*.md` and `home/task.md` at that commit (`git show`) for its whole life, so a later commit does not
-change a running chat. Only committed text reaches a pinned session; uncommitted edits do not. A pinned read that fails falls back only to text
+`core.md`, `workspace*.md` and `home/task.md` at that commit (`git show`). Only `settings {action: "repin"}` adopts a later HEAD:
+it appends a pin to the calling session, without changing the current turn or the separate Approvals pin. Only committed text reaches a pinned session; uncommitted edits do not. A pinned read that fails falls back only to text
 this process read at the same commit, otherwise it refuses. A session without the entry (older sessions, no repository)
 reads the files on disk. Home resolves
 HEAD once per activation, reads `home/rules.md` at it and names it in its turn frame as `Context: <sha12>.`; its core text

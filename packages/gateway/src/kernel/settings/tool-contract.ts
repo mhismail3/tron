@@ -168,6 +168,7 @@ export interface SettingsInventorySource {
 }
 
 export interface SettingsToolAccess {
+  repin(): Promise<string>;
   inventory(): Promise<SettingsInventory>;
   history(input: SettingsHistoryQuery, toolCallId: string): Promise<{ entries: unknown[]; nextCursor?: string }>;
   undo(changeId: string, input: { reason: string; toolCallId: string; confirm?: ConfirmChange }): Promise<ChangeResult>;

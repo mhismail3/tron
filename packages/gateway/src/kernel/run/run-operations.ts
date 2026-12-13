@@ -44,6 +44,7 @@ export abstract class RunOperations<FixedAt> extends RunRuntime<FixedAt> {
   readonly runInvocations = new RunInvocations(this);
   readonly manualCompaction = new ManualCompactionOwner(this);
   readonly runEvents = new RunEventsOwner(this);
+  contextRepinned = false;
   revision = 0;
   phase!: SessionPhase;
   activeOperationId: string | undefined;
