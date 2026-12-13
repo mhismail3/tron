@@ -137,6 +137,11 @@ export class ChildTasks {
     return records.sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  async unread(parentSessionId: string): Promise<Task[]> {
+    return (await this.records(parentSessionId)).filter(task => task.lifecycle === "terminal" && task.wake?.state === "pending"
+      && task.terminalEvidence!.reason !== "task-stop" && !task.terminalEvidence!.reason.startsWith("admission-"));
+  }
+
   liveCount(parentSessionId: string): number {
     return this.owners.get(parentSessionId)?.running.size ?? 0;
   }
@@ -332,9 +337,8 @@ class ChildResultInbox implements TaskResultInbox {
       if (evidence.reason.startsWith("admission-") || this.stops.cascaded.has(taskId) || (evidence.reason === "task-stop" && (!worker || (own && !parked)))) {
         await this.mark(taskId, "acknowledged", operationId, ""); return;
       }
-      if (worker ? !worker.acceptsSteering : slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) {
-        await this.mark(taskId, "acknowledged", operationId, ""); return;
-      }
+      if (!worker && slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) return;
+      if (worker && !worker.acceptsSteering) { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       if (worker ? !parked && !(slot.hasActiveAgentRun && worker.acceptsSteering) : slot.isBusy) { await changed; continue; }
       const text = await this.text(task);
       if (this.held(task)) return;

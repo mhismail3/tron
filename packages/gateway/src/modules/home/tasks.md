@@ -269,7 +269,10 @@ The terminal task and its wake event share one fsynced record. Events move `pend
   after recovery, after `home.resumeMemory` and when an activation goes idle. Home is not idle
   until its terminal receipt's inbox acknowledgement settles; receipts use
   source `homeWake`, no user row. The text opens with title, outcome and
-  elapsed time, then report and evidence.
+  elapsed time, then report and evidence, then any of the worker's children that settled
+  unread after it (restart recovery), with their resume IDs ([tasks](../../kernel/tasks/README.md)):
+  at most 8 (a parent's running limit, about 2 KiB) and a count of the rest, also after a report
+  that arrives as a reference, so the list stays inside the 8 KiB body.
 - Results arrive whole in order within context and chapter headroom; the rest stays pending
   (`tron.home-task-pending.v1`); an oversized one arrives as a reference paged with `task { action: "report", offset, limit ≤ 4096 }`.
 - Acknowledgement needs the exact canonical message, attribution and receipt; unreadable proof

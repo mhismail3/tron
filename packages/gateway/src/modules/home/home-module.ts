@@ -74,6 +74,7 @@ export interface HomeComposition {
   homeWebTransport?: WebResearchTransport | undefined;
   hostMemory?: HomeTaskPolicyInputs["hostMemory"];
   validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>;
+  unreadChildren?: HomeOwnerOptions["unreadChildren"];
 }
 
 function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeComposition, native: () => SessionOperations, history: () => HistoryStore | undefined): () => HomeOwner {
@@ -93,6 +94,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
       ...(composition.decisionWait ? { decisionWait: composition.decisionWait } : {}),
       ...(composition.decisionWaitChanged ? { decisionWaitChanged: composition.decisionWaitChanged } : {}),
       ...(composition.delivery ? { delivery: composition.delivery } : {}),
+      ...(composition.unreadChildren ? { unreadChildren: composition.unreadChildren } : {}),
       sessions: {
         wakeHome: sessionId => {
           const captured = sessions.liveRuntime(sessionId);

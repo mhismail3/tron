@@ -70,7 +70,7 @@ the full task contract.
 
   | State | Meaning | Next |
   | --- | --- | --- |
-  | `pending` | Settled, unread | `acknowledged` when a blocking `start`, `resume` or `wait` returns it, or the parent resumes it; `claimed` when the parent is idle and nothing holds the child |
+  | `pending` | Settled, unread | `acknowledged` when a blocking `start`, `resume` or `wait` returns it, or the parent resumes it; `claimed` when the parent is idle and nothing holds the child; stays `pending` while its parent is a settled Home task worker |
   | `claimed` | A wake prompt `child-result-<sha256(taskId)[0..32]>` is being admitted to the parent | `acknowledged` once admitted; `pending` (delivery cleared) if admission failed or, at recovery, the parent has no start receipt for that operation |
   | `acknowledged` | The parent has the result | none |
 
@@ -85,12 +85,18 @@ the full task contract.
   Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
   `state/session-tasks/`; a child still running is settled from its canonical evidence (no replay)
   and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
-  resume it.
+  resume it. A parent that is a settled Home task worker cannot be woken: its child's wake stays
+  `pending`, and `unread` (every settled child with a `pending` wake, except `task-stop` and
+  `admission-*`) lists it in that worker's Home task result, with its outcome, reason and child
+  session, so Home resumes the worker, which reads it with `child wait` or continues it with
+  `child resume`. Home's result reads `unread` when it is admitted, after the child namespace's
+  recovery, so startup order does not matter.
 
   A parent that is a Home task worker: its `report` is refused while `liveCount` is above zero, a
   turn that ends with a running child parks the task like a `checkin waitFor`, a wake result is
   admitted as a wake (`subagentWake` ownership, which leaves the task's own `waitFor` in place) into
-  the running or parked task turn (a settled worker acknowledges it without a wake), and settlement
+  the running or parked task turn (a stopping worker acknowledges it without a wake; a settled one
+  leaves it for Home's result, as at restart), and settlement
   stops every child still running before the evidence cut (a failure is a `child-stop-failed`
   session diagnostic). A child stopped by `child stop` or a cascade is acknowledged without a wake;
   one stopped by another owner (the maintainer's `tasks.stop`) wakes a worker parent, so a parked

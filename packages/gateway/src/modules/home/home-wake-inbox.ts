@@ -9,12 +9,13 @@ import { GatewayError } from "../../errors.js";
 import { injectedText, INJECTED_TEXT_BODY_BYTES } from "../../kernel/host/injected-text.js";
 import { EpisodicMemoryError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
-import { type TaskRecord, type TaskStore, type TaskWakeEvent } from "../../kernel/tasks/task-store.js";
+import { type SessionParent, type TaskRecord, type TaskStore, type TaskWakeEvent } from "../../kernel/tasks/task-store.js";
 import type { InboundEvent } from "../../protocol/types.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
 
 export { HOME_TASK_RESULT_MESSAGE };
 const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
+const UNREAD_CHILDREN_LISTED = 8;
 export interface HomeWakeRoute { homeId: string; routeGeneration: number; generation: number; enabled: boolean; sessionId: string }
 export interface HomeWakeMessage {
   customType: typeof HOME_TASK_RESULT_MESSAGE | typeof HOME_TASK_PENDING_MESSAGE;
@@ -28,11 +29,12 @@ export interface HomeWakeEvidence {
 }
 export interface HomeWakeEvidenceScope { sessionId: string; taskId: string; eventId: string; operationId: string }
 export interface HomeWakeDiagnostic { event: "home.task.inbox"; eventHash: string; state: TaskWakeEvent["state"]; reason: string }
-interface Options {
+export interface WakeInboxOptions {
   notify: (input: { sessionId: string; sourceId: string; kind: "agent_finished" | "waiting"; title: string; message: string; route?: { sessionId: string; machineId: string } }) => Promise<unknown>;
   pushSession: (homeId: string) => string | undefined;
   machineId?: string;
   result: (taskId: string) => Promise<{ task: TaskRecord | undefined; title?: string; text: string }>;
+  unreadChildren?: (sessionId: string) => Promise<ReadonlyArray<Pick<TaskRecord<SessionParent>, "taskId" | "sessionId" | "terminalEvidence">>>;
   evidence: (scope: HomeWakeEvidenceScope) => Promise<HomeWakeEvidence[]>;
   wakeAvailable: (homeId: string) => Promise<boolean>;
   wake: (homeId: string) => void;
@@ -43,7 +45,7 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 export class WakeInboxOwner {
   private readonly mutex = new AsyncMutex();
   private quietProof: { at: number; actionable: Set<string> } | undefined;
-  constructor(private readonly store: TaskStore, private readonly options: Options) {}
+  constructor(private readonly store: TaskStore, private readonly options: WakeInboxOptions) {}
 
   private async *actionable(): AsyncGenerator<TaskRecord> {
     const start = this.store.writeCount;
@@ -200,8 +202,9 @@ export class WakeInboxOwner {
         const reportText = canonical
           ? `${canonical.text}\n\nEvidence:\n${canonical.evidence.map(item => `- ${item}`).join("\n")}`
           : `No accepted report. Outcome: ${task.terminalEvidence?.outcome ?? "unknown"} (${task.terminalEvidence?.reason ?? "unknown"}${task.terminalEvidence?.failureCause ? `; ${task.terminalEvidence.failureCause}` : ""}${task.terminalEvidence?.detail ? `: ${task.terminalEvidence.detail}` : ""}).`;
+        const orphans = side || !task.sessionId ? "" : await this.unreadChildren(task.sessionId);
         let content = stall ? `Home worker has written nothing since ${stall.idleSince} (not a final report). Task: ${task.taskId}; worker operation: ${stall.operationId}; running tool: ${stall.runningTool ?? "none"}.\nA long command may be legitimate. Inspect task status or transcript; steer, interrupt or stop only if it is stuck.`
-          : `${header}\n\n${reportText}`;
+          : `${header}\n\n${reportText}${orphans}`;
         const message = (): HomeWakeMessage => ({ customType: HOME_TASK_RESULT_MESSAGE, display: true, content: injectedText(content, "worker", side ? "checkin" : "task-result", "none",
           `task ${JSON.stringify(side ? { action: "status", taskId: task.taskId } : { action: "report", taskId: task.taskId, offset: 0, limit: 4096 })}`),
           details: { eventId: wake.eventId, taskId: task.taskId, taskTitle: result.title ?? title, resultRef: task.reportRef, terminalEvidence: task.terminalEvidence,
@@ -212,7 +215,7 @@ export class WakeInboxOwner {
                 ...(canonical ? { excerpt: [...canonical.text].slice(0, 1200).join("") } : {}) } } });
         if (Buffer.byteLength(content) > INJECTED_TEXT_BODY_BYTES || cost(message()) > envelope.freshTokens - cost(count)) content = side
           ? `Home worker is silent: ${task.taskId}, worker operation ${side.operationId}.\n[Full text: task ${JSON.stringify({ action: "status", taskId: task.taskId })}.]`
-          : `${header}: immutable report, ${Buffer.byteLength(result.text)} bytes.\n[Full text: task ${JSON.stringify({ action: "report", taskId: task.taskId, offset: 0, limit: 4096 })}.]`;
+          : `${header}: immutable report, ${Buffer.byteLength(result.text)} bytes.\n[Full text: task ${JSON.stringify({ action: "report", taskId: task.taskId, offset: 0, limit: 4096 })}.]${orphans}`;
         const selectedMessage = message(); const selectedTokens = cost(selectedMessage);
         const selectedBytes = canonicalMessageBytes(selectedMessage);
         if (selectedTokens > tokens || selectedBytes > bytes) break;
@@ -246,6 +249,18 @@ export class WakeInboxOwner {
     await this.change(task, current => ({ ...current, state: "admitted" }), "canonical-admission");
     if (envelope.signal.aborted) await this.release(task);
     envelope.signal.throwIfAborted();
+  }
+
+  private async unreadChildren(sessionId: string): Promise<string> {
+    const read = this.options.unreadChildren;
+    if (!read) return "";
+    const children = await read(sessionId).catch(() => undefined);
+    if (!children) return "\n\nThis worker's child task records are unreadable; resume the task and check child list.";
+    if (!children.length) return "";
+    const more = children.length > UNREAD_CHILDREN_LISTED ? ` and ${children.length - UNREAD_CHILDREN_LISTED} more (child list)` : "";
+    return `\n\nThis worker's children settled after it and it has not read them: ${children.slice(0, UNREAD_CHILDREN_LISTED).map(child =>
+      `${child.taskId} (${child.terminalEvidence!.outcome}: ${child.terminalEvidence!.reason}; child session ${child.sessionId})`).join(", ")}${more}. `
+      + "To act on them, resume this task; the worker reads them with child wait or continues one with child resume.";
   }
 
   async releaseTrigger(taskId: string, operationId: string, eventId: string): Promise<void> {

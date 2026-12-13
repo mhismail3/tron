@@ -58,7 +58,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   let decisions: DecisionDelivery | undefined;
   const home = createHomeModules(() => {
     const composition = owners().home;
-    return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}), triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
+    return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}),
+      ...(childTasks ? { unreadChildren: (sessionId: string) => childTasks().unread(sessionId) } : {}), triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
       decisionWait: (decisionId, sessionId) => decisions?.waitState(decisionId, sessionId) ?? "foreign",
       decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), history: () => owners().history };
   });
