@@ -42,6 +42,20 @@ struct AppearanceSettingsView: View {
                         .accessibilityIdentifier("theme-icon-error")
                 }
 
+                TronSettingsGroup("Containers") {
+                    TronSettingsRow(icon: "square.on.square", title: "Opacity") {
+                        HStack(spacing: 10) {
+                            Slider(value: $appearance.containerOpacity, in: 0...1) { Text("Container opacity") }
+                                .frame(minWidth: 120, maxWidth: .infinity)
+                            Text(appearance.containerOpacity, format: .percent.precision(.fractionLength(0)))
+                                .font(TronTypography.settingsRowSubtext)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.tronPrimary)
+                                .frame(minWidth: 40, alignment: .trailing)
+                        }
+                    }
+                }
+
                 TronSettingsGroup("Text Font") {
                     VStack(alignment: .leading, spacing: 0) {
                         TronSelectionSheetRow(icon: "textformat", title: "Font", value: fonts.selectedFamily.displayName,

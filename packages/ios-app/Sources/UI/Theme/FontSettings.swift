@@ -189,8 +189,12 @@ final class AppearanceSettings {
     var mode: AppearanceMode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "appearanceMode") }
     }
+    var containerOpacity: Double {
+        didSet { UserDefaults.standard.set(containerOpacity, forKey: "containerOpacity") }
+    }
     private init() {
         themeColor = UserDefaults.standard.string(forKey: "themeColor").flatMap(ThemeColor.init(rawValue:)) ?? .emerald
         mode = UserDefaults.standard.string(forKey: "appearanceMode").flatMap(AppearanceMode.init(rawValue:)) ?? .dark
+        containerOpacity = UserDefaults.standard.object(forKey: "containerOpacity") as? Double ?? 0.45
     }
 }
