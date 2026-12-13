@@ -62,7 +62,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   <time>" and its envelope header is a **Started by** chip opening the Automation (a **Deleted
   Automation** sheet when its Gateway's loaded catalog no longer has it).
 - **Row markers.** A session row's trailing `SessionRowMarker` icons name aspects of the session
-  (Automation-created, forked), each with an accessibility label and no text.
+  (Automation-created, from reMarkable, forked), each with an accessibility label and no text; the
+  reMarkable marker reads the Gateway's `SessionSummary.integration`.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while
   nothing is open; its subtitle reads "No decisions waiting" only once a read confirms that.
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
