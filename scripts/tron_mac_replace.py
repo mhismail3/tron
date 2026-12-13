@@ -536,15 +536,16 @@ class Runner:
         return done + (f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else '')
 
     def prune(self):
-        if self.data['path'] != 'full':
-            return
+        notes = []
         try:
-            failures = prune_store(self.platform, self.journal.directory, self.revision, self.data.get('migrations', []))
+            if self.data['path'] == 'full':
+                notes = prune_store(self.platform, self.journal.directory, self.revision, self.data.get('migrations', []))
+            notes += retire_backups(self.platform.tron_home, source_file(self.root, self.revision, MIGRATIONS))
         except Exception as error:  # noqa: BLE001
-            failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
+            notes.append(f'{self.platform.store}: {type(error).__name__}: {error}')
         with contextlib.suppress(OSError):
-            for failure in failures:
-                self.journal.note(f'prune: {failure}')
+            for note in notes:
+                self.journal.note(f'prune: {note}')
 
     def recover(self):
         swap = self.data['swap']
@@ -689,6 +690,17 @@ def prune_store(platform, operation, revision, migrations):
         with contextlib.suppress(OSError):
             other.rmdir()
     return failures
+
+
+def retire_backups(tron_home, migrations):
+    """Delete the `files/` of each `state/migrations/<id>` backup whose migration the installed `startup-migrations.json`
+    no longer lists; its manifest.json stays, so that migration never reruns. Returns one line per path."""
+    listed = {entry['id'] for entry in json.loads(migrations)}
+    notes = []
+    for path in sorted((Path(tron_home) / 'state/migrations').glob('*/files')):
+        if path.parent.name not in listed:
+            notes += remove_tree(path, worktree=False) or [f'{path}: deleted; migration {path.parent.name} is retired']
+    return notes
 
 
 def remove_tree(path, worktree=True):

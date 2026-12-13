@@ -1041,6 +1041,15 @@ def retention_journey():
             (migrated / 'state-snapshot-1').mkdir()
             runner.prune()
             record((migrated / 'state-snapshot-1').is_dir(), 'a replacement that ran a migration keeps its snapshot')
+            backups = root / 'home/state/migrations'
+            for name in ('listed', 'retired'):
+                sealed(backups / name / 'files')
+                (backups / name / 'manifest.json').write_text('{}')
+            notes = replace.retire_backups(root / 'home', '[{"id": "listed"}]')
+            record(notes == [f'{backups}/retired/files: deleted; migration retired is retired']
+                   and sorted(p.name for p in (backups / 'retired').iterdir()) == ['manifest.json']
+                   and (backups / 'listed/files/app/dist/index.js').is_file(),
+                   f'a retired migration loses its backup files and keeps its manifest; a listed one keeps both: {notes}')
             subprocess.run(['chmod', '-R', 'u+w', root], check=True)
             passed = all(item['pass'] for item in evidence)
     except Exception as error:  # noqa: BLE001 - retain RED evidence as well as GREEN.
