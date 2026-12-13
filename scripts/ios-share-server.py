@@ -8,8 +8,9 @@ directory itself (sandbox). It binds loopback only, serves files, never lists
 directories, and disables caching so pages always show the newest content.
 On the tailnet port, `/artifacts/` and `/reports/` map to the internal workspace's
 folders of the same names; every other path maps to the builds folder. The public
-port (behind Tailscale Funnel) serves only `/s/<token>/...` from the report the
-share file names for that token, reread on every request; everything else is not
+port (behind Tailscale Funnel on the separate share node) serves only `/s/<token>/...`
+from the `reports/<name>` or `artifacts/<slug>` folder the share file names for that
+token, reread on every request; everything else, artifacts/shared included, is not
 found. Hidden names, traversal and symlinks that leave their folder are not found.
 """
 
@@ -89,13 +90,16 @@ class Public(Handler):
             return None
         try:
             with open(shares) as handle:
-                name = json.load(handle)[parts[2]]["report"]
-        except (OSError, ValueError, KeyError, TypeError):
+                kind, name = json.load(handle)[parts[2]]["folder"].split("/")
+            folder = {"reports": reports, "artifacts": artifacts}[kind]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
-        if not isinstance(name, str) or name.startswith(".") or "/" in name or "\x00" in name:
+        if not name or name.startswith(".") or "\x00" in name:
             return None
-        root = os.path.realpath(os.path.join(reports, name))
-        if root != os.path.join(os.path.realpath(reports), name):
+        root = os.path.realpath(os.path.join(folder, name))
+        if root != os.path.join(os.path.realpath(folder), name) or not os.path.isdir(root):
+            return None
+        if os.path.exists(os.path.join(artifacts, "shared")) and os.path.samefile(root, os.path.join(artifacts, "shared")):
             return None
         return contained(root, "/" + (parts[3] if len(parts) > 3 else ""), path)
 

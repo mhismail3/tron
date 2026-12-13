@@ -32,14 +32,20 @@ content, logic and data; this module knows only the folder convention.
   says so.
 - The installed LaunchAgent embeds the server source and its arguments when
   `share-host enable` runs, so a new route starts serving only after enable runs again.
-- Public report links are off by default. `scripts/tron report-share add <report>` gives one
-  report a 256-bit token in `~/.tron/state/report-shares/shares.json` (0600, report names only)
-  and prints `https://<tailnet name>/s/<token>/`, which anyone with the link can open: Tailscale
-  Funnel on :443 proxies to the share host's second loopback listener (127.0.0.1:8448), which
-  serves only files inside a shared report's folder and 404s everything else (unknown or revoked
-  tokens, listings, artifacts, builds, other reports). `list` shows shares and the Funnel state;
-  `revoke <token|report>` removes shares and turns Funnel off with the last; `off` removes all
-  and turns Funnel off. :8443 stays tailnet only.
+- Public links are off by default. `scripts/tron report-share add reports/<name>|artifacts/<slug>`
+  gives one report or tool folder (never `artifacts/shared`) a 256-bit token in
+  `~/.tron/state/report-shares/shares.json` (0600, folder names only) and prints
+  `https://<share node>/s/<token>/`, which anyone with the link can open. The share node is a
+  separate tailnet device (`tron-share`, LaunchAgent `com.tron.share-node`): Homebrew's userspace
+  `tailscaled` with its own state and socket in `~/.tron/state/share-node`, sandboxed so it can open
+  no loopback TCP or UDP connection except 127.0.0.1:8448. Its Funnel on :443 proxies to the share host's second
+  loopback listener (127.0.0.1:8448), which serves only files inside a shared folder and 404s
+  everything else (unknown or revoked tokens, listings, other folders, builds, `artifacts/shared`).
+  A shared page therefore loads only files inside its own folder. This Mac's own Tailscale node is
+  never funneled, so its name never gets public DNS records. `list` shows shares and the share
+  node's Funnel; `revoke <token|folder>` removes shares and resets the share node's serve config with
+  the last; `off` removes all and resets it. `node enable|status|disable` installs, inspects (state,
+  name, key expiry, login URL) or stops the share node. :8443 stays tailnet only.
 
 ## Verify
 

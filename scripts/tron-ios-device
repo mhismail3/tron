@@ -22,18 +22,23 @@ GATEWAY_MAC_APP="${TRON_IOS_GATEWAY_MAC_APP:-/Applications/Tron.app}"
 LOCKER="$ROOT_DIR/scripts/ios-test-lock.py"
 DEVICE_LEASE_DIR="$HOME/.tron/internal/run"
 SHARE_DIR="$HOME/.tron/workspace/builds/ios-ota"
-ARTIFACTS_DIR="$HOME/.tron/workspace/artifacts"
-REPORTS_DIR="$HOME/.tron/workspace/reports"
+WORKSPACE_DIR="$HOME/.tron/workspace"
+ARTIFACTS_DIR="$WORKSPACE_DIR/artifacts"
+REPORTS_DIR="$WORKSPACE_DIR/reports"
 COMPILE_PRODUCTS_ROOT="$HOME/Library/Developer/Tron/ios/device-compile-derived-data"
 SHARE_HTTPS_PORT=8443
 SHARE_BACKEND_PORT=8444
 SHARE_AGENT_LABEL="com.tron.ios-builds"
 SHARE_AGENT_PLIST="$HOME/Library/LaunchAgents/$SHARE_AGENT_LABEL.plist"
-PUBLIC_HTTPS_PORT=443
 PUBLIC_BACKEND_PORT=8448
-PUBLIC_HANDLER="/ http://127.0.0.1:$PUBLIC_BACKEND_PORT"$'\n'"funnel on"
 SHARES_DIR="$HOME/.tron/state/report-shares"
-REPORT_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9][A-Za-z0-9._-]{0,120}$'
+SHARE_FOLDER='^(reports/[0-9]{4}-[0-9]{2}-[0-9]{2}_|artifacts/)[A-Za-z0-9][A-Za-z0-9._-]{0,120}$'
+SHARE_NODE_LABEL="com.tron.share-node"
+SHARE_NODE_PLIST="$HOME/Library/LaunchAgents/$SHARE_NODE_LABEL.plist"
+SHARE_NODE_DIR="$HOME/.tron/state/share-node"
+SHARE_NODE_SOCKET="$SHARE_NODE_DIR/tailscaled.sock"
+SHARE_NODE_BIN="${TRON_SHARE_NODE_BIN:-/opt/homebrew/opt/tailscale/bin}"
+SHARE_NODE_SANDBOX="(version 1)(allow default)(deny network-outbound (remote ip \"localhost:*\"))(allow network-outbound (remote ip \"localhost:$PUBLIC_BACKEND_PORT\"))"
 SHARE_KEEP=5
 SHARE_TITLE=""
 SHARE_NOTES=""
@@ -48,7 +53,7 @@ Usage:
   scripts/tron-ios-device source             # resolve fetched origin/main, no build/install
   scripts/tron-ios-device share --title TITLE --notes NOTES [--ref BRANCH|TAG|SHA] [--fast-debug]
   scripts/tron-ios-device share-host enable|status|disable
-  scripts/tron-ios-device report-share add REPORT | list | revoke TOKEN|REPORT | off
+  scripts/tron-ios-device report-share add FOLDER | list | revoke TOKEN|FOLDER | off | node enable|status|disable
   scripts/tron-ios-device compile [--fast-debug]
 
 Environment overrides:
@@ -101,15 +106,25 @@ enable refuses, changing nothing, when :8443 has another / handler, a TCP forwar
 Funnel; disable refuses when :8443 serves anything else as well.
 
 The same agent also listens on 127.0.0.1:8448, the public handler: it serves only
-/s/<token>/... from the report ~/.tron/state/report-shares/shares.json names for that
-token (reread per request), and 404 for everything else. `report-share add REPORT`
-(a ~/.tron/workspace/reports/<yyyy-mm-dd_slug>/ folder with index.html) records a new
-256-bit token and, with the first share, runs
-`tailscale funnel --bg --https=443 http://127.0.0.1:8448`; it prints
-https://<this Mac>.ts.net/s/<token>/, reachable by anyone with the link. `list` prints
-each share and the :443 Funnel state. `revoke` removes one token, or every share of a
-report, and turns Funnel off with the last one; `off` removes every share and turns
-Funnel off. All refuse to change a :443 that serves anything else. :8443 never gets Funnel.
+/s/<token>/... from the workspace folder ~/.tron/state/report-shares/shares.json names
+for that token (reread per request), and 404 for everything else. Public links never
+use this Mac's tailnet name; they live on a separate tailnet device, the share node.
+
+`report-share node enable` installs the LaunchAgent com.tron.share-node: Homebrew's
+userspace tailscaled (/opt/homebrew/opt/tailscale/bin, installed unlinked) as device
+tron-share, with its state and control socket in ~/.tron/state/share-node and a
+sandbox that lets it open no loopback TCP or UDP connection except 127.0.0.1:8448. Until the
+device is signed in, enable and `node status` print its login URL. `node disable`
+stops it (only with no shares) and keeps its tailnet identity.
+
+`report-share add reports/<yyyy-mm-dd_slug>|artifacts/<slug>` (a folder with
+index.html; never artifacts/shared) records a new 256-bit token, turns Funnel on for
+the share node's :443 -> 127.0.0.1:8448 and prints https://<share node>/s/<token>/,
+reachable by anyone with the link. `list` prints each share and the share node's
+Funnel. `revoke` removes one token, or every share of a folder, and resets the share
+node's serve config with the last one; `off` removes every share and resets it. Every
+funnel or serve change goes to the share node's own socket; this Mac's Tailscale is
+never changed and :8443 stays tailnet only.
 USAGE
 }
 
@@ -657,16 +672,16 @@ except FileNotFoundError:
     shares = {}
 if action == "list":
     for token, share in sorted(shares.items(), key=lambda item: item[1]["created"]):
-        print(token, share["report"], share["created"])
+        print(token, share["folder"], share["created"])
     sys.exit(0)
 if action == "add":
     token = secrets.token_urlsafe(32)
-    shares[token] = {"report": args[0], "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    shares[token] = {"folder": args[0], "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     print(token)
 elif action == "revoke":
-    gone = [token for token, share in shares.items() if args[0] in (token, share["report"])]
+    gone = [token for token, share in shares.items() if args[0] in (token, share["folder"])]
     if not gone:
-        sys.exit("error: no share has that token or report name")
+        sys.exit("error: no share has that token or folder")
     for token in gone:
         del shares[token]
     print(f"Revoked {len(gone)} share(s); {len(shares)} remain.")
@@ -675,9 +690,10 @@ else:
     shares = {}
 with os.fdopen(os.open(os.path.join(directory, "README.md"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
     handle.write("# report-shares\n\nOwner: `scripts/tron report-share` (repo/ios). `shares.json` maps each public link\n"
-                 "token to `{report, created}`: a report folder name under `~/.tron/workspace/reports/`, never a path.\n"
-                 "The share host's public handler rereads it on every request. Read it with\n"
-                 "`scripts/tron report-share list`; change it only with `add`, `revoke` or `off`.\n")
+                 "token to `{folder, created}`: `reports/<name>` or `artifacts/<slug>` under `~/.tron/workspace/`,\n"
+                 "never a path. The share host's public handler rereads it on every request. Read it with\n"
+                 "`scripts/tron report-share list`; change it only with `add`, `revoke` or `off`. The share\n"
+                 "node that publishes the links: `scripts/tron report-share node status`.\n")
 temporary = path + ".tmp"
 with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
     json.dump(shares, handle, indent=2, sort_keys=True)
@@ -685,58 +701,132 @@ os.replace(temporary, path)
 PY
 }
 
-public_funnel() {
-    local handler
-    handler="$(share_serve_handler "$PUBLIC_HTTPS_PORT")" || die "cannot read Tailscale serve status; Funnel unchanged"
-    if [[ -n "$handler" && "$handler" != "$PUBLIC_HANDLER" ]]; then
-        die "port $PUBLIC_HTTPS_PORT serves '${handler//$'\n'/; }'; refusing to change another serve config (Funnel unchanged)"
+share_node() {
+    "$SHARE_NODE_BIN/tailscale" --socket="$SHARE_NODE_SOCKET" "$@"
+}
+
+share_node_state() {
+    share_node status --json 2>/dev/null | python3 -c '
+import json, sys
+status = json.load(sys.stdin)
+own = status.get("Self") or {}
+print(status.get("BackendState") or "-", own.get("DNSName", "").rstrip(".") or "-",
+      status.get("AuthURL") or "-", own.get("KeyExpiry") or "-")' 2>/dev/null
+}
+
+share_node_name() {
+    local state="" name="" _
+    read -r state name _ < <(share_node_state) || true
+    [[ "$state" == Running && "$name" == *.ts.net ]] \
+        || die "the share node is not signed in; see scripts/tron report-share node status"
+    printf '%s\n' "$name"
+}
+
+share_node_enable() {
+    [[ -x "$SHARE_NODE_BIN/tailscaled" ]] \
+        || die "no tailscaled in $SHARE_NODE_BIN; the maintainer approves: brew install tailscale && brew unlink tailscale"
+    mkdir -p "$SHARE_NODE_DIR" "$HOME/Library/LaunchAgents"
+    chmod 700 "$SHARE_NODE_DIR"
+    python3 - "$SHARE_NODE_PLIST" "$SHARE_NODE_LABEL" "$SHARE_NODE_SANDBOX" "$SHARE_NODE_BIN/tailscaled" \
+        "$SHARE_NODE_DIR" "$SHARE_NODE_SOCKET" <<'PY'
+import plistlib, sys
+plist, label, sandbox, daemon, state, socket = sys.argv[1:]
+with open(plist, "wb") as handle:
+    plistlib.dump({
+        "Label": label,
+        "ProgramArguments": ["/usr/bin/sandbox-exec", "-p", sandbox, daemon, "--tun=userspace-networking",
+                             f"--statedir={state}", f"--socket={socket}", "--no-logs-no-support"],
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "ProcessType": "Background",
+        "StandardOutPath": "/dev/null",
+        "StandardErrorPath": "/dev/null",
+    }, handle)
+PY
+    launchctl bootout "gui/$(id -u)/$SHARE_NODE_LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$SHARE_NODE_PLIST"
+    local state="" _ _attempt
+    for _attempt in $(seq 1 20); do
+        read -r state _ < <(share_node_state) || true
+        [[ -n "$state" && "$state" != NoState ]] && break
+        sleep 0.5
+    done
+    if [[ "$state" == NeedsLogin || "$state" == Stopped ]]; then
+        share_node up --hostname=tron-share --accept-dns=false --timeout=5s >/dev/null 2>&1 || true
     fi
-    if [[ "$1" == on && -z "$handler" ]]; then
-        echo "+ tailscale funnel --bg --https=$PUBLIC_HTTPS_PORT http://127.0.0.1:$PUBLIC_BACKEND_PORT"
-        "$(tailscale_cli)" funnel --bg --https="$PUBLIC_HTTPS_PORT" "http://127.0.0.1:$PUBLIC_BACKEND_PORT" >/dev/null
-    elif [[ "$1" == off && -n "$handler" ]]; then
-        echo "+ tailscale funnel --https=$PUBLIC_HTTPS_PORT off"
-        "$(tailscale_cli)" funnel --https="$PUBLIC_HTTPS_PORT" off >/dev/null
+    share_node_status
+}
+
+share_node_status() {
+    local state="" name="" url="" expiry=""
+    if launchctl print "gui/$(id -u)/$SHARE_NODE_LABEL" >/dev/null 2>&1; then
+        echo "LaunchAgent: $SHARE_NODE_LABEL loaded ($SHARE_NODE_PLIST)"
+    else
+        echo "LaunchAgent: $SHARE_NODE_LABEL not loaded"
     fi
+    read -r state name url expiry < <(share_node_state) || true
+    echo "Share node: ${state:-unreachable} ${name:--} (key expiry ${expiry:--})"
+    [[ "${url:--}" == - ]] || echo "Sign in: $url"
+    echo "Funnel: $( (share_node funnel status 2>&1 || true) | tr '\n' ' ')"
+}
+
+share_node_disable() {
+    [[ -z "$(report_shares list)" ]] || die "shares exist; run scripts/tron report-share off first"
+    launchctl bootout "gui/$(id -u)/$SHARE_NODE_LABEL" 2>/dev/null || true
+    rm -f "$SHARE_NODE_PLIST"
+    echo "Share node stopped; its tailnet identity stays in $SHARE_NODE_DIR."
+}
+
+share_node_funnel_off() {
+    echo "+ tailscale --socket=$SHARE_NODE_SOCKET serve reset"
+    share_node serve reset >/dev/null
 }
 
 report_share() {
-    local name host token created
+    local folder host token created
     case "${1:-}" in
         add)
-            name="${2:-}"
-            [[ "$name" =~ $REPORT_NAME && -d "$REPORTS_DIR/$name" && ! -L "$REPORTS_DIR/$name" && -f "$REPORTS_DIR/$name/index.html" ]] \
-                || die "'$name' is not a report folder with index.html in $REPORTS_DIR"
+            folder="${2:-}"
+            [[ "$folder" =~ $SHARE_FOLDER && ! "$WORKSPACE_DIR/$folder" -ef "$ARTIFACTS_DIR/shared" && -d "$WORKSPACE_DIR/$folder" \
+                && ! -L "$WORKSPACE_DIR/$folder" && -f "$WORKSPACE_DIR/$folder/index.html" ]] \
+                || die "'$folder' is not reports/<yyyy-mm-dd_slug> or artifacts/<slug> with index.html in $WORKSPACE_DIR"
             [[ "$(curl -s -o /dev/null -w '%{http_code} %header{referrer-policy}' --max-time 5 "http://127.0.0.1:$PUBLIC_BACKEND_PORT/" || true)" == "404 no-referrer" ]] \
                 || die "the share host's public handler is not running; run scripts/tron-ios-device share-host enable"
-            host="$(tailnet_name)"
-            public_funnel check
-            token="$(report_shares add "$name")"
-            if ! (public_funnel on); then
-                report_shares revoke "$token" >/dev/null
-                exit 1
+            host="$(share_node_name)"
+            token="$(report_shares add "$folder")"
+            echo "+ tailscale --socket=$SHARE_NODE_SOCKET funnel --bg --https=443 http://127.0.0.1:$PUBLIC_BACKEND_PORT"
+            if ! share_node funnel --bg --https=443 "http://127.0.0.1:$PUBLIC_BACKEND_PORT" >/dev/null; then
+                report_shares revoke "$token" >/dev/null \
+                    || die "Funnel did not start and the new share could not be removed; run scripts/tron report-share off"
+                die "Funnel did not start on the share node; no share was kept"
             fi
-            echo "Shared $name: https://$host/s/$token/"
+            echo "Shared $folder: https://$host/s/$token/"
             ;;
         list)
-            host="$(tailnet_name)"
-            report_shares list | while read -r token name created; do
-                echo "https://$host/s/$token/ $name $created"
+            host="$(share_node_name 2>/dev/null || echo '<share node not signed in>')"
+            report_shares list | while read -r token folder created; do
+                echo "https://$host/s/$token/ $folder $created"
             done
-            echo "Funnel :$PUBLIC_HTTPS_PORT: $( (share_serve_handler "$PUBLIC_HTTPS_PORT" || echo unreadable) | tr '\n' ' ')"
+            echo "Funnel: $( (share_node funnel status 2>&1 || true) | tr '\n' ' ')"
             ;;
         revoke)
-            [[ -n "${2:-}" ]] || die "revoke takes a token or report name"
-            public_funnel check
+            [[ -n "${2:-}" ]] || die "revoke takes a token or folder"
             report_shares revoke "$2"
-            [[ -n "$(report_shares list)" ]] || public_funnel off
+            [[ -n "$(report_shares list)" ]] || share_node_funnel_off
             ;;
         off)
-            public_funnel check
             report_shares off
-            public_funnel off
+            share_node_funnel_off
             ;;
-        *) die "report-share takes add REPORT, list, revoke TOKEN|REPORT or off" ;;
+        node)
+            case "${2:-}" in
+                enable) share_node_enable ;;
+                status) share_node_status ;;
+                disable) share_node_disable ;;
+                *) die "report-share node takes enable, status or disable" ;;
+            esac
+            ;;
+        *) die "report-share takes add FOLDER, list, revoke TOKEN|FOLDER, off or node enable|status|disable" ;;
     esac
 }
 
