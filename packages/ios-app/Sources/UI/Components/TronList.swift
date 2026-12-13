@@ -23,6 +23,7 @@ struct TronListRowContent: Equatable {
     var status: TronListStatus?
     var subtext: String?
     var monoSubtext = false
+    var tagsBesideText = false
     var tags: [TronListTag] = []
     var timestamp: String?
     var accessibilityHint: String?
@@ -75,15 +76,7 @@ struct TronListRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let subtext = content.subtext, !subtext.isEmpty {
-                    Text(subtext)
-                        .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.subheadline)
-                        .foregroundStyle(Color.tronPrimary)
-                        .lineLimit(content.monoSubtext ? 1 : 2)
-                        .truncationMode(content.monoSubtext ? .middle : .tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                if !tagsBesideText { subtitle }
                 if !tagsOnTitleLine && !timeOnTitleLine && (!content.tags.isEmpty || content.timestamp != nil) { metadataLine }
             }
         }
@@ -95,6 +88,27 @@ struct TronListRow: View {
         .accessibilityLabel(content.accessibilityLabelText)
         .accessibilityValue(content.accessibilityValueText)
         .accessibilityHint(content.accessibilityHint ?? "")
+    }
+
+    private var tagsBesideText: Bool { tagsOnTitleLine && content.tagsBesideText }
+
+    @ViewBuilder private var subtitle: some View {
+        if let subtext = content.subtext, !subtext.isEmpty {
+            Text(subtext)
+                .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.subheadline)
+                .foregroundStyle(Color.tronPrimary)
+                .lineLimit(content.monoSubtext ? 1 : 2)
+                .truncationMode(content.monoSubtext ? .middle : .tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var taggedTitle: some View {
+        VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
+            titleText
+            if tagsBesideText { subtitle }
+        }
     }
 
     private var tagsOnTitleLine: Bool { content.status == nil && content.timestamp == nil && !content.tags.isEmpty }
@@ -111,8 +125,8 @@ struct TronListRow: View {
             }
         } else if tagsOnTitleLine {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) { titleText; trailingTags }
-                VStack(alignment: .leading, spacing: TronListMetrics.lineGap) { titleText; trailingTags }
+                HStack(alignment: tagsBesideText ? .center : .top, spacing: 10) { taggedTitle; trailingTags }
+                VStack(alignment: .leading, spacing: TronListMetrics.lineGap) { taggedTitle; trailingTags }
             }
         } else {
             let layout = dynamicTypeSize.isAccessibilitySize

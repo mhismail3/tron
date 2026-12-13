@@ -833,8 +833,9 @@ struct ComposerResourceDetailSheet: View {
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             TronTechnicalSectionLabel("Content").containerValue(\.tronSettingsSection, false)
-            Group {
-                if let content = displayedContent, !content.text.isEmpty {
+            let content = displayedContent.flatMap { $0.text.isEmpty ? nil : $0 }
+            let body = Group {
+                if let content {
                     ComposerResourceContentBody(preview: content, source: entry.source)
                 } else if let loadError {
                     VStack(alignment: .leading, spacing: 10) {
@@ -857,9 +858,14 @@ struct ComposerResourceDetailSheet: View {
                     TronLoadingState(label: "Loading resource content…", accent: accent)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(cornerRadius: 16)
+            if content != nil, entry.source != .extension {
+                body
+            } else {
+                body
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .tronScrollSurface(cornerRadius: 16)
+            }
         }
     }
 

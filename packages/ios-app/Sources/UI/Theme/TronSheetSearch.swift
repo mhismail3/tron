@@ -14,7 +14,7 @@ private enum TronSheetSearchMetrics {
     static let scopes: CGFloat = 44
 
     static func motion(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4)
+        reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.22)
     }
 }
 
@@ -145,6 +145,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .foregroundStyle(Color.tronPrimary)
                     .tint(accent)
                     .focused($focused)
+                    .onChange(of: isPresented, initial: true) { _, open in if open { focused = true } }
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -186,8 +187,6 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         withAnimation(motion) {
             mounted = true
             isPresented = true
-        } completion: {
-            if isPresented { focused = true }
         }
     }
 
