@@ -3,7 +3,7 @@ import type { ToolDefinition } from "../pi/coding-agent.js";
 import type { ModuleDescriptor } from "../host/module-host.js";
 import { GatewayError } from "../../errors.js";
 import { splitModelRef } from "../settings/tool-contract.js";
-import type { ChildTasks } from "./child-tasks.js";
+import { childEnded, type ChildTasks } from "./child-tasks.js";
 import type { SessionParent, TaskRecord } from "./task-store.js";
 
 const DESCRIPTION = "Run finite work in a child session and get its last message back. "
@@ -36,8 +36,9 @@ function required<K extends keyof Request>(request: Request, key: K): NonNullabl
   return value as NonNullable<Request[K]>;
 }
 
-const settled = (task: TaskRecord<SessionParent>, text: string) =>
-  `Child ${task.taskId} ended (${task.terminalEvidence?.outcome ?? "unknown"}: ${task.terminalEvidence?.reason ?? "unknown"}).${text ? `\n\n${text}` : ""}`;
+type Result = { task: TaskRecord<SessionParent>; text: string; model: string | null };
+const settled = ({ task, text, model }: Result) => `Child ${task.taskId} ended ${childEnded(task, model)}${text ? `\n\n${text}` : ""}`;
+const ran = (result: Result) => ({ ...row(result.task), model: result.model });
 const row = (task: TaskRecord<SessionParent>) => ({ taskId: task.taskId, lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null,
   reason: task.terminalEvidence?.reason ?? null, sessionId: task.sessionId, unread: task.wake?.state === "pending" || task.wake?.state === "claimed" });
 
@@ -71,8 +72,8 @@ export function childTool(children: () => ChildTasks, parentSessionId: () => str
             details = { ...started };
           } else {
             const result = await tasks.start(parent, input, signal);
-            text = settled(result.task, result.text);
-            details = row(result.task);
+            text = settled(result);
+            details = ran(result);
           }
           break;
         }
@@ -84,15 +85,15 @@ export function childTool(children: () => ChildTasks, parentSessionId: () => str
             details = { ...started };
           } else {
             const result = await tasks.resume(parent, control, signal);
-            text = settled(result.task, result.text);
-            details = row(result.task);
+            text = settled(result);
+            details = ran(result);
           }
           break;
         }
         case "wait": {
           const results = await tasks.wait(parent, required(request, "taskIds"), signal);
-          text = results.length ? results.map(result => settled(result.task, result.text)).join("\n\n---\n\n") : "No running children and no unread results.";
-          details = { tasks: results.map(result => row(result.task)) };
+          text = results.length ? results.map(settled).join("\n\n---\n\n") : "No running children and no unread results.";
+          details = { tasks: results.map(ran) };
           break;
         }
         case "status": {

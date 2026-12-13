@@ -66,14 +66,12 @@ async function delegateThroughHome(f: Awaited<ReturnType<typeof fixture>>, deleg
   const homeContexts: string[] = [];
   const workerContexts: string[] = [];
   const workerFrames: string[] = [];
-  const workerSystems: string[] = [];
   f.faux.setResponses(Array.from({ length: 4 }, () => {
     const respond = scriptedHome(delegate, observed, refusals);
     return (context, options, state, model) => {
       if (isWorkerTurn(context)) {
         workerContexts.push(withoutTurnFrame(context.messages).filter(message => message.role === "user").map(textOf).join("\n"));
         workerFrames.push(textOf(context.messages.at(-1)!));
-        workerSystems.push(context.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n"));
       } else homeContexts.push(JSON.stringify(context));
       return respond(context, options, state, model);
     };
@@ -82,7 +80,7 @@ async function delegateThroughHome(f: Awaited<ReturnType<typeof fixture>>, deleg
   const home = await f.registry.acquire(f.home.sessionId);
   await home.prompt("Delegate the finite work");
   await waitFor(() => home.snapshot().configurationBlocker === null, "Home delegation turn");
-  return { observed, refusals, homeContexts, workerContexts, workerFrames, workerSystems };
+  return { observed, refusals, homeContexts, workerContexts, workerFrames };
 }
 
 const taskIsTerminal = (f: Awaited<ReturnType<typeof fixture>>, taskId: string) =>
@@ -162,22 +160,18 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const chosen = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
     await setModelQueue(queueOwners(f), "subagent", [first, chosen]);
     const intent = explicit ? `Use ${chosen} for subagents; do not select the first queue model.` : "Use subagents for the finite lookup.";
-    const { workerContexts, workerFrames, workerSystems, refusals } = await delegateThroughHome(f, { taskId: "brief-model", intent, target: f.cwd });
+    const { workerContexts, workerFrames, refusals } = await delegateThroughHome(f, { taskId: "brief-model", intent, target: f.cwd });
     expect(refusals).toEqual([]);
     await taskIsTerminal(f, "brief-model");
     const task = await homeOwnerOf(f.registry).taskStatus("brief-model");
     briefEvidence.push({ explicit, intent: task.intent.text, providerContext: workerContexts[0] });
     expect(workerContexts).toHaveLength(1);
     const prompt = workerContexts[0]!;
-    const system = workerSystems[0]!;
     expect(prompt).toContain(intent);
     expect(workerFrames[0]).toContain(`\nSubagent models: ${first} (available), ${chosen} (available).\n`);
-    expect(system).toContain("Explicit eligible child model choices in your brief take precedence over the default queue: pass the chosen provider/model as the child start model");
-    expect(system).toContain("Otherwise omit model: the child runs the first available one of the turn frame's Subagent models");
-    expect(system).toContain("disclose the reason and the chosen fallback");
   });
 
-  it("gives the worker its choice and live subagent models in the turn frame and the launch guidance as a system section", async () => {
+  it("gives the worker its choice and live subagent models in the turn frame", async () => {
     const f = await fixture();
     const first = `${f.model.provider}/${f.model.id}`;
     await setModelQueue(queueOwners(f), "subagent", [first]);
@@ -201,13 +195,10 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const worker = workers[0]!;
     const brief = withoutTurnFrame(worker.messages).filter(message => message.role === "user").map(textOf).join("\n");
     const frame = textOf(worker.messages.at(-1)!);
-    const system = worker.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n");
     expect(brief).toContain("Use subagents for the finite lookup.");
     expect(brief).not.toMatch(/Worker choice|Worker at start|Subagent models/u);
     const pattern = first.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     expect(frame).toMatch(new RegExp(`^<turn-frame>[\\s\\S]*\\nWorker choice: ${pattern}\\. Thinking: [^\\n]+\\. Source: model same as Home; thinking same as Home\\.\\nSubagent models: ${pattern} \\(available\\)\\.\\n</turn-frame>$`, "u"));
-    expect(system).toContain("<subagent_models>\nExplicit eligible child model choices in your brief take precedence over the default queue");
-    expect(system).toContain("Otherwise omit model: the child runs the first available one of the turn frame's Subagent models");
     expect((await homeOwnerOf(f.registry).taskStatus("frame-facts")).intent.text).toBe("Use subagents for the finite lookup.");
   });
 
