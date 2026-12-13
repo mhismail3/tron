@@ -1261,6 +1261,73 @@ def migrations_journey():
             record(replace._plan(platform, REPO, revision, revision, '')['iphoneBuild']['id'] == built,
                    'the plan names the published iPhone build of its revision, which the Replace checkpoint requires')
 
+            ios_repo = root / 'ios-inputs-repo'
+            ios_repo.mkdir()
+            protocol, _ = replace.source_protocol(REPO, revision)
+
+            def commit_files(files, message, parent=None):
+                if parent is not None:
+                    subprocess.run(['git', '-C', ios_repo, 'checkout', '--quiet', parent], check=True)
+                for rel, content in files.items():
+                    target = ios_repo / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(content)
+                subprocess.run(['git', '-C', ios_repo, 'add', '-A'], check=True)
+                subprocess.run(['git', '-C', ios_repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid',
+                                'commit', '--quiet', '-m', message], check=True)
+                return capture(['git', '-C', ios_repo, 'rev-parse', 'HEAD'])[1].strip()
+
+            subprocess.run(['git', '-C', ios_repo, 'init', '--quiet'], check=True)
+            base_rev = commit_files({
+                'packages/gateway/package-lock.json': (REPO / 'packages/gateway/package-lock.json').read_text(),
+                'packages/gateway/package.json': (REPO / 'packages/gateway/package.json').read_text(),
+                'packages/gateway/src/version.ts': f'export const PROTOCOL_VERSION = {protocol};\nexport const MIN_PROTOCOL_VERSION = {protocol};\n',
+                'packages/gateway/src/admin/startup-migrations.json': '[]\n',
+                'packages/ios-app/Sources/App.swift': 'struct App {}\n',
+                'packages/ios-app/docs/note.md': 'doc v1\n',
+                'config/PushService.xcconfig': 'TRON_PUSH_SERVICE_ORIGIN = https:/$()/push.example.com\n',
+                'config/ci-toolchain.env': 'TRON_CI_XCODEGEN_VERSION=2.45.3\n',
+            }, 'base')
+            gw_only = commit_files({
+                'packages/gateway/src/other.ts': 'export const ok = true;\n',
+                'packages/ios-app/docs/note.md': 'doc v2\n',
+            }, 'gateway and ios docs only', base_rev)
+            ios_changed = commit_files({
+                'packages/ios-app/Sources/App.swift': 'struct App { let v = 2 }\n',
+            }, 'ios source changed', gw_only)
+            push_changed = commit_files({
+                'config/PushService.xcconfig': 'TRON_PUSH_SERVICE_ORIGIN = https:/$()/push2.example.com\n',
+            }, 'push config changed', gw_only)
+            toolchain_changed = commit_files({
+                'config/ci-toolchain.env': 'TRON_CI_XCODEGEN_VERSION=2.46.0\n',
+            }, 'toolchain changed', gw_only)
+            proto_changed = commit_files({
+                'packages/gateway/src/version.ts': f'export const PROTOCOL_VERSION = {protocol + 1};\nexport const MIN_PROTOCOL_VERSION = {protocol + 1};\n',
+            }, 'protocol bumped', gw_only)
+
+            reused = Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), base_rev, protocol)
+            reused_build = replace._plan(platform, ios_repo, gw_only, gw_only, '')['iphoneBuild']
+            record(reused_build is not None and reused_build['id'] == reused,
+                   f'app unchanged and same protocol reuses the latest published iPhone build: {reused_build}')
+            record(replace._plan(platform, ios_repo, ios_changed, ios_changed, '')['iphoneBuild'] is None,
+                   'a change under packages/ios-app refuses to reuse the earlier iPhone build')
+            record(replace._plan(platform, ios_repo, push_changed, push_changed, '')['iphoneBuild'] is None,
+                   'a change to config/PushService.xcconfig refuses to reuse the earlier iPhone build')
+            record(replace._plan(platform, ios_repo, toolchain_changed, toolchain_changed, '')['iphoneBuild'] is None,
+                   'a change to config/ci-toolchain.env refuses to reuse the earlier iPhone build')
+            record(replace._plan(platform, ios_repo, proto_changed, proto_changed, '')['iphoneBuild'] is None,
+                   'a Gateway protocol change refuses to reuse the earlier iPhone build')
+            Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), base_rev, protocol - 1)
+            record(replace._plan(platform, ios_repo, gw_only, gw_only, '')['iphoneBuild'] is None,
+                   'a newer published build with a mismatched protocol blocks even when an older build matched')
+            Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), '0' * 40, protocol)
+            record(replace._plan(platform, ios_repo, gw_only, gw_only, '')['iphoneBuild'] is None,
+                   'a published build from an unknown commit fails closed')
+            broken = Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), base_rev, protocol)
+            (tron / 'workspace/builds/ios-ota/builds' / broken / 'TronMobile.ipa').unlink()
+            record(replace._plan(platform, ios_repo, gw_only, gw_only, '')['iphoneBuild'] is None,
+                   'an unreadable newest published build fails closed instead of falling back to an older build')
+
             def ran(name, restore):
                 backup = tron / 'state/migrations' / name
                 backup.mkdir(parents=True, exist_ok=True)
