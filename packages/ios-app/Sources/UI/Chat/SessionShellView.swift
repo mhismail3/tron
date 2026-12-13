@@ -1015,11 +1015,12 @@ struct DashboardIndicatorSwap<State: Hashable, Content: View>: View {
 }
 
 enum SessionRowMarker {
-    case automation, fork
+    case automation, remarkable, fork
 
     var symbol: String {
         switch self {
         case .automation: "clock.arrow.circlepath"
+        case .remarkable: "pencil.and.scribble"
         case .fork: "arrow.triangle.branch"
         }
     }
@@ -1027,12 +1028,14 @@ enum SessionRowMarker {
     var label: String {
         switch self {
         case .automation: "From Automation"
+        case .remarkable: "From reMarkable"
         case .fork: "forked session"
         }
     }
 
     static func markers(for session: CatalogSession) -> [SessionRowMarker] {
-        (session.isAutomationCreated ? [.automation] : []) + (session.isFork ? [.fork] : [])
+        (session.isAutomationCreated ? [.automation] : []) + (session.isFromRemarkable ? [.remarkable] : [])
+            + (session.isFork ? [.fork] : [])
     }
 }
 

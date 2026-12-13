@@ -36,6 +36,7 @@ extension SessionSummary {
 
     package var isFork: Bool { parentSessionId != nil }
     package var isAutomationCreated: Bool { creationOrigin?.kind == .automation }
+    package var isFromRemarkable: Bool { integration == .remarkable }
     package var isHomeWorker: Bool { homeTaskId != nil }
 
     package var title: String {
