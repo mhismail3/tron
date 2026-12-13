@@ -76,21 +76,6 @@ struct AttachmentImagePreviewSheet: View {
         }
     }
 
-    private var stripBottom: CGFloat {
-        max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, AttachmentImagePreviewLayout.margin)
-    }
-
-    private var tallestAspect: CGFloat? {
-        pages.compactMap { page in
-            let image: UIImage? = switch page.source {
-            case .local(let image): image
-            case .remote(_, let placeholder): placeholder
-            }
-            guard let size = image?.size, size.width > 0 else { return nil }
-            return size.height / size.width
-        }.max()
-    }
-
     private var pager: some View {
         let margin = AttachmentImagePreviewLayout.margin
         let paged = pages.count > 1
@@ -121,10 +106,6 @@ struct AttachmentImagePreviewSheet: View {
                 .scrollIndicators(.hidden)
                 .scrollEdgeEffectHidden(true, for: .all)
                 .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
-                .tronSheetFitHeight(tallestAspect.map { aspect in
-                    geometry.safeAreaInsets.top + (geometry.size.width - 2 * margin) * aspect + 2 * margin
-                        + AttachmentImagePreviewLayout.pageControlHeight + stripBottom
-                })
             } }
             Group {
                 if paged {
@@ -136,7 +117,7 @@ struct AttachmentImagePreviewSheet: View {
                 }
             }
             .frame(height: AttachmentImagePreviewLayout.pageControlHeight)
-            .padding(.bottom, stripBottom)
+            .padding(.bottom, max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, margin))
             .opacity(isZoomed ? 0 : 1)
             .allowsHitTesting(!isZoomed)
             .accessibilityHidden(isZoomed)
