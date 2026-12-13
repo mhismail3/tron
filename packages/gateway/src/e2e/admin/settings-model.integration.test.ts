@@ -1,7 +1,7 @@
 import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -44,8 +44,10 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
-import { contextCoreBackup, contextSeedBackup, migrateContextCore, migrateContextSeed } from "../../admin/context-seed-migration.js";
+import { contextCoreBackup, contextGuidanceBackup, contextSeedBackup, migrateContextCore, migrateContextGuidance, migrateContextSeed } from "../../admin/context-seed-migration.js";
 import contextSeed from "../../admin/context-seed.json" with { type: "json" };
+import contextGuidance from "../../admin/context-guidance.json" with { type: "json" };
+import { createHash } from "node:crypto";
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
@@ -803,13 +805,13 @@ describe("context seed migration", () => {
     const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
 
     const migrated = await migrateContextSeed(home);
-    expect(migrated).toMatchObject({ backup: contextSeedBackup(home), files: 3 });
+    expect(migrated).toMatchObject({ backup: contextSeedBackup(home), files: 2 });
     expect(await readFile(join(home, "context/home/rules.md"))).toEqual(rules);
     expect(await readFile(join(home, "context/home/task.md"))).toEqual(task);
     await expect(readFile(join(home, "state/home/rules.md"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(join(home, "state/home/task.md"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(JSON.parse(await readFile(join(home, "state/home/lessons.json"), "utf8"))).toEqual({ moved: { path: join(home, "context/home/rules.md"), before: "x" }, other: { path: join(home, "agent/AGENTS.md") } });
-    for (const [path, bytes] of [["state/home/rules.md", rules], ["state/home/task.md", task], ["state/home/lessons.json", lessons]] as const) {
+    expect(await readFile(join(home, "state/home/lessons.json"))).toEqual(lessons);
+    for (const [path, bytes] of [["state/home/rules.md", rules], ["state/home/task.md", task]] as const) {
       expect(await readFile(join(contextSeedBackup(home), "files", path))).toEqual(bytes);
     }
     expect(git("log", "--format=%s")).toBe("seed");
@@ -853,6 +855,8 @@ describe("context seed migration", () => {
     expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(contextSeed["core.md"]);
     expect(await migrateContextSeed(home)).toBeUndefined();
     expect(await migrateContextCore(home)).toBeUndefined();
+    expect(await migrateContextGuidance(home)).toMatchObject({ files: 0 });
+    await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("adds the core text to a seeded folder once, keeps an existing file, restores and rolls back a failed manifest", async () => {
@@ -894,6 +898,105 @@ describe("context seed migration", () => {
     await rm(contextCoreBackup(home), { recursive: true });
     await rm(join(home, "context"), { recursive: true });
     await expect(migrateContextCore(home)).rejects.toThrow("is missing or not a directory");
+  });
+
+  it("moves global guidance and the Approvals list into context once, pins the moved list, restores byte-exact and rolls back a failed write", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-context-guidance-"));
+    roots.push(home);
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), "-c", "user.name=T", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
+    await migrateContextSeed(home);
+    const [coreBefore, coreAfter] = contextGuidance["core.md"];
+    const [rulesBefore, rulesAfter] = contextGuidance["home/rules.md"];
+    await writeFile(join(home, "context/core.md"), `Identity.\n\n${coreBefore}\n\nStewardship.\n`);
+    await writeFile(join(home, "context/home/rules.md"), `## Tron Home\nProfile holds facts. ${rulesBefore} An inferred note is evidence.\n`);
+    git("commit", "-q", "-am", "live text");
+    const head = git("rev-parse", "HEAD");
+    const approvals = "## Approvals\n\nAct on reversible work without asking.\n\n1. Spend: purchases.\n";
+    const agents = Buffer.from(`# Global agent rules\n\n## Scope and tracking\n\n- Keep work scoped.\n\n${approvals}\n## Operating the Mac\n\n- Do on-screen work yourself.\n`);
+    const lessons = Buffer.from("{}\n");
+    await mkdir(join(home, "agent/skills/foo/node_modules/dep"), { recursive: true });
+    await mkdir(join(home, "agent/prompts"), { recursive: true });
+    await mkdir(join(home, "state/home"), { recursive: true });
+    await writeFile(join(home, "agent/AGENTS.md"), agents);
+    await writeFile(join(home, "agent/skills/foo/SKILL.md"), "---\nname: foo\ndescription: Foo.\n---\nBody\n");
+    await writeFile(join(home, "agent/skills/foo/node_modules/dep/index.js"), "module.exports = 1;\n");
+    await writeFile(join(home, "agent/prompts/deeper.md"), "Go deeper.\n");
+    await writeFile(join(home, "state/home/lessons.json"), lessons);
+    const live = async () => ({ agents: await readFile(join(home, "agent/AGENTS.md")), skill: await readFile(join(home, "agent/skills/foo/SKILL.md"), "utf8"),
+      prompt: await readFile(join(home, "agent/prompts/deeper.md"), "utf8"), links: await Promise.all(["AGENTS.md", "skills", "prompts"].map(async name => (await lstat(join(home, "agent", name))).isSymbolicLink())),
+      core: await readFile(join(home, "context/core.md"), "utf8"), rules: await readFile(join(home, "context/home/rules.md"), "utf8"), files: git("ls-files") });
+    const original = await live();
+
+    const migrated = await migrateContextGuidance(home);
+    expect(migrated).toMatchObject({ backup: contextGuidanceBackup(home), files: 7 });
+    for (const name of ["AGENTS.md", "skills", "prompts"]) expect(await readlink(join(home, "agent", name))).toBe(`../context/${name}`);
+    expect(await readFile(join(home, "agent/AGENTS.md"), "utf8")).toBe(`# Global agent rules\n\n## Scope and tracking\n\n- Keep work scoped.\n\n${contextGuidance["AGENTS.md"]}## Operating the Mac\n\n- Do on-screen work yourself.\n`);
+    expect(await readFile(join(home, "context/APPROVALS.md"), "utf8")).toBe(approvals);
+    expect(await readFile(join(home, "agent/skills/foo/SKILL.md"), "utf8")).toBe(original.skill);
+    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(`Identity.\n\n${coreAfter}\n\nStewardship.\n`);
+    expect(await readFile(join(home, "context/home/rules.md"), "utf8")).toBe(`## Tron Home\nProfile holds facts. ${rulesAfter} An inferred note is evidence.\n`);
+    const pin = JSON.parse(await readFile(join(home, "state/context-approvals.json"), "utf8"));
+    expect(pin).toEqual({ version: 1, sha256: createHash("sha256").update(approvals).digest("hex"), text: approvals, approved: { by: "migration", id: "context-guidance" } });
+    await expect(readFile(join(home, "state/home/lessons.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    for (const [path, bytes] of [["agent/AGENTS.md", agents], ["state/home/lessons.json", lessons], ["context/core.md", Buffer.from(original.core)]] as const) {
+      expect(await readFile(join(contextGuidanceBackup(home), "files", path))).toEqual(bytes);
+    }
+    expect(git("log", "-1", "--format=%s")).toMatch(/^Move global guidance and the Approvals list into context/u);
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", "APPROVALS.md", "core.md", "home/rules.md", "home/task.md", "prompts/deeper.md", "skills/foo/SKILL.md", "workspace-unavailable.md", "workspace.md"]);
+    expect(await migrateContextGuidance(home)).toBeUndefined();
+
+    expect(await readFile(join(contextGuidanceBackup(home), "restore"), "utf8")).toBe(`${migrated!.restore}\n`);
+    execFileSync("/bin/sh", [join(contextGuidanceBackup(home), "restore")]);
+    expect(await live()).toEqual(original);
+    expect(await readFile(join(home, "agent/skills/foo/node_modules/dep/index.js"), "utf8")).toBe("module.exports = 1;\n");
+    expect(await readFile(join(home, "state/home/lessons.json"))).toEqual(lessons);
+    await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(git("status", "--porcelain")).toBe("");
+
+    await rm(contextGuidanceBackup(home), { recursive: true });
+    git("reset", "-q", "--hard", head);
+    publication.failBefore = join(contextGuidanceBackup(home), "manifest.json");
+    await expect(migrateContextGuidance(home)).rejects.toThrow("injected write failure");
+    expect(await live()).toEqual(original);
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(git("status", "--porcelain")).toBe("");
+    await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "state/home/lessons.json"))).toEqual(lessons);
+
+    for (const failure of [join(home, "context/AGENTS.md"), join(home, "state/context-approvals.json")]) {
+      await rm(contextGuidanceBackup(home), { recursive: true, force: true });
+      publication.failBefore = failure;
+      await expect(migrateContextGuidance(home)).rejects.toThrow("injected write failure");
+      expect(await live()).toEqual(original);
+      expect(git("rev-parse", "HEAD")).toBe(head);
+      expect(git("status", "--porcelain")).toBe("");
+      await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    }
+
+    await writeFile(join(home, "context/.gitignore"), "node_modules/\n");
+    await writeFile(join(home, "context/APPROVALS.md"), approvals);
+    await writeFile(join(home, "context/AGENTS.md"), "partial\n");
+    await writeFile(join(home, "context/core.md"), "partial\n");
+    await rename(join(home, "agent/skills"), join(home, "context/skills"));
+    await expect(migrateContextGuidance(home)).rejects.toThrow(`run: sh '${join(contextGuidanceBackup(home), "restore")}'`);
+    execFileSync("/bin/sh", [join(contextGuidanceBackup(home), "restore")]);
+    expect(await live()).toEqual(original);
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(git("status", "--porcelain")).toBe("");
+
+    await writeFile(join(home, "context/.gitignore"), "mine\n");
+    await expect(migrateContextGuidance(home)).rejects.toThrow(".gitignore already exists");
+    expect(await readFile(join(home, "context/.gitignore"), "utf8")).toBe("mine\n");
+    await rm(join(home, "context/.gitignore"));
+
+    await rm(contextGuidanceBackup(home), { recursive: true, force: true });
+    await rm(join(home, "agent/prompts"), { recursive: true });
+    await symlink("../context/prompts", join(home, "agent/prompts"));
+    await expect(migrateContextGuidance(home)).rejects.toThrow("is already a link");
+    expect(await readFile(join(home, "agent/AGENTS.md"))).toEqual(agents);
+    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(original.core);
+    expect(git("rev-parse", "HEAD")).toBe(head);
   });
 
 });

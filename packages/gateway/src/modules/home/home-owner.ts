@@ -38,6 +38,8 @@ import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js"
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
 import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
 import { ContextFiles } from "../../kernel/resources/context-files.js";
+import { approvalsDigest, approvalsOnDisk, pinApprovals, pinnedApprovals } from "../../kernel/resources/approvals-pin.js";
+import { changeReview } from "../../kernel/settings/settings-types.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
@@ -146,6 +148,8 @@ export class HomeOwner {
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
   readonly rules: ContextFiles;
+  private approvalsReview: Promise<void> | undefined;
+  private approvalsAsked: string | undefined;
 
   constructor(private readonly options: HomeOwnerOptions) {
     this.directory = tronHomePath(options.tronHome, "state/home");
@@ -968,12 +972,37 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
-        prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md")),
+        prepareSystemPrompt: (base, activation) => {
+          this.reviewApprovals(sessionId);
+          return homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md"));
+        },
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
       this.policies.set(sessionId, policy);
     }
     return policy;
+  }
+
+  private reviewApprovals(sessionId: string): void {
+    this.approvalsReview ??= this.askApprovals(sessionId)
+      .catch(error => this.options.diagnostic?.({ outcome: "approvals-unreviewed", reason: error instanceof GatewayError ? error.code : "failed" }))
+      .finally(() => { this.approvalsReview = undefined; });
+  }
+
+  private async askApprovals(sessionId: string): Promise<void> {
+    const tronHome = this.options.tronHome;
+    const [pin, text] = await Promise.all([pinnedApprovals(tronHome), approvalsOnDisk(tronHome)]);
+    if (text === undefined || (pin?.approved.by === "maintainer" && pin.text === text)) return;
+    const sha256 = approvalsDigest(text);
+    if (this.approvalsAsked === sha256) return;
+    const review = changeReview({ subject: "context.approvals", sha256 }, { title: "Approve the Approvals list", requiresTap: true,
+      reason: "context/APPROVALS.md loads into every session only at the text you approve.",
+      items: [{ label: "context/APPROVALS.md", before: pin?.text ?? "Not approved", after: text, detail: `SHA-256 ${sha256}` }] });
+    await (await this.options.runtimes.acquire(sessionId)).requestChange({ review, apply: async acceptance => {
+      if (await approvalsOnDisk(tronHome) !== text) throw new GatewayError("conflict", "context/APPROVALS.md changed after this card was shown; nothing was approved");
+      await pinApprovals(tronHome, text, { by: "maintainer", deviceId: acceptance.deviceId, commandId: acceptance.commandId, at: new Date().toISOString() });
+    } });
+    this.approvalsAsked = sha256;
   }
 
   noteEntriesCommitted(sessionId: string): void {

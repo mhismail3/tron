@@ -25,7 +25,7 @@ moving its product copy or changing prompt timing.
 ## Contract
 
 - **One core.** `kernel/host/tron-context.ts` renders the common core from `<tronHome>/context/core.md`, then
-  `context/workspace.md` after the generated workspace-path line, or `context/workspace-unavailable.md`; the one approval list is global AGENTS.md. Every runtime, Home
+  `context/workspace.md` after the generated workspace-path line, or `context/workspace-unavailable.md`; the Approvals list is the pinned `context/APPROVALS.md` text (`kernel/resources/approvals-pin.ts`), placed after `core.md`. Every runtime, Home
   included, receives the core as the SDK host `preamble`, replacing Pi's generic
   identity while Pi keeps its tool, rule and docs sections; a custom system prompt
   renders as the separate `role` section. Repository rules keep their own approval
@@ -54,7 +54,7 @@ preamble and `tron` section).
 
 | Signal | Level | Meaning |
 |---|---|---|
-| `context.unreadable` | warning | `context/core.md`, `workspace.md` or `workspace-unavailable.md` could not be used (`code` names the file; `reason`: `ENOENT`, `empty`, `too-large`, `invalid-utf8`); the last good text of this process stays in use, else the runtime is refused |
+| `context.unreadable` | warning | A core context file could not be used: `code` is `context/core.md`, `context/workspace.md` or `context/workspace-unavailable.md` (`reason` `empty`, `too-large`, `invalid-utf8` or the read's errno code such as `ENOENT` or `EACCES`; the last good text of this process stays in use, else the runtime is refused), or `state/context-approvals.json` (`reason` `invalid-json`, `hash-mismatch` or an errno code; sessions load no Approvals text until it is restored) |
 | `workspace.unavailable` | warning | The internal workspace could not be initialized, or its root was lost or replaced (`tron-workspace.ts`): `cause` (`invalid-record`, `unsafe-directory`, `missing-root`, `owned-elsewhere`, `record-write-failed`, `root-changed`) |
 
 ## Verify

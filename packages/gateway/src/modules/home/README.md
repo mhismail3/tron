@@ -237,38 +237,28 @@ window (Activation, above) and `history` reaches everything older. Nothing summa
 
 `kernel/resources/context-files.ts` reads Home's rules (`context/home/rules.md`) on every Home request and the worker task contract
 (`context/home/task.md`) on every worker turn, so an approved edit applies on the next request with no restart.
-A missing, empty, non-UTF-8 or over-`CONTEXT_FILE_MAX_BYTES` file logs `home.rules-unreadable` (warning, `code` = file, `reason`) and
+A missing, empty, non-UTF-8 or over-`CONTEXT_FILE_MAX_BYTES` file logs `home.rules-unreadable` (see Signals) and
 the last good text of this process stays in use; with none, the request is refused. The context folder
 `<tronHome>/context` is a git repository of guidance only: no code reads a meaning from its wording. The start-up
 migration `context-seed` creates it once, moving the live `state/home/rules.md` and `task.md` into it (or, on a fresh
 home, writing `admin/context-seed.json`) and committing `seed`; `context-core` then adds the absent `core.md`,
-`workspace.md` and `workspace-unavailable.md` from the same seed and commits `core`, never replacing an existing file. Tron never writes the folder
-again except through lesson moves.
+`workspace.md` and `workspace-unavailable.md` from the same seed and commits `core`, never replacing an existing file;
+`context-guidance` then moves the global `AGENTS.md`, `skills/` and `prompts/` in (see `admin/README.md`). After that,
+agents edit guidance in the folder and commit with reason and evidence; undo is `git revert`. Tron's code writes only
+the Approvals pin.
 
-### Lesson moves
+### Approvals pin
 
-`lesson-moves.ts` owns the `context.lesson` settings record (store `lesson`, qualifier `lesson`). Home
-proposes it; the maintainer's native card applies it under the trust tap. Moves and Undos run one at a
-time.
-
-**A move:**
-1. Refuses a note that is no longer the active revision and text Home read. The card lists each retired
-   note's text.
-2. Refuses a stale anchor or replaced text. A skill description must name its current value in
-   `replaces`, compared against Pi's parsed frontmatter.
-3. Edits the global `AGENTS.md`, Home's rules `context/home/rules.md` or the task contract `context/home/task.md`
-   (destination `home-rules`, file `rules.md` or `task.md`; the result must be non-empty and within `CONTEXT_FILE_MAX_BYTES`) (after an exact anchor line, in place of exact text, deleting exact text when
-   `text` is empty, or appended) or a global skill's `description:` line. The description is written JSON-quoted and must round-trip through
-   `parseFrontmatter`.
-4. Retires the notes through `HomeProfileItems`. A move may retire none: an approved rule edit with no
-   Profile source uses the same card, backup and Undo.
-5. Records the file's prior bytes and the notes' prior and moved values in `state/home/lessons.json`.
-
-Any failure after the file write restores the file and any notes already retired.
-
-**Undo**, through `settings.undo`, refuses if the destination or a retired note changed since the move. It
-then restores the file bytes and the notes. If restoring the notes fails part-way, Undo puts back the moved
-file and re-retires the notes.
+`context/APPROVALS.md` is the one context file that needs the maintainer's tap. `kernel/resources/approvals-pin.ts` keeps
+the approved text and its SHA-256 in `state/context-approvals.json`; the core loads that text into every session, never
+the file on disk, and nothing parses its wording. At each Home activation, Home compares the pin with the file: if the
+file differs, or the pin was written by the `context-guidance` migration rather than tapped, it opens one native change
+card (`Approve the Approvals list`, before/after text and the new SHA-256). Approving re-reads the file, refuses if it
+changed since the card, and pins it with the device and command; declining or leaving it open keeps the old pin. A
+failure logs `home.approvals-unreviewed`. A declined card is not asked again for the same file hash until the
+Gateway restarts. The agent guard refuses file-tool writes and shell redirects, `tee`, `rm`, `mv` and `cp` of the pin
+file; like the rest of the guard it catches accidents, not a determined agent shell (`sed -i`, an interpreter), and
+the SHA-256 detects torn or hand-edited text, not a recomputed hash.
 
 ### RPCs and clients
 
@@ -326,7 +316,8 @@ and the [built-in improvement-loop design](improvement-loop.md).
 |---|---|---|
 | `home.<outcome>`; `home.client-control`; `home.route-bound` | info; `unavailable`, `refused`, failed controls warn | Designation outcomes (`designated`, `enabled`, `disabled`, `unavailable` or `refused` with a coded `reason`), pause/resume-memory owner outcome (`operation`, `reason`), route binding `category` (`fresh`, `replay`, `open`). Never IDs, paths, models or memory text |
 | `home.chapter-rollover`; `home.chapter-recovery`; `home.chapter-refused`; `home.chapter-limit-stop`; `home-chapter-limit-stop-failed` code on `session.diagnostic` | info; refusals, limit stops and the failure warn; the `session.diagnostic` code is a session event, not a log record | Rollover `reason` (soft or hard byte/entry limit) and `chapterOrdinal`; recovery `reason` (`absent`, `adopt`, `conversation-published`, `settings-from-live`, `settings-from-cold`); refusal `reason` (`hard-bytes`, `sealed-write`, `ownership-changed`, …); a running activation stopped at the hard limit with crossing and settled bytes/entries; a chapter-limit Stop that did not settle keeps its admission fence |
-| `home.rules-unreadable` | warning | `context/home/rules.md` or `task.md` could not be used (`code` names the file; `reason`: `ENOENT`, `empty`, `too-large`, `invalid-utf8`); the last good text stays in use, else the request is refused |
+| `home.rules-unreadable` | warning | A Home context file could not be used: `code` is `context/home/rules.md` or `context/home/task.md`; `reason` is `empty`, `too-large`, `invalid-utf8` or the read's errno code (`ENOENT`, `EACCES`, …). The last good text stays in use, else the request is refused |
+| `home.approvals-unreviewed` | warning | Home could not open or apply the Approvals card (`reason`: a Gateway error code or `failed`); the old pin stays in use and the next activation asks again |
 | `home.activation-usage` | info | Once per activation, for its first response with a plausible usage: `estimatedTokens` (that request's figure before sending; `home.activation`'s when it is the activation's first request) and `providerTokens` (the provider's prompt count). Their ratio is the estimate's error; a ratio that stays outside 0.95–1.05 means the factors are not converging for that model. |
 | `home.activation`; `home.activation-refused` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, window lines/bytes, `excludedMessages`, `durationMs` window read); a request refused before any provider call (`reason`, bounded `detail`) |
 | `home.task.store-refused`; `home.task.authorization`; `home.task.transition`; `home.task.checkin`; `home.task.spend`; `home.task.dispatch-stage`; `home.task.producer-refused`; `home.task.report-reminder` | info; refusals and slow, timed-out, cancelled or abandoned-cleanup-failed dispatch stages warn | Keyed by `taskHash`/`operationHash`, never intent, report or path ([tasks.md](tasks.md)): task-store refusal `reason` (fenced until the next start, in `home.status.taskRecovery`); scope, grant and decision transitions; durable `pending`/`active`/`terminal` transitions with `reason`, `failureCause`, `errorCode`; check-in `attention`; deduplicated token spend; a `delegate` admission `stage` slow (≥ `TASK_DISPATCH_STAGE_SLOW_MS`), timed out (`TASK_DISPATCH_STAGE_DEADLINE_MS`), cancelled or `abandon-failed` (the late resource cleanup rejected); a refused task-worker `schedule` call (`reason: schedule`); the single report-only continuation |

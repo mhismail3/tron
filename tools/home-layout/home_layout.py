@@ -161,8 +161,8 @@ def shape(registry: object) -> list[str]:
         for flag in ("backup", "container", "subtree"):
             if flag in entry and not isinstance(entry[flag], bool):
                 problems.append(f"{key}: {flag} must be true or false")
-        if "type" in entry and entry["type"] != "fifo":
-            problems.append(f"{key}: type must be fifo or absent")
+        if "type" in entry and entry["type"] not in ("fifo", "symlink"):
+            problems.append(f"{key}: type must be fifo, symlink or absent")
         if "credential" in entry and entry["credential"] is not True:
             problems.append(f"{key}: credential is true or absent")
         if "/" in key and key.rsplit("/", 1)[0] not in paths:
@@ -349,6 +349,9 @@ def audit(home: str, max_entries: int, root: Path = ROOT, maintenance: str | Non
                         if contract.get("type") == "fifo":
                             if not stat.S_ISFIFO(observed.st_mode):
                                 reasons.append("expected_fifo")
+                        elif contract.get("type") == "symlink":
+                            if not stat.S_ISLNK(observed.st_mode):
+                                reasons.append("expected_symlink")
                         elif row["type"] in ("symlink", "special"):
                             reasons.append("unsafe_type")
                         elif classification != "delegated" and row["type"] != "directory" and (contract.get("container") or contract.get("subtree")):

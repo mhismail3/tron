@@ -3,6 +3,7 @@ import type { ModuleDescriptor } from "../kernel/host/module-host.js";
 import { createTronCoreExtension, tronContext } from "./tron-core-extension.js";
 import { tronCore } from "../kernel/host/tron-context.js";
 import { ContextFiles } from "../kernel/resources/context-files.js";
+import { pinnedApprovals } from "../kernel/resources/approvals-pin.js";
 import type { TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
 import { workspaceModule } from "./workspace-module.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
@@ -19,7 +20,10 @@ export function createCoreModule(services: () => CoreModuleServices): ModuleDesc
       const context = new ContextFiles(host.tronHome, (file, reason) => host.log.log("warning", "Tron context file is unreadable", {
         event: "context.unreadable", source: "workspace", code: file, reason,
       }));
-      const core = (descriptor: TronWorkspaceDescriptor) => tronCore(descriptor, context);
+      const approvals = async () => (await pinnedApprovals(host.tronHome, reason => host.log.log("warning", "Tron context file is unreadable", {
+        event: "context.unreadable", source: "workspace", code: "state/context-approvals.json", reason,
+      })))?.text;
+      const core = (descriptor: TronWorkspaceDescriptor) => tronCore(descriptor, context, approvals);
       return { hooks: {
         operatingContext: tronContext,
         commonCore: core,

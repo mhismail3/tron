@@ -143,6 +143,8 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     const reports = join(f.tronHome, "workspace", "reports");
     await mkdir(join(reports, "2026-12-12_kept"), { recursive: true });
     const before = await readFile(globalPath, "utf8");
+    const pin = join(f.tronHome, "state", "context-approvals.json");
+    await writeFile(pin, "pinned");
     const slot = await f.create();
     await slot.setTools(["write", "bash", "computer"]);
     const bash = (id: string, command: string) => fauxToolCall("bash", { command }, { id });
@@ -160,6 +162,9 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
       bash("tee-project-pi", "printf x | tee .pi/settings.json"),
       fauxToolCall("write", { path: join(f.cwd, ".pi", "settings.json"), content: "{}" }, { id: "write-project-pi" }),
       fauxToolCall("computer", { tool: "launch_app", arguments: { bundle_id: "com.google.Chrome" } }, { id: "computer-chrome" }),
+      fauxToolCall("write", { path: pin, content: "{}" }, { id: "write-approvals-pin" }),
+      bash("redirect-approvals-pin", `echo x > ${pin}`),
+      bash("rm-approvals-pin", `rm -f ${pin}`),
     ];
     const allowed = [
       bash("launchctl-print", "launchctl print gui/$(id -u)/com.tron.server"),
@@ -167,6 +172,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
       bash("git-stash-list", "git status --short && git stash list"),
       bash("rm-scratch", `rm -rf ${join(f.tronHome, "workspace", "tmp", "task-1")}`),
       bash("read-settings", `cat ${globalPath} > /dev/null`),
+      bash("read-approvals-pin", `cat ${pin}`),
       bash("echo-stash", "echo 'git stash' > notes.txt"),
       fauxToolCall("computer", { tool: "launch_app", arguments: { bundle_id: "com.apple.finder" } }, { id: "computer-finder" }),
     ];
@@ -179,9 +185,10 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     }]);
     await slot.prompt("Clean up the Mac");
     await waitFor(() => results.length === calls.length, "every guarded tool result reaches the provider");
-    const guarded = /lifecycle is the maintainer's|No broad kills|OS-freeze|git stash is refused|without the maintainer's approval|only through the settings tool|computer never operates a browser/u;
+    const guarded = /lifecycle is the maintainer's|No broad kills|OS-freeze|git stash is refused|without the maintainer's approval|only through the settings tool|computer never operates a browser|only through his tap on its card/u;
     expect(results.filter(result => guarded.test(result.text)).map(result => result.toolCallId)).toEqual(refused.map(call => call.id));
     expect(await readFile(globalPath, "utf8")).toBe(before);
+    expect(await readFile(pin, "utf8")).toBe("pinned");
     expect(results.find(result => result.toolCallId === "kill-own")?.text).toContain("stubbed-kill");
     expect(await readFile(join(f.cwd, "notes.txt"), "utf8")).toBe("git stash\n");
     evidence.push({ case: "agent-guard", sessionId: slot.id, results });

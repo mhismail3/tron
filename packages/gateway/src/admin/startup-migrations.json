@@ -6,5 +6,6 @@
   {"id": "home-summary-memory"},
   {"id": "browser-declaration"},
   {"id": "context-seed"},
-  {"id": "context-core"}
+  {"id": "context-core"},
+  {"id": "context-guidance"}
 ]

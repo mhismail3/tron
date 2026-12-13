@@ -25,7 +25,7 @@ export class ContextFiles {
     }
     this.unreadable?.(`context/${file}`, reason);
     const last = this.good.get(file);
-    if (last === undefined) throw new GatewayError("conflict", `context/${file} is unreadable (${reason}); fix it or undo the last rules change`);
+    if (last === undefined) throw new GatewayError("conflict", `context/${file} is unreadable (${reason}); fix it, or revert its last commit in ${tronHomePath(this.tronHome, "context")}`);
     return last;
   }
 }

@@ -112,7 +112,6 @@ Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 | --- | --- | --- |
 | `tools.mcp.server` | tools | server |
 | `accounts.models.provider` | accounts | provider |
-| `context.lesson` | context | lesson |
 <!-- /tron docs -->
 
 `writers` (`ui`, `home`, `worker`, `agent`) is the grant. Record subjects compare by digest.

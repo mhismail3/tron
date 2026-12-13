@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from "node:fs";
+import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -110,6 +110,11 @@ export class ResourceFreshness {
     };
     add(homedir(), name => name === ".agents", false);
     add(this.options.agentDir, name => AGENT_INPUTS.has(name.split(/[\\/]/)[0]!) || (!name.includes("/") && /\.md$/i.test(name)));
+    for (const name of ["skills", "prompts", "AGENTS.md"]) {
+      const path = join(this.options.agentDir, name);
+      const real = (() => { try { return realpathSync(path); } catch { return path; } })();
+      if (real !== path) add(dirname(real), entry => entry.split(/[\\/]/)[0] === basename(real));
+    }
     add(join(homedir(), ".agents"), name => name.split(/[\\/]/)[0] === "skills");
     for (const [slot, state] of this.states) {
       const profile = slot.liveProfile();

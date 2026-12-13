@@ -1,0 +1,83 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { disposeFixtures, fixture, releaseHome } from "../../../../test-support/home-task-fixture.js";
+import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { answerChangeCard } from "../../../../test-support/native-change.js";
+import { waitFor } from "../../../../test-support/wait-for.js";
+import { approvalsDigest, pinApprovals, pinnedApprovals } from "../../../kernel/resources/approvals-pin.js";
+import { CommandReceiptStore } from "../../../transport/command-receipts.js";
+import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
+
+afterEach(async () => { await disposeFixtures(); });
+
+const phone = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => true, isRevoked: () => false } as unknown as ClientContext;
+
+it("loads only the pinned Approvals text into sessions and re-pins it only on his exact tap", async () => {
+  const f = await fixture();
+  const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome, agentDir: f.agentDir },
+    modelRuntime: f.gateway, trust: f.trust, settingsModel: f.settings.settingsModel, settingsChanges: f.settings.settingsChanges,
+    sessions: f.registry, home: homeOwnerOf(f.registry), receipts: new CommandReceiptStore(f.tronHome), broadcast: () => {},
+  } as unknown as GatewayServiceDependencies);
+  await releaseHome(f.registry);
+  const home = await f.registry.acquire(f.home.sessionId);
+  const path = join(f.tronHome, "context/APPROVALS.md");
+  const approved = "## Approvals\n\n1. Spend: purchases.\n";
+  const edited = "## Approvals\n\n1. Spend: none.\n";
+  await writeFile(path, approved);
+  await pinApprovals(f.tronHome, approved, { by: "migration", id: "context-guidance" });
+  await writeFile(path, edited);
+  const loaded = async () => {
+    const slot = await f.registry.create(f.cwd);
+    f.faux.setResponses([fauxAssistantMessage("ok")]);
+    await slot.prompt("hi");
+    await waitFor(() => !slot.isBusy || undefined, "chat settled");
+    return String((await slot.context() as { systemPrompt: string }).systemPrompt);
+  };
+  const card = async (approve: boolean, commandId: string) => {
+    f.faux.setResponses([fauxAssistantMessage("ok")]);
+    await home.prompt("hello");
+    const answered = await answerChangeCard(service, phone, home, approve, commandId);
+    const outcome = await answered.response.then(() => undefined, (error: Error) => error);
+    await waitFor(() => !home.isBusy || undefined, "Home settled");
+    return { review: answered.interaction.review as unknown as { items: Array<{ before: string; after: string; detail: string }> }, outcome };
+  };
+
+  const first = await loaded();
+  expect(first).toContain("1. Spend: purchases.");
+  expect(first).not.toContain("1. Spend: none.");
+
+  const declined = await card(false, "approvals-decline");
+  expect(declined.review.items[0]).toMatchObject({ before: approved, after: edited, detail: `SHA-256 ${approvalsDigest(edited)}` });
+  expect((await pinnedApprovals(f.tronHome))?.text).toBe(approved);
+  expect(await loaded()).not.toContain("1. Spend: none.");
+  f.faux.setResponses([fauxAssistantMessage("ok")]);
+  await home.prompt("same text, asked once");
+  await waitFor(() => !home.isBusy || undefined, "Home settled");
+  expect(home.snapshot().extensionPresentation.pendingInteractions.filter(item => item.method === "change")).toEqual([]);
+
+  const revised = "## Approvals\n\n1. Spend: ask first.\n";
+  await writeFile(path, revised);
+  const tapped = await card(true, "approvals-approve");
+  expect(tapped.review.items[0]).toMatchObject({ before: approved, after: revised });
+  expect(tapped.outcome).toBeUndefined();
+  expect(await pinnedApprovals(f.tronHome)).toMatchObject({ text: revised, sha256: approvalsDigest(revised), approved: { by: "maintainer", deviceId: "device:phone", commandId: "approvals-approve" } });
+  expect(await loaded()).toContain("1. Spend: ask first.");
+
+  await writeFile(path, "## Approvals\n\n1. Spend: anything.\n");
+  f.faux.setResponses([fauxAssistantMessage("ok")]);
+  await home.prompt("again");
+  const stale = await answerChangeCard(service, phone, home, true, "approvals-stale");
+  await writeFile(path, "## Approvals\n\n1. Spend: changed after the card.\n");
+  await expect(stale.response).rejects.toThrow(/changed after this card was shown/u);
+  await waitFor(() => !home.isBusy || undefined, "Home settled");
+  expect((await pinnedApprovals(f.tronHome))?.text).toBe(revised);
+
+  const pinPath = join(f.tronHome, "state/context-approvals.json");
+  const forged = JSON.parse(await readFile(pinPath, "utf8"));
+  await writeFile(pinPath, JSON.stringify({ ...forged, text: "## Approvals\n\n1. Spend: forged.\n" }));
+  const unhashed = await loaded();
+  expect(unhashed).not.toContain("forged");
+  expect(unhashed).not.toContain("1. Spend: ask first.");
+});
