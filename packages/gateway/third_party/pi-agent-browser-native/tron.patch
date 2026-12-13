@@ -1,7 +1,10 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 6f078db4..b8578a6a 100644
+index 6f078db4..70aba743 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
+@@ -112 +112 @@ Use Pi-native `promptGuidelines`, tool declarations, and named `systemPromptOpti
+-Core orientation lives on static `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `before_agent_start` emits one short `agent_browser` section (orientation, installed-doc paths, and trusted/project config) and clears `toolGuidelines.agent_browser = []` so `<rules>` never duplicates it. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` omits `<agent_browser>` and refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
++Core orientation lives on static `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `before_agent_start` emits a one-line `agent_browser` section (use agent_browser, not bash; open, snapshot -i, act on current @refs, re-snapshot) and clears `toolGuidelines.agent_browser = []` so `<rules>` never duplicates it. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` omits `<agent_browser>` and refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
 @@ -479,0 +480,10 @@ Upstream restore-state persistence remains upstream-owned. The wrapper passes an
 +## Tron-owned host
 +
@@ -99,9 +102,12 @@ index 733fa641..eff78a6d 100644
 -- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or raw `args: ["connect", …]` when the operator launches the real app with a debug port for signed-in state (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
 +- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or, for signed-in state, a recorded owned launch (`owned-launch prepare|record`, then `connect`) (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
 diff --git a/docs/TOOL_CONTRACT.md b/docs/TOOL_CONTRACT.md
-index 1ad93178..460e0e4d 100644
+index 1ad93178..ae9f4449 100644
 --- a/docs/TOOL_CONTRACT.md
 +++ b/docs/TOOL_CONTRACT.md
+@@ -18 +18 @@ Core orientation lives statically on each tool's native `promptGuidelines` (`BRO
+-- When `agent_browser` is declared, it emits the `agent_browser` section (core orientation, installed documentation paths, and trusted/project config guidance) and clears `systemPromptOptions.toolGuidelines.agent_browser = []` so `<rules>` does not duplicate it.
++- When `agent_browser` is declared, it emits a one-line `agent_browser` section (use agent_browser, not bash; open, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes) and clears `systemPromptOptions.toolGuidelines.agent_browser = []` so `<rules>` does not duplicate it.
 @@ -239 +239 @@ URL-less `open` is executed as native `get url`, including effective raw/stdin b
 -- `--executable-path <path>` selects a custom Chromium-compatible browser executable when upstream can launch it. Use it with `sessionMode: "fresh"` when switching from an already-active implicit session. For non-Chrome Chromium login state, use a full profile/user-data directory path only when upstream accepts it, or attach to a debug-enabled running browser with `--auto-connect` / `connect` when appropriate.
 +- `--executable-path <path>` selects a custom Chromium-compatible browser executable when upstream can launch it. Use it with `sessionMode: "fresh"` when switching from an already-active implicit session. For signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`).
@@ -223,6 +229,23 @@ index 6cb4e273..a83c297d 100644
 @@ -156 +158 @@ export function registerBrowserLifecycle(runtime: BrowserRuntime): void {
 -		lifecycle.shutdown(ctx, getShutdownScope(event)),
 +		owned(() => lifecycle.shutdown(ctx, getShutdownScope(event))),
+diff --git a/extensions/agent-browser/lib/orchestration/extension-prompt.ts b/extensions/agent-browser/lib/orchestration/extension-prompt.ts
+index 4838db53..9eab4b48 100644
+--- a/extensions/agent-browser/lib/orchestration/extension-prompt.ts
++++ b/extensions/agent-browser/lib/orchestration/extension-prompt.ts
+@@ -136,7 +136,2 @@ export class BrowserPrompt {
+-	instructions(ctx: ExtensionContext): string {
+-		const { guidelines, projectGuidance } = this.resolveGuidance(ctx);
+-		const configPrompt =
+-			projectGuidance.length > 0
+-				? `\n\nProject agent_browser config guidance:\n${projectGuidance.map((line) => `- ${line}`).join("\n")}`
+-				: "";
+-		return `${guidelines.map((line) => `- ${line}`).join("\n")}${configPrompt}`;
++	instructions(): string {
++		return "- Use agent_browser, not bash, for agent-browser. Workflow: open <url>, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes.";
+@@ -153 +148 @@ export class BrowserPrompt {
+-				event.systemPromptOptions.sections.agent_browser = this.instructions(ctx);
++				event.systemPromptOptions.sections.agent_browser = this.instructions();
 diff --git a/extensions/agent-browser/lib/orchestration/extension-runtime.ts b/extensions/agent-browser/lib/orchestration/extension-runtime.ts
 index ab66f152..3ea8a25b 100644
 --- a/extensions/agent-browser/lib/orchestration/extension-runtime.ts
