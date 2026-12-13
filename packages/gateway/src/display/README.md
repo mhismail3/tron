@@ -160,5 +160,7 @@ Canonical-branch cases: `runtime-registry-operations.integration.test.ts`.
 
 ## Not here
 
+- How to present results and drive native apps: the global `display-and-computer` skill in
+  `~/.tron/context/skills`. Tool guidelines keep only its pointer and the safety lines.
 - HTTP admission and leases' credential cut: [protocol](../transport/protocol.md).
 - Uploads, blobs and exports: [uploads](../machine/uploads.md).
