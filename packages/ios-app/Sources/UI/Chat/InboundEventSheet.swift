@@ -13,7 +13,7 @@ struct InboundEventSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                ToolViewBody(view: view, accent: accent)
+                content
                     .tronSheetContentInsets()
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -43,14 +43,19 @@ struct InboundEventSheet: View {
         }
     }
 
-    private var view: ToolView {
-        if let view = item.view { return view }
-        var body: [ToolViewBlock] = []
-        if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
-            body.append(.keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }))
+    @ViewBuilder private var content: some View {
+        if let view = item.view {
+            ToolViewBody(view: view, accent: accent)
+        } else {
+            VStack(alignment: .leading, spacing: 18) {
+                if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
+                    ToolViewBlockView(block: .keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }), accent: accent)
+                }
+                TronMarkdownView(text: messageBody.isEmpty ? "No text content" : messageBody, streaming: false)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        body.append(.markdown(title: nil, text: messageBody.isEmpty ? "No text content" : messageBody))
-        return ToolView(schema: .tronToolviewV1, source: .inferred, body: body)
     }
 
     private var technicalMetadata: [TronTechnicalMetadataItem] {

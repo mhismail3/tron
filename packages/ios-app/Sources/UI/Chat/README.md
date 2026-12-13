@@ -14,8 +14,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Apps, Tools or
   Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer. A tool or report row's
   long-press menu and the viewer's top-leading ⋯ menu (`TronDocumentSheet` `menuActions`) offer Open in Safari and
-  Pin/Unpin to Dashboard, the viewer's also Share, which downloads the page to a title-named `.html` file and shares
-  that file, since the tailnet URL works only on the tailnet. Apps are native screens, not pages, and do not pin).
+  Pin/Unpin to Dashboard, the viewer's also Share, which shares the page's tailnet URL. Apps are native screens, not pages, and do not pin).
   `ArtifactPins` keeps pins on this iPhone (`UserDefaults` `dashboard.artifactPins.v1`), per server and URL path, in
   pin order; each `artifacts.list` read, and the dashboard's on connect and foreground, refreshes their titles and drops
   any the Mac no longer lists (the list holds each kind's newest 500, so an older pin past that is dropped too). A page's microphone request
@@ -177,7 +176,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   iPhone events, **Automation · name**, wait releases and unavailable
   models each have their own pill; the pending count is a footnote. `InboundEventSheet` draws the
   row's Gateway view (`inbound.<kind>` template) through `ToolViewBody`; a row without one shows its
-  message. Every sheet hides the attribution line
+  message as text directly on the sheet. Every sheet hides the attribution line
   and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
   the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
