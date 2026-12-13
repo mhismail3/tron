@@ -32,7 +32,7 @@ DAY = 86400
 SCRATCH, SCRATCH_DAYS = ".scratch", 7
 EVIDENCE, EVIDENCE_DAYS = "test-results", 14
 IDLE_DAYS, BRANCH_IDLE_DAYS, STALE_DAYS = 3, 14, 30
-ARCHIVE = "tidy-archive"
+ARCHIVE, KEEP_BUNDLES = "tidy-archive", 4
 REGENERABLE = {
     SCRATCH, EVIDENCE, ".ci-tools", "packages/gateway/node_modules", "packages/gateway/dist",
     "packages/push-relay/node_modules", "packages/push-relay/dist", "packages/push-relay/dist-sandbox",
@@ -315,27 +315,49 @@ def report(prune: bool) -> dict:
     return out
 
 
+def on_main(sha: str) -> bool:
+    return subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"],
+                          capture_output=True).returncode == 0
+
+
+def prune_bundles(out: dict, archive: Path) -> None:
+    """Delete tidy's bundles older than the newest KEEP_BUNDLES once every branch they hold is on origin/main."""
+    for bundle in sorted(archive.glob("????????-??????.bundle"))[:-KEEP_BUNDLES]:
+        heads = git("bundle", "list-heads", str(bundle), check=False).split()[::2]
+        if heads and all(on_main(sha) for sha in heads):
+            bundle.unlink()
+            out["pruned"].append(f"{bundle} (all {len(heads)} branch(es) are on origin/main)")
+
+
 def prune_branches(out: dict) -> None:
-    """Bundle, then delete, local and origin branches main has and those idle over STALE_DAYS."""
+    """Bundle the work main lacks, then delete, local and origin branches main has and those idle over STALE_DAYS."""
     checked_out = {str(w.get("branch", "")).removeprefix("refs/heads/") for w in worktrees()}
     doomed = [b for b in out["branches"] if (b["merged"] or b["idleDays"] > STALE_DAYS)
               and (b["remote"] or b["branch"] not in checked_out)]
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    archive = common / ARCHIVE
+    if archive.is_dir():
+        prune_bundles(out, archive)
     if not doomed:
         return
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
-    bundle = common / ARCHIVE / f"{time.strftime('%Y%m%d-%H%M%S')}.bundle"
-    bundle.parent.mkdir(exist_ok=True)
-    made = subprocess.run(["git", "-C", str(ROOT), "bundle", "create", str(bundle), *[b["ref"] for b in doomed]],
-                          capture_output=True, text=True)
-    if made.returncode:
-        out["notes"].append(f"kept {len(doomed)} branch(es): could not bundle them: {made.stderr.strip()}")
-        return
+    bundle = archive / f"{time.strftime('%Y%m%d-%H%M%S')}.bundle"
+    for b in doomed:
+        b["restore"] = "" if on_main(b["sha"]) else f"git fetch {bundle} {b['ref']}"
+    bundled = [b["ref"] for b in doomed if b["restore"]]
+    if bundled:
+        archive.mkdir(exist_ok=True)
+        made = subprocess.run(["git", "-C", str(ROOT), "bundle", "create", str(bundle), *bundled, "^refs/remotes/origin/main"],
+                              capture_output=True, text=True)
+        if made.returncode:
+            out["notes"].append(f"kept {len(doomed)} branch(es): could not bundle them: {made.stderr.strip()}")
+            return
     gone = set()
     for b in doomed:
         if not b["remote"] and subprocess.run(["git", "-C", str(ROOT), "update-ref", "-d", b["ref"], b["sha"]],
                                               capture_output=True).returncode == 0:
             gone.add(b["ref"])
-            out["pruned"].append(f"branch {b['branch']} (restore: git fetch {bundle} {b['ref']}:{b['ref']})")
+            restore = f"{b['restore']}:{b['ref']}" if b["restore"] else f"git update-ref {b['ref']} {b['sha']}"
+            out["pruned"].append(f"branch {b['branch']} (restore: {restore})")
     remote = [b for b in doomed if b["remote"]]
     if remote:
         pushed = subprocess.run(["git", "-C", str(ROOT), "push", "--porcelain", "origin",
@@ -346,7 +368,7 @@ def prune_branches(out: dict) -> None:
         for b in remote:
             if b["branch"] in deleted:
                 gone.add(b["ref"])
-                out["pruned"].append(f"branch origin/{b['branch']} (restore: git fetch {bundle} {b['ref']} && "
+                out["pruned"].append(f"branch origin/{b['branch']} (restore: {b['restore'] + ' && ' if b['restore'] else ''}"
                                      f"git push origin {b['sha']}:refs/heads/{b['branch']})")
             else:
                 out["notes"].append(f"could not delete origin/{b['branch']}: {pushed.stderr.strip() or 'push refused'}")

@@ -13,7 +13,8 @@ and `tools/ownership/*.py`, and runs the command as a worker would:
 3. `--prune` removes only expired scratch/evidence, bytecode, branches merged into
    origin/main (not merely into a local, unpushed main) or patch-equivalent to it, locally and on origin,
    that no worktree has checked out (printing the restore command), unmerged branches idle over 30 days
-   once they are bundled (the bundle restores them), and merged
+   once they are bundled (the bundle restores them; branches on origin/main are not bundled), tidy's own
+   bundles older than the newest four whose every branch is on origin/main, and merged
    worktrees with no local files, no process inside, no HEAD activity for 3 days and no unexpired
    test-results/ evidence the primary checkout lacks (that one is kept and the copy command named).
    Unmerged work, ignored local files such as `.env.local`, a live process, recent
@@ -287,6 +288,11 @@ class PruneTests(TidyCase):
 
     def test_prune_removes_only_what_main_already_has(self) -> None:
         f = self.f
+        archive = f.repo / ".git/tidy-archive"
+        archive.mkdir()
+        old = [archive / f"20200101-00000{i}.bundle" for i in range(6)] + [archive / "backup-x.bundle"]
+        for path in old:
+            f.git(f.repo, "bundle", "create", str(path), "wip" if path.name == "20200101-000001.bundle" else "done")
         result = f.tidy("--prune")
         out = result.stdout + result.stderr
         self.assertFalse(self.idle.exists(), out)
@@ -304,11 +310,17 @@ class PruneTests(TidyCase):
         for gone in ("picked", "stale"):
             self.assertNotIn(gone, branches)
         self.assertEqual(f.git(f.origin, "branch", "--format=%(refname:short)").splitlines(), ["main", "wip"])
-        self.assertIn(f"refs/remotes/origin/done && git push origin {self.done}:refs/heads/done)", out)
+        self.assertIn(f"tidy: pruned branch origin/done (restore: git push origin {self.done}:refs/heads/done)", out)
         self.assertIn("tidy: branch local-only ", out)
-        bundles = list((f.repo / ".git/tidy-archive").glob("*.bundle"))
+        self.assertIn(f"tidy: pruned {old[0]} (all 1 branch(es) are on origin/main)", out)
+        self.assertEqual(sorted(p for p in archive.glob("*.bundle") if p in old), old[1:])
+        bundles = [p for p in archive.glob("*.bundle") if p not in old]
         self.assertEqual(len(bundles), 1, out)
-        for name, sha in (("done", self.done), ("picked", self.picked), ("stale", self.stale)):
+        self.assertEqual(sorted(f.git(f.repo, "bundle", "list-heads", str(bundles[0])).split()[1::2]),
+                         ["refs/heads/picked", "refs/heads/stale", "refs/remotes/origin/picked", "refs/remotes/origin/stale"])
+        self.assertIn(f"tidy: pruned branch done (restore: git update-ref refs/heads/done {self.done})", out)
+        f.git(f.repo, "update-ref", "refs/heads/done", self.done)
+        for name, sha in (("picked", self.picked), ("stale", self.stale)):
             self.assertIn(f"tidy: pruned branch {name} (restore: git fetch {bundles[0]} refs/heads/{name}:refs/heads/{name})", out)
             f.git(f.repo, "fetch", "-q", str(bundles[0]), f"refs/heads/{name}:refs/heads/{name}")
             self.assertEqual(f.git(f.repo, "rev-parse", name), sha)

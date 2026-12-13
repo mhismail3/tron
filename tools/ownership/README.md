@@ -161,7 +161,10 @@ byte for byte while that folder is unexpired (such a worktree is kept, counted a
 prunes no worktree. It fetches `origin` first and then deletes, locally and on `origin`
 (with an expected-SHA lease), every branch no worktree has checked out whose every commit is on
 `origin/main` or patch-equivalent to one there, and every other branch idle over 30 days, after writing
-them all to one bundle in `<git-common-dir>/tidy-archive/`; each deletion prints its restore command.
+those whose tip is not on `origin/main` to one bundle of only the commits main lacks in
+`<git-common-dir>/tidy-archive/`; each deletion prints its restore command (a branch on main restores
+with `git update-ref`). It then deletes its own dated bundles older than the newest four whose every
+branch tip is on `origin/main`, printing each; other files in the archive stay.
 Deleting an origin branch closes a pull request whose head it is. Worktrees count as merged by the same rule.
 Unmerged branches younger than that, residue and orphan directories are only reported, so the weekly run
 leaves every branch merged, deleted, or under 30 days old. Other stores keep their owners: `scripts/tron-ios-test prune` owns

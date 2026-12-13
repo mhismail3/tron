@@ -133,7 +133,7 @@ class GatewayTestOrphanReaping(unittest.TestCase):
 
 
 class ChromeForTestingProvisioning(unittest.TestCase):
-    def provision(self, binaries: int) -> tuple[subprocess.CompletedProcess, Path]:
+    def provision(self, binaries: int, others: tuple = ()) -> tuple[subprocess.CompletedProcess, Path]:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name).resolve()
@@ -148,6 +148,13 @@ class ChromeForTestingProvisioning(unittest.TestCase):
             f"for (let i = 0; i < {binaries}; i++) {{ const d = `.agent-browser/browsers/chrome-${{i}}/Google Chrome for Testing.app/Contents/MacOS`;"
             " fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(`${d}/Google Chrome for Testing`, ''); }\n")
         commit_fixture(base)
+        for version, days in others:
+            other = base / ".git/verify/fixtures" / f"chrome-for-testing-agent-browser-{version}"
+            other.mkdir(parents=True)
+            if days is not None:
+                (other / ".tron-provisioned").write_text("chrome")
+                stamp = time.time() - days * 86400
+                os.utime(other / ".tron-provisioned", (stamp, stamp))
         node = subprocess.check_output([str(ROOT / "scripts/tron-node")], text=True).strip()
         result = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(verify)!r}); import gateway; "
                                  f"print(gateway.provision_chrome_for_testing({node!r}))"],
@@ -161,12 +168,15 @@ class ChromeForTestingProvisioning(unittest.TestCase):
             self.assertIn(f"produced {count} Chrome for Testing binaries", result.stderr)
             self.assertEqual(sorted(path.name for path in fixtures.iterdir()), ["chrome-for-testing.lock"])
 
-    def test_one_binary_is_published(self) -> None:
-        result, fixtures = self.provision(1)
+    def test_one_binary_is_published_and_versions_unused_for_a_week_are_removed(self) -> None:
+        result, fixtures = self.provision(1, (("0.0.1-unstamped", None), ("0.0.2-idle", 8), ("0.0.3-in-use", 6)))
         self.assertEqual(result.returncode, 0, result.stderr)
         binary = Path(result.stdout.strip())
         self.assertTrue(binary.is_file())
         self.assertEqual(binary.relative_to(fixtures).parts[0], "chrome-for-testing-agent-browser-0.0.0-fixture")
+        self.assertEqual(sorted(path.name for path in fixtures.iterdir()), [
+            "chrome-for-testing-agent-browser-0.0.0-fixture", "chrome-for-testing-agent-browser-0.0.3-in-use",
+            "chrome-for-testing.lock"])
 
 
 if __name__ == "__main__":

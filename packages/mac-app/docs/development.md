@@ -262,8 +262,11 @@ scripts/tron mac replace --status --follow
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,
   `failed-*`): those are superseded, because rollback restores only this operation's set and a
   snapshot is never restored over newer data. Other entries in an operation directory (a
-  migration's archive) stay until the maintainer retires them. A path it cannot delete is
-  named in `journal.log`; it never rolls back a verified install.
+  migration's archive) stay until the maintainer retires them. After any succeeded replacement it
+  also deletes the `files/` of each `~/.tron/state/migrations/<id>/` backup whose migration the
+  installed `startup-migrations.json` no longer lists, keeping its `manifest.json` so the migration
+  never reruns: a migration's backup retires with its code. Each deletion and each path it cannot
+  delete is named in `journal.log`; it never rolls back a verified install.
 - E2E: `python3 scripts/test-tron-mac-replace.py` (fixture app and job, never Stable;
   `--rpc-only` (includes the drain-blocker runner), `--launch-services-only`, `--quit-only`,
   `--checkout-only`, `--retention-only`, `--snapshot-only`, `--helpers-only`, `--locked-use-only` for single boundaries; artifacts under

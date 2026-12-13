@@ -57,6 +57,8 @@ over `security -i` stdin before the lane; another ssh session unlocks it the sam
 
 Everything else is proof an agent runs when it chooses, never admission:
 `scripts/tron test gateway <files>` (isolated HOME/TMPDIR under `/tmp`, scratch processes reaped,
-Chrome for Testing provisioned once per clone when a run names no test file or a browser journey), `scripts/tron test mac`,
+Chrome for Testing provisioned once per clone when a run names no test file or a browser journey, into
+`<git-common-dir>/verify/fixtures/chrome-for-testing-agent-browser-<version>/`; each use stamps it, and
+another version unused for 7 days is deleted then), `scripts/tron test mac`,
 `scripts/tron test ios` and `scripts/ios-gateway-e2e-test` (simulator journeys), and
 `scripts/tron determinism` / `scripts/tron context audit`. See the [oracle policy](test-oracles.md).

@@ -29,7 +29,12 @@ def provision_chrome_for_testing(node: str) -> Path:
     stamp = target / '.tron-provisioned'
     with open(fixtures / 'chrome-for-testing.lock', 'a+') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        for other in fixtures.glob('chrome-for-testing-agent-browser-*'):
+            used = other / '.tron-provisioned'
+            if other != target and (not used.is_file() or time.time() - used.stat().st_mtime > 7 * 86400):
+                shutil.rmtree(other, ignore_errors=True)
         if stamp.is_file() and (target / stamp.read_text()).is_file():
+            stamp.touch()
             return target / stamp.read_text()
         print(f'gateway tests: provisioning Chrome for Testing with the pinned agent-browser {version} installer into {target}',
               file=sys.stderr, flush=True)
