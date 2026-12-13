@@ -562,7 +562,7 @@ struct SessionShellView: View {
                 Section {
                     ForEach(pinned) { pinnedArtifactRow($0, profileID: profileID) }
                 } header: {
-                    dashboardSectionHeader("Pinned")
+                    dashboardSectionHeader("Pinned Artifacts")
                 }
             }
             homeSections(filtered)
