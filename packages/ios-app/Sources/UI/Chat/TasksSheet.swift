@@ -408,7 +408,7 @@ struct TaskTextSheet: View {
                     } else if kind == .report {
                         TronMarkdownView(text: text, streaming: false).textSelection(.enabled)
                     } else {
-                        Text(text).font(TronTypography.codeContent).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
+                        Text(text).font(TronTypography.codeJSON).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
                     }
                     if let error = store.error {
                         TronSettingsNotice(message: error, retry: { advance(store.failed ?? .reset) })

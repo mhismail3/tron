@@ -248,10 +248,13 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Every `TronSettingsRow` and `TronListRow` subtitle uses
   `TronTypography.subheadline` (13 pt, smaller than the title), with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
   multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
-  Message attribution tags are unchanged. History Entry metadata
-  labels share the title’s leading edge past its icon; values stay trailing-aligned. Its metadata,
-  Actions and Content flow together in one sheet scroll view. Content uses the Skill detail body and
-  natural-height surface, never an independently scrolling reader or a sheet-height frame.
+  Message attribution tags are unchanged. History Entry heads with
+  pills, as a Session History row: Current or Other branch, the kind, the time, the mono `#entry` id,
+  then branches and bookmark. Actions are `TronSettingsRow`s in one settings group, as TaskSheet's
+  Output and Control. Metadata, Actions and Content flow together in one sheet scroll view. Content
+  is Markdown for a prompt or response and `TronTypography.codeJSON` text otherwise (the code size
+  `TaskTextSheet`'s transcript also uses), on a natural-height surface, never an independently
+  scrolling reader or a sheet-height frame.
   Detail sheets put
   Summary before the message, show tool JSON/output in the shared code block, and expose canonical
   transcript plus shared technical metadata. Captions use `settingsRowSubtext` across surfaces.

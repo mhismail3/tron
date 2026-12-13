@@ -494,77 +494,65 @@ struct HistoryEntryDetailsSheet: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: row.icon.0).foregroundStyle(row.icon.1).frame(width: 22)
-                Text(row.kindLabel).font(TronTypography.headline).foregroundStyle(Color.tronPrimary)
-                Spacer(minLength: 8)
-                if let status = row.content(current: current).status { TronListStatusPill(status: status) }
-            }
-            detailLine("Time", row.fullTimestamp)
-            detailLine("Entry", node.id, mono: true)
-            if node.childCount > 1 { detailLine("Branches", "\(node.childCount) from here") }
+        ToolChipFlowLayout(spacing: 6) {
+            if let status = row.content(current: current).status { TronListStatusPill(status: status) }
+            TronListTagPill(tag: TronListTag(text: row.kindLabel))
+            TronListTagPill(tag: TronListTag(text: row.fullTimestamp))
+            TronListTagPill(tag: TronListTag(text: "#\(node.id)", mono: true))
+            if node.childCount > 1 { TronListTagPill(tag: TronListTag(text: "\(node.childCount) branches")) }
             if let bookmark = node.label { TronListTagPill(tag: TronListTag(text: "Bookmarked · \(bookmark)")) }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .accessibilityElement(children: .combine)
     }
 
-    private func detailLine(_ name: String, _ value: String, mono: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(name).foregroundStyle(Color.tronPrimary)
-            Spacer(minLength: 12)
-            Text(value).font(mono ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.bodySM)
-                .foregroundStyle(Color.tronPrimary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-        }
-        .font(TronTypography.bodySM)
-        .padding(.leading, 22 + 8)
-    }
-
-    private struct ActionRow: Identifiable { let id: String; let icon: String; let tone: Color; let title: String; let detail: String; let run: () -> Void }
-
     private var actionGroup: some View {
         let actions = actions
-        var rows: [ActionRow] = []
-        if let title = actions.navigationTitle {
-            rows.append(ActionRow(id: "navigate", icon: "arrow.turn.down.right", tone: .tronAccent, title: title,
-                                  detail: SessionHistoryPolicy.navigationDetail(for: node), run: actions.navigate))
-        }
-        rows.append(ActionRow(id: "fork", icon: "arrow.triangle.branch", tone: .tronPurple, title: "Fork New Session",
-                              detail: "Start a separate session with history up to this entry", run: actions.fork))
-        if let title = actions.bookmarkTitle {
-            rows.append(ActionRow(id: "bookmark", icon: "bookmark", tone: .tronAmber, title: title,
-                                  detail: node.label.map { "Rename or remove “\($0)”" } ?? "Label this entry to find it again", run: actions.bookmark))
-        }
-        rows.append(ActionRow(id: "copy", icon: "doc.on.doc", tone: .tronAccent, title: "Copy Text", detail: "The entry's full text", run: actions.copy))
         return VStack(alignment: .leading, spacing: 7) {
-            Text("Actions").tronSectionHeading().foregroundStyle(Color.tronPrimary).padding(.horizontal, 4)
-            TronListGroup(rows, hasLeading: true, identifier: "history-entry-actions") { action in
-                TronListButton(TronListRowContent(leading: .icon(action.icon, action.tone), title: action.title, subtext: action.detail),
-                               identifier: "history-entry-action-\(action.id)", action: action.run)
-                    .disabled(!readable)
+            TronSettingsGroup("Actions") {
+                VStack(spacing: 0) {
+                    if let title = actions.navigationTitle {
+                        actionRow("navigate", icon: "arrow.turn.down.right", title: title,
+                                  detail: SessionHistoryPolicy.navigationDetail(for: node), run: actions.navigate)
+                        TronSettingsDivider()
+                    }
+                    actionRow("fork", icon: "arrow.triangle.branch", title: "Fork New Session",
+                              detail: "Start a separate session with history up to this entry", run: actions.fork)
+                    if let title = actions.bookmarkTitle {
+                        TronSettingsDivider()
+                        actionRow("bookmark", icon: "bookmark", title: title,
+                                  detail: node.label.map { "Rename or remove “\($0)”" } ?? "Label this entry to find it again", run: actions.bookmark)
+                    }
+                    TronSettingsDivider()
+                    actionRow("copy", icon: "doc.on.doc", title: "Copy Text", detail: "The entry's full text", run: actions.copy)
+                }
+                .disabled(!readable)
             }
             TronSettingsCaption("Long-press the entry in Session History for the same actions.").containerValue(\.tronSettingsSection, false)
         }
     }
 
+    private func actionRow(_ id: String, icon: String, title: String, detail: String, run: @escaping () -> Void) -> some View {
+        Button(action: run) { TronSettingsRow(icon: icon, title: title, subtitle: detail) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("history-entry-action-\(id)")
+    }
+
     @ViewBuilder private var content: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text("Content").tronSectionHeading().foregroundStyle(Color.tronPrimary)
-                Spacer()
-                if let page = store.page { Text("\(page.totalCharacters.formatted()) characters").font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary) }
-            }
-            .padding(.horizontal, 4)
+        TronSettingsGroup("Content", trailingDetail: store.page.map { "\($0.totalCharacters.formatted()) characters" }, surfaceStyle: .uncontained) {
             if let page = store.page, readable {
-                ComposerResourceContentBody(preview: .init(text: page.text, isTruncated: false),
-                                            source: node.role == .user || node.role == .assistant ? .skill : .extension)
-                    .id(page.offset)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(cornerRadius: 16)
+                Group {
+                    if node.role == .user || node.role == .assistant {
+                        TronMarkdownView(text: page.text, streaming: false)
+                    } else {
+                        Text(page.text).font(TronTypography.codeJSON).foregroundStyle(Color.tronPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .textSelection(.enabled)
+                .id(page.offset)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tronScrollSurface(cornerRadius: 16)
                 if page.previousOffset != nil || page.nextOffset != nil {
                     HStack {
                         if let previous = page.previousOffset { Button("Previous part") { offset = previous } }

@@ -55,9 +55,6 @@ enum TronListMetrics {
     static let cornerRadius: CGFloat = 16
     static let sectionGap: CGFloat = 18
     static let headerGap: CGFloat = 8
-    static func dividerInset(hasLeading: Bool) -> CGFloat {
-        hasLeading ? horizontalPadding + leadingWidth + slotGap : horizontalPadding
-    }
 }
 
 struct TronListRow: View {
@@ -224,31 +221,6 @@ struct TronListTagPill: View {
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.tronPrimary.opacity(0.06)))
             .fixedSize()
-    }
-}
-
-struct TronListGroup<Row: Identifiable, RowView: View>: View {
-    let rows: [Row]
-    var hasLeading = false
-    var identifier: String?
-    @ViewBuilder let row: (Row) -> RowView
-
-    init(_ rows: [Row], hasLeading: Bool = false, identifier: String? = nil, @ViewBuilder row: @escaping (Row) -> RowView) {
-        self.rows = rows; self.hasLeading = hasLeading; self.identifier = identifier; self.row = row
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { TronListDivider(inset: TronListMetrics.dividerInset(hasLeading: hasLeading)) }
-                row(item)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
-        .clipShape(RoundedRectangle(cornerRadius: TronListMetrics.cornerRadius, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier ?? "")
     }
 }
 
