@@ -181,6 +181,11 @@ struct CameraCaptureSheet: View {
 
     private var showingPreview: Bool { cameraModel.phase == .captured }
 
+    private var feedAspect: CGFloat {
+        guard let size = cameraModel.capturedImage?.size, size.width > 0 else { return CameraControlMetrics.feedAspect }
+        return size.height / size.width
+    }
+
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .bottom) {
@@ -189,6 +194,7 @@ struct CameraCaptureSheet: View {
                     .padding(.bottom, CameraControlMetrics.bottomPadding + proxy.safeAreaInsets.bottom)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+            .tronSheetFitHeight(proxy.size.width * feedAspect)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay { cameraStatus }
@@ -392,6 +398,7 @@ private enum CameraControlMetrics {
     static let confirmationIconFontSize: CGFloat = TronTypography.sizeLargeTitle
     static let controlAnimation = ChatMotion.cameraControl
     static let stillBlurRadius: CGFloat = 24
+    static let feedAspect: CGFloat = 4 / 3
 
     static func feedAnimation(reduceMotion: Bool) -> Animation {
         reduceMotion ? .linear(duration: 0.12) : controlAnimation

@@ -141,7 +141,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   selection does not cross them (#1112). Camera, photo and file attachments stage locally (10 items, 25 MiB);
   `CameraModel` drives one `AVCaptureSession` (#937), created lazily on first use because SwiftUI
   may construct and discard the sheet model every render; on a camera switch the first-frame
-  detector is armed before the session commit. The context ring opens Manage Session.
+  detector is armed before the session commit. The camera sheet fits its content at full width: the
+  live feed at the `.photo` preset's 3:4 and a captured photo at its own aspect, controls overlaid;
+  a photo taller than the screen allows stays full height. The context ring opens Manage Session.
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
   run tint follows only the latest invocation's error: canonical transcript group order, then finalized
