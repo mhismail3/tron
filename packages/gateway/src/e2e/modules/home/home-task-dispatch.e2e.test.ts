@@ -2813,25 +2813,40 @@ describe("Session child tasks", () => {
     expect(wakes(coldParent, "cut-wake")).toBe(1);
   });
 
-  it("interrupts a running child at restart, wakes its parent with the resume IDs, and resumes it in place", async () => {
+  it("interrupts a running child at restart, wakes its parent with the resume IDs, and resumes it in place; a settled worker parent's child reaches Home", async () => {
     const f = await fixture();
     const { parent, tasks } = await children(f);
     await persisted(f, parent);
-    let started = false;
-    f.faux.setResponses([(_context, options) => new Promise((_resolve, reject) => {
-      started = true;
-      options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true });
-    })]);
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    f.faux.setResponses([fauxAssistantMessage("Home started")]);
+    await home.prompt("Start Home"); await waitFor(() => !home.isBusy && home.snapshot().configurationBlocker === null, "Home persisted");
+    await homeOwnerOf(f.registry).pauseMemory();
+    let started = 0, step = 0, workerSession = "";
+    const respond: FauxResponseFactory = (context, options) => {
+      if (JSON.stringify(context.messages).includes("from: worker; kind: brief")) {
+        return new Promise((_resolve, reject) => { started++; options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
+      }
+      return step++ === 0 ? fauxAssistantMessage([fauxToolCall("child", { action: "start", taskId: "wc-1", intent: "Worker's long work", tools: "read-only", wake: true }, { id: "start-wc" })], { stopReason: "toolUse" })
+        : fauxAssistantMessage("Waiting for my child.");
+    };
+    f.faux.setResponses(Array.from({ length: 4 }, () => respond));
     const update = TaskStore.prototype.update;
     vi.spyOn(TaskStore.prototype, "update").mockImplementation(async function(this: TaskStore<any>, taskId, change) {
-      if (this.parentSessionId === parent.id && change((await this.read(taskId))!).lifecycle === "terminal") throw new Error("frozen before terminal publication");
+      if ((this.parentSessionId === parent.id || this.parentSessionId === workerSession || (this.parentSessionId === undefined && taskId === "worker-parent"))
+        && change((await this.read(taskId))!).lifecycle === "terminal") throw new Error("frozen before terminal publication");
       return update.call(this, taskId, change);
     });
     const run = await tasks.start(parent.id, { taskId: "cut-1", intent: "Long work", tools: "read-only", wake: true });
-    await waitFor(() => started, "child running");
+    const workerRun = await dispatch(f, "worker-parent");
+    workerSession = workerRun.sessionId;
+    const worker = await f.registry.acquire(workerSession);
+    await waitFor(() => started === 2 && step === 2 && worker.ownedTurns.waitingTask !== undefined, "both children running, the worker parked on its own");
     await f.registry.administrativeWorkRegistry.requestCancellation();
     await parent.abort().catch(() => {});
+    await worker.abort().catch(() => {});
     expect(await childRecord(f, f.registry, parent.id, "cut-1")).toMatchObject({ lifecycle: "active", stopIntent: null });
+    expect(await childRecord(f, f.registry, workerSession, "wc-1")).toMatchObject({ lifecycle: "active", stopIntent: null });
     await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
     vi.restoreAllMocks();
     f.faux.setResponses([fauxAssistantMessage("parent saw the interruption"), fauxAssistantMessage("resumed answer")]);
@@ -2841,7 +2856,7 @@ describe("Session child tasks", () => {
     let refusedClaim = false;
     const updateWake = TaskStore.prototype.updateWake;
     vi.spyOn(TaskStore.prototype, "updateWake").mockImplementation(async function(this: TaskStore<any>, taskId, change, eventId) {
-      if (!refusedClaim && change(structuredClone((await this.read(taskId))!.wake!)).state === "claimed") { refusedClaim = true; throw new Error("claim refused once"); }
+      if (!refusedClaim && this.parentSessionId === parent.id && change(structuredClone((await this.read(taskId))!.wake!)).state === "claimed") { refusedClaim = true; throw new Error("claim refused once"); }
       return updateWake.call(this, taskId, change, eventId);
     });
     await recovered.recover();
@@ -2859,6 +2874,15 @@ describe("Session child tasks", () => {
       terminalEvidence: { outcome: "final", reason: "last-message" } } });
     expect(wakes(coldParent, "cut-1")).toBe(1);
     expect(wakes(coldParent, "cut-1.resume-1")).toBe(0);
+    const orphan = await childRecord(f, cold, workerSession, "wc-1");
+    expect(orphan).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "unknown", reason: "cold-no-report" }, wake: { state: "pending" } });
+    expect(wakes(await cold.acquire(workerSession), "wc-1")).toBe(0);
+    let homeRequest = "";
+    f.faux.setResponses([context => { homeRequest = JSON.stringify(context.messages); return fauxAssistantMessage("Home saw the orphaned child"); }]);
+    await releaseHome(cold);
+    await waitFor(async () => (await homeOwnerOf(cold).taskResult("worker-parent")).wake?.state === "acknowledged", "Home read the worker's task result");
+    expect(homeRequest).toContain(`wc-1 (unknown: cold-no-report; child session ${orphan!.sessionId})`);
+    expect(homeRequest).toContain("child resume");
   });
 
   it("gives an ordinary session the child tool and no subagent tool; a blocking start returns the child's last message to the model", async () => {

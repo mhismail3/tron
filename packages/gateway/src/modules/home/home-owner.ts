@@ -2,7 +2,7 @@ import type { TaskWorkerControl, TaskControlRefusalReason } from "../../kernel/d
 import type { InputEnvelope, InputDelivery, InputTrigger, InputMessage, InputTriggerInbox } from "../../kernel/host/input-admission.js";
 import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
-import { isWakeEvidence, WakeInboxOwner, type HomeWakeDiagnostic, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
+import { isWakeEvidence, WakeInboxOwner, type WakeInboxOptions, type HomeWakeDiagnostic, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
 import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { historyEvent, type HistoryStore } from "../../history/history-store.js";
@@ -107,6 +107,7 @@ export interface HomeOwnerOptions {
   decisionWaitChanged?: (decisionId: string) => void;
   delivery?: HomeDelivery;
   history?: () => HistoryStore | undefined;
+  unreadChildren?: WakeInboxOptions["unreadChildren"];
 }
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
@@ -163,6 +164,7 @@ export class HomeOwner {
       ...(options.machineId ? { machineId: options.machineId } : {}),
       ...(options.taskDiagnostic ? { diagnostic: options.taskDiagnostic } : {}),
       result: taskId => this.immutableTaskReport(taskId),
+      ...(options.unreadChildren ? { unreadChildren: options.unreadChildren } : {}),
       evidence: scope => this.inboxEvidence(scope),
       wakeAvailable: homeId => this.wakeAvailable(homeId),
       wake: () => this.requestWake(),
