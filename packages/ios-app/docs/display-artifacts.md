@@ -75,7 +75,9 @@ failure says “The photo could not be loaded for preview”; it does not claim 
 `AttachmentImagePreviewSheet` is the one photo viewer: a fixed toolbar whose title reads
 “Evidence 2 of 3” when the pages share a title and “Screen 2 · 2 of 3” when they differ, and a horizontal pager of zoomable pages, a single photo being the one-page case. Each page is
 inset by a thin uniform margin and keeps the photo radius above the page-dot strip at the sheet's bottom;
-a single photo keeps the strip's space without dots, so it starts at the same frame; zooming stays
+a single photo keeps the strip's space without dots, so it starts at the same frame. The sheet fits
+its tallest known page (a local image or a remote page's thumbnail) at full width, so swiping never
+resizes it, and stays full height when no page's size is known or the photo is taller than the screen allows; zooming stays
 inside that page, hides the page dots and disables paging. Only the selected page holds a
 full-resolution image. A prompt's image attachments page together, and so do consecutive
 transcript rows whose display results are all completed images; decision evidence pages through
