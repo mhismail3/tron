@@ -50,8 +50,14 @@ change a running chat. Only committed text reaches a pinned session; uncommitted
 this process read at the same commit, otherwise it refuses. A session without the entry (older sessions, no repository)
 reads the files on disk. Home resolves
 HEAD once per activation, reads `home/rules.md` at it and names it in its turn frame as `Context: <sha12>.`; its core text
-still reads from disk. `AGENTS.md`, skills and prompts still
-load from disk through Pi's loaders.
+still reads from disk.
+
+The latest pin supplies the global `AGENTS.md`, skills and prompts linked into `agent/` by the guidance migration.
+`context-checkout.ts` extracts only those tracked resources (regular files) into a read-only
+`cache/context-pins/<sha>` shared by live runtimes. The last release removes it; first use sweeps crash leftovers.
+Pi discovers the pinned paths before resolving collisions, so a skill body and its relative references come from
+the same commit as its index. Settings, packages, project resources and unlinked files stay live. Without a pin,
+including Home, Pi continues to read disk.
 
 `approvals-pin.ts` owns `state/context-approvals.json`: the approved `context/APPROVALS.md` text and its SHA-256. The
 core loads only that text; a missing, malformed or hash-mismatched pin loads none and reports it. Home asks for the tap

@@ -13,7 +13,7 @@ export async function contextHead(tronHome: string): Promise<string | undefined>
 }
 
 export function contextPin(entries: ReadonlyArray<{ type: string }>): string | undefined {
-  const entry = entries.find(candidate => candidate.type === "custom" && (candidate as { customType?: string }).customType === CONTEXT_PIN_ENTRY) as { data?: { version?: unknown; sha?: unknown } } | undefined;
+  const entry = entries.findLast(candidate => candidate.type === "custom" && (candidate as { customType?: string }).customType === CONTEXT_PIN_ENTRY) as { data?: { version?: unknown; sha?: unknown } } | undefined;
   return entry?.data?.version === 1 && typeof entry.data.sha === "string" && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(entry.data.sha) ? entry.data.sha : undefined;
 }
 

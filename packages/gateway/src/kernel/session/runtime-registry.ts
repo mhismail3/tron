@@ -64,6 +64,7 @@ import { completionOwnedByMarker, type CanonicalAssistantCompletion, type Sessio
 import { ResourceFreshness, type ResourceFreshnessRecord } from "../run/resource-freshness.js";
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
+import { ContextCheckouts } from "../resources/context-checkout.js";
 import { CONTEXT_PIN_ENTRY, contextHead } from "../resources/context-files.js";
 import type { ModuleHost } from "../host/module-host.js";
 import { GatewayWorkRegistry } from "../run/gateway-work-registry.js";
@@ -401,6 +402,7 @@ export class RuntimeRegistry implements SessionOperations {
   private evictionTimer?: NodeJS.Timeout;
   private slotAdmissionsInFlight = 0;
   readonly freshness: ResourceFreshness;
+  private readonly checkouts: ContextCheckouts;
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
   private readonly workRegistry: GatewayWorkRegistry;
   private readonly abandonedDisposals = new Set<Promise<void>>();
@@ -463,6 +465,7 @@ export class RuntimeRegistry implements SessionOperations {
       homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
     },
   ) {
+    this.checkouts = new ContextCheckouts(options.tronHome, options.agentDir);
     this.freshness = new ResourceFreshness({ agentDir: options.agentDir, diagnostic: options.resourceFreshnessDiagnostic });
     this.delegation = new DelegationOperations(this,
       (slot, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(), before));
@@ -1145,6 +1148,7 @@ export class RuntimeRegistry implements SessionOperations {
   private dependencies() {
     return {
       agentDir: this.options.agentDir,
+      checkouts: this.checkouts,
       ...(this.options.mcpAuth ? { mcpAuth: this.options.mcpAuth } : {}),
       createModelRuntime: this.options.createModelRuntime,
       trust: this.options.trust,

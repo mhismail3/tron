@@ -8,12 +8,13 @@ import type { SettingsManager } from "./coding-agent.js";
 type Settings = ReturnType<SettingsManager["getSettings"]>;
 type PackageSource = NonNullable<Settings["packages"]>[number];
 
-export function managedProviderSettingsView(settings: SettingsManager): SettingsManager {
+export function managedProviderSettingsView(settings: SettingsManager, global?: (value: Settings) => Settings): SettingsManager {
   const admitted = (pkg: PackageSource) => !/^npm:pi-web-access(?:@|$)/u.test(typeof pkg === "string" ? pkg : pkg.source);
   const filter = (value: Settings): Settings => ({ ...value, ...(value.packages ? { packages: value.packages.filter(admitted) } : {}) });
   const refuse = (): never => { throw new GatewayError("conflict", "Managed provider settings view is read-only for packages"); };
   return new Proxy(settings, {
     get(target, key) {
+      if (key === "getGlobalSettings" && global) return () => global(filter(target.getGlobalSettings()));
       if (key === "getPackages") return () => target.getPackages().filter(admitted);
       if (key === "getSettings" || key === "getGlobalSettings" || key === "getProjectSettings") return () => filter(target[key]());
       if (key === "setPackages" || key === "setProjectPackages") return refuse;

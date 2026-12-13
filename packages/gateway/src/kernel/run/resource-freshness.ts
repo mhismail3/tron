@@ -3,6 +3,7 @@ import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DefaultPackageManager, loadProjectContextFiles, loadSkills, SettingsManager } from "../pi/coding-agent.js";
+import { pinnedSources } from "../resources/context-rules.js";
 import { GatewayError } from "../../errors.js";
 import { requestLayers } from "./request-record.js";
 import type { RuntimeSlot } from "./runtime-slot.js";
@@ -202,10 +203,11 @@ export class ResourceFreshness {
     const inputs: Array<[string, unknown]> = [["settings", await slot.reloadSettingInputs()]];
     const { agentDir } = this.options;
     const profile = slot.liveProfile();
-    const global = await json(join(agentDir, "settings.json"));
+    const checkout = slot.contextCheckout;
+    const global = pinnedSources(await json(join(agentDir, "settings.json")), checkout, agentDir);
     const trusted = await slot.resourceProjectTrusted();
     inputs.push(["projectTrusted", trusted]);
-    await file(join(agentDir, "AGENTS.md"), inputs);
+    if (!checkout?.rules) await file(join(agentDir, "AGENTS.md"), inputs);
     if (profile.extensions === "ordinary") {
       inputs.push(["mcp", await json(join(agentDir, "mcp.json"))]);
       if (trusted && profile.projectSettings) inputs.push(["projectMcp", await json(join(slot.projectDir, ".pi", "mcp.json"))]);
@@ -218,7 +220,7 @@ export class ResourceFreshness {
     const paths = new Map<string, "file" | "directory">();
     const packages = new Set<string>();
     const watchPath = async (path: string): Promise<void> => {
-      if (path.startsWith("builtin:")) return;
+      if (path.startsWith("builtin:") || (checkout && path.startsWith(`${checkout.root}/`))) return;
       for (const candidate of new Set([path, await realpath(path).catch(() => path)])) {
         const directory = await stat(candidate).then(info => info.isDirectory(), () => false);
         paths.set(candidate, directory ? "directory" : "file");
@@ -234,13 +236,13 @@ export class ResourceFreshness {
         if (kind !== "skills" && !entry.path.startsWith("builtin:")) await files(entry.path, inputs, paths);
       }
     }
-    const skills = loadSkills({ cwd: slot.cwd, agentDir, skillPaths: resolved.skills.filter(entry => entry.enabled).map(entry => entry.path), includeDefaults: true });
+    const skills = loadSkills({ cwd: slot.cwd, agentDir, skillPaths: resolved.skills.filter(entry => entry.enabled).map(entry => entry.path), includeDefaults: !checkout?.skills });
     inputs.push(["skills", skills]);
     for (const root of packages) await file(join(root, "package.json"), inputs);
     inputs.push(["packages", settings.getPackages()]);
     if (!profile.resources.noContextFiles) {
-      for (const context of loadProjectContextFiles({ cwd: slot.cwd, agentDir })) { inputs.push([context.path, context.content]); await watchPath(context.path); }
-      for (const root of [agentDir, slot.projectDir, join(slot.projectDir, ".pi")]) await file(join(root, "AGENTS.md"), inputs);
+      for (const context of loadProjectContextFiles({ cwd: slot.cwd, agentDir: checkout?.rules ? checkout.root : agentDir })) { inputs.push([context.path, context.content]); await watchPath(context.path); }
+      for (const root of [slot.projectDir, join(slot.projectDir, ".pi")]) await file(join(root, "AGENTS.md"), inputs);
     }
     state.paths = paths;
     return requestLayers({ system: [...new Map(inputs)].sort(([a], [b]) => a.localeCompare(b)) }).request.hash;
