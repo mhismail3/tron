@@ -23,7 +23,7 @@ export function createCoreModule(services: () => CoreModuleServices): ModuleDesc
       const approvals = async () => (await pinnedApprovals(host.tronHome, reason => host.log.log("warning", "Tron context file is unreadable", {
         event: "context.unreadable", source: "workspace", code: "state/context-approvals.json", reason,
       })))?.text;
-      const core = (descriptor: TronWorkspaceDescriptor) => tronCore(descriptor, context, approvals);
+      const core = (descriptor: TronWorkspaceDescriptor, sha?: string) => tronCore(descriptor, context, approvals, sha);
       return { hooks: {
         operatingContext: tronContext,
         commonCore: core,

@@ -44,6 +44,14 @@ intro sentence. An index given a listing locator keeps whole sorted rows within 
 `context-files.ts` reads `<tronHome>/context` guidance files (`core.md`, `workspace.md`, `workspace-unavailable.md`, `home/*.md`) for
 the core and Home: each read is UTF-8 within `CONTEXT_FILE_MAX_BYTES`; a bad read reports the file and reason
 and returns this process's last good text, or refuses naming the context folder whose last commit can be reverted.
+Each new non-Home session records the context folder's HEAD as a `tron.context-pin.v1` entry `{version: 1, sha}` and reads
+`core.md`, `workspace*.md` and `home/task.md` at that commit (`git show`) for its whole life, so a later commit does not
+change a running chat. Only committed text reaches a pinned session; uncommitted edits do not. A pinned read that fails falls back only to text
+this process read at the same commit, otherwise it refuses. A session without the entry (older sessions, no repository)
+reads the files on disk. Home resolves
+HEAD once per activation, reads `home/rules.md` at it and names it in its turn frame as `Context: <sha12>.`; its core text
+still reads from disk. `AGENTS.md`, skills and prompts still
+load from disk through Pi's loaders.
 
 `approvals-pin.ts` owns `state/context-approvals.json`: the approved `context/APPROVALS.md` text and its SHA-256. The
 core loads only that text; a missing, malformed or hash-mismatched pin loads none and reports it. Home asks for the tap

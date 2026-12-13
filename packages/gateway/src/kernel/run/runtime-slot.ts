@@ -46,6 +46,7 @@ import { successfulAssistantCompletion, type CanonicalAssistantCompletion, type 
 import { RunRequestPipeline } from "./request-pipeline.js";
 import { docsIndex, renderSkills, skillsIndex } from "../resources/context-index.js";
 import { admittedContextRules } from "../resources/context-rules.js";
+import { CONTEXT_PIN_ENTRY, contextPin } from "../resources/context-files.js";
 import type { RequestRecord } from "./request-record.js";
 import { boundToolCancellation } from "./bounded-tool-cancellation.js";
 import { CompactionOperationPolicy } from "./compaction-policy.js";
@@ -209,7 +210,7 @@ export interface RuntimeSlotDependencies {
   }>;
   settingsTargetSlot: (sessionId: string) => Promise<RuntimeSlot>;
   validateTaskMarker: (sessionId: string, marker: unknown) => Promise<void>;
-  taskContract: () => Promise<string>;
+  taskContract: (sha?: string) => Promise<string>;
   homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
   mcpAuth?: { openUrl(operationId: string, url: string, sessionId: string, server: string): void };
   createModelRuntime: () => Promise<ModelRuntime>;
@@ -1214,10 +1215,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       const directBashProcesses = profile.directBash ? new DirectBashProcessOwner(services.settingsManager, sessionManager.getSessionId()) : undefined;
       this.directBashProcesses = directBashProcesses;
       let initialModel: Model<never> | undefined;
-      if (sessionManager.getEntryCount() === 0) {
+      const startsNewChat = sessionManager.getEntries().every(entry => entry.type === "custom" && entry.customType === CONTEXT_PIN_ENTRY);
+      if (startsNewChat) {
         initialModel = await modelRuntimePolicy?.initialModel(modelRuntime, services.settingsManager);
       }
-      const startsNewChat = sessionManager.getEntryCount() === 0;
       const recordedThinking = sessionManager.getBranch().some(entry => entry.type === "thinking_level_change");
       const settingsOwner = this.dependencies.settings();
       const launchDefaults = settingsOwner && (startsNewChat || profile.launchDefaults === "settings-home-recipe") ? await settingsOwner.model.resolve(
@@ -1231,7 +1232,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       if (profileModel && profile.launchDefaults === "settings-home-recipe" && !selectedProfileModel) throw new GatewayError("conflict", "Home's configured profile model is unavailable or virtual");
       const launchThinking = launchDefaults?.keys.find(row => row.key === "model.thinking[role=chat]")?.value as ThinkingLevel | undefined;
       const created = await createAgentSessionFromServices({
-        preamble: await this.dependencies.modules.policy("commonCore")!(await this.dependencies.workspace.describe()),
+        preamble: await this.dependencies.modules.policy("commonCore")!(await this.dependencies.workspace.describe(), contextPin(sessionManager.getEntries())),
         renderSkills,
         renderDocs: docsIndex,
         services,

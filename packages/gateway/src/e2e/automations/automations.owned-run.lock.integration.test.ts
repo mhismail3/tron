@@ -75,7 +75,7 @@ describe("gateway/automations owned-run lock", () => {
 
     const receipt = "tron.chat-invocation.v1";
     const types = async (session: string) => (await entries(gateway, session)).map((entry) => entry.type === "custom" ? entry.customType : entry.type);
-    const preamble = ["session", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1"];
+    const preamble = ["session", "tron.context-pin.v1", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1"];
     expect(await types(sessionId)).toEqual([...preamble, receipt, receipt, "message", "message", receipt, "message", receipt, receipt, receipt,
       "message", receipt, "message", "message", "message", receipt]);
     expect(await types(workspace.executionSessionId)).toEqual([...preamble, receipt, receipt, "message", "message", receipt, "message", "message", "message", receipt]);

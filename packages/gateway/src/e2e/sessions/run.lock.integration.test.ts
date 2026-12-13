@@ -56,7 +56,7 @@ function canonicalTypes(trace: RunLockTrace): string[] {
   });
 }
 
-const SESSION_PREAMBLE = ["session", "model_change", "thinking_level_change", "custom:tron.context-window.v1", "custom:tron.settings.v1", "custom:tron.settings.v1"];
+const SESSION_PREAMBLE = ["session", "custom:tron.context-pin.v1", "model_change", "thinking_level_change", "custom:tron.context-window.v1", "custom:tron.settings.v1", "custom:tron.settings.v1"];
 const RECEIPT = "custom:tron.chat-invocation.v1";
 
 interface Receipt {
