@@ -15,7 +15,7 @@ export function pinnedSources(settings: GlobalSettings, checkout: ContextCheckou
       }
       return entry;
     }));
-    settings[kind] = [...entries, root, `!${kind}/**`];
+    settings[kind] = [...entries, root, `!${live}/**`];
   }
   return settings;
 }
