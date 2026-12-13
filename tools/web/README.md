@@ -36,11 +36,21 @@ Use semantic HTML and opt in with `<body class="tron-page">`. Layout and pattern
 - `tron-badge` / `tron-badge--accent`: noninteractive, text-labeled status.
 - `tron-toolbar`: optional, small blurred chrome, not glass on content panels.
 
+For a report use `<body class="tron-page tron-shell tron-report">` for reading
+width, headings, lists, disclosures, images and wrapping code. Put each table
+inside `<div class="tron-table" tabindex="0" role="region" aria-label="Results">`; use `tron-num` on numeric cells and their
+headers. Name the region for its table. Code wraps, including in preformatted blocks.
+The wrapper scrolls independently rather than squeezing long tables.
+Refresh the workspace's `artifacts/shared/style.css` from this exact file with
+the approved change. A token-scoped public share cannot load sibling assets;
+embed the CSS when producing a self-contained public document.
+
 Embed `tron.css` at generation time for self-contained documents, or copy that
 exact asset to an explicitly owned static output alongside a relative stylesheet
 link. Do not fork it or fetch it from a CDN. The OTA publisher reads it before
 mutating the output tree and embeds it in `index.html`; no asset routes or
-server changes are needed. Build metadata is still escaped by the one renderer.
+server changes are needed. The renderer escapes build metadata, adding optional line breaks every eight
+characters inside full commit hashes in titles and notes without changing the text.
 Future app-specific styling stays with that app; promote a pattern here only
 when a real consumer needs it. No unused form or JavaScript component library.
 

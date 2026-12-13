@@ -1,15 +1,17 @@
 .tron-page {
   color-scheme: light dark;
-  --tron-bg: #f7f8fa;
+  --tron-bg: #f3f6f4;
+  --tron-warning: #924700;
+  --tron-error: #ab2635;
   --tron-surface: #ffffff;
-  --tron-raised: #eef2f6;
-  --tron-border: #d8dee6;
+  --tron-raised: #edf2ef;
+  --tron-border: #d5dfda;
   --tron-text: #111827;
   --tron-secondary: #4b5563;
   --tron-accent: #065f46;
   --tron-accent-soft: #ecfdf5;
   --tron-accent-border: #a7d7c5;
-  --tron-action: #047857;
+  --tron-action: #056047;
   --tron-action-ink: #ffffff;
   --tron-chrome: #fffffff0;
   --tron-space-1: 0.25rem;
@@ -22,7 +24,7 @@
   margin: 0;
   background: var(--tron-bg);
   color: var(--tron-text);
-  font: 1rem/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 1rem/1.48 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-text-size-adjust: 100%;
   overflow-wrap: anywhere;
 }
@@ -30,6 +32,8 @@
 @media (prefers-color-scheme: dark) {
   .tron-page {
     --tron-bg: #0d0e0f;
+    --tron-warning: #ffbe74;
+    --tron-error: #ff909a;
     --tron-surface: #16181d;
     --tron-raised: #252a32;
     --tron-border: #3b424d;
@@ -45,7 +49,7 @@
 }
 
 .tron-page *, .tron-page *::before, .tron-page *::after { box-sizing: border-box; }
-.tron-page :where(h1, h2, p) { margin: 0; }
+.tron-page:not(.tron-report) :where(h1, h2, p) { margin: 0; }
 .tron-page h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.035em; }
 .tron-page h2 { font-size: 1.125rem; line-height: 1.4; font-weight: 650; letter-spacing: -0.015em; }
 .tron-page code { font: 0.875em/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
@@ -62,11 +66,11 @@
 }
 .tron-stack { display: flex; flex-direction: column; gap: var(--tron-space-4); }
 .tron-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tron-space-3); }
-.tron-row > * { min-width: 0; }
+.tron-row > *, .tron-stack > * { min-width: 0; }
 .tron-brand { font-weight: 700; letter-spacing: -0.025em; }
 .tron-meta { color: var(--tron-secondary); font-size: 0.875rem; }
 .tron-reading { white-space: pre-wrap; }
-.tron-intro { padding-block: var(--tron-space-8) var(--tron-space-6); }
+.tron-intro { padding-block: var(--tron-space-6) var(--tron-space-4); }
 .tron-intro > * + * { margin-block-start: var(--tron-space-2); }
 .tron-footer { margin-block-start: var(--tron-space-6); }
 
@@ -77,7 +81,7 @@
   background: var(--tron-surface);
 }
 .tron-card--featured { border-color: var(--tron-accent-border); }
-.tron-card > * + * { margin-block-start: var(--tron-space-4); }
+.tron-card > * + * { margin-block-start: var(--tron-space-3); }
 .tron-card .tron-stack { gap: var(--tron-space-2); }
 
 .tron-badge {
@@ -130,11 +134,69 @@
   .tron-toolbar { background: var(--tron-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (forced-colors: active) {
-  .tron-page { --tron-bg: Canvas; --tron-surface: Canvas; --tron-text: CanvasText; --tron-secondary: CanvasText; --tron-border: ButtonText; --tron-accent: LinkText; --tron-accent-soft: Canvas; --tron-accent-border: ButtonText; --tron-action: Highlight; --tron-action-ink: HighlightText; }
+  .tron-page { --tron-bg: Canvas; --tron-surface: Canvas; --tron-text: CanvasText; --tron-secondary: CanvasText; --tron-border: ButtonText; --tron-accent: LinkText; --tron-accent-soft: Canvas; --tron-accent-border: ButtonText; --tron-action: Highlight; --tron-action-ink: HighlightText; --tron-error: CanvasText; --tron-warning: CanvasText; }
   .tron-toolbar { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (max-width: 30rem) {
   .tron-shell { padding-block-start: max(var(--tron-space-4), env(safe-area-inset-top)); }
-  .tron-card { padding: var(--tron-space-4); }
+  .tron-intro { padding-block: var(--tron-space-4); }
+  .tron-stack, .tron-row { gap: var(--tron-space-2); }
+  .tron-card { padding: var(--tron-space-3); }
   .tron-card .tron-button { width: 100%; }
 }
+
+.tron-report {
+  box-sizing: border-box;
+  max-width: 56rem;
+}
+.tron-report :where(h1, h2, h3, p, ul, ol, blockquote, figure, pre, details) { margin: 0 0 0.75rem; }
+.tron-report h1 { margin-block: 0.375rem 0.75rem; }
+.tron-report h2 { margin-block: 1.5rem 0.5rem; font-size: 1.25rem; }
+.tron-report h3 { margin-block-start: 1rem; font-size: 1.0625rem; }
+.tron-report :where(ul, ol) { padding-inline-start: 1.375rem; }
+.tron-report li + li { margin-top: 0.25rem; }
+.tron-report :where(figcaption, footer) { color: var(--tron-secondary); font-size: 0.875rem; }
+.tron-report footer { margin-top: 1.5rem; }
+.tron-report img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.tron-report blockquote { border-inline-start: 3px solid var(--tron-accent-border); padding-inline-start: 1rem; }
+.tron-report summary { cursor: pointer; font-weight: 600; padding-block: 0.625rem; }
+.tron-report .tron-card { margin-block: 0.75rem; padding: 0.875rem; }
+.tron-report .tron-card > :first-child { margin-top: 0; }
+.tron-report .tron-card > :last-child { margin-bottom: 0; }
+.tron-report :where(pre, code) {
+  background: var(--tron-raised);
+  white-space: pre-wrap;
+}
+.tron-report code { padding-inline: 0.2em; border-radius: 0.25rem; }
+.tron-report pre { padding: 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; }
+.tron-report pre code { padding: 0; font-size: inherit; }
+
+.tron-report .tron-meta + .tron-stats { margin-top: 0.75rem; }
+.tron-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.625rem; }
+.tron-stats .tron-card { margin: 0; }
+.tron-stats b { display: block; font-size: 1.25rem; }
+.tron-stats span { color: var(--tron-secondary); font-size: 0.875rem; }
+.tron-ok { color: var(--tron-accent); }
+.tron-warn { color: var(--tron-warning); }
+.tron-bad { color: var(--tron-error); }
+
+.tron-table {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 0.75rem;
+  border: 1px solid var(--tron-border);
+  border-radius: var(--tron-radius);
+  background: var(--tron-surface);
+}
+.tron-table table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+.tron-table :where(th, td) {
+  min-width: 9rem;
+  max-width: 26rem;
+  padding: 0.5rem 0.625rem;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tron-table th { background: var(--tron-raised); font-weight: 600; }
+.tron-table tr + tr { border-top: 1px solid var(--tron-border); }
+.tron-table .tron-num { min-width: 5.5rem; text-align: end; font-variant-numeric: tabular-nums; }

@@ -71,6 +71,10 @@ def manifest(ipa_url: str, info: dict, title: str) -> bytes:
     }]})
 
 
+def build_text(value: str) -> str:
+    return re.sub(r"\b[0-9a-fA-F]{40}\b", lambda m: "<wbr>".join(re.findall(".{8}", m[0])), html.escape(value))
+
+
 def render_index(base_url: str, builds: list[dict], styles: str) -> bytes:
     rows = []
     for i, build in enumerate(builds):
@@ -85,8 +89,8 @@ def render_index(base_url: str, builds: list[dict], styles: str) -> bytes:
     <time class="tron-meta" datetime="{html.escape(build['time'])}">{html.escape(when)}</time>
   </div>
   <div class="tron-stack">
-    <h2 id="build-{i}">{html.escape(build['title'])}</h2>
-    <p class="tron-reading">{html.escape(build['notes'])}</p>
+    <h2 id="build-{i}">{build_text(build['title'])}</h2>
+    <p class="tron-reading">{build_text(build['notes'])}</p>
     <p class="tron-meta"><code>{html.escape(build['commit'][:9])}</code> &middot; {html.escape(build['branch'])}</p>
   </div>
   <div class="tron-row">
