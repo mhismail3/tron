@@ -498,7 +498,7 @@ struct HistoryEntryDetailsSheet: View {
             if let status = row.content(current: current).status { TronTagPill(text: status.text, accent: status.tone) }
             TronTagPill(text: row.kindLabel, accent: .tronAccent)
             TronTagPill(text: row.fullTimestamp, accent: .tronAccent)
-            TronTagPill(text: "#\(node.id)", accent: .tronAccent).monospacedDigit()
+            TronTagPill(text: "#\(node.id)", accent: .tronAccent)
             if node.childCount > 1 { TronTagPill(text: "\(node.childCount) branches", accent: .tronAccent) }
             if let bookmark = node.label { TronTagPill(text: "Bookmarked · \(bookmark)", accent: .tronAccent) }
         }

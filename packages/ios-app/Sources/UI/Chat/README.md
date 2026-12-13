@@ -249,7 +249,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `TronTypography.subheadline` (13 pt, smaller than the title), with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
   multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry heads with
-  `TronTagPill`s: Current or Other branch, the kind, the time, the `#entry` id in monospaced digits,
+  `TronTagPill`s: Current or Other branch, the kind, the time, the `#entry` id,
   then branches and bookmark. Actions are `TronSettingsRow`s in one settings group, as TaskSheet's
   Output and Control. Metadata, Actions and Content flow together in one sheet scroll view. Content
   is Markdown for a prompt or response and `TronTypography.codeJSON` text otherwise (the code size
