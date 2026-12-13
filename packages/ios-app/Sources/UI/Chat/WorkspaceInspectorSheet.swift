@@ -343,11 +343,11 @@ struct WorkspaceInspectorSheet: View {
     }
 
     @ViewBuilder private func repositoryPills(_ repository: SessionWorkspaceRepository) -> some View {
-        ToolStaticChip(icon: "arrow.triangle.branch", text: branchLabel(repository), accent: .tronAccent)
-        ToolStaticChip(icon: repository.dirty ? "pencil.and.list.clipboard" : "checkmark.circle",
+        TronTagPill(icon: "arrow.triangle.branch", text: branchLabel(repository), accent: .tronAccent)
+        TronTagPill(icon: repository.dirty ? "pencil.and.list.clipboard" : "checkmark.circle",
                        text: repository.dirty ? "\(repository.changes.count) changed" : "Clean", accent: .tronAccent)
         if repository.detached {
-            ToolStaticChip(icon: "link.badge.plus", text: "Detached HEAD", accent: .tronAccent)
+            TronTagPill(icon: "link.badge.plus", text: "Detached HEAD", accent: .tronAccent)
         }
     }
 
@@ -520,7 +520,7 @@ struct WorkspaceInspectorSheet: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                ToolStaticChip(
+                TronTagPill(
                     icon: changeStatusIcon(change),
                     text: changeStatusLabel(change),
                     accent: change.conflicted ? .tronError : .tronAccent
@@ -590,7 +590,7 @@ struct WorkspaceInspectorSheet: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(references, id: \.self) { reference in
-                    ToolStaticChip(icon: "arrow.triangle.branch", text: reference, accent: .tronAccent)
+                    TronTagPill(icon: "arrow.triangle.branch", text: reference, accent: .tronAccent)
                 }
             }
             .padding(.vertical, 1)

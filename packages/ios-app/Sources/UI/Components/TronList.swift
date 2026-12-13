@@ -3,7 +3,6 @@ import TronMobileCore
 
 struct TronListTag: Hashable, Sendable {
     let text: String
-    var mono = false
 }
 
 struct TronListStatus: Equatable {
@@ -112,8 +111,8 @@ struct TronListRow: View {
             }
         } else if tagsOnTitleLine {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) { titleText; TronListTags(tags: content.tags) }
-                VStack(alignment: .leading, spacing: TronListMetrics.lineGap) { titleText; TronListTags(tags: content.tags) }
+                HStack(alignment: .top, spacing: 10) { titleText; trailingTags }
+                VStack(alignment: .leading, spacing: TronListMetrics.lineGap) { titleText; trailingTags }
             }
         } else {
             let layout = dynamicTypeSize.isAccessibilitySize
@@ -126,6 +125,13 @@ struct TronListRow: View {
                 }
             }
         }
+    }
+
+    private var trailingTags: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(content.tags.enumerated()), id: \.offset) { _, tag in TronTagPill(text: tag.text, accent: .tronAccent).fixedSize() }
+        }
+        .tronListMarker(.tags)
     }
 
     private var titleText: some View {
@@ -215,12 +221,37 @@ struct TronListTagPill: View {
     let tag: TronListTag
     var body: some View {
         Text(tag.text)
-            .font(tag.mono ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
+            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
             .foregroundStyle(Color.tronPrimary)
             .lineLimit(1)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.tronPrimary.opacity(0.06)))
             .fixedSize()
+    }
+}
+
+struct TronTagPill: View {
+    var icon: String?
+    let text: String
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(TronTypography.sans(size: 13, weight: .semibold))
+                    .frame(minHeight: 13)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .foregroundStyle(accent)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .glassEffect(.regular, in: Capsule())
     }
 }
 

@@ -30,8 +30,8 @@ struct ToolViewBody: View {
                 }
                 if view.summary != nil || status != nil {
                     ToolChipFlowLayout(spacing: TronSpacing.sm) {
-                        if let summary = view.summary { ToolStaticChip(icon: nil, text: summary, accent: accent) }
-                        if let status { ToolStaticChip(icon: status.icon, text: status.text, accent: status.tint).monospacedDigit() }
+                        if let summary = view.summary { TronTagPill(text: summary, accent: accent) }
+                        if let status { TronTagPill(icon: status.icon, text: status.text, accent: status.tint).monospacedDigit() }
                     }
                 }
             }

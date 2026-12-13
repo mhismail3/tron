@@ -495,12 +495,12 @@ struct HistoryEntryDetailsSheet: View {
 
     private var header: some View {
         ToolChipFlowLayout(spacing: 6) {
-            if let status = row.content(current: current).status { TronListStatusPill(status: status) }
-            TronListTagPill(tag: TronListTag(text: row.kindLabel))
-            TronListTagPill(tag: TronListTag(text: row.fullTimestamp))
-            TronListTagPill(tag: TronListTag(text: "#\(node.id)", mono: true))
-            if node.childCount > 1 { TronListTagPill(tag: TronListTag(text: "\(node.childCount) branches")) }
-            if let bookmark = node.label { TronListTagPill(tag: TronListTag(text: "Bookmarked · \(bookmark)")) }
+            if let status = row.content(current: current).status { TronTagPill(text: status.text, accent: status.tone) }
+            TronTagPill(text: row.kindLabel, accent: .tronAccent)
+            TronTagPill(text: row.fullTimestamp, accent: .tronAccent)
+            TronTagPill(text: "#\(node.id)", accent: .tronAccent)
+            if node.childCount > 1 { TronTagPill(text: "\(node.childCount) branches", accent: .tronAccent) }
+            if let bookmark = node.label { TronTagPill(text: "Bookmarked · \(bookmark)", accent: .tronAccent) }
         }
         .accessibilityElement(children: .combine)
     }
