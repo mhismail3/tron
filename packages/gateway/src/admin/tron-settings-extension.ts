@@ -102,7 +102,7 @@ export function createTronSettingsExtension(access: () => SettingsToolAccess | u
       description: "Read and change Tron settings through typed writes. Reversible changes apply and are logged. dryRun validates and returns before/after without effects. Home may target its task worker; running workers adopt from the next model request and are signalled.",
       promptSnippet: `Change settings with the settings tool, never by editing settings files; read the settings guide at ${guidePath} before changing a setting you have not used before.`,
       promptGuidelines: [
-        "Use settings to read or change model, context, tools, permissions and run settings; never edit settings.json, .pi/ or trust files directly.",
+        "Use settings to read or change model, context, tools, permissions and run settings.",
         "Give every change a reason. Do not use generic forms to authorize effects; native change cards bind their exact before/after.",
       ],
       parameters: PARAMETERS, annotations: { openWorldHint: false }, executionMode: "sequential",

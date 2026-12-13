@@ -127,11 +127,11 @@ are installed; schema access never evaluates their late-bound service getter.
   Home). Its one `tool_call` hook refuses: `read`, `write` and `edit` of `settings.json`, `mcp.json`, `trust.json`
   and `auth.json` in the agent directory (path normalized as Pi's tools do, including `@`, `~` and `file://`;
   resolved against the chat's cwd; parent realpath and case-folded name compared, and a path whose realpath is
-  one of those files' realpaths), plus `write`/`edit` under any `.pi/` directory; `bash` commands that redirect
-  or `tee` into those files, run a `launchctl` lifecycle verb on a `com.tron.*` label, `kill` the Gateway's own
+  one of those files' realpaths), plus `write`/`edit` under any `.pi/` directory; `bash` commands that redirect into those files or name them in
+  `tee`, `rm`, `mv`, `cp`, `ln`, `install`, in-place `sed`, `dd of=` or Python/Node/Ruby/Perl one-liners, run a `launchctl` lifecycle verb on a `com.tron.*` label, `kill` the Gateway's own
   pid or `$PPID`, send SIGSTOP, `pkill`/`killall node`, `simctl shutdown all`, `git stash` (except `list` and
   `show`), or `rm`/`mv` a path at, inside or above the internal workspace's `artifacts/`, `reports/`, `files/`
-  or `state/`; `write`/`edit`, shell redirects, `tee`, `rm`, `mv` or `cp` of `state/context-approvals.json` (the
+  or `state/`; `write`/`edit`, the same shell checks for `state/context-approvals.json` (the
   Approvals pin, changed only by his tap); and `computer` calls that target a web browser by bundle id, app name, http(s) URL or the pid of
   a browser process. The shell reading is a small tokenizer (quotes, escapes, `$(…)`, operators, heredoc bodies
   skipped, `cd` followed, `sudo`/`env`/`xcrun`-style wrappers stripped): it catches accidents, not adversaries,
