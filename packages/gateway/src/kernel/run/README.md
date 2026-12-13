@@ -228,7 +228,8 @@ slot's work-settle observer is that edge: when the last session-bound work settl
 redrives at once, so a reload refused as busy is never stranded.
 
 The SDK package resolver runs read-only with missing sources explicitly skipped;
-watching never installs a package. It supplies the same enabled resource paths as
+watching never installs a package. For pinned slots the digest uses the checkout instead of live context targets.
+It supplies the same enabled resource paths as
 the loader. SDK skill descriptors (excluding skill bodies), the loader's skill diagnostics (so a
 skill that newly fails to load reloads and reaches the turn frame), prompt/context/extension
 bytes, package sets/manifests and schema-declared effective `reload` settings

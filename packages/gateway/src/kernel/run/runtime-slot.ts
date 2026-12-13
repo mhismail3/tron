@@ -45,7 +45,8 @@ import { RunOperations } from "./run-operations.js";
 import { successfulAssistantCompletion, type CanonicalAssistantCompletion, type SessionAttentionRebindDisposition } from "./completion-facts.js";
 import { RunRequestPipeline } from "./request-pipeline.js";
 import { docsIndex, renderSkills, skillsIndex } from "../resources/context-index.js";
-import { admittedContextRules } from "../resources/context-rules.js";
+import type { ContextCheckout, ContextCheckouts } from "../resources/context-checkout.js";
+import { admittedContextRules, pinnedSources } from "../resources/context-rules.js";
 import { CONTEXT_PIN_ENTRY, contextPin } from "../resources/context-files.js";
 import type { RequestRecord } from "./request-record.js";
 import { boundToolCancellation } from "./bounded-tool-cancellation.js";
@@ -204,6 +205,7 @@ interface RuntimeSlotHooks {
 
 
 export interface RuntimeSlotDependencies {
+  checkouts: ContextCheckouts;
   agentDir: string;
   homeTaskSettings: (sessionId: string, taskId: string, purpose: "resolve" | "change") => Promise<{
     taskId: string; sessionId: string; operationId: string | null; state: string; resolvedFrom?: string; slot: RuntimeSlot;
@@ -257,6 +259,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private readonly newSettingsSessions = new WeakSet<AgentSession>();
   public readonly compactionPolicies = new WeakMap<AgentSession, CompactionOperationPolicy>();
   public homeRequestPolicy: RequestPolicy | undefined;
+  contextCheckout: ContextCheckout;
   private detachOpenAIEligibility: (() => void) | undefined;
   public runtime!: AgentSessionRuntime;
   private unsubscribe: (() => void) | undefined;
@@ -565,6 +568,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       slot.detachOpenAIEligibility?.();
       slot.detachOpenAIEligibility = undefined;
       await slot.runtime?.dispose().catch(() => {});
+      await slot.contextCheckout?.release();
       throw error;
     }
   }
@@ -1192,7 +1196,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               childTools: () => this.ownedTurns.worker?.child ? this.ownedTurns.worker.childTools : undefined,
             }) }] : []),
           ];
-      const loaderSettings = managedProviderSettingsView(settingsManager);
+      const sha = contextPin(sessionManager.getEntries());
+      const checkout = sha ? await this.dependencies.checkouts.acquire(sha) : undefined;
+      const previous = this.contextCheckout;
+      this.contextCheckout = checkout;
+      await previous?.release();
+      const loaderSettings = managedProviderSettingsView(settingsManager, value => pinnedSources(value, checkout, this.dependencies.agentDir));
       const services = await createAgentSessionServices({
         settingsManager: loaderSettings,
         cwd: trust.cwd,
@@ -1200,7 +1209,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         agentDir: this.dependencies.agentDir,
         modelRuntime,
         resourceLoaderOptions: {
-          ...admittedContextRules(loaderSettings),
+          ...admittedContextRules(loaderSettings, trust.cwd, checkout),
           ...profile.resources,
           extensionFactories,
           extensionsOverride: (base) => this.dependencies.modules.policy("extensionAdmission")!(base,
@@ -1232,7 +1241,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       if (profileModel && profile.launchDefaults === "settings-home-recipe" && !selectedProfileModel) throw new GatewayError("conflict", "Home's configured profile model is unavailable or virtual");
       const launchThinking = launchDefaults?.keys.find(row => row.key === "model.thinking[role=chat]")?.value as ThinkingLevel | undefined;
       const created = await createAgentSessionFromServices({
-        preamble: await this.dependencies.modules.policy("commonCore")!(await this.dependencies.workspace.describe(), contextPin(sessionManager.getEntries())),
+        preamble: await this.dependencies.modules.policy("commonCore")!(await this.dependencies.workspace.describe(), sha),
         renderSkills,
         renderDocs: docsIndex,
         services,
@@ -3982,7 +3991,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         });
       }
     }
-    await this.disposeAgentRuntime();
+    await this.disposeAgentRuntime().finally(() => this.contextCheckout?.release());
     await this.flushPendingExtensionCanonicalEffects();
     await this.runPersistence.waitForReceiptWrites();
     this.extensionHost.retire();
