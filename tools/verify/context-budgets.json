@@ -1,6 +1,6 @@
 {
   "AGENTS.md": 4585,
-  "packages/gateway/src/admin/tron-settings-extension.ts": 4036,
+  "packages/gateway/src/admin/tron-settings-extension.ts": 3871,
   "packages/gateway/src/automations/tron-schedule-extension.ts": 1594,
   "packages/gateway/src/display/computer-contract.ts": 1526,
   "packages/gateway/src/display/tron-computer-extension.ts": 1843,

@@ -134,6 +134,58 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     expect(await readFile(join(f.cwd, "notes.json"), "utf8")).toBe("{}");
     evidence.push({ case: "agent-config-path-guard", sessionId: slot.id, results });
   });
+  it("the agent guard refuses lifecycle, broad kills, SIGSTOP, git stash, workspace-root deletion, settings writes and browser use through computer", async () => {
+    const f = await setup();
+    vi.stubEnv("PI_CODING_AGENT_DIR", f.agentDir);
+    const globalPath = join(f.agentDir, "settings.json");
+    const stubs = ["launchctl", "kill", "pkill", "killall", "xcrun", "git", "rm", "mv", "sudo"].map(name => `${name}() { echo stubbed-${name}; }`).join("; ");
+    await writeFile(globalPath, JSON.stringify({ ...JSON.parse(await readFile(globalPath, "utf8")), shellCommandPrefix: stubs }));
+    const reports = join(f.tronHome, "workspace", "reports");
+    await mkdir(join(reports, "2026-12-12_kept"), { recursive: true });
+    const before = await readFile(globalPath, "utf8");
+    const slot = await f.create();
+    await slot.setTools(["write", "bash", "computer"]);
+    const bash = (id: string, command: string) => fauxToolCall("bash", { command }, { id });
+    const refused = [
+      bash("launchctl-kickstart", "launchctl kickstart -k gui/$(id -u)/com.tron.server"),
+      bash("sudo-launchctl-bootout", "sudo launchctl bootout system/com.tron.locked-use"),
+      bash("kill-gateway", `kill -TERM ${process.pid}`),
+      bash("sigstop", "kill -STOP 4242"),
+      bash("pkill-node", "pkill -f node"),
+      bash("simctl-shutdown-all", "xcrun simctl shutdown all"),
+      bash("git-stash", "cd /tmp && git -C repo stash push -m wip"),
+      bash("rm-reports", `rm -rf ${join(reports, "2026-12-12_kept")}`),
+      bash("mv-workspace", `cd ${join(f.tronHome, "workspace")} && mv files /tmp/elsewhere`),
+      bash("redirect-settings", `echo '{}' > ${globalPath}`),
+      bash("tee-project-pi", "printf x | tee .pi/settings.json"),
+      fauxToolCall("write", { path: join(f.cwd, ".pi", "settings.json"), content: "{}" }, { id: "write-project-pi" }),
+      fauxToolCall("computer", { tool: "launch_app", arguments: { bundle_id: "com.google.Chrome" } }, { id: "computer-chrome" }),
+    ];
+    const allowed = [
+      bash("launchctl-print", "launchctl print gui/$(id -u)/com.tron.server"),
+      bash("kill-own", "kill -TERM 4242"),
+      bash("git-stash-list", "git status --short && git stash list"),
+      bash("rm-scratch", `rm -rf ${join(f.tronHome, "workspace", "tmp", "task-1")}`),
+      bash("read-settings", `cat ${globalPath} > /dev/null`),
+      bash("echo-stash", "echo 'git stash' > notes.txt"),
+      fauxToolCall("computer", { tool: "launch_app", arguments: { bundle_id: "com.apple.finder" } }, { id: "computer-finder" }),
+    ];
+    const calls = [...refused, ...allowed];
+    let results: Array<{ toolCallId: string; isError: boolean; text: string }> = [];
+    f.faux.setResponses([fauxAssistantMessage(calls, { stopReason: "toolUse" }), context => {
+      results = context.messages.filter(message => message.role === "toolResult").map(message => ({ toolCallId: message.toolCallId, isError: message.isError,
+        text: JSON.stringify(message.content) }));
+      return fauxAssistantMessage("done");
+    }]);
+    await slot.prompt("Clean up the Mac");
+    await waitFor(() => results.length === calls.length, "every guarded tool result reaches the provider");
+    const guarded = /lifecycle is the maintainer's|No broad kills|OS-freeze|git stash is refused|without the maintainer's approval|only through the settings tool|computer never operates a browser/u;
+    expect(results.filter(result => guarded.test(result.text)).map(result => result.toolCallId)).toEqual(refused.map(call => call.id));
+    expect(await readFile(globalPath, "utf8")).toBe(before);
+    expect(results.find(result => result.toolCallId === "kill-own")?.text).toContain("stubbed-kill");
+    expect(await readFile(join(f.cwd, "notes.txt"), "utf8")).toBe("git stash\n");
+    evidence.push({ case: "agent-guard", sessionId: slot.id, results });
+  });
   it("switches global and project AGENTS.md per Session, loads project rules only when trusted, and never reads SYSTEM.md or APPEND_SYSTEM.md", async () => {
     const f = await setup();
     await writeFile(join(f.agentDir, "AGENTS.md"), "Global rule marker.");

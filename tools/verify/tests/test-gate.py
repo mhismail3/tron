@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gate  # noqa: E402
 import context_lint  # noqa: E402
+import review_trailer  # noqa: E402
 
 
 def git(cwd: Path, *arguments: str) -> str:
@@ -259,6 +260,49 @@ class ContextLintTests(unittest.TestCase):
         (root / 'tools/verify/context-lint-baseline.json').write_text(json.dumps(['a | b']))
         found = context_lint.problems(root, 'HEAD')
         self.assertTrue(any('grew past HEAD' in problem for problem in found))
+
+
+class TestReviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix='test-review-'))
+        self.addCleanup(shutil.rmtree, self.root)
+        git(self.root, 'init', '--quiet', '--initial-branch=main')
+        for key, value in (('user.email', 'gate@test.invalid'), ('user.name', 'gate')):
+            git(self.root, 'config', key, value)
+        self.base = self.commit('code.ts', 'base')
+        git(self.root, 'checkout', '--quiet', '-b', 'change')
+
+    def commit(self, path: str, text: str, *trailers: str) -> str:
+        (self.root / path).write_text(text)
+        git(self.root, 'add', path)
+        git(self.root, 'commit', '--quiet', '-m', text, *[part for trailer in trailers for part in ('--trailer', trailer)])
+        return git(self.root, 'rev-parse', 'HEAD')
+
+    def merged(self) -> str:
+        tip = git(self.root, 'rev-parse', 'HEAD')
+        git(self.root, 'checkout', '--quiet', '--detach', self.base)
+        git(self.root, 'merge', '--quiet', '--no-ff', '--no-edit', tip)
+        return 'HEAD'
+
+    def test_code_without_tests_needs_no_review(self) -> None:
+        self.commit('code.ts', 'changed')
+        self.assertEqual(review_trailer.problems(self.root, self.base, self.merged()), [])
+
+    def test_a_test_change_needs_an_accept_of_a_change_commit_whose_tests_match_the_tip(self) -> None:
+        reviewed = self.commit('guard.test.ts', 'one')
+        self.assertTrue(review_trailer.problems(self.root, self.base))
+        self.commit('code.ts', 'later code', f'Test-review: ACCEPT {self.base[:12]} by base')
+        self.assertTrue(review_trailer.problems(self.root, self.base), 'a commit outside the change is not a review of it')
+        self.commit('code.ts', 'verdict', f'Test-review: REJECT {reviewed[:12]} by reviewer')
+        self.assertTrue(review_trailer.problems(self.root, self.base))
+        self.commit('code.ts', 'accepted', f'Test-review: ACCEPT {reviewed[:12]} by reviewer')
+        self.assertEqual(review_trailer.problems(self.root, self.base, self.merged()), [])
+
+    def test_editing_a_test_after_its_accept_refuses(self) -> None:
+        reviewed = self.commit('test-thing.py', 'one')
+        self.commit('code.ts', 'accepted', f'Test-review: ACCEPT {reviewed} by reviewer')
+        self.commit('test-thing.py', 'loosened')
+        self.assertTrue(review_trailer.problems(self.root, self.base, self.merged()))
 
 
 if __name__ == '__main__':

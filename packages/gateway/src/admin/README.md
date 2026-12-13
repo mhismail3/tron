@@ -123,13 +123,20 @@ are installed; schema access never evaluates their late-bound service getter.
 - Change/Undo: kernel `SettingsChangePath.change`, `undo`, `applyAgain`.
 - Learned profile: Home `HomeProfileItems.change` / `undo` under `SettingsChangePath.auditSubject`.
 - Outside detection: `OutsideChanges` (`reconcile`, `dispose`).
-- Agent tool, web mark and file-tool guard: `tron-settings-extension.ts`. Its `tool_call` hook refuses `read`,
-  `write` and `edit` of `settings.json`, `mcp.json`, `trust.json` and `auth.json` directly in the agent directory
-  (the path normalized as Pi's tools do, including `@`, `~` and `file://`; resolved against the chat's cwd; the
-  parent directory's realpath and a case-folded name compared, and a path whose realpath is one of those files'
-  realpaths refused too). `grep`, `find`, `ls` and `bash` are not guarded: they take directories or arbitrary
-  commands that cannot be parsed reliably, so the guard steers agents to the settings tool and is not a security
-  boundary. Its `tool_result` hook runs the SDK's `loadSkills` on a `SKILL.md` that `write` or `edit` changed
+- Agent guard: `agent-guard.ts`, loaded with the settings extension in every agent session (ordinary, worker and
+  Home). Its one `tool_call` hook refuses: `read`, `write` and `edit` of `settings.json`, `mcp.json`, `trust.json`
+  and `auth.json` in the agent directory (path normalized as Pi's tools do, including `@`, `~` and `file://`;
+  resolved against the chat's cwd; parent realpath and case-folded name compared, and a path whose realpath is
+  one of those files' realpaths), plus `write`/`edit` under any `.pi/` directory; `bash` commands that redirect
+  or `tee` into those files, run a `launchctl` lifecycle verb on a `com.tron.*` label, `kill` the Gateway's own
+  pid or `$PPID`, send SIGSTOP, `pkill`/`killall node`, `simctl shutdown all`, `git stash` (except `list` and
+  `show`), or `rm`/`mv` a path at, inside or above the internal workspace's `artifacts/`, `reports/`, `files/`
+  or `state/`; and `computer` calls that target a web browser by bundle id, app name, http(s) URL or the pid of
+  a browser process. The shell reading is a small tokenizer (quotes, escapes, `$(…)`, operators, heredoc bodies
+  skipped, `cd` followed, `sudo`/`env`/`xcrun`-style wrappers stripped): it catches accidents, not adversaries,
+  and is not a security boundary. `grep`, `find` and `ls` are not guarded.
+- Agent tool and web mark: `tron-settings-extension.ts`. Its `tool_result` hook runs the SDK's `loadSkills` on a
+  `SKILL.md` that `write` or `edit` changed
   and appends the loader's diagnostics to the tool result, so a skill that will not load is reported at write
   time with the Gateway's own loader.
 
