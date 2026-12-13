@@ -43,9 +43,6 @@
     "src/e2e/kernel/run/task-lifecycle.conformance.integration.test.ts": {
       "timeout-literal": 3
     },
-    "src/e2e/modules/home/home-lesson-move.e2e.test.ts": {
-      "timeout-literal": 2
-    },
     "src/e2e/modules/home/home-profile-triage.integration.test.ts": {
       "timeout-literal": 4
     },

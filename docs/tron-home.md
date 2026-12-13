@@ -14,7 +14,7 @@ Unknown fields fail `check`. Explicit child contracts override inherited contrac
 | `owner` | Writing/migrating/pruning module, or exactly `pi-sdk` or `extension <package>`; `check` validates it |
 | `class` | `keep` (irreplaceable), `rebuild`, `scratch` (working state/locks), or `log`; inherited from the nearest ancestor; used by backup selection and audit |
 | `backup` | Overrides the class default; used for prepared Gateway payload selection |
-| `type` | `fifo` admits the registered Debug start gate without opening it; other special files fail audit |
+| `type` | `fifo` admits the registered Debug start gate without opening it; `symlink` requires a link (the `agent/` links into `context/`); other special files fail audit |
 | `credential` | Group/other access to the registered file or key-holding folder is an audit finding |
 | `container` | Aggregate whose children need their own contracts; unknown children are not admitted |
 | `subtree` | Undeclared descendants belong to this owner; used by check, audit and backup selection |
@@ -29,7 +29,7 @@ performs cleanup nor grants deletion authority. `not pruned` records an owner ga
 | Root | Holds |
 |---|---|
 | `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts |
-| `context/` | git repository of guidance text (core, workspace guidance, Home rules and task contract), seeded once by the `context-seed` and `context-core` migrations; guidance only, never enforcement |
+| `context/` | git repository of guidance text (core, workspace guidance, Home rules and task contract, global `AGENTS.md`, `skills/`, `prompts/`; `agent/` links to the last three) plus `APPROVALS.md`, which loads only at the text pinned in `state/context-approvals.json`; seeded by the `context-seed`, `context-core` and `context-guidance` migrations; guidance only, never enforcement |
 | `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, selected Gateway payloads, machine identity, Mac progress, private SSH identity, public report-share tokens and the share node's tailnet identity |
 | `cache/` | network discovery, search/catalog indexes |
 | `workspace/` | lazy task `tmp/`, indexed documents in `files/`, living owner collections in `state/`, and `builds/ios-ota/`; [workspace policy](../packages/gateway/docs/internal-workspace.md) |

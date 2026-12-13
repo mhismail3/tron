@@ -48,7 +48,7 @@ export async function render() {
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
   const files = { read: async file => seed[file].trimEnd() };
-  const common = await tronCore(workspace, files);
+  const common = await tronCore(workspace, files, async () => undefined);
   const core = `${common}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;
   const layers = [];
   for (const role of ["chat", "worker", "home"]) {

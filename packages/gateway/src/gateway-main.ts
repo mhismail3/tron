@@ -81,7 +81,6 @@ import { DisplayArtifactStore } from "./display/display-artifact-store.js";
 import { DisplayOwner } from "./display/display-modules.js";
 import { BrowserLiveViewRegistry } from "./display/browser-live-view.js";
 
-import { LessonMoves } from "./modules/home/lesson-moves.js";
 import { HomeProfileItems } from "./modules/home/home-profile.js";
 import { ProfileStore } from "./modules/home/profile-store.js";
 import { ModelQueueOwner } from "./providers/model-queue.js";
@@ -196,7 +195,6 @@ const settingsModel = new SettingsModel(new SettingsStoreAdapter({
   macTerminalKeys,
   mcpAdmin,
   modelConfig,
-  lessonMoves: new LessonMoves(config.agentDir, config.tronHome, () => new HomeProfileItems(() => knowledge)),
   agentDir: config.agentDir,
   tronHome: config.tronHome,
   trust,

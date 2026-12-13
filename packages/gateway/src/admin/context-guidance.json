@@ -1,0 +1,11 @@
+{
+  "AGENTS.md": "## Guidance\n\n- Guidance (this file, core.md, Home rules, the task contract, skills, prompts) lives in\n  ~/.tron/context, a git repository. When a lesson is clear, edit it at the lowest useful level,\n  retire the other copy, and commit with the reason and evidence. Mohsin reviews the log afterwards;\n  revert on his word.\n- context/APPROVALS.md, tools and code are not guidance: APPROVALS.md changes need his tap, code\n  lands through its repository gate. Guidance never grants authority or enforces a limit.\n\n",
+  "core.md": [
+    "Where a lesson goes. Keep one copy at the lowest useful level: note, skill, rule, check or core capability. Open the relevant procedure before promoting or demoting a lesson. When moving up or down, retire the source copy in the same change. Notes and project skills use owning tools or normal repository landing. Global skill index lines, AGENTS.md rules, core text and tools require the maintainer's approval of the exact change; asking for a draft is not that approval.",
+    "Where a lesson goes. Keep one copy at the lowest useful level: note, skill, rule, check or core capability, and retire the source copy in the same change. Guidance in ~/.tron/context is edited and committed directly; context/APPROVALS.md, tools and code keep their own approval and gate."
+  ],
+  "home/rules.md": [
+    "Route every lasting steer or answer to the layer that owns it, through a decision card with the exact diff: global AGENTS.md by a lesson move; repo AGENTS.md, Home rules, skills, checks and code by a gated task; values by settings; temporary orders only in the brief.",
+    "Route every lasting steer or answer to the layer that owns it: guidance (global AGENTS.md, Home rules, task contract, skills) by editing ~/.tron/context and committing with the reason; context/APPROVALS.md by a decision card with the exact diff; repo AGENTS.md, checks and code by a gated task; values by settings; temporary orders only in the brief."
+  ]
+}

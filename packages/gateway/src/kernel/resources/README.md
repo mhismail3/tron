@@ -43,7 +43,11 @@ intro sentence. An index given a listing locator keeps whole sorted rows within 
 
 `context-files.ts` reads `<tronHome>/context` guidance files (`core.md`, `workspace.md`, `workspace-unavailable.md`, `home/*.md`) for
 the core and Home: each read is UTF-8 within `CONTEXT_FILE_MAX_BYTES`; a bad read reports the file and reason
-and returns this process's last good text, or refuses when there is none.
+and returns this process's last good text, or refuses naming the context folder whose last commit can be reverted.
+
+`approvals-pin.ts` owns `state/context-approvals.json`: the approved `context/APPROVALS.md` text and its SHA-256. The
+core loads only that text; a missing, malformed or hash-mismatched pin loads none and reports it. Home asks for the tap
+(`modules/home/README.md#approvals-pin`).
 
 `context-rules.ts` admits context files for every non-Home runtime: the global `AGENTS.md` unless
 `context.rules.global` is off, project and ancestor `AGENTS.md` files only for a trusted project and

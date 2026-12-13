@@ -23,6 +23,7 @@ const REFUSAL = {
   broad: "No broad kills: stop only the processes you started, by pid.",
   stash: "git stash is refused: commit on your own branch or worktree instead.",
   workspace: "Nothing is deleted or moved out of the internal workspace's artifacts/, reports/, files/ or state/ without the maintainer's approval; post a decision.",
+  approvals: "state/context-approvals.json (the Approvals pin) changes only through his tap on its card; edit context/APPROVALS.md and Home's card asks him.",
   browser: "Web work uses agent_browser, or chrome for the user's own Chrome; computer never operates a browser.",
 };
 
@@ -149,6 +150,8 @@ function within(path: string, roots: string[]): boolean {
   return roots.some(root => target === root || target.startsWith(root + sep) || root.startsWith(target.endsWith(sep) ? target : target + sep));
 }
 
+const pinFile = (raw: string, cwd: string, tronHome: string) => canonical(resolve(cwd, piPath(raw))) === canonical(tronHomePath(tronHome, "state/context-approvals.json"));
+
 function shellRefusal(script: string, start: string, tronHome: string): string | undefined {
   const roots = (["workspace/artifacts", "workspace/reports", "workspace/files", "workspace/state"] as const).map(path => canonical(tronHomePath(tronHome, path)));
   let cwd = start;
@@ -157,6 +160,7 @@ function shellRefusal(script: string, start: string, tronHome: string): string |
     const [name, args] = program(command.words.map(expand));
     const writes = [...command.writes.map(expand), ...(name === "tee" ? operands(args) : [])];
     if (writes.some(path => configFile(path, cwd, false))) return REFUSAL.config;
+    if (writes.some(path => pinFile(path, cwd, tronHome))) return REFUSAL.approvals;
     if (name === "cd") cwd = resolve(cwd, args[0] ?? homedir());
     if (name === "launchctl" && args.some(arg => LIFECYCLE_VERBS.has(arg)) && args.some(arg => /(?:^|\/)com\.tron\./u.test(arg))) return REFUSAL.lifecycle;
     if (name === "kill" || name === "pkill" || name === "killall") {
@@ -167,6 +171,7 @@ function shellRefusal(script: string, start: string, tronHome: string): string |
     if (name === "simctl" && args[0] === "shutdown" && args[1] === "all") return REFUSAL.broad;
     if (name === "git" && gitStash(args)) return REFUSAL.stash;
     if ((name === "rm" || name === "mv") && (name === "mv" ? operands(args).slice(0, -1) : operands(args)).some(path => within(resolve(cwd, path), roots))) return REFUSAL.workspace;
+    if ((name === "rm" || name === "mv" || name === "cp") && operands(args).some(path => pinFile(path, cwd, tronHome))) return REFUSAL.approvals;
   }
   return undefined;
 }
@@ -186,7 +191,8 @@ export function createAgentGuard(tronHome: string): ExtensionFactory {
     pi.on("tool_call", async (event, context) => {
       const input = event.input as Record<string, unknown>;
       const reason = FILE_TOOLS.has(event.toolName)
-        ? typeof input.path === "string" && configFile(input.path, context.cwd, event.toolName === "read") ? REFUSAL.config : undefined
+        ? typeof input.path !== "string" ? undefined : configFile(input.path, context.cwd, event.toolName === "read") ? REFUSAL.config
+          : event.toolName !== "read" && pinFile(input.path, context.cwd, tronHome) ? REFUSAL.approvals : undefined
         : event.toolName === "bash" && typeof input.command === "string" ? shellRefusal(input.command, context.cwd, tronHome)
           : event.toolName === "computer" && await browserTarget(input.arguments) ? REFUSAL.browser : undefined;
       return reason ? { block: true, reason } : undefined;

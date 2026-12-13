@@ -90,8 +90,9 @@ causality; an acknowledged task is not proof Home made a good ruling.
 
 **Existing gap, not invented Undo:** Profile supports shared Changes/Undo today;
 external skill-body and prompt destinations remain drafts until their owner supports
-safe Undo; global AGENTS.md, skill descriptions and Home's rules (`context/home/rules.md`,
-`task.md`) move through lesson moves with Undo. Git revert is code rollback, not a native
+safe Undo; guidance in `~/.tron/context` (global AGENTS.md, skills, prompts, Home's rules
+and task contract) is edited and committed with reason and evidence, and undone by `git revert`;
+`context/APPROVALS.md` changes only by his tap on its pin card. Git revert is not a native
 Changes-sheet Undo button. The design must not advertise/apply an external-destination
 Changes action without that exact owner contract. It may retain a draft patch and ask
 for the existing bounded maintainer-authorized repo task. No new approval engine or
