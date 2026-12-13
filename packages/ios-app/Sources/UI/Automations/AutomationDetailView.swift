@@ -185,25 +185,23 @@ struct AutomationDetailView: View {
         let outcomeUnknown = record.blockedReason == "outcome-unknown"
         return TronSettingsGroup(
             "Controls",
-            detail: outcomeUnknown ? "Resolve the uncertain run in Recent Runs before enabling this Automation." : nil
+            detail: outcomeUnknown ? "Resolve the uncertain run in Recent Runs before enabling this Automation." : nil,
+            surfaceStyle: .uncontained
         ) {
-            VStack(spacing: 0) {
-                if !ownsMutationGateway {
+            if !ownsMutationGateway {
+                TronGlassCard {
                     AutomationActionRow(icon: "arrow.triangle.2.circlepath", title: "Use \(gatewayProfile?.label ?? "this Gateway")",
                                         subtitle: "Select this Gateway before making changes") {
                         guard let gatewayProfile else { return }
                         Task { await model.switchGateway(gatewayProfile) }
                     }
-                    TronSettingsDivider()
                 }
-                ViewThatFits(in: .horizontal) {
-                    controlButtons(record, outcomeUnknown: outcomeUnknown, titled: true)
-                    controlButtons(record, outcomeUnknown: outcomeUnknown, titled: false)
-                }
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
-                .padding(.vertical, TronSpacing.xs)
-                .disabled(!canPerformAction)
             }
+            ViewThatFits(in: .horizontal) {
+                controlButtons(record, outcomeUnknown: outcomeUnknown, titled: true)
+                controlButtons(record, outcomeUnknown: outcomeUnknown, titled: false)
+            }
+            .disabled(!canPerformAction)
         }
     }
 

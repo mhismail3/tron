@@ -199,7 +199,6 @@ struct WorkspaceInspectorSheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @PresentationState private var owner = WorkspaceInspectorOwner()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @PresentationState private var selectedTab: WorkspaceInspectorTab = .files
     @PresentationState private var includeHidden = false
     @PresentationState private var fileRoute: WorkspaceFileRoute?
@@ -393,12 +392,11 @@ struct WorkspaceInspectorSheet: View {
                     accent: .tronAccent
                 )
             } else {
-                ForEach(entries) { entry in fileRow(entry).transition(.opacity) }
+                ForEach(entries) { entry in fileRow(entry) }
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: owner.directory?.path)
     }
 
     private var fileActions: some View {
