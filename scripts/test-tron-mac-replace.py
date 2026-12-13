@@ -252,7 +252,9 @@ class Fixture:
         raise AssertionError(f'fixture Gateway did not report {revision} (last: {last})\n{log}')
 
     def start(self):
-        journal, outcome = replace.start(self.platform, self.source, self.client_protocol)
+        replace.git(self.source, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+        revision = replace.git(self.source, 'rev-parse', 'refs/remotes/origin/main')
+        journal, outcome = replace.start(self.platform, self.source, revision, self.client_protocol)
         return journal.data['id'], outcome
 
     def wait_settled(self, operation, timeout=400):
@@ -422,7 +424,7 @@ def journeys():
         status = platform.rpc('mac.replace.status')
         check(status['operation']['id'] == operation and status['operation']['state'] == 'succeeded', 'the new Gateway projects the full journal', evidence)
 
-        check(replace.plan(platform, fixture.source)['path'] == 'none', 'the plan then reports nothing to do', evidence)
+        check(replace.plan(platform, fixture.source, fixture.revision)['path'] == 'none', 'the plan then reports nothing to do', evidence)
         passed = True
     except Exception as error:  # noqa: BLE001
         evidence.append({'check': 'error', 'pass': False, 'detail': f'{type(error).__name__}: {error}'})
@@ -1248,7 +1250,7 @@ def migrations_journey():
             launched, launch, retire = [], replace.launch_runner, replace.retire_runners
             replace.launch_runner, replace.retire_runners = (lambda *arguments: launched.append(arguments)), (lambda *arguments: None)
             try:
-                replace.start(platform, REPO, expected={'revision': revision, 'migrations': listed})
+                replace.start(platform, REPO, revision, expected={'revision': revision, 'migrations': listed})
                 record(False, 'a tap never resumes an unfinished operation the card did not show')
             except replace.Failure as failure:
                 record(not launched and stale.load().data['state'] == 'queued' and 'not the approved' in str(failure),

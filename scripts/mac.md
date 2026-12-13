@@ -8,7 +8,10 @@ Own the operator-facing Mac replacement and offline reinstall workflows. The
 ## Owns
 
 `scripts/mac.module.json` lists this module's files. `tron_mac_replace.py` owns
-replacement planning and the detached journaled runner; `tron_mac_replace_platform.py`
+replacement planning and the detached journaled runner. Plan and start run from a
+private Git ZIP of fetched main. Git records the commit in the ZIP comment, so a
+concurrent fetch cannot change the revision selected by the archived code.
+The checkout remains the Git working directory for quick-path checks; `tron_mac_replace_platform.py`
 is its installed-host boundary. `tron_mac_reinstall.py` owns manual preparation,
 verified backups, resume and recovery evidence; it never installs or launches an app.
 

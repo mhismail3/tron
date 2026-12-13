@@ -88,12 +88,9 @@ def dependency_manifest(package):
     return {key: package.get(key) for key in ('name', 'version', 'dependencies', 'optionalDependencies', 'overrides')}
 
 
-def plan(platform, root):
+def plan(platform, root, revision):
     """Build the fetched origin/main revision, independent of local check history."""
-    root = Path(root)
-    git(root, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main')
     head = git(root, 'rev-parse', 'HEAD')
-    revision = git(root, 'rev-parse', 'origin/main')
     decided = _plan(platform, root, head, revision, '')
     if decided['path'] == 'quick' and (revision != head or git(root, 'status', '--porcelain', '--untracked-files=no')):
         decided.update(path='full', reason=f'Full signed build of origin/main ({revision[:9]}): '
@@ -802,7 +799,7 @@ def launch_runner(platform, journal):
     journal.note(f'runner launched as launchd job {label}')
 
 
-def start(platform, root, client_protocol=None, expected=None):
+def start(platform, root, revision, client_protocol=None, expected=None):
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
@@ -817,7 +814,7 @@ def start(platform, root, client_protocol=None, expected=None):
             launch_runner(platform, journal)
             return journal, 'resuming interrupted'
         retire_runners(platform)
-        decided = plan(platform, root)
+        decided = plan(platform, root, revision)
         require_expected(decided, expected)
         if decided['path'] == 'none':
             raise Failure(decided['reason'])
@@ -933,19 +930,30 @@ def main(platform_factory=MacPlatform, arguments=None):
     parser.add_argument('--expect', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     platform = platform_factory()
-    root = Path(__file__).resolve().parent.parent
     try:
         if args.run:
             return run_operation(platform, args.run)
         platform.admit()
         if args.helpers is not None:
             return helpers(platform, args.helpers)
+        if args.plan or args.start:
+            source = Path(__file__).resolve().parents[1]
+            if source.is_dir():
+                git(source, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+                with tempfile.TemporaryDirectory() as directory:
+                    archive = Path(directory) / 'source.zip'
+                    git(source, 'archive', '--format=zip', '-o', archive, 'refs/remotes/origin/main', 'scripts', 'tools/home-layout')
+                    return subprocess.call([sys.executable, '-I', '-c',
+                                            "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)+'/scripts'); runpy.run_module('tron_mac_replace',run_name='__main__')",
+                                            archive, *sys.argv[1:]], cwd=source)
+            with zipfile.ZipFile(source) as archive:
+                revision = archive.comment.decode()
         if args.plan:
-            decided = plan(platform, root)
+            decided = plan(platform, Path.cwd(), revision)
             print(json.dumps(decided) if args.json else f'{decided["path"]}: {decided["reason"]}')
             return 0
         if args.start:
-            journal, outcome = start(platform, root, args.client_protocol, expected=args.expect)
+            journal, outcome = start(platform, Path.cwd(), revision, args.client_protocol, expected=args.expect)
             if args.json:
                 print(json.dumps({'operationId': journal.data['id'], 'outcome': outcome, 'path': journal.data['path'],
                                   'reason': journal.data['reason'], 'journal': str(journal.log_path)}))

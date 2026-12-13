@@ -71,7 +71,8 @@ development](../../../mac-app/docs/development.md).
 
 ## Mac replacement
 
-`mac-replace.v1` (Stable). `scripts/tron_mac_replace.py`, its own launchd job, is the
+`mac-replace.v1` (Stable). For plan and start the Gateway fetches main and runs the
+Python entry point and imports from a temporary Git archive, not the configured working tree. `scripts/tron_mac_replace.py`, its own launchd job, is the
 only writer of `<tronHome>/../.tron-maintenance/replace/<operation>/`.
 `mac.replace.status` projects the journal (≤ 512 KiB) and each stopped worker
 (`resumable`, `resumed`, `stopping`, `unavailable`); `mac.replace.plan` returns
