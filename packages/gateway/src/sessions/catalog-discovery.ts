@@ -3,9 +3,10 @@ import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CatalogLineLimitError, readCatalogLines } from "./catalog-jsonl.js";
 import { SessionManager } from "../kernel/pi/coding-agent.js";
-import type { SessionCreationOrigin } from "../protocol/types.js";
+import type { SessionCreationOrigin, SessionIntegration } from "../protocol/types.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../kernel/receipts/invocation-receipts.js";
 import { isAutomationId, runIdFromAutomationOperationId } from "../modules/automations/identity.js";
+import { sessionIntegration } from "./session-placement.js";
 import { applyCatalogMetadataEntry, type CatalogMetadataAccumulator, type CatalogMetadataIndexFailure } from "./catalog-metadata-index.js";
 
 function isMissingFilesystemError(error: unknown): boolean {
@@ -60,6 +61,7 @@ type SessionInfo = Awaited<ReturnType<typeof SessionManager.listAll>>[number];
 export type CatalogSessionInfo = Omit<SessionInfo, "allMessagesText"> & {
   fileIdentity?: string;
   creationOrigin?: SessionCreationOrigin;
+  integration?: SessionIntegration;
   maintainerTyped?: true;
 };
 
@@ -86,6 +88,8 @@ export async function buildCatalogSessionInfo(
     let sawPrePromptMessage = false;
     let firstUserEntryId: string | undefined;
     let automationCreation: { automationId: string; sessionId: string } | undefined;
+    let integration: SessionIntegration | undefined;
+    let firstEntry = true;
     let entriesSinceYield = 0;
     handle = await open(filePath, "r");
     for await (const line of readCatalogLines(handle)) {
@@ -103,6 +107,8 @@ export async function buildCatalogSessionInfo(
         header = entry;
         continue;
       }
+      if (firstEntry) integration = sessionIntegration(entry);
+      firstEntry = false;
       const role = entry.type === "message" && entry.message && typeof entry.message === "object" && !Array.isArray(entry.message)
         ? (entry.message as Record<string, unknown>).role : undefined;
       if (firstUserEntryId === undefined && entry.type === "message" && role !== "system") {
@@ -147,6 +153,7 @@ export async function buildCatalogSessionInfo(
       ...(automationCreated
         ? { creationOrigin: { kind: "automation", automationId: automationCreation!.automationId } as const }
         : {}),
+      ...(integration && typeof header.parentSession !== "string" ? { integration } : {}),
       ...(metadata.maintainerTyped ? { maintainerTyped: true } as const : {}),
       created: new Date(typeof header.timestamp === "string" ? header.timestamp : stats.birthtime),
       modified,

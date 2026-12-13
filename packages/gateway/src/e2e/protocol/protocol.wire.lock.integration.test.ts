@@ -112,6 +112,16 @@ describe("gateway/protocol wire contract locks", () => {
       for (const value of values) expect(decode(value), where).toEqual(value);
     }
 
+    const declaredByPhone = await client.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd, integration: "remarkable" });
+    expect(declaredByPhone.error?.code, "only the Mac-local credential declares an integration").toBe("auth_required");
+    const local = await gateway.connect("local", { local: true });
+    const declared2 = await local.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd, integration: "remarkable" });
+    expect(declared2.ok, JSON.stringify(declared2)).toBe(true);
+    const listed = (await local.request("session.list", { scope: "user" })).result.sessions as unknown[];
+    const page = listed.map((value) => Protocol.decodeSessionSummary(value)).find((session) => session.id === declared2.result.sessionId);
+    expect(page?.integration).toBe("remarkable");
+    expect(page?.background).toBeUndefined();
+
     expect((accepted.frames[0] as { protocolVersion?: unknown })?.protocolVersion).toBe(declared.protocolVersion);
     expect(refused.close?.code, "a client outside the range is refused with the mismatch close").toBeGreaterThanOrEqual(4000);
     expect(calls.filter((entry) => !entry.response.ok).map((entry) => entry.method)).toEqual(["session.prompt", "no.such.method"]);

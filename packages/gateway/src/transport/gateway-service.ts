@@ -68,6 +68,7 @@ import type { HomeOwner } from "../modules/home/home-owner.js";
 import { taskOwnerId, type TaskOwners } from "../kernel/tasks/task-owners.js";
 import { isVirtualModel } from "../providers/virtual-model.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
+import { SESSION_INTEGRATIONS } from "../sessions/session-placement.js";
 
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const PROVIDER_CATALOG_MAX_ITEMS = 1_000;
@@ -1147,6 +1148,8 @@ export class GatewayService {
       case "session.create": {
         const created = await this.mutation(client, method, params, async () => {
           const cwd = string(params.cwd, "cwd", { max: 4_096 });
+          const integration = params.integration === undefined ? undefined : oneOf(params.integration, "integration", SESSION_INTEGRATIONS);
+          if (integration && !client.isLocal) throw new GatewayError("auth_required", "Only the Mac-local credential declares a session integration");
           const sourceControl = parseSessionSourceControl(params.sourceControl);
           const createsWorktree = sourceControl !== undefined && sourceControl.mode !== "existingCheckout";
           if (createsWorktree) await this.dependencies.trust.requireResolved(cwd);
@@ -1156,7 +1159,7 @@ export class GatewayService {
             if (createsWorktree) {
               propagatedTrust = await this.dependencies.trust.propagateResolvedDecision(cwd, prepared.cwd);
             }
-            const slot = await this.dependencies.sessions.create(prepared.cwd);
+            const slot = await this.dependencies.sessions.create(prepared.cwd, undefined, undefined, integration);
             return safeJson({ sessionId: slot.id });
           } catch (error) {
             let cleanupError: unknown;

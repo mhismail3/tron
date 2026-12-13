@@ -59,6 +59,9 @@ module Protocol {
   // @wire enum
   datatype SessionCreationOriginKind = automation
 
+  // @wire enum
+  datatype SessionIntegration = remarkable | unknown
+
   // @wire
   datatype SessionCreationOrigin = SessionCreationOrigin(
       kind: SessionCreationOriginKind,
@@ -129,6 +132,8 @@ module Protocol {
       parentSessionId: Option<string>,
       /// Immutable creation provenance derived from canonical session receipts.
       creationOrigin: Option<SessionCreationOrigin>,
+      /// The Mac-local integration that declared itself at `session.create`, from the session's creation receipt.
+      integration: Option<SessionIntegration>,
       /// The Home task that created this worker session, from the task ledger.
       /// Absent for every session no Home task dispatched.
       homeTaskId: Option<string>,

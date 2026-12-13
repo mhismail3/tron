@@ -53,6 +53,9 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 - Placement (`session-placement.ts`): a session is `background` while it has an Automation
   `creationOrigin` or is a `child` task's session, and has no invocation start receipt with origin `user`; the live slot folds the same
   entries, so the first typed message clears it on the next summary.
+- Integration (`session-placement.ts`): a session whose first entry is a `tron.session-integration.v1`
+  custom entry (`{version: 1, integration}`) and whose header has no parent projects
+  `SessionSummary.integration`; a fork does not inherit it. It does not change placement.
 - A file the owner cannot prove keeps its old row and refuses retryably
   (`catalog_not_ready`). User-scoped reads filter by each row's delegated flag and
   duplicates are quarantined, so a child write cannot fail a dashboard list. A read
