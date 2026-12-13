@@ -301,6 +301,7 @@ extension AgentInstructionsPresentation {
             title: copy(for: section).title,
             subtext: summary.isEmpty ? nil : summary,
             monoSubtext: summary.hasPrefix("/") || summary.hasPrefix("~/"),
+            tagsBesideText: true,
             tags: ([section.perTurn ? "Each turn" : nil, owner(section)] as [String?]).compactMap { $0 }.map { TronListTag(text: $0) })
     }
 }

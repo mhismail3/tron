@@ -55,7 +55,7 @@ struct TasksSheet: View {
         NavigationStack {
             Group {
                 if store.hasPage, store.error == nil, !store.loading || polling, next == nil, rows.isEmpty {
-                    TronFeedEmptyState(identifier: "\(owner.idPrefix)-tasks-viewport") { captions } placeholder: { placeholders }
+                    TronFeedEmptyState(identifier: "\(owner.idPrefix)-tasks-viewport") { EmptyView() } placeholder: { placeholders }
                 } else if store.hasPage {
                     TronFeed(items: rows, identifier: "\(owner.idPrefix)-tasks-viewport", ordinal: \.position, total: rows.count, totalIsExact: next == nil,
                              tail: tail, loadMore: loadMore, retry: retry) {

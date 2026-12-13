@@ -119,8 +119,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   the same spring, so it never doubles or jumps; a sheet with separate results pushes its content down by
   the field row (and the scope chips, when present) while it fades and the results follow it in. Cancel
   runs the same spring back into the magnifier. Under Reduce Motion the field and results crossfade in
-  place and an in-place list's inset changes without animation. The field focuses once the spring is
-  logically complete, so the keyboard's first appearance never stalls the morph. A results sheet swaps
+  place and an in-place list's inset changes without animation. The field requests focus on tap,
+  alongside the 0.22 s expansion rather than after it. A results sheet swaps
   its content for its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
   and chips use the sheet tint (`TronSheetTint`), never system grey. While search is active the
   sheet keeps the fitted height it had settled when search opened (the measure stays live and is taken
@@ -379,7 +379,8 @@ selected primary theme; semantic statuses keep their colors.
   below, no card.
   Each `TronListRow` has: a centred kind icon or ordinal, the title, one status pill top-right,
   12 pt subtext, then tags and time; a row with neither status nor time carries its tags top-right
-  (below the title when both do not fit); a row with only a title and time keeps both on one line
+  (below the title when both do not fit). Instructions align tags beside the whole text column.
+  A row with only a title and time keeps both on one line
   (the time below at accessibility sizes). The Artifacts sheet is such a feed: an Apps section, a Tools section by
   last update, then Reports grouped by day, narrowed by a top-leading `TronFilterMenu` (Apps, Tools, Reports) and a title search, each headed by the shared `TronListSectionHeader`. Actions are in the detail's top-leading ⋯ menu and a matching long-press menu.
   Instructions subsheet entries are `TronSettingsRow`s without an icon; a footnote names an entry's source only when it differs from the section's. Chapters
