@@ -144,6 +144,16 @@ function operands(args: string[]): string[] {
   return end < 0 ? args.filter(arg => !arg.startsWith("-")) : [...args.slice(0, end).filter(arg => !arg.startsWith("-")), ...args.slice(end + 1)];
 }
 
+function shellWrites(name: string, args: string[]): string[] {
+  if (["tee", "rm", "mv", "cp", "ln", "install"].includes(name)) return operands(args);
+  if (name === "dd") return args.filter(arg => arg.startsWith("of=")).map(arg => arg.slice(3));
+  if (name === "sed" && args.some(arg => /^(-[a-zA-Z]*[iI]|--in-place)/u.test(arg))) return operands(args);
+  if (/^(?:python[\d.]*|node|ruby|perl)$/u.test(name) && args.some(arg => /^-(?:[a-z]*[ce]|-eval)/u.test(arg))) {
+    return args.flatMap(arg => arg.split(/["'`]/u));
+  }
+  return [];
+}
+
 function within(path: string, roots: string[]): boolean {
   const glob = path.search(/[*?[]/u);
   const target = canonical(glob < 0 ? path : dirname(`${path.slice(0, glob)}x`));
@@ -158,7 +168,7 @@ function shellRefusal(script: string, start: string, tronHome: string): string |
   for (const command of commands(script)) {
     const expand = (word: string) => word.replace(/^~(?=\/|$)/u, homedir()).replace(/\$\{?HOME\}?(?=\/|$)/gu, homedir());
     const [name, args] = program(command.words.map(expand));
-    const writes = [...command.writes.map(expand), ...(name === "tee" ? operands(args) : [])];
+    const writes = [...command.writes.map(expand), ...shellWrites(name, args)];
     if (writes.some(path => configFile(path, cwd, false))) return REFUSAL.config;
     if (writes.some(path => pinFile(path, cwd, tronHome))) return REFUSAL.approvals;
     if (name === "cd") cwd = resolve(cwd, args[0] ?? homedir());
@@ -171,7 +181,6 @@ function shellRefusal(script: string, start: string, tronHome: string): string |
     if (name === "simctl" && args[0] === "shutdown" && args[1] === "all") return REFUSAL.broad;
     if (name === "git" && gitStash(args)) return REFUSAL.stash;
     if ((name === "rm" || name === "mv") && (name === "mv" ? operands(args).slice(0, -1) : operands(args)).some(path => within(resolve(cwd, path), roots))) return REFUSAL.workspace;
-    if ((name === "rm" || name === "mv" || name === "cp") && operands(args).some(path => pinFile(path, cwd, tronHome))) return REFUSAL.approvals;
   }
   return undefined;
 }
