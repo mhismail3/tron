@@ -212,7 +212,7 @@ private struct TronScrollSurfaceModifier: ViewModifier {
             #endif
             .contentShape(shape)
             .background { shape.fill(Color.tronContainerFill) }
-            .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
+            .overlay { shape.stroke(Color.tronPrimary.opacity(0.12), lineWidth: 0.5) }
     }
 }
 
