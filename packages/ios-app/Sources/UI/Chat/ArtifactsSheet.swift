@@ -316,35 +316,12 @@ struct ArtifactsSheet: View {
     }
 }
 
-extension ArtifactEntry {
-    func sharedFile() async throws -> URL {
-        let (data, response) = try await URLSession.shared.data(from: url)
-        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "The Mac answered HTTP \(status)."])
-        }
-        let name = title.components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appending(path: "\(name.isEmpty || name.hasPrefix(".") ? self.name : name).html")
-        try data.write(to: file)
-        return file
-    }
-
-    static func activityController(sharing file: URL) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        return controller
-    }
-}
-
 struct ArtifactViewer: View {
     let entry: ArtifactEntry
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     private let pins = ArtifactPins.shared
     @PresentationState private var failure: (title: String, detail: String)?
-    @PresentationState private var sharing = false
 
     var body: some View {
         TronDocumentSheet(title: entry.title, menuActions: actions) {
@@ -373,22 +350,11 @@ struct ArtifactViewer: View {
     }
 
     private func share() {
-        guard !sharing else { return }
-        sharing = true
-        Task {
-            defer { sharing = false }
-            do {
-                let file = try await entry.sharedFile()
-                let controller = ArtifactEntry.activityController(sharing: file)
-                guard var presenter = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController
-                else { controller.completionWithItemsHandler?(nil, false, nil, nil); throw URLError(.cannotOpenFile) }
-                while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-                controller.popoverPresentationController?.sourceView = presenter.view
-                presenter.present(controller, animated: true)
-            } catch {
-                failure = ("The page could not be shared", error.localizedDescription)
-            }
-        }
+        guard var presenter = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
+        while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+        let controller = UIActivityViewController(activityItems: [entry.url], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = presenter.view
+        presenter.present(controller, animated: true)
     }
 }
 

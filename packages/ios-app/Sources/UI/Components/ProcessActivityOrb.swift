@@ -191,18 +191,15 @@ struct ProcessActivityOrb: View {
     @Environment(\.tronPresentationActivity) private var presentationActivity
 
     var body: some View {
-        TimelineView(.animation(
-            minimumInterval: 1 / 30,
-            paused: ProcessActivityOrbEngine.animationPaused(
-                reduceMotion: reduceMotion,
-                sceneActive: scenePhase == .active,
-                surfaceActive: presentationActivity.allowsContinuousAnimation
-            )
-        )) { _ in
+        TimelineView(.animation(paused: ProcessActivityOrbEngine.animationPaused(
+            reduceMotion: reduceMotion,
+            sceneActive: scenePhase == .active,
+            surfaceActive: presentationActivity.allowsContinuousAnimation
+        ))) { timeline in
             Canvas(rendersAsynchronously: false) { context, canvasSize in
                 let time = reduceMotion
                     ? ProcessActivityOrbEngine.reducedMotionTime
-                    : ProcessInfo.processInfo.systemUptime * 1.95
+                    : timeline.date.timeIntervalSinceReferenceDate * 1.95
                 let scale = min(canvasSize.width, canvasSize.height) / 20
                 for dot in ProcessActivityOrbEngine.dots(time: time) {
                     let radius = dot.radius * scale
