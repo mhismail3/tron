@@ -351,7 +351,7 @@ selected primary theme; semantic statuses keep their colors.
   messages run newest first, day sections included; a chapter's older pages load from the Older messages
   button at the end. History shows each message's role
   (You, Home, Worker…) as the status pill and its kind (Decision, Task result) as a tag; a message sub
-  sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
+  sheet heads the text with the same card.
   Feeds (Tasks, Session History) are a
   `TronFeed` of `TronFeedCard`s, with the next page loaded by `FeedStore` while 5 rows remain.
   `TronFeed` draws through `TronFeedScroll`, and History, its search, Chapters, a chapter's messages
