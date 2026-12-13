@@ -131,7 +131,7 @@ it("mac.replace.start starts only the plan the phone displayed: a missing or mis
   const { root } = await fixture();
   const home = join(root, "account");
   const sourceRoot = join(root, "checkout");
-  for (const marker of ["packages/gateway/package.json", "packages/ios-app/project.yml", "scripts/tron"]) {
+  for (const marker of ["packages/gateway/package.json", "packages/ios-app/project.yml", "scripts/tron", "tools/home-layout/home_layout.py"]) {
     await mkdir(dirname(join(sourceRoot, marker)), { recursive: true });
     await writeFile(join(sourceRoot, marker), "identity fixture\n");
   }
@@ -140,6 +140,9 @@ it("mac.replace.start starts only the plan the phone displayed: a missing or mis
 sys.path.insert(0, ${JSON.stringify(resolve(import.meta.dirname, "../../../../../scripts"))})
 from tron_mac_replace import Failure, require_expected
 args = sys.argv[1:]
+if '--plan' in args:
+    print(json.dumps({'revision': 'a' * 40, 'migrations': ['budget-task']}))
+    sys.exit(0)
 expected = json.loads(args[args.index('--expect') + 1]) if '--expect' in args else None
 try:
     require_expected({'revision': 'a' * 40, 'migrations': ['budget-task']}, expected)
@@ -149,6 +152,14 @@ except Failure as failure:
 open(${JSON.stringify(started)}, 'w').write(json.dumps(args))
 print(json.dumps({'operationId': 'fixture', 'outcome': 'started', 'path': 'full', 'reason': 'fixture'}))
 `);
+  const git = (...args: string[]) => promisify(execFile)("/usr/bin/git", args, { cwd: sourceRoot });
+  await git("init", "-q", "-b", "main");
+  await git("add", ".");
+  await git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "target");
+  await git("remote", "add", "origin", ".");
+  await git("switch", "-qc", "checkout");
+  await writeFile(join(sourceRoot, "scripts", "tron_mac_replace.py"), "raise SystemExit('stale checkout')\n");
+  await git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qam", "diverged checkout");
   vi.stubEnv("HOME", home);
   vi.stubEnv("TRON_GATEWAY_SUPERVISED", "1");
   vi.stubEnv("TRON_GATEWAY_CHANNEL", "stable");
@@ -164,6 +175,7 @@ print(json.dumps({'operationId': 'fixture', 'outcome': 'started', 'path': 'full'
     const phone = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => true, isRevoked: () => false } as unknown as ClientContext;
     const start = (params: Record<string, unknown>) => service.invoke(phone, "mac.replace.start", { commandId: "replace-command-1", ...params });
     const plan = { revision: "a".repeat(40), migrations: ["budget-task"] };
+    expect(await service.invoke(phone, "mac.replace.plan", {})).toMatchObject(plan);
     for (const refused of [{}, { expected: { revision: plan.revision } }, { expected: { ...plan, extra: true } }]) {
       await expect(start(refused)).rejects.toMatchObject({ code: "invalid_request" });
     }

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { lstat, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { lstat, mkdtemp, readFile, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../errors.js";
@@ -83,15 +83,22 @@ export class MacReplaceService {
   private async script(args: string[], timeoutMs: number): Promise<Record<string, JsonValue>> {
     const sourceRoot = await this.dependencies.sourceRoot();
     if (!sourceRoot) throw new GatewayError("conflict", "Set a source repository in server details first");
+    const directory = await mkdtemp(join(tmpdir(), "tron-replace-"));
     try {
-      const { stdout } = await execFileAsync("/usr/bin/python3", [join(sourceRoot, "scripts", "tron_mac_replace.py"), ...args], {
-        timeout: timeoutMs, maxBuffer: 256 * 1_024, cwd: sourceRoot,
-        env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: homedir() },
-      });
+      const archive = join(directory, "source.zip");
+      const options = { timeout: timeoutMs, maxBuffer: 256 * 1_024, cwd: sourceRoot,
+        env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin", HOME: homedir() } };
+      await execFileAsync("/usr/bin/git", ["fetch", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main"], options);
+      await execFileAsync("/usr/bin/git", ["archive", "--format=zip", "-o", archive, "refs/remotes/origin/main", "scripts", "tools/home-layout"], options);
+      const { stdout } = await execFileAsync("/usr/bin/python3", ["-I", "-c",
+        "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)+'/scripts'); runpy.run_module('tron_mac_replace',run_name='__main__')",
+        archive, ...args], options);
       return JSON.parse(stdout) as Record<string, JsonValue>;
     } catch (error) {
       const stderr = String((error as { stderr?: unknown }).stderr ?? (error as Error).message ?? error).trim();
       throw new GatewayError("conflict", stderr.replace(/^STOP: /u, "").slice(0, 1_024) || "Mac replacement script failed");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   }
 

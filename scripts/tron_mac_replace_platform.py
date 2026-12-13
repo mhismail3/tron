@@ -426,7 +426,7 @@ class MacPlatform:
     def build(self, source_root, revision, log):
         """Release build of `revision` in its own detached worktree; returns the signed app."""
         worktree = self.checkout(source_root, revision)
-        code, out, err = capture([Path(source_root) / 'scripts/tron-node'], env=dict(os.environ, HOME=str(self.home)))
+        code, out, err = capture([worktree / 'scripts/tron-node'], env=dict(os.environ, HOME=str(self.home)))
         if code != 0:
             raise Failure(err.strip() or 'no repository-pinned Node')
         env = dict(os.environ, PATH=f'{Path(out.strip()).parent}:{BUILD_PATH}')
