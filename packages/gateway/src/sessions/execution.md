@@ -146,6 +146,9 @@ applies; **Compact Now** remains available.
 
 ## Creation, worktrees and invalidation
 
+`session.create` takes an optional `integration` (`remarkable`) that it writes as the session's first
+entry; only the Mac-local credential may declare one, because the local wrapper is the one client an
+integration on this Mac runs as, and a paired phone has no reason to label its own sessions.
 `session.create` takes an exact strategy: `existingCheckout`, `newBranchWorktree`
 (from `HEAD` or a validated base; dirty checkouts refused) or `existingBranchWorktree`.
 Git runs without a shell with validated refs; only a proven successful add may clean

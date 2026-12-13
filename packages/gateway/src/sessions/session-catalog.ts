@@ -153,6 +153,7 @@ function rowFactsEqual(left: SessionCatalogRow, right: SessionCatalogRow): boole
     && left.parentSessionPath === right.parentSessionPath
     && left.creationOrigin?.kind === right.creationOrigin?.kind
     && left.creationOrigin?.automationId === right.creationOrigin?.automationId
+    && left.integration === right.integration
     && left.maintainerTyped === right.maintainerTyped
     && left.name === right.name && left.firstMessage === right.firstMessage
     && left.createdAt === right.createdAt && left.updatedAt === right.updatedAt

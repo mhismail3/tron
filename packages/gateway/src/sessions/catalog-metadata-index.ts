@@ -4,10 +4,10 @@ import { CatalogLineLimitError, readCatalogLines } from "./catalog-jsonl.js";
 import { AsyncMutex } from "../util/async-mutex.js";
 import { durableAtomicWriteText, durableRemove, syncDurably } from "../foundation/durable-json.js";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { SessionCreationOrigin } from "../protocol/types.js";
+import type { SessionCreationOrigin, SessionIntegration } from "../protocol/types.js";
 import { userFacingPromptPreview } from "../kernel/resources/resource-invocation.js";
 import { boundedSummaryText, MAX_SUMMARY_TEXT_BYTES } from "../util/bounded-text.js";
-import { applySessionPlacementEntry } from "./session-placement.js";
+import { applySessionPlacementEntry, SESSION_INTEGRATIONS } from "./session-placement.js";
 
 const CATALOG_METADATA_INDEX_VERSION = 5 as const;
 const CATALOG_METADATA_INDEX_MAX_ENTRIES = 25_000;
@@ -30,6 +30,7 @@ export interface CatalogMetadataIndexRow {
   cwd: string;
   parentSessionPath?: string;
   creationOrigin?: SessionCreationOrigin;
+  integration?: SessionIntegration;
   maintainerTyped?: true;
   name?: string;
   firstMessage: string;
@@ -100,6 +101,7 @@ export interface CatalogMetadataIndexSummary {
   cwd: string;
   parentSessionPath?: string;
   creationOrigin?: SessionCreationOrigin;
+  integration?: SessionIntegration;
   maintainerTyped?: true;
   name?: string;
   firstMessage: string;
@@ -642,6 +644,9 @@ export class CatalogMetadataIndex {
       && (value.parentSessionPath === undefined || validString(value.parentSessionPath, 4_096))
       && (value.creationOrigin === undefined || (
         value.parentSessionPath === undefined && validCreationOrigin(value.creationOrigin)
+      ))
+      && (value.integration === undefined || (
+        value.parentSessionPath === undefined && SESSION_INTEGRATIONS.includes(value.integration)
       ))
       && (value.maintainerTyped === undefined || value.maintainerTyped === true)
       && (value.name === undefined || (validString(value.name, MAX_SUMMARY_TEXT_BYTES)

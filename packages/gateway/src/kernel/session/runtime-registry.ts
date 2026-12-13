@@ -28,6 +28,7 @@ import type {
   AdministrativeDrainSnapshot,
   SessionArchiveFilter,
   SessionCreationOrigin,
+  SessionIntegration,
   SessionSummary,
   SessionSummaryUpdate,
 } from "../../protocol/types.js";
@@ -79,7 +80,7 @@ import {
   type CatalogMetadataIndexSummary,
 } from "../../sessions/catalog-metadata-index.js";
 import { validateSessionBranch } from "../../sessions/session-branch.js";
-import { isBackgroundSession } from "../../sessions/session-placement.js";
+import { isBackgroundSession, SESSION_INTEGRATION_ENTRY, sessionIntegration } from "../../sessions/session-placement.js";
 import {
   SessionCatalog,
   delegatedSessionParentPath,
@@ -266,6 +267,7 @@ interface CatalogPageSeed {
   readonly kind: SessionSummary["kind"];
   readonly parentSessionId?: string;
   readonly creationOrigin?: SessionCreationOrigin;
+  readonly integration?: SessionIntegration;
   readonly homeTaskId?: string;
   readonly background?: true;
   readonly createdAt: string;
@@ -307,7 +309,7 @@ export type LiveTaskEvidence =
   | { state: "absent"; operationSettled: boolean };
 
 export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, OwnedSessions<RuntimeSlot> {
-  create(cwd: string, profile?: string, taskWorker?: HomeTaskReportOwner): Promise<RuntimeSlot>;
+  create(cwd: string, profile?: string, taskWorker?: HomeTaskReportOwner, integration?: SessionIntegration): Promise<RuntimeSlot>;
   readonly delegation: DelegationOperations<RuntimeSlot>;
   readonly administrativeWorkRegistry: GatewayWorkRegistry;
   readTaskEvidence(sessionId: string, options?: { appendStable?: boolean }): Promise<FileEntry[]>;
@@ -833,6 +835,12 @@ export class RuntimeRegistry implements SessionOperations {
     };
   }
 
+  private liveIntegration(slot: RuntimeSlot): { integration?: SessionIntegration } {
+    const integration = slot.sessionManager.getHeader()?.parentSession === undefined
+      ? sessionIntegration(slot.sessionManager.getEntries()[0]) : undefined;
+    return integration ? { integration } : {};
+  }
+
   private placement(sessionId: string): { background?: true } {
     const slot = this.slots.get(sessionId);
     if (!slot) return {};
@@ -1237,6 +1245,7 @@ export class RuntimeRegistry implements SessionOperations {
       firstMessage: row.firstMessage,
       fileIdentity: row.fileIdentity,
       ...(row.creationOrigin ? { creationOrigin: row.creationOrigin } : {}),
+      ...(row.integration ? { integration: row.integration } : {}),
       ...(row.maintainerTyped ? { maintainerTyped: true } as const : {}),
     }));
     const ambiguousIDs = this.indexAmbiguousSessionIds();
@@ -1472,6 +1481,7 @@ export class RuntimeRegistry implements SessionOperations {
           ? { parentSessionPath: await this.canonicalSessionPath(info.parentSessionPath) }
           : {}),
         ...(info.creationOrigin ? { creationOrigin: info.creationOrigin } : {}),
+        ...(info.integration ? { integration: info.integration } : {}),
         ...(info.maintainerTyped ? { maintainerTyped: true } as const : {}),
         ...(info.name ? { name: info.name } : {}),
         firstMessage: info.firstMessage,
@@ -1806,6 +1816,7 @@ export class RuntimeRegistry implements SessionOperations {
         kind,
         ...(parentSessionId ? { parentSessionId } : {}),
         ...(session.creationOrigin ? { creationOrigin: session.creationOrigin } : {}),
+        ...(session.integration ? { integration: session.integration } : {}),
         ...(this.delegation.hasWorkerAttribution(session.id) ? { homeTaskId: this.delegation.workerTaskId(session.id)! } : {}),
         ...((latest ? latest.background
           : isBackgroundSession(session.creationOrigin !== undefined || this.childTaskSessions.has(session.id), session.maintainerTyped === true))
@@ -1841,6 +1852,7 @@ export class RuntimeRegistry implements SessionOperations {
           ...(automationOwner ? {
             creationOrigin: { kind: "automation", automationId: automationOwner.automationId },
           } as const : {}),
+          ...this.liveIntegration(slot),
           ...(this.delegation.hasWorkerAttribution(id) ? { homeTaskId: this.delegation.workerTaskId(id)! } : {}),
           ...this.placement(id),
           createdAt: slot.catalogCreatedAt,
@@ -1881,6 +1893,7 @@ export class RuntimeRegistry implements SessionOperations {
       + (seed.parentSessionId ? Buffer.byteLength(seed.parentSessionId) : 0)
       + (seed.creationOrigin ? Buffer.byteLength(seed.creationOrigin.kind)
         + Buffer.byteLength(seed.creationOrigin.automationId) : 0)
+      + (seed.integration ? Buffer.byteLength(seed.integration) : 0)
       + (seed.homeTaskId ? Buffer.byteLength(seed.homeTaskId) : 0)
       + 160, 0);
     return Object.freeze({
@@ -1895,6 +1908,7 @@ export class RuntimeRegistry implements SessionOperations {
         kind: seed.kind,
         ...(seed.parentSessionId ? { parentSessionId: seed.parentSessionId } : {}),
         ...(seed.creationOrigin ? { creationOrigin: seed.creationOrigin } : {}),
+        ...(seed.integration ? { integration: seed.integration } : {}),
         ...(seed.homeTaskId ? { homeTaskId: seed.homeTaskId } : {}),
         ...(seed.background ? { background: true } : {}),
         createdAt: seed.createdAt,
@@ -1982,7 +1996,7 @@ export class RuntimeRegistry implements SessionOperations {
     return own.length > 0 || role !== "background" ? own : value(keys[1]!);
   }
 
-  async create(cwdInput: string, profile: string = ORDINARY_SESSION_PROFILE.name, taskWorker?: import("../delegation/task-report.js").HomeTaskReportOwner): Promise<RuntimeSlot> {
+  async create(cwdInput: string, profile: string = ORDINARY_SESSION_PROFILE.name, taskWorker?: import("../delegation/task-report.js").HomeTaskReportOwner, integration?: SessionIntegration): Promise<RuntimeSlot> {
     let trust!: { cwd: string; projectDir: string };
     return this.startRuntime<RuntimeSlot>({
       reason: "create",
@@ -1993,7 +2007,11 @@ export class RuntimeRegistry implements SessionOperations {
         }
         return undefined;
       },
-      manager: () => SessionManager.create(trust.cwd, this.sessionDirectory(trust.cwd)),
+      manager: () => {
+        const manager = SessionManager.create(trust.cwd, this.sessionDirectory(trust.cwd));
+        if (integration) manager.appendCustomEntry(SESSION_INTEGRATION_ENTRY, { version: 1, integration });
+        return manager;
+      },
       create: manager => stage("session.create.runtime",
         () => RuntimeSlot.create(manager, this.dependencies(), this.hooks(), false, this.options.modules.profile(profile), undefined, taskWorker)),
       publish: (_slot, manager) => {

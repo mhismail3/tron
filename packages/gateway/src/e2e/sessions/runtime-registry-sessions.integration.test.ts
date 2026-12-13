@@ -219,6 +219,52 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     walks.restore();
   });
 
+  it("persists a declared integration as the first entry and projects it live, cold and from the index", async () => {
+    const fixture = await coldFixture("integration-origin");
+    const slot = await fixture.registry.create(fixture.cwd, undefined, undefined, "remarkable");
+    const sessionId = slot.id;
+    expect((await fixture.registry.list("user")).find((session) => session.id === sessionId))
+      .toMatchObject({ integration: "remarkable" });
+    (slot as unknown as { sessionManager: SessionManager }).sessionManager.appendMessage(fauxAssistantMessage("page reply"));
+    const plain = await fixture.registry.create(fixture.cwd);
+    (plain as unknown as { sessionManager: SessionManager }).sessionManager.appendMessage(fauxAssistantMessage("typed reply"));
+    const plainId = plain.id;
+    await fixture.registry.dispose();
+    registries.splice(registries.indexOf(fixture.registry), 1);
+
+    const restart = () => createTestRegistry({
+      agentDir: fixture.agentDir,
+      tronHome: join(fixture.root, "tron-cold"),
+      idleRuntimeMs: 60_000,
+      workRegistry: new GatewayWorkRegistry(),
+      modelRuntimeFactory: async () => ModelRuntime.create({ modelsPath: null, refreshOnCreate: false }),
+      trust: new TrustService(fixture.agentDir),
+      broadcast: () => {},
+      sessionSummaryChanged: () => {},
+      sessionListChanged: () => {},
+    });
+    const cold = await restart();
+    registries.push(cold);
+    await initializeRegistry(cold);
+    const coldList = await cold.list("user");
+    expect(coldList.find((session) => session.id === sessionId)).toMatchObject({ integration: "remarkable" });
+    expect(coldList.find((session) => session.id === sessionId)?.background).toBeUndefined();
+    expect(coldList.find((session) => session.id === plainId)?.integration).toBeUndefined();
+    await settleCatalog(cold);
+    await cold.dispose();
+    registries.splice(registries.indexOf(cold), 1);
+
+    const indexed = await restart();
+    registries.push(indexed);
+    await initializeRegistry(indexed);
+    await settleCatalog(indexed);
+    const walks = catalogWalks();
+    expect((await indexed.list("user")).find((session) => session.id === sessionId))
+      .toMatchObject({ integration: "remarkable" });
+    expect(walks.count()).toBe(0);
+    walks.restore();
+  });
+
   it("admits a page source after in-flight live summary churn", async () => {
     const fixture = await coldFixture("page-source-summary-churn");
     const internals = fixture.registry as unknown as {

@@ -324,6 +324,23 @@ package enum SessionCreationOriginKind: String, CaseIterable, Hashable, Sendable
     }
   }
 }
+package enum SessionIntegration: String, CaseIterable, Hashable, Sendable {
+  case remarkable = "remarkable"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionIntegration {
+    switch v {
+    case .string("remarkable"): return .remarkable
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .remarkable: return "\"remarkable\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
 package struct SessionCreationOrigin: Hashable, Sendable {
   package var kind: SessionCreationOriginKind
   package var automationId: String
@@ -572,6 +589,7 @@ package struct SessionSummary: Hashable, Sendable {
   package var kind: SessionKind
   package var parentSessionId: String?
   package var creationOrigin: SessionCreationOrigin?
+  package var integration: SessionIntegration?
   package var homeTaskId: String?
   package var background: Bool
   package var createdAt: String
@@ -587,13 +605,14 @@ package struct SessionSummary: Hashable, Sendable {
   package var attentionRevision: Int
   package var isUnread: Bool
   package var archivedAt: String?
-  package init(id: String, name: String? = nil, cwd: String, kind: SessionKind = .user, parentSessionId: String? = nil, creationOrigin: SessionCreationOrigin? = nil, homeTaskId: String? = nil, background: Bool = false, createdAt: String, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, summaryRevision: Int = 0, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, archivedAt: String? = nil) {
+  package init(id: String, name: String? = nil, cwd: String, kind: SessionKind = .user, parentSessionId: String? = nil, creationOrigin: SessionCreationOrigin? = nil, integration: SessionIntegration? = nil, homeTaskId: String? = nil, background: Bool = false, createdAt: String, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, waitingForUser: Bool = false, summaryRevision: Int = 0, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, archivedAt: String? = nil) {
     self.id = id
     self.name = name
     self.cwd = cwd
     self.kind = kind
     self.parentSessionId = parentSessionId
     self.creationOrigin = creationOrigin
+    self.integration = integration
     self.homeTaskId = homeTaskId
     self.background = background
     self.createdAt = createdAt
@@ -618,6 +637,7 @@ package struct SessionSummary: Hashable, Sendable {
     let f_kind: SessionKind = wAbsent(o.value("kind")) ? .user : try SessionKind.decode(o.value("kind")!, p + ".kind")
     let f_parentSessionId: String? = wAbsent(o.value("parentSessionId")) ? nil : try wStr(o.value("parentSessionId")!, p + ".parentSessionId")
     let f_creationOrigin: SessionCreationOrigin? = wAbsent(o.value("creationOrigin")) ? nil : try SessionCreationOrigin.decode(o.value("creationOrigin")!, p + ".creationOrigin")
+    let f_integration: SessionIntegration? = wAbsent(o.value("integration")) ? nil : try SessionIntegration.decode(o.value("integration")!, p + ".integration")
     let f_homeTaskId: String? = wAbsent(o.value("homeTaskId")) ? nil : try wStr(o.value("homeTaskId")!, p + ".homeTaskId")
     let f_background: Bool = wAbsent(o.value("background")) ? false : try wBool(o.value("background")!, p + ".background")
     let f_createdAt: String = wAbsent(o.value("createdAt")) ? "" : try wStr(o.value("createdAt")!, p + ".createdAt")
@@ -633,7 +653,7 @@ package struct SessionSummary: Hashable, Sendable {
     let f_attentionRevision: Int = wAbsent(o.value("attentionRevision")) ? 0 : try wInt(o.value("attentionRevision")!, p + ".attentionRevision", nat: false)
     let f_isUnread: Bool = wAbsent(o.value("isUnread")) ? false : try wBool(o.value("isUnread")!, p + ".isUnread")
     let f_archivedAt: String? = wAbsent(o.value("archivedAt")) ? nil : try wStr(o.value("archivedAt")!, p + ".archivedAt")
-    return SessionSummary(id: f_id, name: f_name, cwd: f_cwd, kind: f_kind, parentSessionId: f_parentSessionId, creationOrigin: f_creationOrigin, homeTaskId: f_homeTaskId, background: f_background, createdAt: f_createdAt, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, summaryRevision: f_summaryRevision, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, archivedAt: f_archivedAt)
+    return SessionSummary(id: f_id, name: f_name, cwd: f_cwd, kind: f_kind, parentSessionId: f_parentSessionId, creationOrigin: f_creationOrigin, integration: f_integration, homeTaskId: f_homeTaskId, background: f_background, createdAt: f_createdAt, updatedAt: f_updatedAt, activeSince: f_activeSince, messageCount: f_messageCount, firstMessage: f_firstMessage, phase: f_phase, foregroundPhase: f_foregroundPhase, waitingForUser: f_waitingForUser, summaryRevision: f_summaryRevision, completionRevision: f_completionRevision, attentionRevision: f_attentionRevision, isUnread: f_isUnread, archivedAt: f_archivedAt)
   }
   package func encode() -> String {
     var s = ""
@@ -643,6 +663,7 @@ package struct SessionSummary: Hashable, Sendable {
     s += ",\"kind\":" + self.kind.encode()
     s += (self.parentSessionId == nil ? "" : ",\"parentSessionId\":" + wEscape(self.parentSessionId!))
     s += (self.creationOrigin == nil ? "" : ",\"creationOrigin\":" + self.creationOrigin!.encode())
+    s += (self.integration == nil ? "" : ",\"integration\":" + self.integration!.encode())
     s += (self.homeTaskId == nil ? "" : ",\"homeTaskId\":" + wEscape(self.homeTaskId!))
     s += ",\"background\":" + (self.background ? "true" : "false")
     s += ",\"createdAt\":" + wEscape(self.createdAt)
