@@ -214,7 +214,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   and settings containers share one primary-ink theme scope. The plain context usage bar
   and history prompt/response icons and Current pill resolve `tronPrimary` in their shared owners;
   Current pill fill/border derive from the same ink. Instructions lists its sections as the shared
-  `TronListCard` feed (title, Each turn status, summary, one owner tag) and names a section's shared source
+  `TronListCard` feed (title, summary, then an Each turn tag and one owner tag as trailing `TronTagPill`s that wrap below the title together when the row is narrow) and names a section's shared source
   once, in its Source group; entry rows carry no icon or source column, and a footnote names an entry's
   source only when it differs from that shared source (or its contributing tools for a rule). Other history kinds retain semantic colors.
   A sub-sheet's `title` constant (or
@@ -249,7 +249,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `TronTypography.subheadline` (13 pt, smaller than the title), with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
   multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry heads with
-  pills, as a Session History row: Current or Other branch, the kind, the time, the mono `#entry` id,
+  `TronTagPill`s: Current or Other branch, the kind, the time, the `#entry` id in monospaced digits,
   then branches and bookmark. Actions are `TronSettingsRow`s in one settings group, as TaskSheet's
   Output and Control. Metadata, Actions and Content flow together in one sheet scroll view. Content
   is Markdown for a prompt or response and `TronTypography.codeJSON` text otherwise (the code size

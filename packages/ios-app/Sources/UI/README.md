@@ -12,7 +12,7 @@ reusable components. Its binding rules are [presentation parity](../../docs/pres
   `TronSettingControls`, `TronDateControls` (`TronDateValueButton`, `TronDatePickerSheet`, shared by
   Automations and Home), `TronCardRail`, `TronDisclosure`, `TronContentFitSheet`, `TronWidthCap`,
   `TronSafariView`.
-- `Components/`: `TronDocumentSheet`, `TronList` (the list standard), `TronTextEntrySheet`, `StructuredJSONView`,
+- `Components/`: `TronDocumentSheet`, `TronList` (the list standard, and `TronTagPill`, the one standalone glass tag pill: sheet headers and the Instructions rows; dense list-row metadata keeps the flat `TronListTagPill`), `TronTextEntrySheet`, `StructuredJSONView`,
   `TechnicalDetailPresentation`, `TronNativeSheetCanvas` (surface-level native containment for
   State-scoped `RetainedNativeSheetHost` graphs), `TronSheetPresentation` (`TronSheetStage`: the iPhone
   managed-sheet card, deck stacking, sizing, keyboard lift and drag), `TronPadSheetPresentation` (`TronPadSheetMode`: iPad

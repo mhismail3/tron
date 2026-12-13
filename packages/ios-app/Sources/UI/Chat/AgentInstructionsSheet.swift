@@ -301,10 +301,9 @@ extension AgentInstructionsPresentation {
         let summary = summary(for: section)
         return TronListRowContent(
             title: copy(for: section).title,
-            status: section.perTurn ? TronListStatus(text: "Each turn", tone: .tronSlate) : nil,
             subtext: summary.isEmpty ? nil : summary,
             monoSubtext: summary.hasPrefix("/") || summary.hasPrefix("~/"),
-            tags: owner(section).map { [TronListTag(text: $0)] } ?? [])
+            tags: ([section.perTurn ? "Each turn" : nil, owner(section)] as [String?]).compactMap { $0 }.map { TronListTag(text: $0) })
     }
 }
 
