@@ -1,7 +1,7 @@
 import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { disposeFixtures, fixture, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { answerChangeCard } from "../../../../test-support/native-change.js";
@@ -83,7 +83,7 @@ it("loads only the pinned Approvals text into sessions and re-pins it only on hi
   expect(unhashed).not.toContain("1. Spend: ask first.");
 });
 
-it("keeps each session on the context commit it started with, across a restart", async () => {
+it("keeps each context commit across restarts until that session explicitly re-pins", async () => {
   const f = await fixture();
   const context = join(f.tronHome, "context");
   const loaded = async (registry: typeof f.registry, sessionId: string) => {
@@ -93,11 +93,21 @@ it("keeps each session on the context commit it started with, across a restart",
     await waitFor(() => !slot.isBusy || undefined, "chat settled");
     return String((await slot.context() as { systemPrompt: string }).systemPrompt);
   };
+  await releaseHome(f.registry);
+  const home = await f.registry.acquire(f.home.sessionId);
+  f.faux.setResponses([fauxAssistantMessage(fauxToolCall("settings", { action: "repin" })), fauxAssistantMessage("ok")]);
+  await home.prompt("adopt HEAD");
+  await waitFor(() => !home.isBusy || undefined, "Home settled");
+  expect(home.sessionManager.getEntries().some(entry => entry.type === "message" && entry.message.role === "toolResult"
+    && entry.message.toolName === "settings" && entry.message.isError)).toBe(true);
+  expect(home.sessionManager.getEntries().some(entry => entry.type === "custom" && entry.customType === "tron.context-pin.v1")).toBe(false);
   const rules = join(context, "AGENTS.md");
   await writeFile(rules, "Original rules.");
   await symlink(rules, join(f.agentDir, "AGENTS.md"));
   await runGit(context, ["add", "AGENTS.md"]);
   await runGit(context, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "rules"]);
+  const peer = (await f.registry.create(f.cwd)).id;
+  expect(await loaded(f.registry, peer)).toContain("Original rules.");
   const early = (await f.registry.create(f.cwd)).id;
   expect(await loaded(f.registry, early)).not.toContain("Pinned edit.");
   await writeFile(rules, "Revised rules.");
@@ -115,4 +125,17 @@ it("keeps each session on the context commit it started with, across a restart",
   expect(resumed).toContain("Original rules.");
   expect(resumed).not.toContain("Pinned edit.");
   expect(await loaded(restarted, late)).toContain("Pinned edit.");
+
+  await writeFile(rules, "Uncommitted rules.");
+  const slot = await restarted.acquire(early);
+  f.faux.setResponses([fauxAssistantMessage(fauxToolCall("settings", { action: "repin" })), fauxAssistantMessage("ok")]);
+  await slot.prompt("adopt HEAD");
+  await waitFor(() => !slot.isBusy || undefined, "re-pin settled");
+  expect((await slot.context() as { systemPrompt: string }).systemPrompt).toContain("Original rules.");
+  const adopted = await loaded(restarted, early);
+  expect(adopted).toContain("Pinned edit.");
+  expect(adopted).toContain("Revised rules.");
+  expect(adopted).not.toContain("Uncommitted rules.");
+  expect(await loaded(restarted, peer)).toContain("Original rules.");
+  expect(await loaded(await f.restart(), early)).toContain("Revised rules.");
 });

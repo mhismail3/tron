@@ -50,7 +50,7 @@ operations: RunOperations<unknown>,
       throw operations.attentionPendingError();
     }
     if (operations.lifecycle.isDraining) throw new GatewayError("busy", "Session is draining for an administrative restart", true);
-    const session = operations.runtime.session;
+    let session = operations.runtime.session;
     if (ownership?.kind === "homeWake") await operations.assertHomeWakeAdmissible(session);
     if (operations.ownedTurns.worker) {
       const trust = await operations.dependencies.trust.requireResolved(operations.cwd);
@@ -72,6 +72,12 @@ operations: RunOperations<unknown>,
     while (operations.isAgentAdmissionSettling) {
       await operations.waitForStateChange();
       operations.assertUsable();
+    }
+    if (operations.contextRepinned && !session.isStreaming) {
+      await operations.replaceRuntime();
+      operations.contextRepinned = false;
+      session = operations.runtime.session;
+      operations.emit("session.resourcesChanged", {});
     }
     const prepared = preparePromptInput(operations, session, text, images, queueDisplay, ownership);
     text = prepared.text;

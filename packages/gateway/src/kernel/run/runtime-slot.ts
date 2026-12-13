@@ -206,6 +206,7 @@ interface RuntimeSlotHooks {
 
 export interface RuntimeSlotDependencies {
   checkouts: ContextCheckouts;
+  pinContext(manager: SessionManager): Promise<string | undefined>;
   agentDir: string;
   homeTaskSettings: (sessionId: string, taskId: string, purpose: "resolve" | "change") => Promise<{
     taskId: string; sessionId: string; operationId: string | null; state: string; resolvedFrom?: string; slot: RuntimeSlot;
@@ -652,6 +653,14 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       return { task, slot, target: { kind: "session" as const, sessionId: task.sessionId } };
     };
     return {
+      repin: async () => {
+        if (this.usesHomeSettings) throw new GatewayError("invalid_request", "Home reads context at each activation");
+        const previous = contextPin(this.sessionManager.getEntries());
+        const sha = await this.dependencies.pinContext(this.sessionManager);
+        if (!sha) throw new GatewayError("conflict", "Cannot resolve context HEAD");
+        if (sha !== previous) this.contextRepinned = true;
+        return sha;
+      },
       inventory: () => owners.inventory.read(this.cwd),
       history: (input, toolCallId) => owners.changes.history(input, actor(toolCallId)),
       undo: async (changeId, input) => {

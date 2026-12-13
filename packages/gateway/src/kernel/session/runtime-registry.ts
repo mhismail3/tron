@@ -1149,6 +1149,7 @@ export class RuntimeRegistry implements SessionOperations {
     return {
       agentDir: this.options.agentDir,
       checkouts: this.checkouts,
+      pinContext: (manager: SessionManager) => this.pinContext(manager),
       ...(this.options.mcpAuth ? { mcpAuth: this.options.mcpAuth } : {}),
       createModelRuntime: this.options.createModelRuntime,
       trust: this.options.trust,
@@ -1194,9 +1195,10 @@ export class RuntimeRegistry implements SessionOperations {
     };
   }
 
-  private async pinContext(manager: SessionManager): Promise<void> {
+  private async pinContext(manager: SessionManager): Promise<string | undefined> {
     const sha = await contextHead(this.options.tronHome);
     if (sha) manager.appendCustomEntry(CONTEXT_PIN_ENTRY, { version: 1, sha });
+    return sha;
   }
 
   sessionDirectory(cwd: string): string {
