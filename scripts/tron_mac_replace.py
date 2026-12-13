@@ -48,6 +48,7 @@ KEPT_APP_NAME = 'Tron.app.kept'
 STAGED_REGISTRY = Path(home_layout.REGISTRY).name
 CLONE_NOFOLLOW = 1
 MIGRATIONS = 'packages/gateway/src/admin/startup-migrations.json'
+IOS_BUILD_INPUTS = ('packages/ios-app', ':(exclude)packages/ios-app/docs', 'config/PushService.xcconfig', 'config/ci-toolchain.env')
 RESUME_TEXT = ('The Mac app was replaced while this task ran, so it was stopped and preserved. '
                'Continue the task in place from where you left off.')
 
@@ -133,7 +134,7 @@ def _plan(platform, root, head, revision, warning):
         reason = f'{reason}. Warning: {warning}'
     return {'path': path, 'reason': reason, 'revision': revision, 'head': head, 'root': str(root),
             'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning, 'migrations': migrations,
-            'iphoneBuild': published_iphone_build(platform, revision, protocol, minimum)}
+            'iphoneBuild': published_iphone_build(platform, root, revision, protocol, minimum)}
 
 
 class Runner:
@@ -250,7 +251,7 @@ class Runner:
         protocol, minimum = source_protocol(self.root, self.revision)
         client, build = self.data['source'].get('clientProtocol'), None
         if client is not None and not minimum <= client <= protocol:
-            build = published_iphone_build(platform, self.revision, protocol, minimum)
+            build = published_iphone_build(platform, self.root, self.revision, protocol, minimum)
             if build is None:
                 raise Failure(f'this iPhone speaks protocol {client}; the new Gateway needs {minimum}-{protocol}. Publish its iPhone '
                               f'build of {self.revision[:9]} first: TRON_IOS_GATEWAY_PROTOCOL_TARGET=source scripts/tron-ios-device '
@@ -622,21 +623,41 @@ class Runner:
         self.journal.save()
 
 
-def published_iphone_build(platform, revision, protocol, minimum):
-    """The newest OTA build `scripts/tron-ios-device share` published from `revision` whose app speaks `protocol`."""
-    found = []
-    for record_path in (platform.tron_home / 'workspace/builds/ios-ota/builds').glob('*/build.json'):
-        try:
-            record = json.loads(record_path.read_text())
-            with zipfile.ZipFile(record_path.parent / 'TronMobile.ipa') as archive:
-                info = plistlib.loads(archive.read('Payload/TronMobile.app/Info.plist'))
-            ipa_url = plistlib.loads((record_path.parent / 'manifest.plist').read_bytes())['items'][0]['assets'][0]['url']
-        except (OSError, ValueError, KeyError, IndexError, zipfile.BadZipFile, plistlib.InvalidFileException):
+def published_iphone_build(platform, root, revision, protocol, minimum):
+    """The latest OTA build `scripts/tron-ios-device share` published, when its protocol and iOS build inputs still match `revision`."""
+    builds_dir = platform.tron_home / 'workspace/builds/ios-ota/builds'
+    if not builds_dir.is_dir():
+        return None
+    latest = None
+    for entry in builds_dir.iterdir():
+        if entry.name.startswith('.') or entry.is_symlink() or not entry.is_dir():
             continue
-        if (record.get('id') == record_path.parent.name and record.get('commit') == revision
-                and (info.get('TRONGatewayProtocolVersion'), info.get('TRONGatewayMinProtocolVersion')) == (str(protocol), str(minimum))):
-            found.append((record.get('time', ''), {'id': record['id'], 'page': ipa_url.split('/builds/', 1)[0] + '/'}))
-    return max(found, key=lambda entry: entry[0], default=(None, None))[1]
+        try:
+            record = json.loads((entry / 'build.json').read_text())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(record, dict) or record.get('id') != entry.name or not isinstance(record.get('time'), str):
+            return None
+        key = (record['time'], entry.name)
+        if latest is None or key > latest[0]:
+            latest = (key, entry, record)
+    if latest is None:
+        return None
+    _, entry, record = latest
+    try:
+        with zipfile.ZipFile(entry / 'TronMobile.ipa') as archive:
+            info = plistlib.loads(archive.read('Payload/TronMobile.app/Info.plist'))
+        ipa_url = plistlib.loads((entry / 'manifest.plist').read_bytes())['items'][0]['assets'][0]['url']
+    except (OSError, ValueError, KeyError, IndexError, zipfile.BadZipFile, plistlib.InvalidFileException):
+        return None
+    if (info.get('TRONGatewayProtocolVersion'), info.get('TRONGatewayMinProtocolVersion')) != (str(protocol), str(minimum)):
+        return None
+    commit = record.get('commit')
+    if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{7,40}', commit):
+        return None
+    if commit != revision and not git_succeeds(root, 'diff', '--quiet', commit, revision, '--', *IOS_BUILD_INPUTS):
+        return None
+    return {'id': record['id'], 'page': ipa_url.split('/builds/', 1)[0] + '/'}
 
 
 def drain_blockers(snapshot):
