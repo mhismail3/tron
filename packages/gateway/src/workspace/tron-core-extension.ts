@@ -1,5 +1,6 @@
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
+import { contextPin } from "../kernel/resources/context-files.js";
 import type { ResourceRoot, TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
 import type { ConnectionAccess } from "../modules/integrations/contract.js";
 
@@ -16,7 +17,7 @@ export function tronContext(workspace: TronWorkspaceDescriptor, cwd: string, too
   return lines.join("\n");
 }
 
-export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, core: (workspace: TronWorkspaceDescriptor) => Promise<string>, connections?: Pick<ConnectionAccess, "snapshot">): ExtensionFactory {
+export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe">, core: (workspace: TronWorkspaceDescriptor, sha?: string) => Promise<string>, connections?: Pick<ConnectionAccess, "snapshot">): ExtensionFactory {
   return async (pi) => {
     if (connections) {
       pi.registerTool({
@@ -35,7 +36,7 @@ export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe"
     }
     pi.on("before_agent_start", async (event, ctx) => {
       const descriptor = await workspace.describe();
-      event.systemPromptOptions.preamble = await core(descriptor);
+      event.systemPromptOptions.preamble = await core(descriptor, contextPin(ctx.sessionManager.getEntries()));
       event.systemPromptOptions.sections.tron = tronContext(descriptor, ctx.cwd, pi.getActiveTools());
     });
   };

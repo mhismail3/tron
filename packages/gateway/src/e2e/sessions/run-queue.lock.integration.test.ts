@@ -69,7 +69,7 @@ describe("gateway/run queue lock", () => {
     expect(results("session.abort")).toEqual(["refused", { aborted: true }]);
     const receipt = "tron.chat-invocation.v1";
     expect(canonicalJsonl.map((entry) => { const { type, customType } = entry as { type?: string; customType?: string }; return type === "custom" ? customType : type; }))
-      .toEqual(["session", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1",
+      .toEqual(["session", "tron.context-pin.v1", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1",
         receipt, receipt, "message", "message", ...Array(8).fill(receipt), "message", receipt, "message", receipt, "message", receipt, "message", receipt,
         "message", receipt, receipt, receipt, "message", ...Array(7).fill(receipt), "message", receipt, receipt, receipt, "message", receipt, receipt, receipt,
         "message", receipt, "message", receipt, "message", receipt]);

@@ -64,6 +64,7 @@ import { completionOwnedByMarker, type CanonicalAssistantCompletion, type Sessio
 import { ResourceFreshness, type ResourceFreshnessRecord } from "../run/resource-freshness.js";
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
+import { CONTEXT_PIN_ENTRY, contextHead } from "../resources/context-files.js";
 import type { ModuleHost } from "../host/module-host.js";
 import { GatewayWorkRegistry } from "../run/gateway-work-registry.js";
 import { readCanonicalSession, readCanonicalSessionFile } from "./canonical-reader.js";
@@ -1177,7 +1178,7 @@ export class RuntimeRegistry implements SessionOperations {
       },
       settingsTargetSlot: (sessionId: string) => this.acquire(sessionId),
       validateTaskMarker: (sessionId: string, marker: unknown) => this.taskLedger().validateMarker(sessionId, marker),
-      taskContract: () => this.taskLedger().contract(),
+      taskContract: (sha?: string) => this.taskLedger().contract(sha),
       ...(this.options.homeTaskDiagnostic ? { homeTaskDiagnostic: this.options.homeTaskDiagnostic } : {}),
       resolveForkBoundary: (manager: SessionManager) => this.resolveForkBoundary(manager),
       ...(this.options.runtimeDisposeTimeout ? { runtimeDisposalTimedOut: this.options.runtimeDisposeTimeout } : {}),
@@ -1187,6 +1188,11 @@ export class RuntimeRegistry implements SessionOperations {
         void settled.then(() => this.abandonedDisposals.delete(settled));
       },
     };
+  }
+
+  private async pinContext(manager: SessionManager): Promise<void> {
+    const sha = await contextHead(this.options.tronHome);
+    if (sha) manager.appendCustomEntry(CONTEXT_PIN_ENTRY, { version: 1, sha });
   }
 
   sessionDirectory(cwd: string): string {
@@ -1962,7 +1968,11 @@ export class RuntimeRegistry implements SessionOperations {
         }
         return { slot: current, release: current.retainLease() };
       },
-      manager: () => SessionManager.create(trust.cwd, this.sessionDirectory(trust.cwd), { id: sessionId }),
+      manager: async () => {
+        const manager = SessionManager.create(trust.cwd, this.sessionDirectory(trust.cwd), { id: sessionId });
+        await this.pinContext(manager);
+        return manager;
+      },
       create: manager => stage("automation.session.runtime", () => RuntimeSlot.create(manager, this.dependencies(), this.hooks(), false)),
       publish: slot => {
         this.assertSlotAdmissionOpen();
@@ -2007,9 +2017,10 @@ export class RuntimeRegistry implements SessionOperations {
         }
         return undefined;
       },
-      manager: () => {
+      manager: async () => {
         const manager = SessionManager.create(trust.cwd, this.sessionDirectory(trust.cwd));
         if (integration) manager.appendCustomEntry(SESSION_INTEGRATION_ENTRY, { version: 1, integration });
+        if (!this.options.modules.profile(profile).chapter) await this.pinContext(manager);
         return manager;
       },
       create: manager => stage("session.create.runtime",

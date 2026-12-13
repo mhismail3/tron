@@ -7,6 +7,7 @@ import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-re
 import { answerChangeCard } from "../../../../test-support/native-change.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { approvalsDigest, pinApprovals, pinnedApprovals } from "../../../kernel/resources/approvals-pin.js";
+import { runGit } from "../../../util/git-inspection.js";
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 
@@ -80,4 +81,26 @@ it("loads only the pinned Approvals text into sessions and re-pins it only on hi
   const unhashed = await loaded();
   expect(unhashed).not.toContain("forged");
   expect(unhashed).not.toContain("1. Spend: ask first.");
+});
+
+it("keeps each session on the context commit it started with, across a restart", async () => {
+  const f = await fixture();
+  const context = join(f.tronHome, "context");
+  const loaded = async (registry: typeof f.registry, sessionId: string) => {
+    const slot = await registry.acquire(sessionId);
+    f.faux.setResponses([fauxAssistantMessage("ok")]);
+    await slot.prompt("hi");
+    await waitFor(() => !slot.isBusy || undefined, "chat settled");
+    return String((await slot.context() as { systemPrompt: string }).systemPrompt);
+  };
+  const early = (await f.registry.create(f.cwd)).id;
+  expect(await loaded(f.registry, early)).not.toContain("Pinned edit.");
+  await writeFile(join(context, "core.md"), `${await readFile(join(context, "core.md"), "utf8")}\nPinned edit.\n`);
+  await runGit(context, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "edit"]);
+  expect(await loaded(f.registry, early)).not.toContain("Pinned edit.");
+  const late = (await f.registry.create(f.cwd)).id;
+  expect(await loaded(f.registry, late)).toContain("Pinned edit.");
+  const restarted = await f.restart();
+  expect(await loaded(restarted, early)).not.toContain("Pinned edit.");
+  expect(await loaded(restarted, late)).toContain("Pinned edit.");
 });

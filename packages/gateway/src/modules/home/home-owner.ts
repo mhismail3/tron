@@ -37,7 +37,7 @@ import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES,
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
 import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
-import { ContextFiles } from "../../kernel/resources/context-files.js";
+import { ContextFiles, contextHead } from "../../kernel/resources/context-files.js";
 import { approvalsDigest, approvalsOnDisk, pinApprovals, pinnedApprovals } from "../../kernel/resources/approvals-pin.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
@@ -974,7 +974,10 @@ export class HomeOwner {
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
         prepareSystemPrompt: (base, activation) => {
           this.reviewApprovals(sessionId);
-          return homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md"));
+          return contextHead(this.options.tronHome).then(async sha => {
+            const prompt = await homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
+            return sha ? { ...prompt, turn: `${prompt.turn}\nContext: ${sha.slice(0, 12)}.` } : prompt;
+          });
         },
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });

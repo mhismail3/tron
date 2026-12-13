@@ -56,7 +56,7 @@ describe("gateway/session-catalog project-root lock", () => {
     const [header] = canonicalJsonl as Array<{ type?: string; cwd?: string }>;
     expect(header).toMatchObject({ type: "session", cwd: tmp(nested) });
     expect(canonicalJsonl.map((entry) => { const { type, customType } = entry as { type?: string; customType?: string }; return type === "custom" ? customType : type; }))
-      .toEqual(["session", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1",
+      .toEqual(["session", "tron.context-pin.v1", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1",
         "tron.chat-invocation.v1", "tron.chat-invocation.v1", "message", "message", "tron.chat-invocation.v1", "message", "message", "message",
         "tron.chat-invocation.v1", "tron.chat-invocation.v1", "tron.chat-invocation.v1", "message", "message", "tron.chat-invocation.v1", "message",
         "tron.chat-invocation.v1"]);

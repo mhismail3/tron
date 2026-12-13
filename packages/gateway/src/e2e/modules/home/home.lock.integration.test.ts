@@ -368,7 +368,7 @@ describe("gateway/home scenario lock", () => {
       "message system", "message user", "custom tron.chat-invocation.v1", "message assistant", "message toolResult", "message assistant", "custom tron.chat-invocation.v1",
       "custom tron.chat-invocation.v1", "custom_message tron.home-task-result.v1", "custom tron.chat-invocation.v1", "custom tron.chat-invocation.v1",
       "custom tron.context-delivery.v4", "message assistant", "custom tron.chat-invocation.v1"]);
-    expect(workerSessionJsonl.map(kind), "the worker's entries").toEqual(["session", "model_change", "thinking_level_change", "custom tron.context-window.v1",
+    expect(workerSessionJsonl.map(kind), "the worker's entries").toEqual(["session", "custom tron.context-pin.v1", "model_change", "thinking_level_change", "custom tron.context-window.v1",
       "custom tron.settings.v1", "custom tron.settings.v1", "session_info", "custom tron.settings.v1", "model_change", "custom tron.settings.v1", "custom tron.settings.v1",
       "custom tron-home-task", "custom tron.chat-invocation.v1", "custom tron.chat-invocation.v1", "message system", "message user", "custom tron.chat-invocation.v1",
       "message assistant", "custom tron-home-task-report", "message toolResult", "custom tron.chat-invocation.v1"]);
