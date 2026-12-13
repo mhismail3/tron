@@ -8,6 +8,7 @@ struct ArtifactEntry: Codable, Equatable, Identifiable {
     let updatedAt: String
     let url: URL
     var day: String?
+    var shareUrl: URL?
     var id: String { url.absoluteString }
     var icon: String { day == nil ? "square.grid.2x2" : "doc.text" }
 }
@@ -28,7 +29,10 @@ struct ArtifactsListing: Decodable {
 
     @ObservationIgnored private let defaults: UserDefaults
     private var pins: [Pin] {
-        didSet { if pins != oldValue, let data = try? JSONEncoder().encode(pins) { defaults.set(data, forKey: Self.key) } }
+        didSet {
+            let stored = pins.map { var entry = $0.entry; entry.shareUrl = nil; return Pin(profileID: $0.profileID, entry: entry) }
+            if pins != oldValue, let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Self.key) }
+        }
     }
 
     init(defaults: UserDefaults) {
@@ -352,7 +356,7 @@ struct ArtifactViewer: View {
     private func share() {
         guard var presenter = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
         while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-        let controller = UIActivityViewController(activityItems: [entry.url], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [entry.shareUrl ?? entry.url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceView = presenter.view
         presenter.present(controller, animated: true)
     }

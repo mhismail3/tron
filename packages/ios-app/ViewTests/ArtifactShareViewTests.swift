@@ -17,11 +17,14 @@ final class ArtifactShareViewTests: ShuffledTestCase {
         pins.toggle(tool, profileID: "a")
         pins.toggle(tool, profileID: "b")
         XCTAssertEqual(ArtifactPins(defaults: defaults).entries(profileID: "a").map(\.name), ["2026-12-11_q", "usage"], "Pins survive a relaunch in pin order")
-        let moved = ArtifactEntry(name: "usage", title: "Usage v2", updatedAt: "2026-12-11T01:00:00Z",
+        var moved = ArtifactEntry(name: "usage", title: "Usage v2", updatedAt: "2026-12-11T01:00:00Z",
                                   url: try XCTUnwrap(URL(string: "https://renamed.ts.net:8443/artifacts/usage/")))
+        moved.shareUrl = URL(string: "https://tron-share.example.ts.net/s/token/")
         pins.reconcile(ArtifactsListing(tools: [moved], reports: []), profileID: "a")
+        XCTAssertEqual(pins.entries(profileID: "a"), [moved], "A listed pin takes the Mac's current title, URL and public link; an unlisted one is dropped")
         let reread = ArtifactPins(defaults: defaults)
-        XCTAssertEqual(reread.entries(profileID: "a"), [moved], "A listed pin takes the Mac's current title and URL; an unlisted one is dropped")
+        moved.shareUrl = nil
+        XCTAssertEqual(reread.entries(profileID: "a"), [moved], "The public link is never written to this iPhone")
         XCTAssertEqual(reread.entries(profileID: "b"), [tool], "Another server's pins are untouched")
         reread.toggle(tool, profileID: "a")
         XCTAssertTrue(reread.entries(profileID: "a").isEmpty, "Toggling a pinned artifact unpins it")

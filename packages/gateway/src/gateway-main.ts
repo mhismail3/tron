@@ -52,6 +52,7 @@ import { PROTOCOL_VERSION } from "./version.js";
 import { homeWorkspaceDirectory, type HomeDeliveryPlan } from "./modules/home/home-owner.js";
 import { CommandReceiptStore, COMMAND_RECEIPT_PRUNE_INTERVAL_MS } from "./transport/command-receipts.js";
 import { GatewayService } from "./transport/gateway-service.js";
+import { GatewayUpdateService } from "./admin/gateway-update-service.js";
 import { GatewayServer } from "./transport/server.js";
 import { ResourceSampler } from "./transport/stall-diagnostics.js";
 import type { ResourceRuntimeEntry } from "./util/resource-recorder.js";
@@ -302,9 +303,11 @@ const homeComposition: HomeComposition = {
   },
   homeTaskDiagnostic,
 };
+const updateService = new GatewayUpdateService({ tronHome: config.tronHome, runtimeIdentity: runtimeIdentity() });
 const { modules, home, projects, childTasks } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history,
     automationName: automationId => automations?.list().items.find(record => record.id === automationId)?.name, maxUploadBytes: config.maxUploadBytes,
+    sourceRoot: async () => (await updateService.configStatus().catch(() => null))?.sourceRoot,
     display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
@@ -746,6 +749,7 @@ packages.register(settingsChanges, () => globalProviderResources.requestReload()
 const taskOwners = new TaskOwners({ home: () => home().taskPort(), children: childTasks, sessions });
 const service = new GatewayService({
   config,
+  updateService,
   providerUsage,
   modelRuntime,
   devices,

@@ -22,6 +22,12 @@ content, logic and data; this module knows only the folder convention.
   first. `url` is `https://<this Mac's tailnet name>:8443/artifacts/<name>/` or
   `.../reports/<name>/`. With pages present but no tailnet name it refuses with
   `conflict` rather than invent a host.
+- An entry whose folder has a public link adds `shareUrl`, read on every list by running
+  `scripts/tron-ios-device report-share list --json` from the Gateway update source checkout
+  (`state/update-config.json` `sourceRoot`), the share store's owner; a revoked share is gone from
+  the next list. Shares exist only for the Stable workspace (`~/.tron/workspace`), so a Debug or custom
+  home, no source checkout, a signed-out share node or a failed read lists no `shareUrl`.
+  The link is a bearer URL: it goes only into this response, never a log, event or notification.
 - Serving is the existing share host (`scripts/tron-ios-device share-host enable`):
   the loopback server maps `/artifacts/` and `/reports/` to these folders behind
   Tailscale Serve :8443, tailnet only, no listing, hidden names, traversal or symlink

@@ -604,9 +604,14 @@ def report_share_journey() -> None:
         listed = run("list").stdout
         check(tool.returncode == 0 and len(shared()) == 2 and listed.count("https://share.example.ts.net/s/") == 2
               and "artifacts/tree" in listed, "an artifact folder shares the same way and list shows every share")
+        links = lambda: json.loads(run("list", "--json").stdout)
+        check(links() == {"reports/2026-12-12_alpha": f"https://share.example.ts.net/s/{tokens[0]}/",
+                          "artifacts/tree": f"https://share.example.ts.net/s/{next(t for t in shared() if t != tokens[0])}/"},
+              "list --json maps each shared folder to its public link")
         check(run("node", "disable").returncode != 0 and plist.exists(), "node disable refuses while shares exist")
         check(run("revoke", tokens[0]).returncode == 0 and list(shared()) != tokens and len(shared()) == 1
               and node_changes()[-1][0] == "funnel", "revoke removes one token and keeps Funnel for the rest")
+        check("reports/2026-12-12_alpha" not in links() and list(links()) == ["artifacts/tree"], "a revoked share leaves list --json")
         check(run("revoke", "reports/2026-12-12_unknown").returncode != 0 and len(shared()) == 1,
               "revoke of an unknown token or folder changes nothing")
         check(run("revoke", "artifacts/tree").returncode == 0 and not shared() and node_changes()[-1] == ["serve", "reset"]
