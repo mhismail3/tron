@@ -92,7 +92,7 @@ const WORKER_EXTENSIONS = [
   "<inline:tron-notify> | tools push_retry,notify",
   "<inline:tron-decisions> | tools decision,message",
   "<inline:tron-child> | tools child",
-  "<inline:tron-model-queue> | on session_start×2,agent_before_settle×2,before_agent_start×1",
+  "<inline:tron-model-queue> | on session_start×2,agent_before_settle×2",
   "<inline:tron-home-task-worker> | on session_start×1,before_agent_start×1,tool_call×1",
 ];
 

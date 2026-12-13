@@ -47,7 +47,6 @@ const BROWSER: InstructionSource = { kind: "module", name: "agent-browser" };
 const TRON_SECTIONS = new Map<string, InstructionSource>([
   ["tron", TRON_CORE],
   ["agent_browser", BROWSER],
-  ["subagent_models", { kind: "module", name: "tron-model-queue" }],
   ["task", { kind: "module", name: "tron-home-task-worker" }],
 ]);
 const OPEN_TAG = /\n\n<([a-z][a-z0-9_-]*)>\n/y;

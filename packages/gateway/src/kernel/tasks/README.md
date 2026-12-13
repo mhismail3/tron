@@ -42,7 +42,9 @@ the full task contract.
   the registry learns it at creation and from each parent's record recovery. `existing` returns a parent's `TaskOperations` only when its namespace already exists, so a
   read never creates one. `start` and `resume` either block until the child settles and return its result, or with
   `wake: true` return at once and wake the parent with the result. `wait` takes child IDs or `all`
-  (every running child and every unread result) and returns their results; `steer` (authority
+  (every running child and every unread result) and returns their results. Every result (the tool's,
+  `wait`'s and the wake) names the model the child last ran (` on provider/id`; `details.model`, `null`
+  before any model change), so a queue fallback shows without prompt text; `steer` (authority
   `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
   at once per parent (`TaskPolicy.runningLimit`); its folder must sit inside the parent's trusted
   project; it runs the requested model, else the first available `model.queue[role=subagent]` model

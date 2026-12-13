@@ -25,6 +25,6 @@ export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, 
   });
   return [{ name: "tron-model-queue", factory: (pi) => {
     if (worker) createModelQueueExtension("worker", source, { stopSignal: () => session.taskStopSignal() })(pi);
-    createModelQueueExtension("subagent", source, { virtualModel: true, ...(worker ? { guidance: () => Boolean(selection("subagent")?.length) } : {}) })(pi);
+    createModelQueueExtension("subagent", source, { virtualModel: true })(pi);
   } }];
 }

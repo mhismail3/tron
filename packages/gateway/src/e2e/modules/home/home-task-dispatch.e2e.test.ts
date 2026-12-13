@@ -32,7 +32,7 @@ import { answerChangeCard } from "../../../../test-support/native-change.js";
 import type { ExtensionInteraction } from "../../../protocol/types.js";
 import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
-import { dispatch, disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
+import { dispatch, disposeFixtures, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
 
 const evidence: Array<Record<string, unknown>> = [];
@@ -2885,12 +2885,16 @@ describe("Session child tasks", () => {
     expect(homeRequest).toContain("child resume");
   });
 
-  it("gives an ordinary session the child tool and no subagent tool; a blocking start returns the child's last message to the model", async () => {
+  it("gives an ordinary session the child tool and no subagent tool; a blocking start returns the child's last message and the model it fell back to", async () => {
     const f = await fixture();
+    const fallback = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
+    await f.settings.settingsChanges.change({ kind: "global" }, [{ key: "model.queue[role=subagent]", layer: "global", op: "set",
+      value: [`${f.model.provider}/${f.model.id}`, fallback] }], { actor: { kind: "ui", id: "fixture" }, commandId: "subagent-queue" });
     const parent = await f.registry.create(f.cwd);
     let toolResult = "";
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("child", { action: "start", taskId: "tool-1", intent: "Answer via the tool", tools: "read-only" }, { id: "start-child" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("", { stopReason: "error", errorMessage: '429 {"type":"error","error":{"type":"GoUsageLimitError","message":"Monthly usage limit reached"}}' }),
       fauxAssistantMessage("child via tool"),
       context => { toolResult = JSON.stringify(context.messages.filter(message => message.role === "toolResult")); return fauxAssistantMessage("parent done"); },
     ]);
@@ -2900,6 +2904,7 @@ describe("Session child tasks", () => {
     expect(tools).toContain("child");
     expect(tools.filter(name => ["subagent", "subagent_supervisor", "bg_wait"].includes(name))).toEqual([]);
     expect(toolResult).toContain("child via tool");
+    expect(toolResult).toContain(`Child tool-1 ended (final: last-message) on ${fallback}.`);
     expect(await childRecord(f, f.registry, parent.id, "tool-1")).toMatchObject({ lifecycle: "terminal", wake: { state: "acknowledged" },
       terminalEvidence: { outcome: "final", reason: "last-message" } });
   });

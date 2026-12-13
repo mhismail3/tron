@@ -25,7 +25,7 @@ const SUBAGENT_QUEUE = "model.queue[role=subagent]";
 interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string; model?: ModelRef }
 type ModelRef = { provider: string; id: string };
 interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string }
-interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
+interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string; model: string | null }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
@@ -33,6 +33,12 @@ interface Admission { stopped: boolean }
 interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string> }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const ranOn = async (sessions: SessionOperations, task: Task) => {
+  const model = task.sessionId ? await sessions.taskWorkerModel(task.sessionId) : undefined;
+  return model ? `${model.provider}/${model.id}` : null;
+};
+export const childEnded = (task: Task, model: string | null) =>
+  `(${task.terminalEvidence?.outcome ?? "unknown"}: ${task.terminalEvidence?.reason ?? "unknown"})${model ? ` on ${model}` : ""}.`;
 
 export class ChildTasks {
   private readonly owners = new Map<string, Owner>();
@@ -118,7 +124,7 @@ export class ChildTasks {
         const text = await owner.tasks.resultText(task);
         await acknowledge(owner.tasks.store, task.taskId, parentSessionId, text);
         forget(owner, task.taskId);
-        results.push({ task: (await owner.tasks.store.read(task.taskId))!, text });
+        results.push({ task: (await owner.tasks.store.read(task.taskId))!, text, model: await ranOn(this.options.sessions, task) });
       }
       return results;
     } finally { release(owner, ids); }
@@ -232,7 +238,7 @@ export class ChildTasks {
       const text = await owner.tasks.resultText(task);
       await acknowledge(owner.tasks.store, taskId, task.parent.sessionId, text);
       forget(owner, taskId);
-      return { task: (await owner.tasks.store.read(taskId))!, text };
+      return { task: (await owner.tasks.store.read(taskId))!, text, model: await ranOn(this.options.sessions, task) };
     } finally {
       signal?.removeEventListener("abort", stop);
       release(owner, [held]);
@@ -343,7 +349,7 @@ class ChildResultInbox implements TaskResultInbox {
       const text = await this.text(task);
       if (this.held(task)) return;
       const resume = task.sessionId && task.operationId ? ` To continue it, call child resume with taskId ${task.taskId}.` : "";
-      const content = injectedText(`Child task ${task.taskId} settled (${evidence.outcome}: ${evidence.reason}).${resume}${text ? `\n\n${text}` : ""}`,
+      const content = injectedText(`Child task ${task.taskId} settled ${childEnded(task, await ranOn(this.sessions, task))}${resume}${text ? `\n\n${text}` : ""}`,
         "worker", "task-result", "none", `child session ${task.sessionId}`);
       await this.mark(taskId, "claimed", operationId, content);
       const origin = { kind: "gateway" as const, ownerId: task.taskId, title: "Child task", confidence: "boundary" as const };
