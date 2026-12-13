@@ -45,7 +45,7 @@ Commands:
   bundle gateway                    Stage the Mac gateway payload and Node runtimes
   ios generate                      Regenerate iOS with pinned XcodeGen
   ios source                        Resolve fetched origin/main for install/share
-  report-share add <reports/name|artifacts/slug> | list | revoke <token|folder> | off
+  report-share add <reports/name|artifacts/slug> | list [--json] | revoke <token|folder> | off
   report-share node enable|status|disable
                                     Public per-folder links through Funnel on the separate
                                     tron-share device, off by default (scripts/tron-ios-device help)

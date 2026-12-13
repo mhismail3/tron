@@ -48,6 +48,7 @@ export interface ModuleOwners extends RecentModelSignals {
   automationName?: ((automationId: string) => string | undefined) | undefined;
   history?: HistoryStore | undefined;
   maxUploadBytes: number;
+  sourceRoot?: (() => Promise<string | undefined>) | undefined;
   iphone?: IphoneOwners | undefined;
   decisionsChanged?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
 }
@@ -83,7 +84,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     projects,
     askUserModule,
     createDisplayModule(() => owners().display),
-    createArtifactsModule(),
+    createArtifactsModule(async () => owners().sourceRoot?.()),
     createNativeCaptureModule(() => owners().display, gate),
     createComputerModule(gate),
     createScheduleModule(() => owners().scheduleToolOperations),
