@@ -291,14 +291,14 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Inline actions (#939).** Icon-only actions use `TronInlineActionLabel` without an empty text
   slot: a 28-point circle in a 44-point target. Standalone actions align trailing; value pills
   share the row's trailing edge and 14-point inset without overlapping hit regions.
-- **Overrides.** Inherited values have no source affordance, and rows have no inline Revert: the chat
-  model card resets an overridden model from the Switch Model picker's Reset to inherited. A value that
+- **Overrides.** Inherited values have no source affordance, and rows and the Switch Model picker
+  have no Revert or Reset to inherited action. A value that
   comes from Project keeps the editor enabled, since a Session choice beats Project. Absent non-secret
   values render a dash. Values and pills remain independent sibling targets, not nested buttons;
   a tool selection's "N of M tools" count never truncates. At
   accessibility sizes, or when the cluster would leave the title less than a 96-point column,
   the cluster stacks under the text column.
-- **Reset.** Settings, the chat model card and Controls use the preview/confirmation/receipted
+- **Reset.** Settings and Controls use the preview/confirmation/receipted
   `settings.change` unset at the writable layer. Inherited values have no reset; nothing invents a default locally.
 - **Text entry** ends through `tronTextEntryDone`: the keyboard's own return key is the Done key
   (`.submitLabel(.done)`, drawn as a checkmark on iOS 26 keyboards); there is no Done bar above the
@@ -346,8 +346,8 @@ selected primary theme; semantic statuses keep their colors.
 
 ## Shared lists and readers
 
-- Home and Manage Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
-  History, its search, Chapters, a chapter's messages, Artifacts, Session History) is a
+- Home, Decision History and Manage Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
+  Decision History, History, its search, Chapters, a chapter's messages, Artifacts, Session History) is a
   column of `TronListCard`s, the Tasks look: one bordered card per entry, 8 pt apart, under a
   `TronListSectionHeader` per group (Profile area, History day; `TronDateSections`). History and a chapter's
   messages run newest first, day sections included; a chapter's older pages load from the Older messages

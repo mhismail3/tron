@@ -86,8 +86,9 @@ struct ManageModelConfigurationCard: View {
         }
         return TronSettingsRow(icon: "cpu", title: selected?.displayName ?? setting.display, titleFont: SessionSummaryTypography.headline) {
             TronProgressiveSheetLink(accessibilityLabel: "Switch Model", identity: "manage.model.switch") {
-                SettingsModelPicker(setting: setting, target: target, title: "Models", selectionAvailability: availability,
-                                    onReset: setting.overridden == true ? { change(setting, nil) } : nil) { change(setting, $0) }
+                SettingsModelPicker(setting: setting, target: target, title: "Models", selectionAvailability: availability) {
+                    change(setting, $0)
+                }
             } label: { TronInlineActionLabel("Switch Model") }
             .accessibilityIdentifier("manage-model-switch")
             .accessibilityValue(availability.accessibilityValue)
@@ -130,11 +131,10 @@ struct ManageModelConfigurationCard: View {
         .accessibilityIdentifier(settingsRowIdentifier(setting))
     }
 
-    private func change(_ setting: ResolvedSetting, _ value: JSONValue?) {
+    private func change(_ setting: ResolvedSetting, _ value: JSONValue) {
         guard availability.canSelect, activity.allowsDataPublication else { return }
-        var object: [String: JSONValue] = ["key": .string(setting.key), "layer": .string("session"), "op": .string(value == nil ? "unset" : "set")]
+        var object: [String: JSONValue] = ["key": .string(setting.key), "layer": .string("session"), "op": .string("set"), "value": value]
         if let qualifiers = setting.qualifiers, !qualifiers.isEmpty { object["qualifiers"] = .object(qualifiers.mapValues(JSONValue.string)) }
-        if let value { object["value"] = value }
         let change = JSONValue.object(object)
         let requestTarget = target
         changing = true
@@ -184,7 +184,6 @@ struct SettingsModelPicker: View {
     let target: JSONValue
     let title: String
     var selectionAvailability: ModelSelectionAvailability = .ready
-    var onReset: (() -> Void)? = nil
     let onChoose: (JSONValue) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -225,22 +224,7 @@ struct SettingsModelPicker: View {
                 TronSheetLoadingState(label: "Loading models…")
             }
         }
-            .tronNavigationTitle(title)
-            .toolbar {
-                if let onReset {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            guard selectionAvailability.canSelect else { return }
-                            onReset(); dismiss()
-                        } label: {
-                            Image(systemName: "arrow.uturn.backward").tronToolbarAction()
-                        }
-                        .accessibilityLabel("Reset to inherited")
-                        .accessibilityIdentifier("\(settingsRowIdentifier(setting))-picker-reset")
-                        .disabled(!selectionAvailability.canSelect)
-                    }
-                }
-            }
+            .tronNavigationTitle(title, icon: selectionAvailability.isBlocked ? "lock" : nil)
             .task { await model.refreshProviders(target: catalogTarget) }
     }
 }

@@ -621,14 +621,9 @@ struct ModelPicker: View {
 
     var body: some View {
         picker(sectionsCache.sections(models: models, recent: recents, selection: anchorSelection, query: ""), expandsAll: false)
-            .tronSheetSearch(text: $search, isPresented: $showingSearch, prompt: "Search models") {
+            .tronSheetSearch(text: $search, isPresented: $showingSearch, prompt: "Search models", placement: .topBarLeading) {
                 if showingSearch {
                     picker(resultsCache.sections(models: models, recent: recents, selection: anchorSelection, query: search), expandsAll: !search.isEmpty)
-                }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    if case .blocked(let reason) = selectionAvailability { ModelSelectionLockInfoLink(reason: reason) }
                 }
             }
             .onAppear {

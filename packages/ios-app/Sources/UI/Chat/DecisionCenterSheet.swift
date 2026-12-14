@@ -171,19 +171,23 @@ struct DecisionHistorySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                     if let failure {
                         Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError)
                     }
-                    if let metrics { metricsRow(metrics) }
-                    ForEach(history, id: \.id) { row($0) }
+                    if let metrics { metricsRow(metrics).padding(.bottom, 4) }
+                    ForEach(history, id: \.id) { decision in
+                        TronListCard(Self.rowContent(decision), identifier: "decision-history-\(decision.id)") {
+                            details = decision
+                        }
+                    }
                     if !loaded {
                         TronSheetLoadingState(label: "Loading history…")
                     } else if history.isEmpty {
                         TronPlaceholderState(title: "No history yet", icon: "clock", accent: .tronAccent)
                     }
                 }
-                .tronSheetContentInsets(top: 2)
+                .tronSheetContentInsets(top: 4)
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("History")
@@ -212,46 +216,18 @@ struct DecisionHistorySheet: View {
         .accessibilityIdentifier("decision-history")
     }
 
-    private func row(_ decision: Decision) -> some View {
-        TronFeedCard {
-            Button { details = decision } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Circle().fill(DecisionPresentation.color(decision.category)).frame(width: 6, height: 6)
-                        Text(DecisionPresentation.label(decision.category))
-                            .foregroundStyle(DecisionPresentation.color(decision.category))
-                        Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronPrimary)
-                        Spacer()
-                        Text(TronListTime.short(iso: decision.closedAt ?? decision.createdAt) ?? "").foregroundStyle(Color.tronTextMuted)
-                    }
-                    .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                    Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronPrimary)
-                    if let answer = decision.answer {
-                        if answer.optionId != nil {
-                            HStack(spacing: 6) {
-                                if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
-                                    Text(label).foregroundStyle(Color.tronPrimary).lineLimit(1)
-                                }
-                                Text(answer.optionId == decision.recommended ? "Recommended" : "Override")
-                                    .foregroundStyle(answer.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
-                                    .fixedSize()
-                            }
-                            .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                        }
-                        if let note = answer.text {
-                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
-                                .lineLimit(2).truncationMode(.tail)
-                        }
-                    } else if let reason = decision.reason {
-                        Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("decision-history-\(decision.id)")
+    private static func rowContent(_ decision: Decision) -> TronListRowContent {
+        var tags = [TronListTag(text: DecisionPresentation.state(decision))]
+        if let optionId = decision.answer?.optionId {
+            tags.append(TronListTag(text: optionId == decision.recommended ? "Recommended" : "Override"))
         }
+        return TronListRowContent(
+            title: decision.title,
+            status: TronListStatus(text: DecisionPresentation.label(decision.category), tone: DecisionPresentation.color(decision.category)),
+            subtext: DecisionPresentation.answerLine(decision) ?? decision.reason,
+            tags: tags,
+            timestamp: TronListTime.short(iso: decision.closedAt ?? decision.createdAt)
+        )
     }
 
     private func metricsRow(_ metrics: DecisionMetrics) -> some View {
@@ -278,7 +254,7 @@ struct DecisionHistorySheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tronScrollSurface(cornerRadius: 14)
+        .tronGlassSurface(cornerRadius: 14)
         .accessibilityElement(children: .combine)
     }
 
