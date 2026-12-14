@@ -169,7 +169,7 @@ def duplicates() -> list[dict]:
 def prefixes(now: datetime) -> list[dict]:
     weeks: dict[tuple[str, int], list[int]] = {}
     writes: dict[str, list[int]] = {}
-    last: dict[str, str] = {}
+    last: dict[str, tuple[str, dict[str, list]]] = {}
     for segment in sorted(LOGS.glob("requests.jsonl*"), key=lambda path: int(path.suffix[1:]) if path.suffix[1:].isdigit() else 0, reverse=True):
         for line in segment.open(errors="replace"):
             try:
@@ -182,9 +182,12 @@ def prefixes(now: datetime) -> list[dict]:
                 continue
             prefix = (record.get("tools") or {}).get("bytes", 0) + sum(part.get("bytes", 0) for part in record.get("system") or [])
             weeks.setdefault((record["kind"], age), []).append(prefix)
-            mark = json.dumps([record.get("tools", {}).get("hash"), [part.get("hash") for part in record.get("system") or []]])
-            changed = record["sessionId"] in last and last[record["sessionId"]] != mark
-            last[record["sessionId"]] = mark
+            layers = [record.get("tools") or {}, *(record.get("system") or [])]
+            mark = {field: [part.get(field) for part in layers] for field in ("hash", "bytes")}
+            previous = last.get(record["sessionId"])
+            field = "hash" if previous and previous[0] and previous[0] == record.get("hashKey") else "bytes"
+            changed = previous is not None and previous[1][field] != mark[field]
+            last[record["sessionId"]] = (record.get("hashKey"), mark)
             if age == 0:
                 pair = writes.setdefault(record["kind"], [0, 0])
                 pair[0] += (record.get("usage") or {}).get("cacheWrite", 0) * changed
