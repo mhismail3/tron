@@ -141,8 +141,9 @@ task operations record pending intent, authorize the snapshot, create the worker
   `hostAdmission()` (`foundation/host-memory.ts`) refuses a new task only while kernel memory
   pressure is warn or critical, naming the level. Heavy steps take the same rule's one heavy job
   per host in the host-wide queue ([host load](../../../docs/host-load.md)).
-- Model: the first available `model.queue[role=worker]` (else Home's model) and
-  `model.thinking[role=worker]` (else Home's), clamped; an explicit choice needs a `reason`.
+- Model: the first available entry in `model.queue[role=worker]`. An explicit model or, with an
+  empty queue, Home's model must pass the same availability check or delegation is refused.
+  Thinking uses `model.thinking[role=worker]` (else Home's), clamped; an explicit choice needs a `reason`.
   Choices are fixed in the brief and reported (`worker`, `subagentModels`; a worker's `child`
   starts default to the first available of those Subagent models). A usage limit moves to the next worker model in place. Any other provider
   error Pi's retries gave up on (not context overflow, abort or Stop) waits 60 s once per

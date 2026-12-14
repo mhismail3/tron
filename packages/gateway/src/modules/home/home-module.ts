@@ -182,7 +182,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
 function homeModuleServices(owner: HomeOwner, platform: HomeComposition, sessions: SessionOperations): Omit<HomeModuleServices, "history"> {
   const workerChoice: HomeWorkerChoicePort = { settings: () => platform.settings()?.model,
     homeRuntime: async sessionId => (await sessions.acquire(sessionId)).snapshot(),
-    model: (provider, id) => platform.modelRuntime?.getModel(provider, id),
+    runtime: platform.modelRuntime,
     modelQueues: () => homeTaskModelQueues((role, scope) => sessions.modelQueueOf(role, scope)),
     availability: (role, signal, queue) => platform.modelQueue?.availability(role, signal, queue),
   };

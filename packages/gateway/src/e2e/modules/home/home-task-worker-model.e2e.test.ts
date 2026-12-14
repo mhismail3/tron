@@ -146,6 +146,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
 
   it("runs the worker's provider request on the delegated model and thinking level", async () => {
     const f = await fixture();
+    await setModelQueue(queueOwners(f), "worker", [`${f.model.provider}/${f.model.id}`]);
     const { observed } = await delegateThroughHome(f, { taskId: "model-thinking", intent: "Finite work", target: f.cwd,
       model: { provider: f.model.provider, id: TASK_REASONING_MODEL_ID }, thinking: "high", reason: "Reasoning is needed for this task" });
     await taskIsTerminal(f, "model-thinking");
@@ -259,6 +260,27 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const retired = structuredClone(settings) as typeof settings & { data: { fixed: Record<string, { from: string }> } };
     retired.data.fixed["model.thinking[role=chat]"]!.from = "mac";
     expect(() => readSessionFixedSettings([...evidence, retired])).toThrow("Canonical Chat provenance is invalid");
+  });
+
+  it.each(["explicit", "inherited", "metered"])("refuses a blocked %s model before creating a worker", async route => {
+    const metered = route === "metered";
+    const f = await fixture(false, undefined, undefined, { providerUsage: { read: async (_, provider) => ({ providers: [{
+      providerId: provider!, status: "available", source: "fixture", scope: "account", updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
+      windows: metered ? [] : [{ id: "weekly", label: "Weekly", usedPercent: 100, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }],
+      balances: metered ? [{ id: "balance", label: "Balance", amount: 50, currency: "USD" }] : [],
+    }] }) } });
+    const model = metered ? { provider: "moonshotai", id: "paid" } : { provider: f.model.provider, id: f.model.id };
+    if (metered) {
+      f.gateway.registerNativeProvider(fauxProvider({ provider: model.provider, models: [{ id: model.id }] }).provider);
+      await setModelQueue(queueOwners(f), "worker", [`${f.model.provider}/${f.model.id}`]);
+    }
+    const create = vi.spyOn(f.registry, "create");
+    const { refusals } = await delegateThroughHome(f, { taskId: "blocked", intent: "Finite work", target: f.cwd,
+      ...(route === "inherited" ? {} : { model, reason: "Use this route" }) });
+    const reason = metered ? "metered: no daily limit approved" : "Weekly usage 100%";
+    expect(refusals).toEqual([expect.stringContaining(`${model.provider}/${model.id} — ${reason}`)]);
+    expect((await homeOwnerOf(f.registry).taskList({})).items).toEqual([]);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("skips an unregistered model and a provider at 95% usage in the worker queue, and tells Home and the worker why", async () => {
