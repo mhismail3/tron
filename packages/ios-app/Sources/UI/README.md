@@ -50,7 +50,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   The picker is one horizontally scrolling row of Liquid Glass tiles, a third of the row each (most
   of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
   tile carries a checkmark and the `isSelected` trait; tiles have no border.
-  Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass.
+  `tronGlassSurface`, the chat composer and chat top bar use regular glass with 35% black in dark mode.
+  Light mode, Reduce Transparency and Increase Contrast keep untinted regular glass.
   `Color.tronPrimary` is the system label color (white in dark mode, black in light) for body
   text. Typed composer text and user prompt bubbles use `promptText`: the theme's dark ink in dark
   mode, label in light. Titles (sheet, chat and dashboard titles, section headers), the composer placeholder and the
