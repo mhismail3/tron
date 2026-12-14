@@ -541,10 +541,15 @@ struct TronFeedScroll<ID: Hashable & Sendable, Content: View>: View {
     @Environment(\.tronSheetFitsContent) private var fits
     @ScaledMetric(relativeTo: .caption) private var chipRoom = TronFeedPositionChip.height
 
+    private var measureAllRows: Bool {
+        guard fits, TronSheetStage.isEnabled else { return fits }
+        return CGFloat(ordinals.count - 1) * TronListMetrics.feedGap < TronSheetStage.maximumHeight
+    }
+
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                TronFeedStack(eager: fits) { content() }
+                TronFeedStack(eager: measureAllRows) { content() }
                     .tronSheetContentInsets(top: 4)
             }
             .safeAreaPadding(.bottom, fits ? 0 : chipRoom)

@@ -73,6 +73,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   extension-content glyph shares that identity. Its Canvas renders synchronously.
   The iPad side-column scene panel is masked, not clipped: a clip stops at the layout frame and
   leaves black bars under the status bar and home indicator.
+- A fitted `TronFeedScroll` measures all rows unless their gaps alone exceed the iPhone sheet cap.
+  Each ordinal must represent a displayed row, not an unloaded item.
 - Section headings are visible by default, including dashboard and top-level Settings groups.
   Settings drill-in pages opt in with `TronSettingsSections(hidesLoneHeading: true)`;
   only a structurally lone section loses its heading, never its explanatory detail.
