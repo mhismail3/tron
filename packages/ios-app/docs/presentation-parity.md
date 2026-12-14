@@ -116,8 +116,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   trailing toolbar control (measured from the navigation bar, so it sits under Done at the same 44 pt
   size). A sheet that filters its own list in place by the query (Profile, Artifacts: `tronSheetSearch`
   without results) keeps that list as one view whose top inset grows and shrinks with the field row under
-  the same spring, so it never doubles or jumps; a sheet with separate results pushes its content down by
-  the field row (and the scope chips, when present) while it fades and the results follow it in. Cancel
+  the same spring, so it never doubles or jumps; a sheet with separate results crossfades its stationary
+  content and results overlay sequentially inside composited groups (so `UIScrollView` layers never
+  reparent across safe-area origins on open or dismiss), while scope chips fade with the results. Cancel
   runs the same spring back into the magnifier. Under Reduce Motion the field and results crossfade in
   place and an in-place list's inset changes without animation. The field requests focus on tap,
   alongside the 0.22 s expansion rather than after it. A results sheet swaps
