@@ -185,7 +185,7 @@ def prefixes(now: datetime) -> list[dict]:
             layers = [record.get("tools") or {}, *(record.get("system") or [])]
             mark = {field: [part.get(field) for part in layers] for field in ("hash", "bytes")}
             previous = last.get(record["sessionId"])
-            field = "hash" if previous and previous[0] == record.get("hashKey") else "bytes"
+            field = "hash" if previous and previous[0] and previous[0] == record.get("hashKey") else "bytes"
             changed = previous is not None and previous[1][field] != mark[field]
             last[record["sessionId"]] = (record.get("hashKey"), mark)
             if age == 0:
