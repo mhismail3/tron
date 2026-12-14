@@ -67,6 +67,7 @@ export interface TaskPolicy {
   hostMemory(): Promise<HostMemory>;
   modelQueues(): Promise<TaskModelQueues>;
   admitChoice(choice: TaskWorkerChoice): Promise<TaskWorkerChoice>;
+  admitModel(model: NonNullable<TaskWorkerChoice["model"]>, signal?: AbortSignal): Promise<void>;
   readonly runningLimit?: number;
 }
 export interface TaskResultInbox {
@@ -565,6 +566,11 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         ? await this.stage("create-worker", taskId, signal, () => dispatch.resumeWorker(resume.sessionId, reports, resume.exceptWorkToken), late => dispatch.abandonWorker(late, reports))
         : await this.stage("create-worker", taskId, signal, () => dispatch.createWorker(task.target, reports), late => dispatch.abandonWorker(late, reports));
       const { slot } = lease;
+      if (resume) await this.stage("choice", taskId, signal, async () => {
+        const recorded = slot.snapshot().model;
+        if (!recorded) throw new GatewayError("conflict", "The worker has no recorded model to resume on");
+        await this.policy.admitModel(recorded, signal);
+      });
       if (resume && child) await this.stage("configure-worker", taskId, signal, async () => {
         const recorded = slot.settingsSessionLayer().fixed!["tools.active"]!;
         reports.childTools = recorded.value as string[];

@@ -7,7 +7,7 @@ import { DelegationOperations } from "../../../kernel/delegation/delegation-oper
 import { SESSION_SETTINGS_ENTRY, readSessionFixedSettings } from "../../../sessions/session-settings.js";
 import { disposeFixtures, fixture, reportCall, TASK_REASONING_MODEL_ID, TASK_VIRTUAL_MODEL_ID, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
-import { homeOwnerOf, queueOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { childTasksOf, homeOwnerOf, queueOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { droppingAnyTurnFrame, withoutTurnFrame } from "../../../../test-support/turn-frame.js";
 
 import { ProfileStore } from "../../../modules/home/profile-store.js";
@@ -280,6 +280,32 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const reason = metered ? "metered: no daily limit approved" : "Weekly usage 100%";
     expect(refusals).toEqual([expect.stringContaining(`${model.provider}/${model.id} — ${reason}`)]);
     expect((await homeOwnerOf(f.registry).taskList({})).items).toEqual([]);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each(["resume", "child"])("refuses a %s on a model whose usage is now full before any model request", async route => {
+    let full = false;
+    const f = await fixture(false, undefined, undefined, { providerUsage: { read: async (_, provider) => ({ providers: [{
+      providerId: provider!, status: "available", source: "fixture", scope: "account", updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
+      windows: [{ id: "weekly", label: "Weekly", usedPercent: full ? 100 : 10, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }], balances: [],
+    }] }) } });
+    const model = { provider: f.model.provider, id: f.model.id };
+    let requests = 0;
+    f.faux.setResponses(Array.from({ length: 4 }, () => () => { requests += 1; return fauxAssistantMessage([reportCall("settled")], { stopReason: "toolUse" }); }));
+    let attempt: () => Promise<unknown>;
+    if (route === "resume") {
+      const first = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "recorded", intent: "Finite work", target: f.cwd, model });
+      await first.completion;
+      attempt = () => homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: "recorded" });
+    } else {
+      const parent = await f.registry.create(f.cwd);
+      attempt = () => childTasksOf(f.registry).start(parent.id, { taskId: "explicit-child", intent: "Finite work", tools: "read-only", model, wake: true });
+    }
+    const before = requests;
+    full = true;
+    const create = vi.spyOn(f.registry, "create");
+    expect((await refusalOf(attempt())).message).toContain(`${model.provider}/${model.id} — Weekly usage 100%`);
+    expect(requests).toBe(before);
     expect(create).not.toHaveBeenCalled();
   });
 

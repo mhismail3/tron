@@ -47,6 +47,7 @@ export class ChildTasks {
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
     subagentModel: (queue: readonly string[]) => Promise<ModelRef | undefined>;
+    admitModel: (model: ModelRef, signal?: AbortSignal) => Promise<void>;
   }) {}
 
   start(parentSessionId: string, request: ChildTaskRequest & { wake: true }): Promise<ChildTaskStarted>;
@@ -274,7 +275,11 @@ export class ChildTasks {
         },
         hostMemory: this.options.hostMemory,
         modelQueues: async () => ({ worker: await sessions.modelQueueOf("worker"), subagent: await sessions.modelQueueOf("subagent") }),
-        admitChoice: async choice => ({ ...(choice.model ? { model: choice.model } : {}), ...(choice.thinking === undefined ? {} : { thinking: choice.thinking }) }),
+        admitChoice: async choice => {
+          if (choice.model) await this.options.admitModel(choice.model);
+          return { ...(choice.model ? { model: choice.model } : {}), ...(choice.thinking === undefined ? {} : { thinking: choice.thinking }) };
+        },
+        admitModel: this.options.admitModel,
       });
       owner = { tasks, inbox, held, running, cascaded, stopped };
       this.owners.set(parentSessionId, owner);
