@@ -106,7 +106,7 @@ struct MCPServersSettingsView: View {
         self.sessionID = sessionID
     }
 
-    private var requestID: String { "\(model.knowledgePresentationIdentity):\(model.foregroundReconciliationGeneration):\(model.mcpConfigurationRevision):\(generation)" }
+    private var requestID: [AnyHashable] { [model.knowledgePresentationIdentity, model.foregroundReconciliationGeneration, model.mcpConfigurationRevision, generation] }
     private var addDraft: MCPAddServerDraft {
         MCPAddServerDraft(serverName: serverName, transport: transport, url: url, command: command, args: args, bearerToken: token)
     }
