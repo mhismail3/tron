@@ -102,11 +102,6 @@ struct HomeHistoryBrowser: View {
             page
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if case .context = mode {
-                        ToolbarItem(placement: .topBarLeading) {
-                            toolbarButton("book.pages", label: "Chapters", id: "home-history-open-chapters") { child = .chapters }
-                        }
-                    }
                     if case .chapter(let chapter) = mode, chapter.state == .sealed, chapter.sessionPresent {
                         ToolbarItem(placement: .topBarLeading) {
                             toolbarButton("text.page", label: "Full transcript", id: "home-history-transcript") { child = .transcript(chapter) }
@@ -137,7 +132,8 @@ struct HomeHistoryBrowser: View {
                 .tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search everything Home can read", scope: $source,
                                  scopes: [TronSheetSearchScope(label: "All", value: nil)] + (history?.search.sources ?? []).map {
                                      TronSheetSearchScope(label: HomeHistoryPresentation.source($0.kind), value: Optional($0.kind))
-                                 }, placement: .topBarLeading) {
+                                 }, placement: .topBarLeading,
+                                 actions: toolbarButton("book.pages", label: "Chapters", id: "home-history-open-chapters") { child = .chapters }) {
                     searchList
                 }
                 .task(id: query) {

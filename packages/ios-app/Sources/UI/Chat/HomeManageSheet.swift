@@ -30,24 +30,24 @@ extension HomeSheet {
         let status = read?.status
         return TronGlassCard {
             VStack(spacing: 0) {
-                navigationRow(icon: "person.text.rectangle",
-                              subtitle: read.map { HomeManageRowPresentation.profile($0.profile) },
-                              loading: read == nil, destination: .profile, id: "home-manage-profile")
-                if read == nil || status?.chapter != nil {
+                if sessionID != nil {
+                    row(icon: "doc.text.magnifyingglass", title: AgentInstructionsSheet.title, subtitle: "What Home's model reads on each request",
+                        id: "home-manage-instructions") { showsInstructions = true }
                     divider()
+                }
+                if read == nil || status?.chapter != nil {
                     navigationRow(icon: "clock.arrow.circlepath",
                                   subtitle: read.map { HomeHistoryPresentation.row($0.history) },
                                   loading: read == nil, destination: .history, id: "home-manage-history")
-                }
-                if sessionID != nil {
                     divider()
-                    row(icon: "doc.text.magnifyingglass", title: AgentInstructionsSheet.title, subtitle: "What Home's model reads on each request",
-                        id: "home-manage-instructions") { showsInstructions = true }
                 }
-                divider()
                 navigationRow(icon: "checklist",
                               subtitle: read.map { HomeManageRowPresentation.tasks($0.tasks, admitted: $0.status.admitsTaskReads) },
                               loading: read == nil, destination: .tasks, id: "home-manage-tasks")
+                divider()
+                navigationRow(icon: "person.text.rectangle",
+                              subtitle: read.map { HomeManageRowPresentation.profile($0.profile) },
+                              loading: read == nil, destination: .profile, id: "home-manage-profile")
                 divider()
                 row(icon: "doc.richtext", title: "Artifacts", subtitle: "Tools and reports", id: "home-manage-artifacts") {
                     showsArtifacts = true

@@ -18,13 +18,14 @@ private enum TronSheetSearchMetrics {
     }
 }
 
-private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModifier {
+private struct TronSheetSearchModifier<Scope: Hashable, Actions: View, Results: View>: ViewModifier {
     @Binding var text: String
     @Binding var isPresented: Bool
     let prompt: String
     let scope: Binding<Scope>?
     let scopes: [TronSheetSearchScope<Scope>]
     let placement: ToolbarItemPlacement
+    let actions: Actions
     let results: Results
     @Environment(\.tronSettingsVisualTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -97,6 +98,9 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .tronSheetHoldsHeight(isPresented || mounted)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
+            if Actions.self != EmptyView.self {
+                ToolbarItemGroup(placement: placement) { actions }
+            }
             if !isPresented {
                 ToolbarItem(placement: placement) {
                     Button(action: open) {
@@ -325,24 +329,21 @@ private struct TronNavigationBarColumn: UIViewRepresentable {
 }
 
 extension View {
-    func tronSheetSearch(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
-                         placement: ToolbarItemPlacement = .topBarTrailing) -> some View {
-        tronSheetSearch(text: text, isPresented: isPresented, prompt: prompt, placement: placement) { EmptyView() }
+    func tronSheetSearch<Actions: View, Results: View>(
+        text: Binding<String>, isPresented: Binding<Bool>, prompt: String, placement: ToolbarItemPlacement = .topBarTrailing,
+        actions: Actions = EmptyView(), @ViewBuilder results: () -> Results = { EmptyView() }
+    ) -> some View {
+        modifier(TronSheetSearchModifier<Int, Actions, Results>(text: text, isPresented: isPresented, prompt: prompt,
+            scope: nil, scopes: [], placement: placement, actions: actions, results: results()))
     }
 
-    func tronSheetSearch<Results: View>(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
-                                        placement: ToolbarItemPlacement = .topBarTrailing, @ViewBuilder results: () -> Results) -> some View {
-        modifier(TronSheetSearchModifier<Int, Results>(text: text, isPresented: isPresented, prompt: prompt,
-                                                       scope: nil, scopes: [], placement: placement, results: results()))
-    }
-
-    func tronSheetSearch<Scope: Hashable, Results: View>(
+    func tronSheetSearch<Scope: Hashable, Actions: View, Results: View>(
         text: Binding<String>, isPresented: Binding<Bool>, prompt: String, scope: Binding<Scope>,
         scopes: [TronSheetSearchScope<Scope>], placement: ToolbarItemPlacement,
-        @ViewBuilder results: () -> Results
+        actions: Actions, @ViewBuilder results: () -> Results
     ) -> some View {
         modifier(TronSheetSearchModifier(text: text, isPresented: isPresented, prompt: prompt,
-                                         scope: scope, scopes: scopes, placement: placement, results: results()))
+                                         scope: scope, scopes: scopes, placement: placement, actions: actions, results: results()))
     }
 }
 
