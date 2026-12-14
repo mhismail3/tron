@@ -5,6 +5,7 @@ import UIKit
 #endif
 
 struct ChatComposerView: View {
+    @Environment(\.tronSurfaceGlass) private var glass
     let sessionFacts: ChatVisibleSessionFacts?
     let extensionRetainedContent: ExtensionRetainedContent
     let pendingAttachments: [PendingAttachment]
@@ -254,7 +255,7 @@ struct ChatComposerView: View {
         .frame(maxWidth: .infinity, minHeight: 40)
         .padding(.horizontal, 4)
         .glassEffect(
-            .regular.interactive(),
+            glass.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .glassEffectID("chat-composer", in: glassNamespace)
