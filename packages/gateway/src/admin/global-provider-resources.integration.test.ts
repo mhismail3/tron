@@ -425,6 +425,22 @@ describe("global provider resources", () => {
     expect(modelProviders).toContain("added-provider");
   });
 
+  it("runs catalog reads concurrently while a model refresh waits for every in-flight read", async () => {
+    const f = await fixture();
+    const resources = await f.createResources();
+    let releaseSlowRead!: () => void;
+    const slowRead = resources.withStableSnapshot(() => new Promise<string>((resolve) => { releaseSlowRead = () => resolve("slow"); }));
+    await expect(resources.withStableSnapshot(async () => "fast")).resolves.toBe("fast");
+    let refreshed = false;
+    const refresh = resources.refreshModels().then(() => { refreshed = true; });
+    await settleScheduledWork();
+    expect(refreshed).toBe(false);
+    releaseSlowRead();
+    await expect(slowRead).resolves.toBe("slow");
+    await refresh;
+    expect(refreshed).toBe(true);
+  });
+
   it("defers global resource replacement until the exact global login settles", async () => {
     const f = await fixture();
     await writeFile(f.extensionPath, providerExtension("global-fixture", true));

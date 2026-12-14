@@ -93,7 +93,7 @@ describe("provider usage across a model catalog refresh", () => {
       modelRuntime: runtime,
       broadcast: () => {},
       providerUsage,
-      globalProviderResources: { withStableSnapshot: async (operation: () => Promise<unknown>) => operation() },
+      globalProviderResources: { withStableSnapshot: async (operation: () => Promise<unknown>) => operation(), exclusive: async (operation: () => Promise<unknown>) => operation() },
       sessions: { recentModelUsage: () => [] },
       receipts: { execute: async (_identity: string, _method: string, _commandId: string, operation: () => Promise<unknown>) => operation(), status: async () => undefined },
     } as unknown as GatewayServiceDependencies);

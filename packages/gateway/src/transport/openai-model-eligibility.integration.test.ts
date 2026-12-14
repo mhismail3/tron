@@ -318,6 +318,21 @@ describe("OpenAI model eligibility through Gateway and SDK runtime", () => {
     expect((await catalog(service)).filter(model => model.provider === "openai" && model.available).map(model => model.id)).toEqual(["gpt-5.6-sol"]);
   });
 
+  it("settles a superseded refresh only after the newer account is published", async () => {
+    server = await fakeModelsServer((request, response) => json(response, { models: [{ slug: request.headers.authorization === "Bearer account-a" ? "gpt-5.5" : "gpt-5.6-sol", visibility: "list" }], has_more: false }));
+    const { credentials, runtime } = await harness({ type: "oauth", access: "account-a", refresh: "refresh", expires: Date.now() + 3_600_000 });
+    const policy = openAIModelEligibility(runtime)!;
+    await policy.refresh();
+    expect(policy.isEligible({ provider: "openai", id: "gpt-5.5" })).toBe(true);
+    credentials.openai = { type: "oauth", access: "account-b", refresh: "refresh-b", expires: Date.now() + 3_600_000 };
+    const superseded = policy.refresh();
+    const current = policy.refresh();
+    await superseded;
+    expect(policy.isEligible({ provider: "openai", id: "gpt-5.5" })).toBe(false);
+    expect(policy.isEligible({ provider: "openai", id: "gpt-5.6-sol" })).toBe(true);
+    await current;
+  });
+
   it("keeps other providers' credential filters and owner admission across SDK recomposition", async () => {
     server = await fakeModelsServer((_request, response) => json(response, { models, has_more: false }));
     const { runtime, service } = await harness({ type: "oauth", access: "safe-test-token", refresh: "refresh", expires: Date.now() + 3_600_000 });

@@ -108,6 +108,10 @@ are installed; schema access never evaluates their late-bound service getter.
   serialized global provider refresh, including its model catalog refresh.
   `auth.json` has a coalesced change-only watch requesting the same owner: it is
   never read, hashed, recorded or projected by the outside comparison.
+- Global catalog reads (`provider.list`, `provider.usage`, `model.list`, Home worker providers)
+  run concurrently with each other. A global resource reload, model refresh or `models.refresh`
+  takes the owner exclusively once in-flight reads finish; reads queued after it wait for it to commit.
+  A superseded OpenAI eligibility refresh settles only after the newest one publishes.
 - Tron never writes Project settings; the repository owns them.
 - Changing a model or thinking never persists a default. A Chat write over a Project value
   applies and wins; an explicit choice keeps winning through cold resume and Project removal.
