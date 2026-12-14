@@ -286,7 +286,7 @@ def deploy_outcomes(log: Path, head: dict) -> list[str]:
 
 
 def attention(sessions: Path, head: dict) -> str:
-    """O2: Mohsin's typed Home messages per landed change and the share that chase status."""
+    """O2: the maintainer's typed Home messages per landed change and the share that chase status."""
     start, total, chase = head["end"] - head["days"] * DAY, 0, 0
     for path in sessions.glob("*.jsonl"):
         for raw in path.open(errors="replace"):

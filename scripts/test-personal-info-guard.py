@@ -135,6 +135,14 @@ class PersonalInfoGuardTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.check_text("clean first line\n" + text, 1)
 
+    def test_maintainer_name_is_refused_in_source_only(self):
+        name = "Moh" + "sin"
+        path = self.put("packages/gateway/fixture.ts", name.lower(), staged=True)
+        self.check_guard(1)
+        self.check_guard(1, staged=True)
+        path.write_text("generic")
+        self.check_text("asked " + name, 0)
+
     def test_stdin_ignores_the_repository(self):
         self.put("packages/gateway/fixture.ts", NEEDLE, staged=True)
         self.check_text("generic evidence", 0)

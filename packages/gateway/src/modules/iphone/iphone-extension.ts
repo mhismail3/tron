@@ -8,13 +8,13 @@ import { listMacShortcuts, runMacShortcut } from "./mac-shortcuts.js";
 
 const NAMESPACE = {
   name: "iphone",
-  description: "Run Mohsin's Apple Shortcuts on his iPhone (while Tron is open there) or on this Mac, get their output back, and see the Tron app's screen on his iPhone.",
+  description: "Run the user's Apple Shortcuts on their iPhone (while Tron is open there) or on this Mac, get the output back, and see the Tron app's screen on their iPhone.",
   instructions: [
     "Shortcuts sync through iCloud, so the Mac library and the iPhone library are the same. Prefer device \"mac\" unless the shortcut acts on the phone itself (its timer, its dark mode, its location, its apps).",
     "An iPhone run needs the Tron app open on the iPhone; otherwise the call returns \"unavailable\" at once. Shortcuts briefly comes to the front on the iPhone while it runs.",
-    "Each shortcut name runs only after Mohsin approves it once per session on a native card.",
+    "Each shortcut name runs only after the user approves it once per session on a native card.",
     "An \"unknown\" outcome means the effect is not verified. Never retry it automatically; ask or observe first.",
-    "iphone_screen_capture works only while Mohsin has turned on \"Let Tron see this screen\" on his iPhone. It sees his whole screen while he runs Tron's screen broadcast from Control Center, otherwise only the Tron app while it is open. He is shown each capture.",
+    "iphone_screen_capture works only while the user has turned on \"Let Tron see this screen\" on their iPhone. It sees their whole screen while they run Tron's screen broadcast from Control Center, otherwise only the Tron app while it is open. They are shown each capture.",
   ].join("\n"),
 };
 
@@ -22,7 +22,7 @@ const device = Type.Union([Type.Literal("iphone"), Type.Literal("mac")], { descr
 
 function answerText(answer: PhoneAnswer): string {
   const body = answer.outcome === "ok" ? answer.text ?? "The shortcut finished with no output."
-    : answer.outcome === "unavailable" ? "unavailable: no iPhone with the Tron app open is connected. Ask Mohsin to open Tron on his iPhone, or run it on the Mac."
+    : answer.outcome === "unavailable" ? "unavailable: no iPhone with the Tron app open is connected. Ask the user to open Tron on their iPhone, or run it on the Mac."
     : answer.outcome === "unknown" ? `unknown: ${answer.text ?? "the outcome was not reported"} Do not retry automatically.`
     : `${answer.outcome}: ${answer.text ?? "no detail"}`;
   return JSON.stringify({ outcome: answer.outcome, output: answer.outcome === "ok" ? answer.text ?? "no output" : undefined, text: body });
@@ -51,7 +51,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_shortcuts_list", label: "List shortcuts", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "List the names of Mohsin's Apple Shortcuts. On the iPhone this runs his \"Tron · List Shortcuts\" helper.",
+      description: "List the user's Apple Shortcuts. On the iPhone this runs their \"Tron · List Shortcuts\" helper.",
       parameters: Type.Object({ device }, { additionalProperties: false }),
       execute: async (_id, params, signal) => {
         const answer = params.device === "mac" ? await listMacShortcuts() : await input.bus.invoke("shortcut.list", {}, 30_000, signal);
@@ -61,7 +61,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_shortcut_run", label: "Run shortcut", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true, idempotentHint: false },
-      description: "Run one of Mohsin's Apple Shortcuts by exact name, with optional text input, and return its text output or an honest \"no output\".",
+      description: "Run an Apple Shortcut by exact name, with optional text input, and return its text output or an honest \"no output\".",
       parameters: Type.Object({
         name: Type.String({ minLength: 1, maxLength: 256 }),
         device,
@@ -78,7 +78,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
           const confirm = nativeChangeConfirmer(context, input.requestChange, signal);
           if (!confirm) return reply({ outcome: "refused", text: "A paired native approval card is required; nothing ran." });
           const review = runReview({ sessionId: input.sessionId(), toolCallId, device: params.device, name: params.name, ...(params.input === undefined ? {} : { input: params.input }) });
-          if (!await confirm(review, async () => true)) return reply({ outcome: "refused", text: "Mohsin did not approve this shortcut; nothing ran." });
+          if (!await confirm(review, async () => true)) return reply({ outcome: "refused", text: "The user did not approve this shortcut; nothing ran." });
           approved.add(key);
         }
         const timeoutMs = (params.timeoutSeconds ?? 60) * 1000;
@@ -91,7 +91,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_screen_capture", label: "See iPhone screen", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "Take a picture of Mohsin's iPhone screen: the whole screen while he runs Tron's screen broadcast, otherwise the Tron app's own screen. Works only while his \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
+      description: "Capture the user's iPhone screen: the whole screen while they run Tron's screen broadcast, otherwise the Tron app's own screen. Works only while their \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
       parameters: Type.Object({}, { additionalProperties: false }),
       outputSchema: Type.Object({
         outcome: Type.String(), text: Type.String(),
@@ -104,7 +104,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
         input.captured(outcome);
         const image = outcome === "ok" && answer.image ? { type: "image" as const, ...answer.image } : undefined;
         const text = image ? (capability === "screen.broadcast" ? "ok: the iPhone's whole screen." : "ok: the Tron app's screen on the iPhone.")
-          : outcome === "unavailable" ? "unavailable: no connected iPhone has \"Let Tron see this screen\" turned on with Tron open. Ask Mohsin to turn it on in Tron's settings."
+          : outcome === "unavailable" ? "unavailable: no connected iPhone has \"Let Tron see this screen\" turned on with Tron open. Ask the user to turn it on in Tron's settings."
           : outcome === "ok" ? "error: the iPhone sent no picture."
           : outcome === "unknown" ? `unknown: ${answer.text ?? "the outcome was not reported"}`
           : `${outcome}: ${answer.text ?? "no detail"}`;

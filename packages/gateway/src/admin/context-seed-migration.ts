@@ -210,7 +210,7 @@ export async function migrateContextGuidance(tronHome: string): Promise<{ backup
     if (moved.length) await syncPath(agent);
     await syncPath(context);
     await git(context, ["add", "-A", "--", ...paths]);
-    await git(context, ["commit", "-q", "-m", "Move global guidance and the Approvals list into context (instruction audit S4, dc-4d952e69)", "--", ...paths]);
+    await git(context, ["commit", "-q", "-m", "Move global guidance and the Approvals list into context", "--", ...paths]);
     committed = true;
     if (approvals !== undefined) await pinApprovals(tronHome, approvals, { by: "migration", id: "context-guidance" });
     if (lessons) await durableRemove(tronHomePath(tronHome, "state/home", "lessons.json"));

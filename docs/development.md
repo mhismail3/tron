@@ -29,7 +29,8 @@ need no parallel scan-root list. Ignored generated output is skipped only when
 untracked; tracked files remain in scope. Only the guard's own needle definitions
 are exempt. Pre-commit `--staged` checks changed index blobs, not later working-tree
 edits. `--stdin` applies the same needles to text about to be published, such as
-pull request bodies and issue comments, and exits 1 on a finding. Install that hook once per clone with `scripts/install-hooks.sh`, run from
+pull request bodies and issue comments, and exits 1 on a finding; the maintainer's
+name is a source-only needle, refused in the tree but allowed in published text. Install that hook once per clone with `scripts/install-hooks.sh`, run from
 the main checkout or any linked worktree; Git's hooks directory is shared, so one
 install guards every worktree. The hook runs `personal-info-guard.sh --staged`
 only; it never builds or runs tests. Run
