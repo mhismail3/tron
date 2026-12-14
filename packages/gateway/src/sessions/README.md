@@ -65,7 +65,7 @@ Shared deadline bookkeeping lives in `../util/recency-deadlines.ts`; activity ow
   open, reopen, restart, fork, restore) applies it; only a transcript that declares
   none gets `defaultTools`.
 
-Knowledge is constructed and supplied by composition, never installed on or read
+The Profile store is constructed and supplied by composition, never installed on or read
 through the registry.
 
 ## Invariants

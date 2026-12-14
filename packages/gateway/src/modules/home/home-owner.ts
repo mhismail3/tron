@@ -750,7 +750,7 @@ export class HomeOwner {
 
   async profileList(): Promise<HomeProfileList> {
     const knowledge = this.options.knowledge();
-    if (!knowledge) throw new GatewayError("unsupported", "Knowledge is not available on this Gateway");
+    if (!knowledge) throw new GatewayError("unsupported", "Profile is not available on this Gateway");
     const read = await readHomeProfileIndex(knowledge);
     return {
       items: read.items,

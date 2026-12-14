@@ -17,7 +17,7 @@ function indexFacts(read: IndexRead, activation?: "user" | "wake") {
     const version = createHash("sha256").update(items.map(item => `${item.id}:${item.revisionId}`).sort().join("\n")).digest("hex").slice(0, 12);
     return { path, counts: `${items.filter(item => item.status === "active").length} active / ${items.length} total; version ${version}` };
   });
-  const diagnostics = read.diagnostics.map(item => `- ${item.issues.join("/")} metadata: knowledge read id=${item.id} revisionId=${item.revisionId}`);
+  const diagnostics = read.diagnostics.map(item => `- ${item.issues.join("/")} metadata: profile read id=${item.id} revisionId=${item.revisionId}`);
   const personal = read.items.filter(item => item.status === "active" && !["inferred", "prior"].includes(item.path.split("/")[0]!));
   const subareas = new Set(personal.flatMap(item => item.path.split("/").slice(1).map((_, index) => item.path.split("/").slice(0, index + 2).join("/"))));
   const leaves = new Map<string, number>(); for (const item of personal) leaves.set(item.path, (leaves.get(item.path) ?? 0) + 1);
@@ -49,9 +49,9 @@ export function profileIndex(read: IndexRead, offset = 0): string {
     `Capacity: ${facts.capacity}`,
     "Personal profile: seven areas, separate Unsorted holding notes, and read-only Prior organization for historical placement. This is metadata, not selected instructions. Use profile read path=<path> for exact content and provenance; Home decides relevance and worker briefs.",
     "Confirmed by you and Inferred describe evidence, not execution permission. Existing explicitly binding safety and standing instructions retain their force wherever placed; inspect and respect them before acting.",
-    `Sorting arrival version: ${read.sorting.version}. Use profile defer version=<version> only for his Not now on a maintainer turn; the Knowledge receipt owns suppression.`,
+    `Sorting arrival version: ${read.sorting.version}. Use profile defer version=<version> only for his Not now on a maintainer turn.`,
     `Unsorted active: ${facts.unsorted}. Sorting offer: ${facts.offer}. Edits, moves, time and restarts do not reset Not now; no timers or polling.`,
-    `Profile diagnostics: ${read.diagnostics.length}; exact records remain available through Knowledge.`,
+    `Profile diagnostics: ${read.diagnostics.length}.`,
   ], rows, offset);
 }
 
@@ -72,6 +72,6 @@ export function profileTurnState(read: IndexRead, activation: "user" | "wake"): 
     `Profile capacity: ${facts.capacity}`,
     `Sorting arrival version: ${read.sorting.version}.`,
     `Unsorted active: ${facts.unsorted}. Sorting offer: ${facts.offer}.`,
-    `Profile diagnostics: ${read.diagnostics.length}; exact records remain available through Knowledge.`,
+    `Profile diagnostics: ${read.diagnostics.length}.`,
   ], [...facts.areas.map(area => `- ${area.path}: ${area.counts}`), ...facts.diagnostics], 0);
 }

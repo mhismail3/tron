@@ -24,7 +24,7 @@ Admin supplies binding I/O;
 the canonical resource owner supplies the trust decision used by sessions.
 
 `prompt-bounds.ts` owns the prompt text/attachment limits and canonical line-bound
-calculation. Native evidence reads and Episodic defaults consume its one derived
+calculation. Native evidence reads consume its one derived
 default budget; the upload producer consumes the same attachment limits.
 
 `context-index.ts` is the one index renderer for advertised resources:
