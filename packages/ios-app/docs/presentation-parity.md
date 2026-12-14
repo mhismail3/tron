@@ -32,7 +32,7 @@ components. Toolbar and sheet action icons are theme accent while their containe
 Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - **Surfaces.** App-owned rows, cards, composer surfaces, chips, tool details, structured-data
-  rows, Manage Session content and ordinary settings groups use Liquid Glass.
+  rows, Manage Session content and ordinary settings groups use clear Liquid Glass.
   High-cardinality or very tall collections use the shared static scroll surface (same
   border, geometry and hit regions, no live backdrop filter per row). Long settings screens use
   lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
@@ -309,7 +309,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Accents.** The settings accent flows from `SettingsView` through every progressive sheet; a
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
-  warning/error/destructive/log-level colors stay semantic as ink.
+  warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
   Text is the system label color (typed composer text and user prompts take the theme ink in dark
   mode); icons and interactive accents use the theme accent, or the sheet accent inside a sheet that
   sets one.
