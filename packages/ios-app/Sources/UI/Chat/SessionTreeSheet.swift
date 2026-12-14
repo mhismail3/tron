@@ -237,10 +237,10 @@ struct SessionTreeSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: reload) {
-                        TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
-                            .tronToolbarAction(accent: .tronAccent)
+                        Image(systemName: "arrow.clockwise").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent)
                     }
                     .disabled(store.loading || !supported || identity == nil)
+                    .accessibilityLabel("Reload")
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: Self.title, accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
