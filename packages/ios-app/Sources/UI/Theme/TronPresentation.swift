@@ -171,7 +171,7 @@ private struct TronSheetContentLoadingKey: EnvironmentKey {
 extension EnvironmentValues {
     var tronSurfaceGlass: Glass {
         colorScheme == .dark && !accessibilityReduceTransparency && colorSchemeContrast == .standard
-            ? .regular.tint(Color.black.opacity(0.35))
+            ? .clear
             : .regular
     }
 
