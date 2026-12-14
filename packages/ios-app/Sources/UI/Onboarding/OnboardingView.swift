@@ -64,9 +64,6 @@ struct OnboardingView: View {
         model.providerCatalog(for: .global)?.providers ?? []
     }
 
-    private var models: [ModelSummary] {
-        model.providerCatalog(for: .global)?.models ?? []
-    }
     @PresentationState private var pairing = false
     @PresentationState private var selectedWorkspace = ""
     @PresentationState private var showWorkspace = false
@@ -350,7 +347,7 @@ struct OnboardingView: View {
 
     private var modelPage: some View {
         OnboardingPage(subtitle: "Choose the provider-qualified model Tron should start with.") {
-            ModelPicker(selection: $selectedModel, models: models.filter(\.available)).frame(minHeight: 260)
+            ModelPicker(selection: $selectedModel, models: model.providerCatalog(for: .global)?.models ?? []).frame(minHeight: 260)
             TronPrimaryActionButton(
                 title: finishing ? "Saving…" : "Finish setup",
                 systemImage: "checkmark",
