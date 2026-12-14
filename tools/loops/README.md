@@ -38,7 +38,8 @@ Each finding carries `key` `context-health:<fingerprint>`, `kind`, `where`, `tex
 (`finding` in `sweep.py`). Each kind is one function there that holds its thresholds: `dangling`
 (skills and tools an enabled automation prompt or global AGENTS.md names but nothing defines),
 `reload_failures`, `duplicates` (global AGENTS.md sentences a context-lint layer repeats), `prefixes`
-(prefix growth and churn per request kind), `idle_tools` and `rule_candidates` (the live Gateway's
+(prefix growth and churn per request kind; churn compares a session's consecutive tools and system hashes under
+one `hashKey`, and only their sizes across Gateway runs), `idle_tools` and `rule_candidates` (the live Gateway's
 decision `ruleCandidates`). A finding whose key is open, or was answered in the last 90 days, in `~/.tron/state/decisions` is
 printed as `skip` and left out of the JSON. The weekly improvement scout posts one card per remaining finding, at
 most 5, with the measure and an exact diff in its details.
