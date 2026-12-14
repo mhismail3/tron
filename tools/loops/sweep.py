@@ -192,7 +192,7 @@ def prefixes(now: datetime) -> list[dict]:
     found = []
     for (kind, age), sizes in sorted(weeks.items()):
         before = weeks.get((kind, 1))
-        if age == 0 and before and statistics.median(sizes) >= 1.05 * statistics.median(before):
+        if age == 0 and before and statistics.median(sizes) > 1.05 * statistics.median(before):
             found.append(finding("prefix-growth", kind, f"{kind} prefix", f"{kind} prefix p50 {statistics.median(before):.0f} -> "
                                  f"{statistics.median(sizes):.0f} bytes week over week (n={len(before)}, {len(sizes)})"))
     return found + [finding("prefix-churn", kind, f"{kind} churn", f"{kind}: requests that changed their session's prefix carry "
