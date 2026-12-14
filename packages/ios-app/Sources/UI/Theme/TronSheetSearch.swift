@@ -98,11 +98,9 @@ private struct TronSheetSearchModifier<Scope: Hashable, Actions: View, Results: 
         .tronSheetHoldsHeight(isPresented || mounted)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
-            if Actions.self != EmptyView.self {
-                ToolbarItemGroup(placement: placement) { actions }
-            }
-            if !isPresented {
-                ToolbarItem(placement: placement) {
+            ToolbarItemGroup(placement: placement) {
+                actions
+                if !isPresented {
                     Button(action: open) {
                         Image(systemName: "magnifyingglass")
                             .font(TronTypography.buttonSM)
