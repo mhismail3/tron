@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
 import { mkdir, open, readdir, rename, stat, chmod } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +14,7 @@ const TOOL_TEXT_CHARS = 2048;
 const READ_CHARS = 30_000;
 const TOTAL_CAP = 1000;
 const SLICE_MS = 20;
+const STAT_BATCH = 256;
 const DROP_BATCH = 100;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
@@ -160,18 +162,12 @@ function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_
   return parts;
 }
 
-async function sessionFiles(root: string): Promise<string[]> {
-  const found: string[] = [];
-  const walk = async (directory: string): Promise<void> => {
-    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
-    for (const entry of entries) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) await walk(path);
-      else if (entry.isFile() && entry.name.endsWith(".jsonl")) found.push(path);
-    }
-  };
-  await walk(root);
-  return found;
+async function sessionFiles(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  return (await Promise.all(entries.map(entry => {
+    const path = join(directory, entry.name);
+    return entry.isDirectory() ? sessionFiles(path) : entry.isFile() && entry.name.endsWith(".jsonl") ? [path] : [];
+  }))).flat();
 }
 
 export class HistoryStore {
@@ -286,12 +282,18 @@ export class HistoryStore {
     const result: HistoryRefresh = { files: 0, bytes: 0, reindexed: 0, deleted: 0, badLines: 0, failed: 0 };
     await this.countSources();
     const seen = new Set<string>();
-    for (const path of await sessionFiles(this.sessionsRoot)) {
-      if (this.closing) return result;
-      seen.add(path);
-      try { await this.refreshFile(path, result); }
-      catch { result.failed += 1; }
-      await yieldToEventLoop();
+    let slice = performance.now();
+    const paths = await sessionFiles(this.sessionsRoot);
+    for (let index = 0; index < paths.length; index += STAT_BATCH) {
+      const batch = paths.slice(index, index + STAT_BATCH);
+      const infos = await Promise.all(batch.map(path => stat(path).catch(() => undefined)));
+      for (const [position, path] of batch.entries()) {
+        if (this.closing) return result;
+        seen.add(path);
+        try { await this.refreshFile(path, infos[position], result); }
+        catch { result.failed += 1; }
+        if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+      }
     }
     const sources = this.sql("SELECT id, path FROM source").all() as Array<{ id: number; path: string }>;
     for (const source of sources) {
@@ -303,8 +305,7 @@ export class HistoryStore {
     return result;
   }
 
-  private async refreshFile(path: string, result: HistoryRefresh): Promise<void> {
-    const info = await stat(path).catch(() => undefined);
+  private async refreshFile(path: string, info: Stats | undefined, result: HistoryRefresh): Promise<void> {
     if (!info) return;
     const settled = this.sql("SELECT 1 AS settled FROM source WHERE path = ? AND dev = ? AND ino = ? AND offset = ?").get(path, info.dev, info.ino, info.size);
     if (settled) return;
