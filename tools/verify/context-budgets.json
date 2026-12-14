@@ -17,7 +17,7 @@
   "packages/gateway/src/modules/decisions/decision-tool.ts": 3266,
   "packages/gateway/src/modules/decisions/message-tool.ts": 627,
   "packages/gateway/src/modules/decisions/module.ts": 329,
-  "packages/gateway/src/modules/home/home-module.ts": 524,
+  "packages/gateway/src/modules/home/home-module.ts": 522,
   "packages/gateway/src/modules/home/home-profile-tool.ts": 4496,
   "packages/gateway/src/modules/home/home-request-policy.ts": 1693,
   "packages/gateway/src/modules/home/home-task-actions.ts": 893,

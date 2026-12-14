@@ -340,7 +340,7 @@ export class SettingsChangePath {
       throw new GatewayError("invalid_request", "An agent can undo only settings changes made by or in its own session");
     }
     if (found.entry.key === HOME_PROFILE_SUBJECT.id) {
-      if (!this.writers.undoSubject) throw new GatewayError("unsupported", "Knowledge is not available on this Gateway");
+      if (!this.writers.undoSubject) throw new GatewayError("unsupported", "Profile is not available on this Gateway");
       return this.writers.undoSubject(found.entry, context);
     }
     return this.withConfirmation({ ...context, undoOf: changeId, ...(session ? { session } : {}) }, currentContext =>

@@ -252,7 +252,7 @@ function homeProfileChanges(session: SessionContext, changes: SettingsChangePath
     deferSorting: (commandId, version) => {
       requireMaintainerTurn();
       const owner = knowledge();
-      if (!owner) throw new GatewayError("unsupported", "Knowledge is unavailable");
+      if (!owner) throw new GatewayError("unsupported", "Profile is unavailable");
       return owner.deferProfileSorting(commandId, version);
     },
     change: (ops, input) => {
