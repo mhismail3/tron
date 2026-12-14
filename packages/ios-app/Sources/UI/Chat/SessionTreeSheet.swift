@@ -72,38 +72,29 @@ struct SessionHistoryRowPresentation: Identifiable {
         date = GatewayTimestamp.parse(node.timestamp)
     }
 
-    @MainActor var icon: (String, Color) {
-        if node.role == .user { return ("person", .tronAccent) }
-        if node.role == .assistant { return ("text.bubble", .tronAccent) }
-        if node.role == .toolResult { return ("arrow.uturn.left", .tronAccent) }
-        return switch node.kind {
-        case .branchSummary: ("arrow.triangle.branch", .tronPurple)
-        case .label_: ("bookmark", .tronAmber)
-        case .compaction: ("archivebox", .tronPurple)
-        case .modelChange: ("cpu", .tronAccent)
-        case .thinkingChange: ("brain", .tronAccent)
-        case .bash: ("apple.terminal", .tronAccent)
-        case .sessionInfo: ("bolt", .tronAmber)
-        case .contextEdit: ("scissors", .tronInfo)
-        case .systemMessage: ("gearshape", .tronInfo)
-        default: ("doc.text", .tronAccent)
-        }
-    }
-
     var fullTimestamp: String {
         date?.formatted(date: .abbreviated, time: .shortened) ?? node.timestamp
     }
 
-    @MainActor func content(current: Bool, now: Date = .now) -> TronListRowContent {
-        var tags = [TronListTag(text: kindLabel)]
-        if node.childCount > 1 { tags.append(TronListTag(text: "\(node.childCount) branches")) }
-        if node.label != nil { tags.append(TronListTag(text: "Bookmarked")) }
-        let status: TronListStatus? = current ? TronListStatus(text: "Current", tone: .tronAccent)
-            : !node.isCurrentPath ? TronListStatus(text: "Other branch", tone: .tronSlate) : nil
-        return TronListRowContent(leading: .icon(icon.0, icon.1), title: title, preview: true, status: status,
-                                  subtext: node.label.map { "Bookmark: \($0)" }, tags: tags,
-                                  timestamp: date.map { TronListTime.short($0, now: now) },
-                                  accessibilityHint: "Opens the entry and its actions")
+    @MainActor var role: TronListStatus {
+        switch node.role {
+        case .user?: TronListStatus(text: "You", tone: HomeHistoryRows.tone(.you))
+        case .assistant?: TronListStatus(text: "Agent", tone: HomeHistoryRows.tone(.home))
+        case .toolResult?: TronListStatus(text: "Tool", tone: HomeHistoryRows.tone(.worker))
+        default: TronListStatus(text: "Session", tone: HomeHistoryRows.tone(.gateway))
+        }
+    }
+
+    func branch(current: Bool) -> String? {
+        current ? "Current" : node.isCurrentPath ? nil : "Other branch"
+    }
+
+    @MainActor func content(current: Bool) -> TronListRowContent {
+        let kind = node.role == .user || node.role == .assistant ? nil : kindLabel
+        let labels = [branch(current: current), kind, node.childCount > 1 ? "\(node.childCount) branches" : nil,
+                      node.label.map { "Bookmark: \($0)" }]
+        return HomeHistoryRows.content(title: title, role: role, tags: labels.compactMap { $0 }.map { TronListTag(text: $0) },
+                                       date: date, hint: "Opens the entry and its actions")
     }
 }
 
@@ -211,11 +202,7 @@ struct SessionTreeSheet: View {
                         TronPlaceholderState(title: "No history yet", detail: "Entries appear as this session runs.", icon: "clock.arrow.circlepath")
                     }
                 } else if supported, store.hasPage {
-                    TronFeed(items: rows, identifier: "session-history-viewport", ordinal: \.ordinal,
-                             total: store.pages.first?.page.totalEntries, tail: tail,
-                             loadMore: loadOlder, retry: retry) {
-                        caption
-                    } row: { row in historyRow(row.node) }
+                    feed
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
@@ -303,6 +290,22 @@ struct SessionTreeSheet: View {
             }
         }
         .padding(.bottom, 4)
+    }
+
+    private var feed: some View {
+        let rows = rows
+        let trigger = rows.count > 5 ? rows[rows.count - 5].id : rows.last?.id
+        return TronFeedScroll(identifier: "session-history-viewport", ordinals: Dictionary(rows.map { ($0.id, $0.ordinal) }, uniquingKeysWith: { first, _ in first }),
+                              first: rows.first?.id, total: store.pages.first?.page.totalEntries) {
+            caption
+            ForEach(TronDateSections.group(rows, date: { GatewayTimestamp.parse($0.node.timestamp) }, title: { TronDateSections.day($0) })) { day in
+                HomeHistoryRows.dayHeader(day.title, count: day.items.count)
+                ForEach(day.items) { row in
+                    historyRow(row.node).id(row.id).onAppear { if row.id == trigger { loadOlder() } }
+                }
+            }
+            TronFeedStateRow(tail: tail, retry: retry).onAppear { if tail == .idle { loadOlder() } }
+        }
     }
 
     private func historyRow(_ node: SessionTreeNode) -> some View {
@@ -495,7 +498,8 @@ struct HistoryEntryDetailsSheet: View {
 
     private var header: some View {
         ToolChipFlowLayout(spacing: 6) {
-            if let status = row.content(current: current).status { TronTagPill(text: status.text, accent: status.tone) }
+            TronTagPill(text: row.role.text, accent: row.role.tone)
+            if let branch = row.branch(current: current) { TronTagPill(text: branch, accent: .tronAccent) }
             TronTagPill(text: row.kindLabel, accent: .tronAccent)
             TronTagPill(text: row.fullTimestamp, accent: .tronAccent)
             TronTagPill(text: "#\(node.id)", accent: .tronAccent)

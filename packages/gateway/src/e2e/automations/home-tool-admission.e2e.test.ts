@@ -161,6 +161,7 @@ for (const kind of ["maintainer", "automation"] as const) {
     const runtime = await phone.request("session.context", { sessionId });
     expect(runtime.ok, JSON.stringify(runtime)).toBe(true);
     expect([...runtime.result.activeTools].sort()).toEqual(userTools);
+    expect(runtime.result.instructions.sections.map((section: { id: string }) => section.id).slice(-2)).toEqual(["home_rules", "home_profile"]);
     expect(JSON.stringify(gateway.record().providerRequests)).toContain("tron.home-nonce:");
     expect((await gateway.registry.acquire(sessionId)).runtime.session.settingsManager.getBlockImages()).toBe(false);
     if (kind === "automation") {

@@ -204,8 +204,7 @@ struct HomeHistoryBrowser: View {
             if events.isEmpty { TronPlaceholderState(title: empty, icon: "text.bubble") }
             ForEach(TronDateSections.group(ordered, date: { $0.at.flatMap(GatewayTimestamp.parse) },
                                            title: { TronDateSections.day($0) })) { day in
-                TronListSectionHeader(title: day.title, count: day.items.count)
-                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
+                HomeHistoryRows.dayHeader(day.title, count: day.items.count)
                 ForEach(day.items) { event in
                     eventCard(event) { child = .message(event, complete: complete) }.id(event.id)
                 }
@@ -388,9 +387,19 @@ enum HomeHistoryRows {
     }
 
     static func content(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?, absoluteTime: Bool) -> TronListRowContent {
-        TronListRowContent(title: HomeChapterPresentation.topicPreview(event.text, limit: 240), preview: true,
-                           status: role(event), tags: tags(event, source: source), timestamp: time(event, absolute: absoluteTime),
-                           accessibilityHint: "Opens the whole message")
+        content(title: HomeChapterPresentation.topicPreview(event.text, limit: 240), role: role(event), tags: tags(event, source: source),
+                date: event.at.flatMap(GatewayTimestamp.parse), absoluteTime: absoluteTime, hint: "Opens the whole message")
+    }
+
+    static func content(title: String, role: TronListStatus, tags: [TronListTag], date: Date?, absoluteTime: Bool = false,
+                        hint: String) -> TronListRowContent {
+        TronListRowContent(title: title, preview: true, status: role, tags: tags, timestamp: date.map { time($0, absolute: absoluteTime) },
+                           accessibilityHint: hint)
+    }
+
+    static func dayHeader(_ title: String, count: Int) -> some View {
+        TronListSectionHeader(title: title, count: count)
+            .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
     }
 
     static func header(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> TronListRowContent {
@@ -408,8 +417,11 @@ enum HomeHistoryRows {
     }
 
     private static func time(_ event: HomeHistoryEvent, absolute: Bool) -> String? {
-        guard let at = event.at, let date = GatewayTimestamp.parse(at) else { return nil }
-        return absolute ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
+        event.at.flatMap(GatewayTimestamp.parse).map { time($0, absolute: absolute) }
+    }
+
+    private static func time(_ date: Date, absolute: Bool) -> String {
+        absolute ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
     }
 }
 

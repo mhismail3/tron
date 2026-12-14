@@ -32,7 +32,7 @@ import { AsyncMutex } from "../../util/async-mutex.js";
 import { durablePublishBoundedJson, isDurablePublicationUncertain, syncDurably } from "../../foundation/durable-json.js";
 import { boundedString, boundedTimestamp } from "../../foundation/json.js";
 import { readSecureJson, SecureJsonFileError } from "../../foundation/secure-json.js";
-import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./home-request-policy.js";
+import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord, type HomeSystemPrompt } from "./home-request-policy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
@@ -980,16 +980,21 @@ export class HomeOwner {
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
         prepareSystemPrompt: (base, activation) => {
           this.reviewApprovals(sessionId);
-          return contextHead(this.options.tronHome).then(async sha => {
-            const prompt = await homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
-            return sha ? { ...prompt, turn: `${prompt.turn}\nContext: ${sha.slice(0, 12)}.` } : prompt;
-          });
+          return this.systemPrompt(base, activation);
         },
+        previewSystemPrompt: (base, activation) => this.systemPrompt(base, activation),
+        rulesPath: tronHomePath(this.options.tronHome, "context", "home/rules.md"),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
       this.policies.set(sessionId, policy);
     }
     return policy;
+  }
+
+  private async systemPrompt(base: string, activation: "user" | "wake"): Promise<HomeSystemPrompt> {
+    const sha = await contextHead(this.options.tronHome);
+    const prompt = await homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
+    return sha ? { ...prompt, turn: `${prompt.turn}\nContext: ${sha.slice(0, 12)}.` } : prompt;
   }
 
   private reviewApprovals(sessionId: string): void {
