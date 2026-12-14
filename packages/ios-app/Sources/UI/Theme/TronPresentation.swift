@@ -169,12 +169,6 @@ private struct TronSheetContentLoadingKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    var tronSurfaceGlass: Glass {
-        colorScheme == .dark && !accessibilityReduceTransparency && colorSchemeContrast == .standard
-            ? .clear.tint(Color.black.opacity(0.58))
-            : .regular
-    }
-
     var tronSheetContentLoading: Bool {
         get { self[TronSheetContentLoadingKey.self] }
         set { self[TronSheetContentLoadingKey.self] = newValue }
@@ -191,7 +185,6 @@ private struct TronCollectionSurfaceModifier: ViewModifier {
 }
 
 private struct TronGlassSurfaceModifier: ViewModifier {
-    @Environment(\.tronSurfaceGlass) private var glass
     let cornerRadius: CGFloat
     let interactive: Bool
     @Environment(\.tronSheetFitsContent) private var fits
@@ -203,7 +196,7 @@ private struct TronGlassSurfaceModifier: ViewModifier {
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
-            .glassEffect(glass.interactive(interactive), in: shape)
+            .glassEffect(.regular.interactive(interactive), in: shape)
     }
 }
 

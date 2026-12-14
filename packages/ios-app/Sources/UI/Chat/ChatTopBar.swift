@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct ChatTopBar<Title: View>: View {
-    @Environment(\.tronSurfaceGlass) private var glass
     let onBack: () -> Void
     let onSettings: () -> Void
     @ViewBuilder let title: Title
@@ -37,7 +36,7 @@ struct ChatTopBar<Title: View>: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(glass.interactive(), in: .circle)
+        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(label)
     }
 }
