@@ -65,12 +65,7 @@ struct TerminalSheetChrome<Content: View, MenuContent: View>: View {
                         .accessibilityIdentifier("terminal-sheet-title")
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "checkmark")
-                                .font(TronTypography.buttonSM)
-                                .tronToolbarAction()
-                        }
-                        .accessibilityLabel("Done")
+                        TronSheetDoneButton { dismiss() }
                     }
                 }
         }

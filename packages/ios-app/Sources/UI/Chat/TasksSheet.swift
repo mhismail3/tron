@@ -83,9 +83,7 @@ struct TasksSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Tasks", accent: accent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
-                    }.accessibilityLabel("Done").accessibilityIdentifier("\(owner.idPrefix)-sheet-done-tasks")
+                    TronSheetDoneButton(accent: accent) { dismiss() }.accessibilityIdentifier("\(owner.idPrefix)-sheet-done-tasks")
                 }
             }
             .task(id: LoadKey(identity: identity, active: active)) {
@@ -212,10 +210,7 @@ struct TaskSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Tasks", accent: accent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent) { dismiss() }
                     .accessibilityIdentifier("\(owner.idPrefix)-sheet-done-task")
                 }
             }

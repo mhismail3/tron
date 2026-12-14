@@ -811,12 +811,7 @@ struct ThinkingTraceDetailSheet: View {
                     TronSheetTitle(title: title, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
         }

@@ -230,12 +230,7 @@ struct WorkspaceInspectorSheet: View {
                     TronSheetTitle(title: Self.title, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .task(id: PresentationActivityTaskID(
@@ -788,8 +783,7 @@ private struct WorkspaceGitDiffSheet: View {
                     TronSheetTitle(title: route.diff.path, accent: .tronAccent, truncationMode: .head)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }
-                        .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
         }
@@ -872,8 +866,7 @@ private struct WorkspaceCommitDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Commit", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }
-                        .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .tronManagedSheet(item: $diffRoute, identity: { "workspace.commit.diff.\($0.id)" }) { route in

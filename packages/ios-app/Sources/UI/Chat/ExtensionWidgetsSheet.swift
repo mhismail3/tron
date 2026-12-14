@@ -55,12 +55,7 @@ struct SessionActivitySheet: View {
     @ToolbarContentBuilder
     private var doneToolbar: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
-            Button { dismiss() } label: {
-                Image(systemName: "checkmark")
-                    .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronAccent)
-            }
-            .accessibilityLabel("Done")
+            TronSheetDoneButton(accent: .tronAccent) { dismiss() }
         }
     }
 }

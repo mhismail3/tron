@@ -38,11 +38,7 @@ struct ProjectSettingsSheet: View {
             ProjectSettingsContent(cwd: route.cwd, profileID: route.profileID)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronAccent)
-                        }
-                        .accessibilityLabel("Done")
+                        TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                     }
                 }
         }

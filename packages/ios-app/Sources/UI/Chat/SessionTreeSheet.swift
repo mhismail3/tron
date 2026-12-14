@@ -245,10 +245,7 @@ struct SessionTreeSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: Self.title, accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }.accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
@@ -468,7 +465,7 @@ struct HistoryEntryDetailsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "History Entry", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }.accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .task(id: "\(active):\(readable):\(offset):\(revision)") {

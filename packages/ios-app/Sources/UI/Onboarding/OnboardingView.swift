@@ -153,12 +153,7 @@ struct OnboardingView: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) { TronSheetTitle(title: "Scan Mac") }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { showScanner = false } label: {
-                            Image(systemName: "checkmark")
-                                .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronAccent)
-                        }
-                        .accessibilityLabel("Done")
+                        TronSheetDoneButton(accent: .tronAccent) { showScanner = false }
                     }
                 }
             }

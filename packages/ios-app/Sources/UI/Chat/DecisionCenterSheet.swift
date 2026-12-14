@@ -38,8 +38,7 @@ struct DecisionCenterSheet: View {
                         .accessibilityIdentifier("decision-center-history")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onDone) { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction() }
-                        .accessibilityLabel("Done")
+                    TronSheetDoneButton(action: onDone)
                         .accessibilityIdentifier("decision-center-done")
                 }
             }
@@ -193,8 +192,7 @@ struct DecisionHistorySheet: View {
             .tronNavigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction() }
-                        .accessibilityLabel("Done")
+                    TronSheetDoneButton { dismiss() }
                         .accessibilityIdentifier("decision-history-done")
                 }
             }

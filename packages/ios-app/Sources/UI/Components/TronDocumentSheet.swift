@@ -74,12 +74,7 @@ private struct TronDocumentSheetChrome: ViewModifier {
                         #endif
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: resolvedAccent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: resolvedAccent) { dismiss() }
                 }
             }
             .tint(resolvedAccent)

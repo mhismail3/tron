@@ -39,12 +39,7 @@ struct ChatDetailSheet<Content: View>: View {
                     TronSheetTitle(title: title, accent: accent, icon: icon)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent) { dismiss() }
                 }
             }
         }
@@ -76,12 +71,7 @@ struct ToolTextSheet: View {
                         TronSheetTitle(title: title, accent: accent)
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "checkmark")
-                                .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: accent)
-                        }
-                        .accessibilityLabel("Done")
+                        TronSheetDoneButton(accent: accent) { dismiss() }
                     }
                 }
         }

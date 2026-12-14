@@ -135,12 +135,7 @@ private struct CommandLifecycleDetailsSheet: View {
                     TronSheetTitle(title: "Command details", accent: accent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent) { dismiss() }
                 }
             }
         }

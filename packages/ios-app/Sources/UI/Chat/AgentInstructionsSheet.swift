@@ -230,12 +230,7 @@ private struct AgentInstructionsListSheet<Content: View>: View {
                         TronSheetTitle(title: title, accent: accent)
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "checkmark")
-                                .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: accent)
-                        }
-                        .accessibilityLabel("Done")
+                        TronSheetDoneButton(accent: accent) { dismiss() }
                     }
                 }
                 .tint(accent)

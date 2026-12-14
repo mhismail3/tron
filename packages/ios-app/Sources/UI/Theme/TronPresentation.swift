@@ -704,6 +704,20 @@ struct TronSegmentedControl<Value: Hashable>: View {
     }
 }
 
+struct TronSheetDoneButton: View {
+    var accent: Color?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "checkmark")
+                .font(TronTypography.buttonSM)
+                .tronToolbarAction(accent: accent)
+        }
+        .accessibilityLabel("Done")
+    }
+}
+
 struct TronSheetTitle: View {
     let title: String
     var accent: Color = .tronAccent
@@ -831,12 +845,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
                     ToolbarItemGroup(placement: .topBarLeading) { leadingActions }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: onDone) {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent, action: onDone)
                 }
             }
         }

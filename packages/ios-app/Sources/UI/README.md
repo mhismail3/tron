@@ -94,7 +94,9 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
 
 ## Invariants
 
-- Toolbar icons resolve tint through `TronSheetTint`; nothing paints them directly.
+- Toolbar icons resolve tint through `TronSheetTint`; nothing paints them directly. `TronSheetDoneButton`
+  owns the standard button-sized checkmark and Done label; the presenter supplies tint, action and identity.
+  Single-tool routes use `SingleToolSheet` for the same title, action and detail chrome.
 - Every app-owned sheet goes through the managed modifiers; raw `.sheet` calls fail
   `packages/ios-app/scripts/test-source-policy.sh`.
 - Managed sheets and system pickers dispatch one medium, full-intensity impact through

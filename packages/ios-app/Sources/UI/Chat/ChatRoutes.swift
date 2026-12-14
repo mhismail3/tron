@@ -216,12 +216,7 @@ private struct QueueEditingUnavailableSheet: View {
                     TronSheetTitle(title: "Queued Message", accent: .tronAmber)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAmber)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAmber) { dismiss() }
                 }
             }
         }
