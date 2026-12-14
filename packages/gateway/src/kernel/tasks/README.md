@@ -47,7 +47,7 @@ the full task contract.
   before any model change), so a queue fallback shows without prompt text; `steer` (authority
   `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
   at once per parent (`TaskPolicy.runningLimit`); its folder must sit inside the parent's trusted
-  project; it runs the requested model, else the first available `model.queue[role=subagent]` model
+  project; it runs the requested model (refused unless available in the Subagent check), else the first available `model.queue[role=subagent]` model
   (the parent's fixed task queue when it has one, else the global queue; that queue becomes the child's
   own worker queue, so a usage limit moves it along), else the parent's model, with the parent's
   thinking; `tools` is `read-only` (`read`, `grep`, `find`, `ls`) or `inherit` (the parent's active

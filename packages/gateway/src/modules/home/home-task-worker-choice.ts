@@ -3,7 +3,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel
 import { GatewayError } from "../../errors.js";
 import { sampleHostMemory, type HostMemory } from "../../foundation/host-memory.js";
 import { isVirtualModel } from "../../providers/virtual-model.js";
-import { ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
+import { admitQueueModel, ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
 import { splitModelRef, type ConfirmChange, type modelQueueKey } from "../../kernel/settings/tool-contract.js";
 import type { QueueModelState } from "../../providers/model-queue-extension.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
@@ -133,6 +133,7 @@ type WorkerModelCatalog = Pick<ModelRuntime, "getModel" | "checkAuth" | "getAllA
 export interface HomeTaskPolicyInputs {
   modelQueueOf(role: Parameters<typeof modelQueueKey>[0], scope: "home"): Promise<string[]>;
   modelRuntime(): WorkerModelCatalog | undefined;
+  modelQueue(): ModelQueueOwner | undefined;
   hostMemory?: (() => Promise<HostMemory>) | undefined;
 }
 
@@ -151,6 +152,7 @@ export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustSe
     hostMemory: inputs.hostMemory ?? sampleHostMemory,
     modelQueues: () => homeTaskModelQueues(inputs.modelQueueOf),
     admitChoice: async (choice: TaskWorkerChoice) => admitTaskWorkerChoice(inputs.modelRuntime(), choice),
+    admitModel: (model, signal) => admitQueueModel(inputs.modelQueue(), "worker", model, signal),
   };
 }
 

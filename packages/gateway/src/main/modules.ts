@@ -36,6 +36,7 @@ import { GatewayError } from "../errors.js";
 import { ChildTasks } from "../kernel/tasks/child-tasks.js";
 import { childTaskModule } from "../kernel/tasks/child-tool.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
+import { admitQueueModel } from "../providers/model-queue.js";
 import { sampleHostMemory } from "../foundation/host-memory.js";
 
 export interface ModuleOwners extends RecentModelSignals {
@@ -152,7 +153,8 @@ export async function startGatewayModules(platform: Omit<GatewayHost, "contract"
     subagentModel: async queue => {
       const first = (await owners().home.modelQueue?.availability("subagent", undefined, queue))?.models.find(entry => entry.available);
       return first ? splitModelRef(first.model) : undefined;
-    } });
+    },
+    admitModel: (model, signal) => admitQueueModel(owners().home.modelQueue, "subagent", model, signal) });
   const composition = gatewayModules(owners, projectOptions, (sessionId, marker) => childTasks().validateMarker(sessionId, marker), childTasks);
   const modules = await ModuleHost.start(composition.modules, platform, composition.runtimeOrder);
   return { modules, home: composition.home, projects: modules.contract(composition.projects), recentModels: modules.contract(composition.providers), childTasks };
