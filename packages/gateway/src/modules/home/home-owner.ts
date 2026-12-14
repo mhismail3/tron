@@ -100,6 +100,7 @@ export interface HomeOwnerOptions {
   workspace: TronWorkspace;
   requestDiagnostic?: (record: HomeRequestRecord) => void;
   taskPolicy: TaskPolicy;
+  providers?(refs: string[] | undefined, queue: string[], home: ModelRef | null, signal?: AbortSignal): Promise<unknown>;
   notifications?: NotificationService;
   machineId?: string;
   taskDiagnostic?: (record: HomeTaskDiagnostic) => void;
@@ -241,7 +242,7 @@ export class HomeOwner {
     await this.tasks.steer(control, "tron-home");
   }
 
-  async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange): Promise<unknown> {
+  async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
     const request = admitHomeTaskToolRequest(input);
     const refuse = (error: GatewayError, reason?: TaskControlRefusalReason): GatewayError => {
       if ((request.action === "steer" || request.action === "interrupt" || request.action === "stop" || request.action === "rename") && request.taskId !== undefined) {
@@ -256,6 +257,11 @@ export class HomeOwner {
     const record = this.record;
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) throw refuse(new GatewayError("conflict", "Home task control is unavailable"));
     const { action } = request;
+    if (action === "providers") {
+      if (!this.options.providers) throw new GatewayError("unsupported", "Worker catalog unavailable");
+      const queue = await this.options.runtimes.modelQueueOf("worker", "home");
+      return this.options.providers(request.refs, queue, this.options.runtimes.liveRuntime(sessionId)?.snapshot().model ?? null, signal);
+    }
     if (action === "metrics") return readHomeTaskMetrics(this.tasks.store, record.homeId, request);
     if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm);
     if (action === "list" || (action === "status" && request.taskId === undefined)) {

@@ -14,15 +14,15 @@ import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
 
-type HomeTaskToolRequest = { action: HomeTaskToolAction; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
+type HomeTaskToolRequest = { action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
 
-const taskIdField = (purpose: string) => Type.String({ minLength: 1, maxLength: 160, description: purpose });
 const HOME_TASK_TOOL_PARAMETERS = Type.Object({
   action: StringEnum(HOME_TASK_TOOL_ACTIONS, { description: `${HOME_TASK_TOOL_ACTIONS.join(" | ")}.` }),
-  taskId: Type.Optional(taskIdField("The task to act on, as delegate or list returned it. Required for report, transcript, steer, interrupt, stop, resume and rename; omit it with status to list.")),
+  refs: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 421 }), { minItems: 1, maxItems: 16, uniqueItems: true, description: "Provider or provider/model; * alone lists configured providers. Default: worker queue or Home model." })),
+  taskId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Task ID from delegate or list." })),
   title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "rename (required): the worker session's new title, at most 80 characters on one line." })),
   text: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "steer: the message for the running worker (required). interrupt: an optional message the worker reads after its interrupted call. resume: an optional instruction for the continued worker, up to 32768 bytes." })),
-  operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional guard for steer, interrupt, stop and resume: the operationId you read from list or status. The call is refused if the worker's current operation differs. Omit it normally." })),
+  operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional guard from list/status; refuses if the worker operation changed." })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: "report/transcript: the UTF-8 byte offset to start at; default 0. Use the previous page's nextOffset." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "report/transcript: page size in bytes. list/metrics: number of tasks or lineages." })),
   from: Type.Optional(Type.String({ format: "date-time", description: "metrics: inclusive UTC root-delegation cutoff; default 72 hours before to." })),
@@ -37,6 +37,10 @@ export function admitHomeTaskToolRequest(value: unknown): HomeTaskToolRequest {
   }
   const fields: { required: readonly string[]; optional: readonly string[] } = HOME_TASK_ACTIONS[action as HomeTaskToolAction];
   const usage = `${action} takes ${["action", ...fields.required, ...fields.optional.map(field => `${field}?`)].join(", ")}`;
+  if (action === "providers") {
+    if (Object.keys(input).some(key => key !== "action" && !fields.optional.includes(key))) throw new GatewayError("invalid_request", usage);
+    return input as HomeTaskToolRequest;
+  }
   for (const key of Object.keys(input)) {
     if (key === "action" || input[key] === undefined || input[key] === null) continue;
     if (!fields.required.includes(key) && !fields.optional.includes(key)) {
@@ -60,7 +64,7 @@ export function admitHomeTaskToolRequest(value: unknown): HomeTaskToolRequest {
     throw new GatewayError("invalid_request", `task ${action}: "limit" lists 1 to 50 tasks, not ${String(input.limit)}.`);
   }
   const request: HomeTaskToolRequest = { action: action as HomeTaskToolAction };
-  for (const key of ["taskId", "text", "title", "operationId", "offset", "limit", "from", "to"] as const) {
+  for (const key of [...fields.required, ...fields.optional]) {
     if (input[key] !== undefined && input[key] !== null) (request as Record<string, unknown>)[key] = input[key];
   }
   return request;
@@ -73,7 +77,7 @@ export async function homeSystemPrompt(base: string, knowledge: () => ProfileSto
 
 export function createTronHomeExtension(
   delegate: (request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
-  task: (request: unknown, confirm?: ConfirmChange) => Promise<unknown>,
+  task: (request: unknown, confirm?: ConfirmChange, signal?: AbortSignal) => Promise<unknown>,
   knowledge: () => ProfileStore | undefined,
   profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest): ExtensionFactory {
   return (pi) => {
@@ -98,7 +102,7 @@ export function createTronHomeExtension(
     });
     pi.registerTool({ name: "task", label: "Task", annotations: { openWorldHint: false }, description: HOME_TASK_TOOL_DESCRIPTION,
       parameters: HOME_TASK_TOOL_PARAMETERS, executionMode: "sequential", execute: async (_id, request, signal, _update, context) => {
-        const result = await task(request, nativeChangeConfirmer(context, requestChange, signal));
+        const result = await task(request, nativeChangeConfirmer(context, requestChange, signal), signal);
         return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
       },
     });

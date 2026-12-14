@@ -226,10 +226,22 @@ next startup; it is not treated as a successful cleanup.
 - `tasks.status` (owner `home`) is the exact named operation, adding result and worker model. It, `task status` and the `task` control row show only that
   operation's check-ins; a resume starts with none, so a settled predecessor's blocker never
   reads as current. Historical task records and worker sessions are not deleted ([catalog](../../sessions/catalog.md)).
-- Home's `task` tool (`list`, `status`, `report`, `metrics`, `steer`, `interrupt`, `stop`,
+- Home's `task` tool (`list`, `status`, `report`, `metrics`, `providers`, `steer`, `interrupt`, `stop`,
   `resume`, `rename`) acts only on its own identity and generation; refusals name the
   state and action to use (`home.task.control`). Rename writes the canonical session name.
   `list` and `status` add Home's [host reading](../../../docs/host-load.md#homes-host-reading).
+- `task {action:"providers", refs?}` defaults to the Home worker queue in order or the live
+  Home model. Use 1–16 distinct provider IDs or provider/model refs (first slash, ≤421
+  characters); `["*"]` alone discovers configured, custom and queued IDs and counts without
+  usage calls. Unknown refs are misses. Exact models precede sorted expansions; `more` names
+  incomplete providers. Narrow to exact refs for the 64-model, 32 KiB limit.
+  Counts, ranks (one-based), token limits and USD list rates including threshold tiers inherit
+  `catalog` provenance at read time, not a vendor verification date or free context. All-zero
+  rates are unknown. `accountEligible` is the existing OpenAI selection filter, not auth.
+  Daily limits are settings, not remaining funds. Each usage snapshot owns the source,
+  scope, update time and staleness of all its windows and balances; percentages can be
+  adapter-derived. Do not add pools: OpenAI OAuth can borrow Codex usage. Null is unknown;
+  retry is not reset. Reads can refresh auth but neither infer nor update the spend ledger.
 - `task {action:"metrics", from?, to?, taskId?, limit?}` is a read-only current-record
   retro projection. Default: roots created in the last 72 hours, inclusive `from`,
   exclusive `to`; explicit UTC ISO windows are at most 31 days. A named task selects

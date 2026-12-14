@@ -44,6 +44,7 @@ import { ObservationCounts } from "./transport/observation-counts.js";
 import { RotatingJsonl } from "./transport/rotating-jsonl.js";
 import { logHomeDiagnostic } from "./modules/home/home-diagnostic.js";
 import { homeToolCatalog } from "./modules/home/home-runtime-policy.js";
+import { readWorkerProviders } from "./modules/home/home-providers.js";
 import type { HomeComposition } from "./modules/home/home-module.js";
 import { applyHomeCacheRetention } from "./modules/home/home-request-policy.js";
 import { sessionRuntimeView } from "./providers/openai-model-eligibility.js";
@@ -230,12 +231,13 @@ const homeTaskDiagnostic = (record: HomeTaskDiagnostic) => logger.log(record.eve
     || (record.event === "home.task.command-reap" && (record.outcome === "refused" || record.action === "sweep")) || (record.event === "host.pressure" && record.state === "critical")
     || (record.event === "home.task.authorization" && record.outcome === "refused") ? "warning" : "info",
     "Home task lifecycle", { source: "home", ...record });
+const dailySpendCents = async () => (await sessions.resolveGlobalSettings(["run.spend.dailyCents"]))["run.spend.dailyCents"] as Record<string, number> ?? {};
 const modelQueue = new ModelQueueOwner({
   tronHome: config.tronHome,
   runtime: modelRuntime,
   usage: providerUsage,
   queue: role => sessions.modelQueueOf(role),
-  dailySpendCents: async () => (await sessions.resolveGlobalSettings(["run.spend.dailyCents"]))["run.spend.dailyCents"] as Record<string, number> ?? {},
+  dailySpendCents,
   log: (record) => {
     if (record.event === "model-queue.usage-failed") logger.log("error", `Model usage ledger ${record.code}`, { event: record.event, source: "models", code: record.code });
     else logger.log("warning", `The ${record.role} model queue skipped ${record.model}: ${record.reason}`, {
@@ -253,6 +255,8 @@ const homeComposition: HomeComposition = {
   triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
   delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: expected => service.macReplace.start(PROTOCOL_VERSION, expected) },
   modelQueue, modelRuntime,
+  providers: (refs, queue, home, signal) => globalProviderResources.withStableSnapshot(() =>
+    readWorkerProviders(modelRuntime, providerUsage, refs, queue, home, signal, dailySpendCents, () => modelConfig.configured()), signal),
   settings: () => settingsChanges === undefined ? undefined : { model: settingsModel, changes: settingsChanges },
   knowledge: () => knowledge,
   runtime: async () => ({
