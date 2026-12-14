@@ -51,12 +51,12 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   `TronSettingsSections`, including conditional groups. Settings subsheets
   opt in with `hidesLoneHeading: true`: one container has no heading, multiple containers retain
   their headings, and explanatory detail remains. Top-level Settings has no headings.
-- **Model card rows.** The value pill is rightmost with a 44-point target. The rows have no inline
-  Revert; the Switch Model picker's Reset to inherited toolbar action resets an overridden model.
+- **Model card rows.** The value pill is rightmost with a 44-point target. The rows and Switch Model
+  picker have no Revert or Reset to inherited toolbar action.
 - **Writes.** Every write is a `settings.change`: dry run first, and a refusal shows under its row.
   The model card shares the pending receipt and the session owner's admission state with
-  `ModelSelectionAvailability`: model browsing stays available while choices and picker reset
-  are disabled, and its change gate serializes writes. Every other setting, outside-change recovery
+  `ModelSelectionAvailability`: model browsing stays available while choices are disabled, and its
+  change gate serializes writes. Every other setting, outside-change recovery
   (`applyAgain`) and Undo go through the agent's `settings` tool. The Gateway supplies override
   presence and permissions; rows never infer ownership from value equality.
 - **The Home sheet and the chat model card.** The Home sheet and its Manage Home subsheet are described in

@@ -261,12 +261,12 @@ extension View {
         modifier(TronToolbarActionAccent(accent: accent, role: role))
     }
 
-    func tronNavigationTitle(_ title: String, accent: Color = .tronAccent) -> some View {
+    func tronNavigationTitle(_ title: String, accent: Color = .tronAccent, icon: String? = nil) -> some View {
         navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: title, accent: accent)
+                    TronSheetTitle(title: title, accent: accent, icon: icon)
                 }
             }
     }

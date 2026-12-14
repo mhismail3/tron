@@ -1,5 +1,3 @@
-import SwiftUI
-
 enum ModelSelectionAvailability: Equatable {
     case ready
     case blocked(String)
@@ -7,6 +5,7 @@ enum ModelSelectionAvailability: Equatable {
 
     var canSelect: Bool { self == .ready }
     var isApplying: Bool { self == .applying }
+    var isBlocked: Bool { if case .blocked = self { return true }; return false }
 
     var accessibilityValue: String {
         switch self {
@@ -14,28 +13,5 @@ enum ModelSelectionAvailability: Equatable {
         case .blocked(let reason): reason
         case .applying: "Applying configuration"
         }
-    }
-}
-
-struct ModelSelectionLockInfoLink: View {
-    let reason: String
-    var body: some View {
-        TronProgressiveSheetLink(
-            accessibilityLabel: "Why configuration is unavailable"
-        ) {
-            ScrollView {
-                TronInfoCard(icon: "lock", text: reason, accent: .tronAccent)
-                    .tronSheetContentInsets()
-            }
-            .tronScrollEdgeChrome()
-            .tronNavigationTitle("Configuration")
-        } label: {
-            Image(systemName: "lock")
-                .font(TronTypography.buttonSM)
-                .tronToolbarAction()
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityValue(reason)
-        .accessibilityHint("Opens the configuration availability explanation")
     }
 }

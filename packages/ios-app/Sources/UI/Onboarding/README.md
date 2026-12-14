@@ -37,7 +37,8 @@ workspace browser, the model picker and the provider authentication prompt sheet
   monospaced canonical provider/model ID without a label prefix; search and selection keep their owners. The
   picker owns no usage list, date table or price table. `ModelSelectionAvailability` is a
   value-only projection of session admission and pending receipts: applying shows a pulse in a
-  fixed slot, a blocked state exposes a 44-point lock that opens the full reason.
+  fixed slot, and a blocked state shows a non-interactive lock icon beside the sheet title while search
+  stays in the leading toolbar.
 - **Auth prompts.** Provider authentication is presented only by the currently visible Providers or
   Onboarding surface, so an underlying sheet never defers a login prompt. Each row's nested-sheet
   visibility is presentation-scoped and keyed by provider and catalog target. Only actual dismissal
