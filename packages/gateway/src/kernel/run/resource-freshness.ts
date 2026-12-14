@@ -10,7 +10,7 @@ import type { RuntimeSlot } from "./runtime-slot.js";
 
 export interface ResourceFreshnessRecord {
   sessionId?: string;
-  reason: "completed" | "unchanged" | "deferred" | "failed" | "watch-failed";
+  reason: "completed" | "unchanged" | "deferred" | "failed" | "watch-failed" | "cwd-missing";
   stage?: "digest" | "reload";
   code?: string;
 }
@@ -53,7 +53,11 @@ export class ResourceFreshness {
     this.states.set(slot, state);
     this.arm();
     try { state.digest = await this.digest(slot, state); this.arm(); }
-    catch (error) { state.wanted += 1; this.record(slot, "failed", { stage: "digest", code: failureCode(error) }); }
+    catch (error) {
+      if (await this.cwdMissing(slot)) return;
+      state.wanted += 1;
+      this.record(slot, "failed", { stage: "digest", code: failureCode(error) });
+    }
     finally { state.ready = true; }
   }
 
@@ -189,10 +193,17 @@ export class ResourceFreshness {
         if (error instanceof GatewayError && error.code === "busy") {
           if (idles !== state.idles) continue;
           this.record(slot, "deferred");
-        } else this.record(slot, "failed", { stage, code: failureCode(error) });
+        } else if (!(await this.cwdMissing(slot))) this.record(slot, "failed", { stage, code: failureCode(error) });
         return;
       }
     }
+  }
+
+  private async cwdMissing(slot: RuntimeSlot): Promise<boolean> {
+    if (await stat(slot.cwd).then(info => info.isDirectory(), () => false)) return false;
+    this.detach(slot);
+    this.record(slot, "cwd-missing");
+    return true;
   }
 
   private record(slot: RuntimeSlot, reason: ResourceFreshnessRecord["reason"], failure?: Pick<ResourceFreshnessRecord, "stage" | "code">): void {

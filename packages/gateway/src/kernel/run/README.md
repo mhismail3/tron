@@ -268,10 +268,12 @@ Compaction diagnostics remain with the
 | Project-trust error details `failure` / `rollbackFailure` | Inspect both on a failed-compensation error. `Project trust is being reconfigured` from the reload itself indicates a public-read fence was re-entered by its transaction owner; the project-lifecycle successful-compensation case distinguishes this from an actual resource-loader failure. |
 | `terminal-receipt-persistence-failed` | A completion ownership write failed. For a terminal Home task whose socket snapshot still says `running` without an operation, compare its canonical replies and task marker: a root task marker must not own an individual reply completion. |
 
-`session.resources-reload` records `completed`, `unchanged`, `deferred`, `failed` or
-`watch-failed` with an optional session ID, never resource paths or content. A `failed` record carries
+`session.resources-reload` records `completed`, `unchanged`, `deferred`, `failed`,
+`cwd-missing` or `watch-failed` with an optional session ID, never resource paths or content. A `failed` record carries
 the `stage` that threw (`digest` reading inputs, or `reload`) and its error `code` or name (for
-example `EACCES`), never its message. `deferred`
+example `EACCES`), never its message. A refresh that fails while the session's working folder is no
+longer a directory records `cwd-missing` once instead and stops refreshing that runtime's resources;
+the folder is never recreated. `deferred`
 means accepted work prevented reload; settling the last session-bound work must lead
 to `completed` without another resource write. Failures warn; other outcomes are
 informational.
