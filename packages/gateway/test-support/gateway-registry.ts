@@ -17,11 +17,12 @@ import { workspaceModule } from "../src/workspace/workspace-module.js";
 import type { TronWorkspace } from "../src/workspace/tron-workspace.js";
 import type { HistoryStore } from "../src/history/history-store.js";
 import { migrateContextSeed } from "../src/admin/context-seed-migration.js";
+import { readWorkerProviders } from "../src/modules/home/home-providers.js";
 import type { HomeComposition } from "../src/modules/home/home-module.js";
 import type { HomeOwner } from "../src/modules/home/home-owner.js";
 
 type RegistryOptions = Omit<ConstructorParameters<typeof RuntimeRegistry>[0], "modules" | "createModelRuntime" | "settingsSchema" | "homeTaskDiagnostic">;
-type HomeTestOptions = Omit<HomeComposition, "tronHome" | "agentDir" | "trust" | "machineId" | "homeTaskDiagnostic" | "modelQueue" | "runtime" | "settings" | "knowledge" | "modelRuntime"> & {
+type HomeTestOptions = Omit<HomeComposition, "providers" | "tronHome" | "agentDir" | "trust" | "machineId" | "homeTaskDiagnostic" | "modelQueue" | "runtime" | "settings" | "knowledge" | "modelRuntime"> & {
   homeTaskDiagnostic?: NonNullable<HomeComposition["homeTaskDiagnostic"]>;
   machineId?: string;
   gatewayModelRuntime?: ModelRuntime;
@@ -79,10 +80,11 @@ export function homeOwnerOf(registry: RuntimeRegistry): HomeOwner {
 
 export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "history" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; history?: () => HistoryStore | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
   const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
+  const usage = providerUsage ?? new ProviderUsageOwner();
   const modelQueue = gatewayModelRuntime ? new ModelQueueOwner({
     tronHome: options.tronHome,
     runtime: gatewayModelRuntime,
-    usage: providerUsage ?? new ProviderUsageOwner(),
+    usage,
     queue: role => registry.modelQueueOf(role),
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
   }) : undefined;
@@ -91,6 +93,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
   const display = new DisplayOwner(new DisplayArtifactStore(options.tronHome), browserLiveViews, () => registry);
   const home: HomeComposition = {
     modelQueue, modelRuntime: gatewayModelRuntime,
+    providers: (refs, queue, home, signal) => readWorkerProviders(gatewayModelRuntime!, usage, refs, queue, home, signal),
     settings,
     knowledge,
     runtime: async () => ({

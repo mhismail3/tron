@@ -47,13 +47,14 @@ interface HomeModuleServices {
   profile: HomeSessionProfileServices;
   appendGuard: HomeAppendGuardServices;
   delegate(sessionId: string, request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
-  task(sessionId: string, request: unknown, confirm?: ConfirmChange): Promise<unknown>;
+  task(sessionId: string, request: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown>;
   profileChanges(session: SessionContext): HomeProfileChangeAccess | undefined;
   knowledge: ProfileStore | undefined;
   history(): HistoryStore | undefined;
 }
 
 export interface HomeComposition {
+  providers: NonNullable<HomeOwnerOptions["providers"]>;
   triggerSources?: HomeOwnerOptions["triggerSources"];
   decisionWait?: HomeOwnerOptions["decisionWait"];
   decisionWaitChanged?: HomeOwnerOptions["decisionWaitChanged"];
@@ -168,7 +169,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
         },
       }, runtimes: sessions,
       ...(composition.homeDiagnostic ? { diagnostic: composition.homeDiagnostic } : {}),
-      workspace, taskPolicy: homeTaskPolicy(taskInputs, composition.trust),
+      workspace, providers: composition.providers, taskPolicy: homeTaskPolicy(taskInputs, composition.trust),
       ...(composition.homeRequestDiagnostic ? { requestDiagnostic: composition.homeRequestDiagnostic } : {}),
       ...(composition.notifications ? { notifications: composition.notifications } : {}),
       ...(composition.machineId ? { machineId: composition.machineId } : {}),
@@ -235,7 +236,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
       quiescent: sessionId => owner.chapterQuiescent(sessionId),
       idle: (sessionId, by) => owner.noteHomeIdle(sessionId, by),
     },
-    task: (sessionId, request, confirm) => owner.taskTool(sessionId, request, confirm),
+    task: (sessionId, request, confirm, signal) => owner.taskTool(sessionId, request, confirm, signal),
     profileChanges: session => homeProfileChanges(session, platform.settings()?.changes, platform.knowledge,
       () => activation(session.sessionId()) === "user"),
   };
@@ -297,7 +298,7 @@ function createHomeModule(services: () => HomeModuleServices, started: (host: Ga
       const owners = services();
       return createTronHomeExtension(
         (request, signal, confirm) => owners.delegate(session.sessionId(), request, signal, confirm),
-        (request, confirm) => owners.task(session.sessionId(), request, confirm),
+        (request, confirm, signal) => owners.task(session.sessionId(), request, confirm, signal),
         () => owners.knowledge, () => owners.profileChanges(session), session.requestChange);
     } }; },
   };

@@ -11,6 +11,8 @@ import { disposeFixtures, fixture, reportCall, releaseHome } from "../../../../t
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import type { TaskOperations } from "../../../kernel/tasks/task-operations.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
+import { ProviderUsageOwner } from "../../../providers/provider-usage.js";
+import { modelSpendPath } from "../../../providers/model-queue.js";
 
 const PROVIDER = "local-anthropic";
 const MODEL_ID = "home-wire";
@@ -91,7 +93,11 @@ describe("Home's task tool on the wire (#961)", () => {
     const f = await fixture(false, undefined, { providers: { [PROVIDER]: {
       baseUrl: `http://127.0.0.1:${wire.port}`, api: "anthropic-messages", apiKey: "local-test-key",
       models: [{ id: MODEL_ID, name: "Home (local wire)", reasoning: false, input: ["text"], contextWindow: 1_000_000, maxTokens: 4_096 }],
-    } } });
+    } } }, { providerUsage: new ProviderUsageOwner({ fetch: async url => String(url).includes("moonshot.ai/")
+      ? Response.json({ data: { available_balance: 50 } })
+      : new Response("private failure", { status: 503 }) }) });
+    await f.gateway.setRuntimeApiKey("moonshotai", "private-metered-key");
+    await f.gateway.setRuntimeApiKey("moonshotai-cn", "private-second-key");
     const home = await f.registry.acquire(f.home.sessionId);
     await releaseHome(f.registry);
     await home.setModel(PROVIDER, MODEL_ID);
@@ -116,13 +122,24 @@ describe("Home's task tool on the wire (#961)", () => {
     };
 
     expect((await homeCalls("task", { action: "list" })).json().host).toBe("unavailable");
+    const paid = `moonshotai/${f.gateway.getModels("moonshotai")[0]!.id}`;
+    const failed = `moonshotai-cn/${f.gateway.getModels("moonshotai-cn")[0]!.id}`;
+    const preview = await homeCalls("task", { action: "providers", refs: [paid, failed, PROVIDER] });
+    expect(preview.isError, preview.text).toBe(false);
+    expect(preview.text).not.toMatch(/private-|private failure|local-test-key|https?:|headers|apiKey/iu);
+    expect(preview.json().providers).toMatchObject([
+      { provider: "moonshotai", usage: { balances: [{ amount: 50, currency: "USD" }] } },
+      { provider: "moonshotai-cn", usage: { status: "unavailable" } },
+      { provider: PROVIDER, usage: { status: "unsupported" } },
+    ]);
+    await expect(readFile(modelSpendPath(f.tronHome))).rejects.toMatchObject({ code: "ENOENT" });
     const sweep = (homeOwnerOf(f.registry) as unknown as { tasks: TaskOperations }).tasks.commands;
     await sweep.dispose();
     const definition = wire.requests[0]!.tools!.find(tool => tool.name === "task")!;
     const schema = definition.input_schema as { type: string; properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };
     expect(schema.type).toBe("object");
-    expect(Object.keys(schema.properties).sort()).toEqual(["action", "from", "limit", "offset", "operationId", "taskId", "text", "title", "to"]);
-    expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "steer", "interrupt", "stop", "resume", "rename", "checkpoint"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["action", "from", "limit", "offset", "operationId", "refs", "taskId", "text", "title", "to"]);
+    expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "providers", "steer", "interrupt", "stop", "resume", "rename", "checkpoint"]);
     expect(schema.required).toEqual(["action"]);
     for (const [field, property] of Object.entries(schema.properties)) expect(property.description, field).toBeTruthy();
     for (const action of schema.properties.action!.enum!) expect(definition.description, action).toMatch(new RegExp(`(^| )${action}[ :]`, "u"));
@@ -275,6 +292,7 @@ describe("Home's task tool on the wire (#961)", () => {
     const taskDirectory = join(f.tronHome, "state", "home", "tasks");
     const files = (await readdir(taskDirectory)).sort();
     const beforeMetrics = await Promise.all(files.map(file => readFile(join(taskDirectory, file), "utf8")));
+    await expect(homeOwnerOf(f.registry).taskTool(workerSession, { action: "providers" })).rejects.toThrow(/Home task control is unavailable/u);
     const metricsCall = await homeCalls("task", { action: "metrics", taskId: "wire-worker" });
     expect(metricsCall.isError, metricsCall.text).toBe(false);
     const metrics = metricsCall.json();
