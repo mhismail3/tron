@@ -188,7 +188,7 @@ struct AgentInstructionsSheet: View {
     @PresentationState private var loadingRequest: UUID?
 
     var body: some View {
-        AgentInstructionsListSheet(title: Self.title) {
+        TronDocumentSheet(title: Self.title) {
             if let projection = AgentInstructionsProjection(context: model.context) {
                 AgentInstructionsOverview(projection: projection)
             } else if loading {
@@ -199,6 +199,7 @@ struct AgentInstructionsSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .task(id: PresentationActivityTaskID(
             source: model.sessionContextRevision(for: sessionID),
             presentationActive: presentationActivity.allowsPresentationPublication
@@ -215,53 +216,10 @@ struct AgentInstructionsSheet: View {
     }
 }
 
-private struct AgentInstructionsListSheet<Content: View>: View {
-    let title: String
-    private var accent: Color { .tronAccent }
-    @ViewBuilder let content: () -> Content
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            content()
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        TronSheetTitle(title: title, accent: accent)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        TronSheetDoneButton(accent: accent) { dismiss() }
-                    }
-                }
-                .tint(accent)
-        }
-        .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: accent)
-    }
-}
-
-private struct AgentInstructionsReading: Identifiable {
-    let id: String
-    let title: String
-    let text: String
-}
-
-private struct AgentInstructionsReader: View {
-    let reading: AgentInstructionsReading
-
-    var body: some View {
-        TronDocumentSheet(title: reading.title) {
-            PreparedAgentInstructions(instructions: reading.text)
-                .tronScrollEdgeChrome()
-        }
-        .tronSettingsVisualTheme(accent: .tronAccent)
-    }
-}
-
 struct AgentInstructionsOverview: View {
     let projection: AgentInstructionsProjection
     @State private var selection: AgentInstructionsProjection.Section?
-    @State private var reading: AgentInstructionsReading?
+    @State private var reading: HomeTextReading?
 
     var body: some View {
         ScrollView {
@@ -276,7 +234,7 @@ struct AgentInstructionsOverview: View {
                 }
                 TronListCard(TronListRowContent(title: "View Full Prompt", subtext: "\(projection.text.count.formatted()) characters"),
                              identifier: "agent-instructions-full-prompt") {
-                    reading = AgentInstructionsReading(id: "full", title: "Full Prompt", text: projection.text)
+                    reading = HomeTextReading(id: "full", title: "Full Prompt", text: projection.text)
                 }
                 .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
                 TronSettingsCaption("Some model providers add their own text to each request. That text is not part of these instructions.").containerValue(\.tronSettingsSection, false)
@@ -288,7 +246,7 @@ struct AgentInstructionsOverview: View {
             AgentInstructionsSectionSheet(section: selection)
         }
         .tronManagedSheet(item: $reading, identity: { "agent-instructions.reading.\($0.id)" }) { reading in
-            AgentInstructionsReader(reading: reading)
+            HomeTextReader(reading: reading)
         }
     }
 }
@@ -307,7 +265,7 @@ extension AgentInstructionsPresentation {
 
 private struct AgentInstructionsSectionSheet: View {
     let section: AgentInstructionsProjection.Section
-    @PresentationState private var reading: AgentInstructionsReading?
+    @PresentationState private var reading: HomeTextReading?
 
     private static let inlineLimit = 2_400
 
@@ -315,35 +273,28 @@ private struct AgentInstructionsSectionSheet: View {
     private var accent: Color { .tronAccent }
 
     var body: some View {
-        AgentInstructionsListSheet(title: copy.title) {
-            ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                    Text(copy.purpose)
-                        .font(TronTypography.body)
-                        .foregroundStyle(Color.tronPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .tronGlassSurface()
-                        .accessibilityIdentifier("agent-instructions-purpose")
-                    if source != nil || section.perTurn {
-                        sourceGroup
-                    }
-                    if section.entries.isEmpty {
-                        bodyGroup
-                    } else {
-                        entryGroup
-                    }
-                }
-                .tronSheetContentInsets()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+        TronTechnicalDetailsSheet(title: copy.title, accent: accent) {
+            Text(copy.purpose)
+                .font(TronTypography.body)
+                .foregroundStyle(Color.tronPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tronGlassSurface()
+                .accessibilityIdentifier("agent-instructions-purpose")
+            if source != nil || section.perTurn {
+                sourceGroup
             }
-            .defaultScrollAnchor(.top)
-            .tronScrollEdgeChrome()
-            .tronManagedSheet(item: $reading, identity: { "agent-instructions.section.reading.\($0.id)" }) { reading in
-                AgentInstructionsReader(reading: reading)
+            if section.entries.isEmpty {
+                bodyGroup
+            } else {
+                entryGroup
             }
         }
+        .tronManagedSheet(item: $reading, identity: { "agent-instructions.section.reading.\($0.id)" }) { reading in
+            HomeTextReader(reading: reading)
+        }
+        .tronSettingsVisualTheme(accent: accent)
     }
 
     private var source: AgentInstructionsProjection.Source? { AgentInstructionsPresentation.shared(section) }
@@ -378,7 +329,7 @@ private struct AgentInstructionsSectionSheet: View {
             if long {
                 TronSettingsDivider(accent: accent)
                 Button {
-                    reading = AgentInstructionsReading(id: section.id, title: copy.title, text: section.text)
+                    reading = HomeTextReading(id: section.id, title: copy.title, text: section.text)
                 } label: {
                     TronSettingsRow(
                         icon: "doc.text.magnifyingglass",
@@ -426,7 +377,7 @@ private struct AgentInstructionsSectionSheet: View {
     private func fileRow(_ entry: AgentInstructionsProjection.Entry) -> some View {
         let path = entry.path.map(AgentInstructionsPresentation.displayPath)
         return Button {
-            reading = AgentInstructionsReading(id: entry.id, title: entry.name ?? "Instructions", text: entry.text)
+            reading = HomeTextReading(id: entry.id, title: entry.name ?? "Instructions", text: entry.text)
         } label: {
             TronSettingsRow(
                 icon: nil,
@@ -455,47 +406,5 @@ private struct AgentInstructionsEntryRow: View {
     private var attribution: String? {
         if !entry.tools.isEmpty { return "from \(entry.tools.joined(separator: ", "))" }
         return entry.source == .pi || entry.source == shared ? nil : AgentInstructionsPresentation.sourceDetail(entry.source)
-    }
-}
-
-struct PreparedAgentInstructions: View {
-    let instructions: String
-    @Environment(AppModel.self) private var model
-    @Environment(\.tronPresentationActivity) private var presentationActivity
-    @State private var preparation = ChatDetailDocumentPreparation()
-
-    var body: some View {
-        Group {
-            if let document = preparation.document, document.source == instructions {
-                ScrollView {
-                    TronMarkdownView(document: document, streaming: false)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(18)
-                        .onChange(of: preparation.revision, initial: true) { _, _ in
-                            preparation.mounted(record: record)
-                        }
-                }
-            } else {
-                TronSheetLoadingState(label: "Preparing instructions…", accent: .tronAccent)
-            }
-        }
-        .task(id: PresentationActivityTaskID(
-            source: instructions,
-            presentationActive: presentationActivity.allowsPresentationPublication
-        )) {
-            let activity = presentationActivity
-            await preparation.load(source: instructions, isCurrent: {
-                presentationActivity == activity && activity.allowsPresentationPublication
-            }, record: record)
-        }
-        .onDisappear { preparation.retire(record: record) }
-    }
-
-    private func record(_ message: String) {
-        model.lifecycleRecordDiagnostic(
-            event: "detail.preparation",
-            message: "surface=agent-instructions \(message)"
-        )
     }
 }

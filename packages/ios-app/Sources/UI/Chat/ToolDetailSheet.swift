@@ -19,13 +19,11 @@ struct ToolDetailCodeBlock: View {
 
 struct ChatDetailSheet<Content: View>: View {
     let title: String
-    var icon: String?
     let accent: Color
     @ViewBuilder let content: Content
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        TronDocumentSheet(title: title, accent: accent) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content }
                     .tronSheetContentInsets(top: 2)
@@ -33,18 +31,7 @@ struct ChatDetailSheet<Content: View>: View {
             }
             .defaultScrollAnchor(.top, for: .initialOffset)
             .tronScrollEdgeChrome()
-            .tronToolDetailNavigationChrome()
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: title, accent: accent, icon: icon)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    TronSheetDoneButton(accent: accent) { dismiss() }
-                }
-            }
         }
-        .tronTopBlur(.toolDetail)
-        .tronPresentation()
     }
 }
 
@@ -52,32 +39,6 @@ struct ToolFullText: Identifiable, Hashable {
     let title: String
     let text: String
     var id: String { title }
-}
-
-struct ToolTextSheet: View {
-    let title: String
-    let text: String
-    let accent: Color
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            TronReadOnlyTextView(text: text, style: .code)
-                .tronDocumentTopBlurSurface()
-                .ignoresSafeArea(.container, edges: .bottom)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        TronSheetTitle(title: title, accent: accent)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        TronSheetDoneButton(accent: accent) { dismiss() }
-                    }
-                }
-        }
-        .tronTopBlur(.sheet)
-        .tint(accent)
-    }
 }
 
 enum ToolChipFlowLayoutPolicy {

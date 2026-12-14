@@ -216,12 +216,12 @@ struct TronSheetInfoButton: View {
 }
 
 struct TronTechnicalDetailsSheet<Content: View>: View {
+    var title = "Technical details"
     let accent: Color
     @ViewBuilder let content: () -> Content
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        TronDocumentSheet(title: title, accent: accent) {
             ScrollView {
                 TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                     content()
@@ -234,17 +234,6 @@ struct TronTechnicalDetailsSheet<Content: View>: View {
             .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(.top, for: .sizeChanges)
             .tronScrollEdgeChrome()
-            .tronToolDetailNavigationChrome()
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: "Technical details", accent: accent)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    TronSheetDoneButton(accent: accent) { dismiss() }
-                }
-            }
         }
-        .tronTopBlur(.toolDetail)
-        .tronPresentation()
     }
 }

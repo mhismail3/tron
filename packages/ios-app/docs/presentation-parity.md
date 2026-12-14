@@ -136,9 +136,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   `.searchScopes`, `.searchSuggestions` and UIKit search bars anywhere else.
 - **Info.** Every sheet with technical or metadata details opens them from the top-leading
   `TronSheetInfoButton`.
-- **Documents.** Document-style sheets use `TronDocumentSheet` (`TronSheetTitle`/Done, shared top chrome,
-  `tronPresentation`). Content that owns its own stacks passes `hostsNavigation: false` and applies
-  `tronDocumentSheetChrome` at each stack root, never nesting a second NavigationStack.
+- **Documents.** Reading sheets use `TronDocumentSheet` (`TronSheetTitle`/Done, shared top chrome,
+  `tronPresentation`): text and JSON readers, Markdown readers (`HomeTextReader`, prepared off the main
+  actor), Technical details and Instructions (`TronTechnicalDetailsSheet`) and `ChatDetailSheet`.
 - **Top blur.** One shared backdrop with a continuous proportional fade, never a solid band;
   `TronTopBlurStyle` owns the depths, radius and adaptive tint. `tronTopBlurSurface` attaches it
   to the concrete scroll surface inside each NavigationStack, below titles and glass controls.

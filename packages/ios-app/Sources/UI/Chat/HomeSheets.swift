@@ -293,18 +293,39 @@ struct HomeTextReading: Identifiable, Hashable {
 
 struct HomeTextReader: View {
     let reading: HomeTextReading
+    @Environment(AppModel.self) private var model
+    @Environment(\.tronPresentationActivity) private var presentationActivity
+    @State private var preparation = ChatDetailDocumentPreparation() // view-local: per-mount Markdown preparation, retired on disappear and prepared again on mount
 
     var body: some View {
         TronDocumentSheet(title: reading.title) {
-            ScrollView {
-                TronMarkdownView(text: reading.text, streaming: false)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronSheetContentInsets()
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("home-reading-text")
+            Group {
+                if let document = preparation.document, document.source == reading.text {
+                    ScrollView {
+                        TronMarkdownView(document: document, streaming: false)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .tronSheetContentInsets()
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("home-reading-text")
+                            .onChange(of: preparation.revision, initial: true) { _, _ in preparation.mounted(record: record) }
+                    }
+                } else {
+                    TronSheetLoadingState(label: "Preparing \(reading.title)…")
+                }
             }
             .tronScrollEdgeChrome()
         }
+        .task(id: PresentationActivityTaskID(source: reading.text, presentationActive: presentationActivity.allowsPresentationPublication)) {
+            let activity = presentationActivity
+            await preparation.load(source: reading.text, isCurrent: {
+                presentationActivity == activity && activity.allowsPresentationPublication
+            }, record: record)
+        }
+        .onDisappear { preparation.retire(record: record) }
+    }
+
+    private func record(_ message: String) {
+        model.lifecycleRecordDiagnostic(event: "detail.preparation", message: "surface=reading \(message)")
     }
 }
