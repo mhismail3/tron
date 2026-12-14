@@ -368,7 +368,9 @@ struct ToolTechnicalDetails: View {
             }
         }
         .tronManagedSheet(item: $full, identity: { "tool.technical.full.\($0.id)" }) { item in
-            ToolTextSheet(title: item.title, text: item.text, accent: accent)
+            TronDocumentSheet(title: item.title, accent: accent) {
+                TronReadOnlyTextView(text: item.text, style: .code).tronDocumentTopBlurSurface()
+            }
         }
     }
 }

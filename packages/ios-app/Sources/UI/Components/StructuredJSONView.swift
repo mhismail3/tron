@@ -8,7 +8,6 @@ struct TronTechnicalJSONRow: View {
     var subtitle = "View full protocol representation"
     var sheetTitle = "Technical JSON"
     var accent: Color = .tronAccent
-    var onEdit: (() -> Void)?
     @State private var isPresented = false // view-local: a repeated row in many sheets; its raw JSON inspector is transient
 
     var body: some View {
@@ -32,12 +31,7 @@ struct TronTechnicalJSONRow: View {
             instance: "\(title)|\(sheetTitle)",
             identity: "structured-json.technical"
         ) {
-            TechnicalJSONSheet(
-                value: value,
-                title: sheetTitle,
-                accent: accent,
-                onEdit: onEdit
-            )
+            TechnicalJSONSheet(value: value, title: sheetTitle, accent: accent)
         }
     }
 }
@@ -46,8 +40,6 @@ struct TechnicalJSONSheet: View {
     let value: JSONValue
     let title: String
     let accent: Color
-    let onEdit: (() -> Void)?
-    @Environment(\.dismiss) private var dismiss
     @PresentationState private var document: (source: JSONValue, text: String)?
     private var currentDocument: String? { document?.source == value ? document?.text : nil }
     @Environment(\.tronPresentationActivity) private var activity
@@ -57,40 +49,18 @@ struct TechnicalJSONSheet: View {
         activity.allowsPresentationPublication
             && (activityCoordinator?.activity(for: surfaceToken).allowsPresentationPublication ?? true)
     }
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-    private var resolvedAccent: Color { settingsTheme?.accent ?? accent }
 
     var body: some View {
-        NavigationStack {
+        TronDocumentSheet(title: title, accent: accent) {
             Group {
-                if currentDocument == nil {
-                    TronSheetLoadingState(label: "Preparing JSON…", accent: resolvedAccent)
+                if let currentDocument {
+                    TronReadOnlyTextView(text: currentDocument, style: .code)
                 } else {
-                    TronReadOnlyTextView(text: currentDocument ?? "", style: .code)
+                    TronSheetLoadingState(label: "Preparing JSON…", accent: accent)
                 }
             }
             .tronDocumentTopBlurSurface()
-            .ignoresSafeArea(.container, edges: .bottom)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: title, accent: resolvedAccent)
-                }
-                if let onEdit {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            dismiss()
-                            onEdit()
-                        } label: {
-                            TronToolbarTextLabel("Edit", systemImage: "pencil")
-                        }
-                        .tronToolbarAction(accent: resolvedAccent)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    TronSheetDoneButton(accent: resolvedAccent) { dismiss() }
-                }
-            }
+            .accessibilityIdentifier("technical-json-sheet")
         }
         .task(id: PresentationActivityTaskID(source: value, presentationActive: canPublish)) {
             guard canPublish, !Task.isCancelled else { return }
@@ -109,8 +79,5 @@ struct TechnicalJSONSheet: View {
             guard !Task.isCancelled, canPublish else { return }
             document = (source, rendered)
         }
-        .accessibilityIdentifier("technical-json-sheet")
-        .tronTopBlur(.sheet)
-        .tint(resolvedAccent)
     }
 }
