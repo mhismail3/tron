@@ -14,6 +14,7 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 const TASK_BYTES = 256 * 1_024;
 const AUTHORIZATION_BYTES = 4 * 1_024 * 1_024;
 const WRITE_JOURNAL = 1_024;
+const VALIDATED_TASK_BYTES = 64 * 1_024 * 1_024;
 export const TASK_TITLE_CHARACTERS = 80;
 export function oneLineTitle(title: string): string {
   return title.replace(/\s*[\r\n]+\s*/gu, " ").trim();
@@ -423,10 +424,15 @@ export class TaskStore<P extends TaskParent = HomeParent> {
   }
 
   private async readNamedTask(name: TaskName): Promise<TaskRecord<P>> {
-    const read = await readSecureJson<unknown>(this.taskPath(name), TASK_BYTES);
+    const path = this.taskPath(name);
+    const identity = await fileIdentity(path);
+    const cached = validatedTasks.get(path);
+    if (cached && cached.identity === identity?.key) return structuredClone(cached.task) as TaskRecord<P>;
+    const read = await readSecureJson<unknown>(path, TASK_BYTES);
     if (!read.present) throw new TaskStoreError("missing-state");
     const task = this.validate(read.value);
     if (task.taskId !== name.taskId || task.createdAt !== name.createdAt) invalid();
+    if (identity && identity.key === (await fileIdentity(path))?.key) rememberTask(path, identity, structuredClone(task));
     return task;
   }
 
@@ -499,6 +505,23 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     }, signal);
   }
 
+}
+
+const validatedTasks = new Map<string, { identity: string; bytes: number; task: unknown }>();
+let validatedTaskBytes = 0;
+async function fileIdentity(path: string): Promise<{ key: string; bytes: number } | undefined> {
+  const info = await lstat(path, { bigint: true }).catch(() => undefined);
+  return info?.isFile() ? { key: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`, bytes: Number(info.size) } : undefined;
+}
+function rememberTask(path: string, identity: { key: string; bytes: number }, task: unknown): void {
+  const previous = validatedTasks.get(path);
+  if (previous) { validatedTasks.delete(path); validatedTaskBytes -= previous.bytes; }
+  validatedTasks.set(path, { identity: identity.key, bytes: identity.bytes, task });
+  validatedTaskBytes += identity.bytes;
+  for (const [oldest, entry] of validatedTasks) {
+    if (validatedTaskBytes <= VALIDATED_TASK_BYTES) break;
+    validatedTasks.delete(oldest); validatedTaskBytes -= entry.bytes;
+  }
 }
 
 async function directoryPresent(path: string): Promise<boolean> {
