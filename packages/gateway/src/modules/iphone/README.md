@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Let sessions run Mohsin's Apple Shortcuts on his iPhone or on this Mac and get their output back,
-see the Tron app's screen on his iPhone while he allows it, and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home. This is the
+Let sessions run the user's Apple Shortcuts on their iPhone or on this Mac and get the output back,
+see the Tron app's screen on their iPhone while they allow it, and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home. This is the
 `device.v1` capability.
 
 ## Owns

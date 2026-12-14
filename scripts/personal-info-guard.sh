@@ -20,6 +20,10 @@ PATTERNS=(
     '"tron@"[[:space:]]*\+[[:space:]]*"mh"|split personal feedback email construction'
 )
 
+SOURCE_PATTERNS=(
+    '[Mm][Oo][Hh][Ss][Ii][Nn]|maintainer name in shipped source; say the user or the maintainer'
+)
+
 EXCLUDE_SELF=':(top,exclude,literal)scripts/personal-info-guard.sh'
 
 mode="${1:-full}"
@@ -112,7 +116,7 @@ scan_pattern() {
 
 echo "personal-info-guard: scanning ($mode)…"
 
-for entry in "${PATTERNS[@]}"; do
+for entry in "${PATTERNS[@]}" "${SOURCE_PATTERNS[@]}"; do
     scan_pattern "$entry"
 done
 
