@@ -268,7 +268,7 @@ export interface GatewayServiceDependencies {
   settingsChanges: SettingsChangePath;
   macTerminal?: Pick<MacTerminalService, "status">;
   auth: AuthBroker;
-  globalProviderResources: Pick<GlobalProviderResources, "requestReload" | "withStableSnapshot" | "refreshModels">;
+  globalProviderResources: Pick<GlobalProviderResources, "requestReload" | "withStableSnapshot" | "exclusive" | "refreshModels">;
   updateService?: GatewayUpdateService;
   iosDeviceInstallService?: IosDeviceInstallService;
   logger: GatewayLogger;
@@ -1704,7 +1704,7 @@ export class GatewayService {
                 providers: modelRuntime.getProviders().map(provider => provider.id),
               })).catch(error => ({ updated: 0, error: error instanceof Error ? error.message : String(error) }));
               const modelRefresh = params.sessionId === undefined
-                ? this.dependencies.globalProviderResources.withStableSnapshot(refresh, controller.signal)
+                ? this.dependencies.globalProviderResources.exclusive(refresh, controller.signal)
                 : refresh();
               const [result, releaseDateResult] = await Promise.all([modelRefresh, releaseDates]);
               return safeJson({

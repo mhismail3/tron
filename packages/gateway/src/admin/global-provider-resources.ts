@@ -21,6 +21,7 @@ const MODELS_JSON_ERROR = /^(?:Failed to load models\.json|Failed to parse model
 
 export class GlobalProviderResources {
   private readonly mutex = new AsyncMutex();
+  private readonly reads = new Set<Promise<unknown>>();
   private providerContributions: ProviderRegistration[] = [];
   private activeRuntime: ExtensionRuntime | undefined;
   private requestedRevision = 0;
@@ -66,12 +67,25 @@ export class GlobalProviderResources {
     return resources;
   }
 
-  withStableSnapshot<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    return this.mutex.run(read, signal);
+  async withStableSnapshot<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const started = await this.mutex.run(() => {
+      const reading = read();
+      this.reads.add(reading);
+      void reading.finally(() => this.reads.delete(reading)).catch(() => {});
+      return { reading };
+    }, signal);
+    return started.reading;
+  }
+
+  exclusive<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.mutex.run(async () => {
+      await Promise.allSettled([...this.reads]);
+      return operation();
+    }, signal);
   }
 
   refreshModels(): Promise<void> {
-    return this.mutex.run(async () => {
+    return this.exclusive(async () => {
       try {
         const result = await this.modelRuntime.refresh({ allowNetwork: false });
         for (const [providerId, error] of result.errors) this.log("warning", `Global provider ${providerId} refresh failed: ${error.message}`);
@@ -100,7 +114,7 @@ export class GlobalProviderResources {
       hostEpoch: this.workRegistry.runtimeEpoch,
     });
     try {
-      await this.mutex.run(async () => {
+      await this.exclusive(async () => {
         while (this.appliedRevision < this.requestedRevision) {
           const revision = this.requestedRevision;
           await this.reloadOne();

@@ -70,6 +70,7 @@ export class OpenAIModelEligibility {
   private lastSuccessful: AccountModels | undefined;
   private lastFailure: { fingerprint: string; expiresAt: number } | undefined;
   private flight: DiscoveryFlight | undefined;
+  private latest: Promise<void> | undefined;
   private stateRevision = 0;
   private storedCredentials: string | undefined;
   private snapshots: { revision: number; done: Promise<void> } | undefined;
@@ -101,7 +102,17 @@ export class OpenAIModelEligibility {
     const runtime = this.primaryRuntime();
     if (!runtime || signal?.aborted) return;
     const generation = ++this.state.generation;
-    await this.waitFor(this.resolve(runtime, generation), signal);
+    const resolving = this.resolve(runtime, generation);
+    this.latest = resolving;
+    await this.waitFor(this.settled(resolving), signal);
+  }
+
+  private async settled(resolving: Promise<void>): Promise<void> {
+    await resolving;
+    while (this.latest !== resolving) {
+      resolving = this.latest!;
+      await resolving;
+    }
   }
 
   private async resolve(runtime: ModelRuntime, generation: number): Promise<void> {
