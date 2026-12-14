@@ -11,6 +11,12 @@ export interface ResponseTiming {
   terminal(operation: string, outcome: "completed" | "failed" | "interrupted" | "outcomeUnknown"): void;
 }
 
+export interface AppendedInstruction {
+  id: string;
+  text: string;
+  source: { kind: "file"; path: string } | { kind: "module"; name: string };
+}
+
 export interface RequestPolicy {
   readonly inputCancellation: { epoch: number };
   readonly responseTiming: ResponseTiming;
@@ -20,6 +26,7 @@ export interface RequestPolicy {
   cancel(operationId: string | undefined): void;
   transferOperation(from: string | undefined, to: string): void;
   contextEvidence(): unknown;
+  appendedInstructions(base: string): Promise<AppendedInstruction[]>;
   turnFrame(): { kind: "user" | "wake"; facts: Promise<string> | undefined } | undefined;
   deliveryHeadroom(session: AgentSession, input: AgentMessage, systemPrompt: string, signal?: AbortSignal): Promise<{
     tokens: number; freshTokens: number; signal: AbortSignal;

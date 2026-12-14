@@ -39,6 +39,11 @@ extension HomeSheet {
                                   subtitle: read.map { HomeHistoryPresentation.row($0.history) },
                                   loading: read == nil, destination: .history, id: "home-manage-history")
                 }
+                if sessionID != nil {
+                    divider()
+                    row(icon: "doc.text.magnifyingglass", title: AgentInstructionsSheet.title, subtitle: "What Home's model reads on each request",
+                        id: "home-manage-instructions") { showsInstructions = true }
+                }
                 divider()
                 navigationRow(icon: "checklist",
                               subtitle: read.map { HomeManageRowPresentation.tasks($0.tasks, admitted: $0.status.admitsTaskReads) },
@@ -186,6 +191,9 @@ extension View {
         macTerminalSheet(isPresented: sheet.$showsMacTerminal, identity: "home.\(sheet.profileID).mac-terminal")
             .tronManagedSheet(isPresented: sheet.$showsArtifacts, identity: "home.\(sheet.profileID).artifacts") {
                 ArtifactsSheet()
+            }
+            .tronManagedSheet(isPresented: sheet.$showsInstructions, identity: "home.\(sheet.profileID).instructions") {
+                if let sessionID = sheet.sessionID { AgentInstructionsSheet(sessionID: sessionID) }
             }
             .automationsSheet(isPresented: sheet.$showsAutomations, selection: sheet.$automationSelection, identity: "home.\(sheet.profileID).automations",
                               opensSessions: { $0 == sheet.profileID && sheet.onOpenSession != nil },

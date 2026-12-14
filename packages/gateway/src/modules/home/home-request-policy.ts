@@ -12,6 +12,7 @@ import { homeRecentBudget, projectionItems, selectRecentWindow, type RecentItem 
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
+import type { AppendedInstruction } from "../../kernel/host/request-policy.js";
 import { HomeResponseTiming, type HomeResponseSample } from "./home-response-timing.js";
 import { HomeTokenCalibration, type HomeTokenEstimate } from "./home-token-calibration.js";
 
@@ -128,6 +129,8 @@ export type HomeRequestRecord =
 interface HomeRequestPolicyOptions {
   prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
   prepareSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
+  previewSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
+  rulesPath: string;
   onRecord?: (record: HomeRequestRecord) => void;
 }
 
@@ -432,6 +435,14 @@ export class HomeRequestPolicy {
     const largest = step.sections.reduce((best, section) => section.tokens > best.tokens ? section : best);
     largest.tokens += providerTokens - assigned;
     step.effectiveTokens = providerTokens;
+  }
+
+  async appendedInstructions(base: string): Promise<AppendedInstruction[]> {
+    const system = await this.options.previewSystemPrompt(base, this.activation?.kind ?? "user");
+    return [
+      { id: "home_rules", text: system.instructions.slice(base.length + 2), source: { kind: "file", path: this.options.rulesPath } },
+      { id: "home_profile", text: system.profile, source: { kind: "module", name: "tron-home" } },
+    ];
   }
 
   turnFrame(): { kind: HomeActivationKind; facts: Promise<string> | undefined } | undefined {

@@ -110,6 +110,10 @@ enum AgentInstructionsPresentation {
             SectionCopy(title: "Task", purpose: "The contract of a delegated task: how the worker checks in, asks and reports. Tron adds it to task workers each turn.")
         case "tron":
             SectionCopy(title: "Tron Operating Context", purpose: "Added by Tron at the start of every turn: who the agent is, where it works, and Tron's safety rules. It reflects the current tools and workspace and is never saved in the session.")
+        case "home_rules":
+            SectionCopy(title: "Home Rules", purpose: "Tron Home's own rules from context/home/rules.md, read at the context commit Home is pinned to. Tron adds them to every Home request.")
+        case "home_profile":
+            SectionCopy(title: "Learned Profile", purpose: "The index of profile areas Home can read. Tron adds it to every Home request; the notes themselves are read on demand.")
         case "appended":
             SectionCopy(title: "Added This Turn", purpose: "Text an extension appended to the prompt for the current turn.")
         case "prompt":
