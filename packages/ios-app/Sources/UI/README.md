@@ -35,7 +35,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   `TronSettingsListRefreshUITests` holds a real AppModel/socket read across edits and checks reopen.
 - Components are presentation only: they take values and emit intents, own no Gateway reads,
   receipts or canonical state. Native sheet sources are preference inputs, not views inside controls;
-  `TronNativeSheetCanvas` mounts retained ordinary SwiftUI sheets at the containing surface root.
+  `TronNativeSheetCanvas` mounts retained ordinary SwiftUI sheets at the containing surface root,
+  publishing the complete source batch once per render.
 - One owner per pattern: a new or changed pattern changes the shared component and
   [presentation parity](../../docs/presentation-parity.md) together.
 - Fonts are built from descriptors and reused, bounded, by every input that shapes them; adaptive

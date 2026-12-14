@@ -137,10 +137,10 @@ final class NativeSheetCanvas: PresentationScopedResource {
     func include(_ source: RetainedNativeSheetHost) {
         guard !retired, !sources.contains(where: { $0 === source }) else { return }
         sources.append(source)
-        publish()
     }
 
     func remove(_ source: RetainedNativeSheetHost) {
+        guard !retired else { return }
         sources.removeAll { $0 === source }
         publish()
     }

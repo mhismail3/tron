@@ -10,7 +10,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
 - Shell and dashboard: `SessionShellView` (`SessionShellProfileRouteOwner`), session rows and
   swipe actions, `ArchivedSessionsSection`, `SessionTitleSearch`, `HomeUsageSummaryCard`,
   `ArtifactsSheet` (an Apps section first: a static list of native in-app tools, today only the
-  Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` with a Tools section by last update and Reports
+  Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` that derives counts from its last row and formats day headers as they render, with a Tools section by last update and Reports
   grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Apps, Tools or
   Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer. A tool or report row's
   long-press menu and the viewer's top-leading ⋯ menu (`TronDocumentSheet` `menuActions`) offer Open in Safari and
@@ -304,7 +304,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens it: from Home through the Home sheet's staged return, from Manage Session through its staged route.
   Accessibility identifiers take the owner's prefix (`home-…`, `session-…`); the caption's token total covers every
   task of the owner, whatever the filter; it is read after the first page and again on the next poll after a task sheet closes.
-- Tasks default to all work; the top-leading `TronFilterMenu` narrows to in-progress or finished. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
+- Tasks and check-in history use `TronFeedRow.unique` to derive positions once per render, keeping the first occurrence across pages.
+  Tasks default to all work; the top-leading `TronFilterMenu` narrows to in-progress or finished. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
   for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
   under a heading (Latest check-in) the body starts on the settings-row text column, past the icon,

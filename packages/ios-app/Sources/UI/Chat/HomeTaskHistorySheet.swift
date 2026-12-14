@@ -20,17 +20,11 @@ struct HomeTaskHistorySheet: View {
     private var pages: [HomeTaskHistoryPage] { store.pages.compactMap { if case .taskHistory(let page) = $0.page { page } else { nil } } }
     private var next: HomeSheetReadQuery? { pages.last?.nextCursor.map { .taskHistory(taskID, cursor: $0) } }
 
-    private var tail: TronFeedTail {
+    private func tail(empty: Bool) -> TronFeedTail {
         if let error = store.error { return .failed(error) }
         if store.loading { return .loading }
         guard store.hasPage, next == nil else { return .idle }
-        return rows.isEmpty ? .idle : .end("First operation")
-    }
-
-    private struct HistoryRow: Identifiable { let item: HomeTaskHistoryItem; let position: Int; var id: String { item.id } }
-    private var rows: [HistoryRow] {
-        var seen = Set<String>()
-        return pages.flatMap(\.items).filter { seen.insert($0.id).inserted }.enumerated().map { HistoryRow(item: $1, position: $0 + 1) }
+        return empty ? .idle : .end("First operation")
     }
 
     private struct LoadKey: Hashable { let identity: HomeSheetReadIdentity?; let active: Bool }
@@ -38,12 +32,13 @@ struct HomeTaskHistorySheet: View {
     var body: some View {
         NavigationStack {
             Group {
+                let rows = TronFeedRow.unique(pages.lazy.flatMap(\.items))
                 if store.hasPage, store.error == nil, !store.loading, next == nil, rows.isEmpty {
-                    TronFeedEmptyState(identifier: "home-task-history-viewport") { header } placeholder: { EmptyView() }
+                    TronFeedEmptyState(identifier: "home-task-history-viewport") { header(empty: true) } placeholder: { EmptyView() }
                 } else if store.hasPage {
                     TronFeed(items: rows, identifier: "home-task-history-viewport", ordinal: \.position,
-                             total: pages.first?.total, tail: tail, loadMore: loadMore, retry: retry) {
-                        header
+                             total: pages.first?.total, tail: tail(empty: rows.isEmpty), loadMore: loadMore, retry: retry) {
+                        header(empty: rows.isEmpty)
                     } row: { row($0.item) }
                 } else {
                     ScrollView {
@@ -90,13 +85,13 @@ struct HomeTaskHistorySheet: View {
             .containerValue(\.tronSettingsSection, false)
     }
 
-    @ViewBuilder private var header: some View {
+    private func header(empty: Bool) -> some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             caption
             if pages.contains(where: { !$0.complete }) {
                 TronSettingsCaption("Some older nested check-ins may be unavailable. Available records are shown without reconstruction.")
             }
-            if rows.isEmpty { TronPlaceholderState(title: "No check-ins", detail: "No progress history is available for this task.", icon: "clock.arrow.circlepath") }
+            if empty { TronPlaceholderState(title: "No check-ins", detail: "No progress history is available for this task.", icon: "clock.arrow.circlepath") }
         }
         .padding(.bottom, 4)
     }

@@ -487,6 +487,21 @@ struct TronFeedStack<Content: View>: View {
     }
 }
 
+struct TronFeedRow<Item: Identifiable>: Identifiable {
+    let item: Item
+    let position: Int
+    var id: Item.ID { item.id }
+
+    static func unique(_ items: some Sequence<Item>) -> [Self] {
+        var seen = Set<Item.ID>()
+        var rows: [Self] = []
+        for item in items where seen.insert(item.id).inserted {
+            rows.append(Self(item: item, position: rows.count + 1))
+        }
+        return rows
+    }
+}
+
 struct TronFeed<Item: Identifiable, Header: View, Row: View>: View where Item.ID: Hashable & Sendable {
     let items: [Item]
     let identifier: String
