@@ -114,6 +114,100 @@ final class ManagedSheetPresenterClaims {
     }
 }
 
+@MainActor
+private struct ManagedSheetAttachment: DynamicProperty {
+    @Environment(\.tronPresentationDependencyRead) private var nativeDependencyRead
+    @Environment(\.scenePhase) private var nativeScenePhase
+    @Environment(\.self) private var nativeEnvironment
+    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
+    @Environment(\.tronPresentationSurfaceToken) private var parent
+    @Environment(\.tronPresentationStateStore) private var sceneStateStore
+    @Environment(\.tronPresentationStateScope) private var parentStateScope
+    @PresentationState var lease: PresentationDismissalLease
+    @PresentationState private var nativeHost = RetainedNativeSheetHost()
+    @PresentationState var claims: ManagedSheetPresenterClaims
+    @State private var claimant = UUID() // view-local: this view's claim on the shared key
+    @State private var localStateStore = PresentationStateStore() // view-local: standalone fallback outside a scene store
+    private let key: String
+
+    init(key: String) {
+        self.key = key
+        _lease = PresentationState(wrappedValue: PresentationDismissalLease(), key: "presenter\(key)")
+        _nativeHost = PresentationState(wrappedValue: RetainedNativeSheetHost(), key: "native\(key)")
+        _claims = PresentationState(wrappedValue: ManagedSheetPresenterClaims(), key: "claims\(key)")
+    }
+
+    var stateStore: PresentationStateStore { sceneStateStore ?? localStateStore }
+
+    var parentPath: String { parentStateScope?.path ?? "nil" }
+
+    func statePath(_ identity: String) -> String {
+        PresentationStateStore.path(parent: parentStateScope, identity: identity)
+    }
+
+    func surface<Content: View>(identity: String, statePath: String, keepsParentViewport: Bool = false, haptic: TronHaptic?,
+                                @ViewBuilder content: @escaping () -> Content) -> some View {
+        let token = lease.contentToken(identity: identity)
+        return TronPresentationSurface(token: token, parent: parent, keepsParentViewport: keepsParentViewport) {
+            content().environment(\.chatOwnsStatusBar, false).tronContentFitSheet()
+        }
+        .tronPadSheetPresentation()
+        .environment(\.tronPresentationStateScope, stateStore.scope(path: statePath))
+        .onAppear { if lease.contentAppeared(token), let haptic { TronHaptics.shared.play(haptic) } }
+    }
+
+    func attach(_ content: some View, host: some View, presented: Bool, onRemoval: @escaping @MainActor () -> Void) -> some View {
+        var environment = nativeEnvironment
+        environment.scenePhase = nativeScenePhase
+        environment.tronPresentationDependencyRead = nativeDependencyRead
+        environment.isEnabled = true
+        let source = NativeSheetSource(owner: nativeHost, content: AnyView(host), environment: environment, onRemoval: onRemoval)
+        return content
+            .transformPreference(NativeSheetSources.self) { $0.append(source) }
+            .transformPreference(TronPadSheetPresented.self) { $0 = $0 || presented }
+            .onPresentationRetire(fileID: "native-source\(key)", line: 0, perform: onRemoval)
+            .onAppear { claims.appear(claimant) }
+            .onDisappear { claims.disappear(claimant) }
+    }
+
+    func register(_ token: PresentationSurfaceToken, dependencies: Set<PresentationRefreshDependency>?,
+                  keepsParentViewport: Bool = false) {
+        coordinator?.register(token, parent: parent, dependencies: dependencies, keepsParentViewport: keepsParentViewport)
+    }
+
+    func apply(_ transition: PresentationDismissalLease.Transition, site: String,
+               dependencies: Set<PresentationRefreshDependency>?, keepsParentViewport: Bool = false) {
+        ManagedSheetPresentationSignal.neverAppeared(transition.neverAppeared, site: site)
+        if let retired = transition.retired { coordinator?.retire(retired) }
+        if let registered = transition.registered {
+            register(registered, dependencies: dependencies, keepsParentViewport: keepsParentViewport)
+        }
+    }
+
+    func completeDismissal(next: String?, probe: @autoclosure () -> String, site: String, dependencies: Set<PresentationRefreshDependency>?,
+                           keepsParentViewport: Bool = false) -> PresentationSurfaceToken? {
+        #if HOSTED_TEST
+        HostedPresentationProbe.record?("native-dismiss", "\(probe()) source-attached=\(nativeHost.isAttached)")
+        #endif
+        if lease.dismissingToken == nil, next == nil { lease.beginDismissal() }
+        let transition = lease.completeDismissal(nextIdentity: next)
+        apply(transition, site: site, dependencies: dependencies, keepsParentViewport: keepsParentViewport)
+        lease.expectAppearance(of: transition.registered)
+        return transition.retired
+    }
+
+    func retire(site: String, statePath: String?) {
+        let retired = lease.retireAll()
+        ManagedSheetPresentationSignal.neverAppeared(retired.neverAppeared, site: site)
+        for token in retired.tokens { coordinator?.retire(token) }
+        if let statePath { stateStore.retire(path: statePath) }
+        if nativeHost.isInstalled {
+            nativeHost.presentationDidRetire()
+            nativeHost = RetainedNativeSheetHost()
+        }
+    }
+}
+
 private struct TronManagedSheetModifier<SheetContent: View>: ViewModifier {
     @Binding var isPresented: Bool
     let identity: String
@@ -123,18 +217,7 @@ private struct TronManagedSheetModifier<SheetContent: View>: ViewModifier {
     let onDismiss: (() -> Void)?
     let haptic: TronHaptic?
     @ViewBuilder let sheetContent: () -> SheetContent
-    @Environment(\.tronPresentationDependencyRead) private var nativeDependencyRead
-    @Environment(\.scenePhase) private var nativeScenePhase
-    @Environment(\.self) private var nativeEnvironment
-    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
-    @Environment(\.tronPresentationSurfaceToken) private var parent
-    @Environment(\.tronPresentationStateStore) private var sceneStateStore
-    @Environment(\.tronPresentationStateScope) private var parentStateScope
-    @PresentationState private var lease: PresentationDismissalLease
-    @PresentationState private var nativeHost = RetainedNativeSheetHost()
-    @PresentationState private var claims: ManagedSheetPresenterClaims
-    @State private var claimant = UUID() // view-local: this view's claim on the shared key
-    @State private var localStateStore = PresentationStateStore() // view-local: standalone fallback outside a scene store
+    private var attachment: ManagedSheetAttachment
 
     init(isPresented: Binding<Bool>, identity: String, dependencies: Set<PresentationRefreshDependency>?,
          keepsPresenterViewport: Bool, site: String, onDismiss: (() -> Void)?,
@@ -147,101 +230,42 @@ private struct TronManagedSheetModifier<SheetContent: View>: ViewModifier {
         self.onDismiss = onDismiss
         self.haptic = haptic
         self.sheetContent = sheetContent
-        _lease = PresentationState(wrappedValue: PresentationDismissalLease(), key: "presenter:\(identity)@\(site)")
-        _nativeHost = PresentationState(wrappedValue: RetainedNativeSheetHost(), key: "native:\(identity)@\(site)")
-        _claims = PresentationState(wrappedValue: ManagedSheetPresenterClaims(), key: "claims:\(identity)@\(site)")
+        attachment = ManagedSheetAttachment(key: ":\(identity)@\(site)")
     }
 
-    private var stateStore: PresentationStateStore { sceneStateStore ?? localStateStore }
-    private var statePath: String { PresentationStateStore.path(parent: parentStateScope, identity: "\(identity)@\(site)") }
+    private var statePath: String { attachment.statePath("\(identity)@\(site)") }
 
     func body(content: Content) -> some View {
-        var environment = nativeEnvironment
-        environment.scenePhase = nativeScenePhase
-        environment.tronPresentationDependencyRead = nativeDependencyRead
-        environment.isEnabled = true
-        let source = NativeSheetSource(
-            owner: nativeHost,
-            content: AnyView(Color.clear.accessibilityHidden(true).sheet(isPresented: $isPresented, onDismiss: didDismiss) {
-                let token = lease.contentToken(identity: identity)
-                TronPresentationSurface(token: token, parent: parent, keepsParentViewport: keepsPresenterViewport) {
-                    sheetContent().environment(\.chatOwnsStatusBar, false).tronContentFitSheet()
+        attachment.attach(content.onChange(of: isPresented, initial: true) { wasPresented, presented in
+            #if HOSTED_TEST
+            HostedPresentationProbe.record?("binding", "\(identity) \(wasPresented)→\(presented) parent=\(attachment.parentPath)")
+            #endif
+            if presented {
+                if !wasPresented { attachment.claims.willPresent(site: "\(identity)@\(site)") }
+                if let token = attachment.lease.register(identity: identity) {
+                    attachment.register(token, dependencies: dependencies, keepsParentViewport: keepsPresenterViewport)
+                    if !wasPresented { attachment.lease.expectAppearance(of: token) }
                 }
-                .tronPadSheetPresentation()
-                .environment(\.tronPresentationStateScope, stateStore.scope(path: statePath))
-                .onAppear { contentAppeared(token) }
-            }),
-            environment: environment,
-            onRemoval: sourceDidDisappear
-        )
-        return content
-            .transformPreference(NativeSheetSources.self) { sources in
-                sources.append(source)
+            } else {
+                attachment.lease.beginDismissal()
             }
-            .transformPreference(TronPadSheetPresented.self) { $0 = $0 || isPresented }
-            .onChange(of: isPresented, initial: true) { wasPresented, presented in
-                #if HOSTED_TEST
-                HostedPresentationProbe.record?("binding", "\(identity) \(wasPresented)→\(presented) parent=\(parentStateScope?.path ?? "nil")")
-                #endif
-                if presented {
-                    if !wasPresented { claims.willPresent(site: "\(identity)@\(site)") }
-                    registerIfPossible(live: !wasPresented)
-                } else {
-                    lease.beginDismissal()
-                }
-            }
-            .onPresentationRetire(fileID: "native-source:\(identity)@\(site)", line: 0, perform: sourceDidDisappear)
-            .onAppear { claims.appear(claimant) }
-            .onDisappear { claims.disappear(claimant) }
+        }, host: Color.clear.accessibilityHidden(true).sheet(isPresented: $isPresented, onDismiss: didDismiss) {
+            attachment.surface(identity: identity, statePath: statePath, keepsParentViewport: keepsPresenterViewport,
+                               haptic: haptic, content: sheetContent)
+        }, presented: isPresented, onRemoval: sourceDidDisappear)
     }
 
     private func sourceDidDisappear() {
         if isPresented { isPresented = false }
-        retireAllTokens()
-        stateStore.retire(path: statePath)
-        if nativeHost.isInstalled {
-            nativeHost.presentationDidRetire()
-            nativeHost = RetainedNativeSheetHost()
-        }
-    }
-
-    private func registerIfPossible(live: Bool) {
-        if let token = lease.register(identity: identity) {
-            coordinator?.register(token, parent: parent, dependencies: dependencies,
-                                  keepsParentViewport: keepsPresenterViewport)
-            if live { lease.expectAppearance(of: token) }
-        }
-    }
-
-    private func contentAppeared(_ token: PresentationSurfaceToken) {
-        if lease.contentAppeared(token), let haptic { TronHaptics.shared.play(haptic) }
+        attachment.retire(site: site, statePath: statePath)
     }
 
     private func didDismiss() {
-        #if HOSTED_TEST
-        HostedPresentationProbe.record?("native-dismiss", "\(identity) presented=\(isPresented) source-attached=\(nativeHost.isAttached)")
-        #endif
-        if lease.dismissingToken == nil, !isPresented { lease.beginDismissal() }
-        let transition = lease.completeDismissal(nextIdentity: isPresented ? identity : nil)
-        apply(transition)
-        lease.expectAppearance(of: transition.registered)
-        if !isPresented { stateStore.retire(path: statePath) }
-        if !isPresented, transition.retired != nil { onDismiss?() }
-    }
-
-    private func apply(_ transition: PresentationDismissalLease.Transition) {
-        ManagedSheetPresentationSignal.neverAppeared(transition.neverAppeared, site: site)
-        if let retired = transition.retired { coordinator?.retire(retired) }
-        if let registered = transition.registered {
-            coordinator?.register(registered, parent: parent, dependencies: dependencies,
-                                  keepsParentViewport: keepsPresenterViewport)
-        }
-    }
-
-    private func retireAllTokens() {
-        let retired = lease.retireAll()
-        ManagedSheetPresentationSignal.neverAppeared(retired.neverAppeared, site: site)
-        for token in retired.tokens { coordinator?.retire(token) }
+        let retired = attachment.completeDismissal(next: isPresented ? identity : nil, probe: "\(identity) presented=\(isPresented)", site: site,
+                                                   dependencies: dependencies, keepsParentViewport: keepsPresenterViewport)
+        guard !isPresented else { return }
+        attachment.stateStore.retire(path: statePath)
+        if retired != nil { onDismiss?() }
     }
 }
 
@@ -253,18 +277,7 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
     let onDismiss: (() -> Void)?
     let haptic: TronHaptic?
     @ViewBuilder let sheetContent: (Item) -> SheetContent
-    @Environment(\.tronPresentationDependencyRead) private var nativeDependencyRead
-    @Environment(\.scenePhase) private var nativeScenePhase
-    @Environment(\.self) private var nativeEnvironment
-    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
-    @Environment(\.tronPresentationSurfaceToken) private var parent
-    @Environment(\.tronPresentationStateStore) private var sceneStateStore
-    @Environment(\.tronPresentationStateScope) private var parentStateScope
-    @PresentationState private var lease: PresentationDismissalLease
-    @PresentationState private var nativeHost = RetainedNativeSheetHost()
-    @PresentationState private var claims: ManagedSheetPresenterClaims
-    @State private var claimant = UUID() // view-local: this view's claim on the shared key
-    @State private var localStateStore = PresentationStateStore() // view-local: standalone fallback outside a scene store
+    private var attachment: ManagedSheetAttachment
     @PresentationState private var presentedStatePath: String?
 
     init(item: Binding<Item?>, identity: @escaping (Item) -> String, dependencies: ((Item) -> Set<PresentationRefreshDependency>)?, site: String,
@@ -276,109 +289,57 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
         self.onDismiss = onDismiss
         self.haptic = haptic
         self.sheetContent = sheetContent
-        _lease = PresentationState(wrappedValue: PresentationDismissalLease(), key: "presenter@\(site)")
-        _nativeHost = PresentationState(wrappedValue: RetainedNativeSheetHost(), key: "native@\(site)")
+        attachment = ManagedSheetAttachment(key: "@\(site)")
         _presentedStatePath = PresentationState(wrappedValue: nil, key: "presented-path@\(site)")
-        _claims = PresentationState(wrappedValue: ManagedSheetPresenterClaims(), key: "claims@\(site)")
     }
 
-    private var stateStore: PresentationStateStore { sceneStateStore ?? localStateStore }
-    private func statePath(_ value: Item) -> String {
-        PresentationStateStore.path(parent: parentStateScope, identity: "\(identity(value))#\(value.id)@\(site)")
-    }
+    private func statePath(_ value: Item) -> String { attachment.statePath("\(identity(value))#\(value.id)@\(site)") }
 
     func body(content: Content) -> some View {
-        var environment = nativeEnvironment
-        environment.scenePhase = nativeScenePhase
-        environment.tronPresentationDependencyRead = nativeDependencyRead
-        environment.isEnabled = true
-        let source = NativeSheetSource(
-            owner: nativeHost,
-            content: AnyView(Color.clear.accessibilityHidden(true).sheet(item: $item, onDismiss: didDismiss) { value in
-                let token = lease.contentToken(identity: identity(value))
-                TronPresentationSurface(token: token, parent: parent) {
-                    sheetContent(value).environment(\.chatOwnsStatusBar, false).tronContentFitSheet()
-                }
-                .tronPadSheetPresentation()
-                .environment(\.tronPresentationStateScope, stateStore.scope(path: statePath(value)))
-                .onAppear { if lease.contentAppeared(token), let haptic { TronHaptics.shared.play(haptic) } }
-            }),
-            environment: environment,
-            onRemoval: sourceDidDisappear
-        )
-        return content
-            .transformPreference(NativeSheetSources.self) { sources in
-                sources.append(source)
-            }
-            .transformPreference(TronPadSheetPresented.self) { $0 = $0 || item != nil }
-            .onChange(of: item.map(identity), initial: true) { previous, current in
-                if previous == nil, current != nil { claims.willPresent(site: site) }
-                let registered = itemChanged()
-                if previous == nil, current != nil { lease.expectAppearance(of: registered) }
-            }
-            .onPresentationRetire(fileID: "native-source:\(site)", line: 0, perform: sourceDidDisappear)
-            .onAppear { claims.appear(claimant) }
-            .onDisappear { claims.disappear(claimant) }
+        attachment.attach(content.onChange(of: item.map(identity), initial: true) { previous, current in
+            if previous == nil, current != nil { attachment.claims.willPresent(site: site) }
+            let registered = itemChanged()
+            if previous == nil, current != nil { attachment.lease.expectAppearance(of: registered) }
+        }, host: Color.clear.accessibilityHidden(true).sheet(item: $item, onDismiss: didDismiss) { value in
+            attachment.surface(identity: identity(value), statePath: statePath(value), haptic: haptic) { sheetContent(value) }
+        }, presented: item != nil, onRemoval: sourceDidDisappear)
     }
 
     private func sourceDidDisappear() {
         if item != nil { item = nil }
-        retireAllTokens()
-        if let presentedStatePath { stateStore.retire(path: presentedStatePath) }
+        attachment.retire(site: site, statePath: presentedStatePath)
         presentedStatePath = nil
-        if nativeHost.isInstalled {
-            nativeHost.presentationDidRetire()
-            nativeHost = RetainedNativeSheetHost()
-        }
     }
 
     private func itemChanged() -> PresentationSurfaceToken? {
         guard let item else {
-            lease.beginDismissal()
+            attachment.lease.beginDismissal()
             return nil
         }
         let path = statePath(item)
-        if let presentedStatePath, presentedStatePath != path { stateStore.retire(path: presentedStatePath) }
+        if let presentedStatePath, presentedStatePath != path { attachment.stateStore.retire(path: presentedStatePath) }
         presentedStatePath = path
         let itemIdentity = identity(item)
-        if lease.registeredToken == nil {
-            guard let token = lease.register(identity: itemIdentity) else { return nil }
-            coordinator?.register(token, parent: parent, dependencies: dependencies?(item))
+        if attachment.lease.registeredToken == nil {
+            guard let token = attachment.lease.register(identity: itemIdentity) else { return nil }
+            attachment.register(token, dependencies: dependencies?(item))
             return token
         }
-        let transition = lease.replace(identity: itemIdentity)
-        apply(transition)
-        if transition.neverAppeared != nil { lease.expectAppearance(of: transition.registered) }
+        let transition = attachment.lease.replace(identity: itemIdentity)
+        attachment.apply(transition, site: site, dependencies: dependencies?(item))
+        if transition.neverAppeared != nil { attachment.lease.expectAppearance(of: transition.registered) }
         return transition.registered
     }
 
     private func didDismiss() {
-        #if HOSTED_TEST
-        HostedPresentationProbe.record?("native-dismiss", "\(item.map(identity) ?? "nil") source-attached=\(nativeHost.isAttached)")
-        #endif
-        if lease.dismissingToken == nil, item == nil { lease.beginDismissal() }
-        let transition = lease.completeDismissal(nextIdentity: item.map(identity))
-        apply(transition)
-        lease.expectAppearance(of: transition.registered)
-        if item == nil, let presentedStatePath {
-            stateStore.retire(path: presentedStatePath)
+        let next = item.map(identity)
+        let retired = attachment.completeDismissal(next: next, probe: next ?? "nil", site: site, dependencies: item.flatMap { dependencies?($0) })
+        guard item == nil else { return }
+        if let presentedStatePath {
+            attachment.stateStore.retire(path: presentedStatePath)
             self.presentedStatePath = nil
         }
-        if item == nil, transition.retired != nil { onDismiss?() }
-    }
-
-    private func apply(_ transition: PresentationDismissalLease.Transition) {
-        ManagedSheetPresentationSignal.neverAppeared(transition.neverAppeared, site: site)
-        if let retired = transition.retired { coordinator?.retire(retired) }
-        if let registered = transition.registered {
-            coordinator?.register(registered, parent: parent, dependencies: item.flatMap { dependencies?($0) })
-        }
-    }
-
-    private func retireAllTokens() {
-        let retired = lease.retireAll()
-        ManagedSheetPresentationSignal.neverAppeared(retired.neverAppeared, site: site)
-        for token in retired.tokens { coordinator?.retire(token) }
+        if retired != nil { onDismiss?() }
     }
 }
 
