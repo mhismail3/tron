@@ -645,7 +645,7 @@ describe("TaskStore operation cost", () => {
     expect(await revisions()).toEqual([2, 2, 2]);
     const current = (await f.store.read("task-1"))!;
     const { createdAt: _createdAt, updatedAt: _updatedAt, ...write } = current;
-    await new TaskStore(f.root, f.workspace, "home").put({ ...write, revision: 3 }, 2);
+    await new TaskStore(f.root, f.workspace, "home").put({ ...write, revision: current.revision + 1 }, current.revision);
     expect(await revisions()).toEqual([3, 3, 3]);
     await chmod(path, 0o644);
     await expect(f.store.read("task-1")).rejects.toMatchObject({ code: "unsafe-state" });
