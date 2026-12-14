@@ -816,7 +816,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
     @ViewBuilder private var page: some View {
         if let search {
             scroll(content).tronSheetSearch(text: search.text, isPresented: search.isPresented, prompt: search.prompt,
-                                            placement: .topBarLeading) { scroll(results) }
+                                            placement: .topBarLeading, actions: leadingActions) { scroll(results) }
         } else {
             scroll(content)
         }
@@ -827,7 +827,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
             page
             .tronNavigationTitle(title, accent: accent)
             .toolbar {
-                if LeadingActions.self != EmptyView.self {
+                if search == nil, LeadingActions.self != EmptyView.self {
                     ToolbarItemGroup(placement: .topBarLeading) { leadingActions }
                 }
                 ToolbarItem(placement: .confirmationAction) {

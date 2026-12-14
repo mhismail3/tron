@@ -193,7 +193,8 @@ struct ArtifactsSheet: View {
                             .accessibilityIdentifier("artifacts-empty")
                     }
                 } else if listing != nil {
-                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading)
+                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading,
+                                         actions: filterMenu)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
@@ -213,13 +214,8 @@ struct ArtifactsSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if listing != nil, !searching {
-                    ToolbarItem(placement: .topBarLeading) {
-                        TronFilterMenu(isFiltered: section != nil, identifier: "artifacts-filter", value: section?.rawValue ?? "All artifacts") {
-                            TronFilterPicker(title: "Section", selection: $section, options: [("All artifacts", nil)]
-                                + ArtifactsPresentation.Section.allCases.map { ($0.rawValue, Optional($0)) })
-                        }
-                    }
+                if isEmpty {
+                    ToolbarItem(placement: .topBarLeading) { filterMenu }
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Artifacts", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -240,6 +236,13 @@ struct ArtifactsSheet: View {
         }
         .tronTopBlur(.sheet)
         .tronSettingsVisualTheme(accent: .tronAccent).tint(.tronAccent)
+    }
+
+    private var filterMenu: some View {
+        TronFilterMenu(isFiltered: section != nil, identifier: "artifacts-filter", value: section?.rawValue ?? "All artifacts") {
+            TronFilterPicker(title: "Section", selection: $section, options: [("All artifacts", nil)]
+                + ArtifactsPresentation.Section.allCases.map { ($0.rawValue, Optional($0)) })
+        }
     }
 
     private var placeholder: some View {

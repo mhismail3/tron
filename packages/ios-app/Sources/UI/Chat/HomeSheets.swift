@@ -154,7 +154,7 @@ struct HomeSheet: View {
             if let list = profileList {
                 profileFeed(list)
                     .tronSheetSearch(text: $profileQuery, isPresented: $profileSearching, prompt: "Search notes and areas",
-                                     placement: .topBarLeading)
+                                     placement: .topBarLeading, actions: profileFilterMenu(list))
             } else {
                 ScrollView {
                     TronSettingsSections(alignment: .leading, spacing: 18) {
@@ -170,9 +170,6 @@ struct HomeSheet: View {
         .toolbar {
             if case .manage = destination {
                 ToolbarItem(placement: .topBarLeading) { MacTerminalToolbarButton(id: "home-mac-terminal") { showsMacTerminal = true } }
-            }
-            if let list = profileList, !profileSearching {
-                ToolbarItem(placement: .topBarLeading) { profileFilterMenu(list) }
             }
             ToolbarItem(placement: .principal) { TronSheetTitle(title: destination.title, accent: accent) }
             ToolbarItem(placement: .confirmationAction) {

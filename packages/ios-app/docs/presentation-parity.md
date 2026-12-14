@@ -109,8 +109,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Search.** A sheet searches only through `tronSheetSearch` (`Theme/TronSheetSearch.swift`), applied
   inside the sheet's NavigationStack. Search is hidden by default: a magnifier sits in the top-trailing
   toolbar slot, just before the sheet's own trailing action (Done), with any top-leading actions
-  unchanged; a sheet may pass `placement: .topBarLeading` (Home History beside Chapters; every
-  `TronDashboardFilterSheet`, beside its leading actions). Tapping it drives one state change under one
+  unchanged. For leading search, pass `placement: .topBarLeading` and declare companions in `actions`
+  (Artifacts and Profile filters, History Chapters, Other Sessions layout). They stay in the native toolbar
+  as the magnifier leaves and rejoins their glass group. Tapping it drives one state change under one
   spring (`TronSheetSearchMetrics.motion`): the field's glass capsule grows out of the magnifier's frame to
   the full row, the cancel X slides out of the capsule's trailing edge into the column of the sheet's
   trailing toolbar control (measured from the navigation bar, so it sits under Done at the same 44 pt

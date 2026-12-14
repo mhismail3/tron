@@ -281,7 +281,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   independent of the reading family, including View All.
 - Reduce Motion removes spatial motion and never hides authoritative text.
 - The Home sheet (the ring's sheet, titled **Home**) leads its toolbar with the shared Mac Terminal
-  button (`home-mac-terminal`) and lists the summary card, Profile, History, Tasks, Artifacts and
+  button (`home-mac-terminal`) and lists the summary card, Instructions, History, Tasks, Profile, Artifacts and
   Automations (the dashboard's own sheets; Open Session there is disabled for other Gateways), then a **Manage Home** row (`home-manage-controls`) opening
   a subsheet with the model card, Pause/Resume Home (`home-manage-pause`/`home-manage-resume`) and
   destructive Disable Home (`home-manage-disable`) rows, read from its own `home.manage` status; each
