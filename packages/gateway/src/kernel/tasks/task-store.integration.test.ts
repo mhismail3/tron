@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile, open, rename } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile, open, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -624,9 +624,35 @@ describe("TaskStore operation cost", () => {
     const small = await byIdCosts();
     for (let index = 2; index <= 299; index++) await f.store.put({ ...task(), taskId: `task-${index}` }, null);
     const large = await byIdCosts();
-    expect(small.read).toEqual({ tasks: 1, authority: 1 });
+    expect(small.read).toEqual({ tasks: 0, authority: 1 });
     expect(large).toEqual(small);
   }, 60_000);
+
+  it("never serves a remembered record after its file is rewritten, replaced or loosened", async () => {
+    const f = await fixture(); await f.store.initialize();
+    await f.store.put(task(), null);
+    const path = await f.taskPath();
+    await utimes(path, 1_700_000_000, 1_700_000_000);
+    const revisions = async () => [(await f.store.read("task-1"))!.revision, (await collectRecords(f.store))[0].revision,
+      (await f.store.page({})).items[0].task.revision];
+    expect(await revisions()).toEqual([1, 1, 1]);
+    (await f.store.read("task-1"))!.intent.text = "changed by a caller";
+    expect((await f.store.read("task-1"))!.intent.text).toBe(task().intent.text);
+    const before = await lstat(path, { bigint: true });
+    await writeFile(path, (await readFile(path, "utf8")).replace("\"revision\": 1", "\"revision\": 2"));
+    await utimes(path, 1_700_000_000, 1_700_000_000);
+    expect(await lstat(path, { bigint: true })).toMatchObject({ ino: before.ino, size: before.size, mtimeNs: before.mtimeNs });
+    expect(await revisions()).toEqual([2, 2, 2]);
+    const current = (await f.store.read("task-1"))!;
+    const { createdAt: _createdAt, updatedAt: _updatedAt, ...write } = current;
+    await new TaskStore(f.root, f.workspace, "home").put({ ...write, revision: 3 }, 2);
+    expect(await revisions()).toEqual([3, 3, 3]);
+    await chmod(path, 0o644);
+    await expect(f.store.read("task-1")).rejects.toMatchObject({ code: "unsafe-state" });
+    await expect(collectRecords(f.store)).rejects.toMatchObject({ code: "unsafe-state" });
+    await chmod(path, 0o600);
+    expect(await revisions()).toEqual([3, 3, 3]);
+  });
 
   it("reads authorization once per full scan, not once per record", async () => {
     const f = await fixture(); await f.store.initialize();

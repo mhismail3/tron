@@ -21,7 +21,11 @@ the full task contract.
   | `session:<parentSessionId>` | `state/session-tasks/<parentSessionId>/tasks/` with the same two file kinds | `state/workspace-state/session-tasks-<parentSessionId>-initialized.json` | `parent: { sessionId }` |
 
   A record may carry an immutable one-line `title` (at most 80 characters): a child's `start` title. Display is the record's title, else the worker session's name,
-  else the brief's first line. Directories are 0700 and files 0600; a marker holds `{"version":1}`. A session namespace is
+  else the brief's first line. Directories are 0700 and files 0600; a marker holds `{"version":1}`. Every record read
+  lstats the file; a validated record is remembered per path (process-wide, oldest dropped past 64 MiB of file bytes) and
+  served as a copy only while its dev, inode, size, mtime and ctime are unchanged, so a write by any process, a replacement
+  or a mode or owner change reads and validates the file again. A record is remembered only when its identity is the same
+  before and after the read. The namespace checks run on every operation as before. A session namespace is
   created on that parent's first child start, never before. A session record's wake route
   generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
   `generation`.
