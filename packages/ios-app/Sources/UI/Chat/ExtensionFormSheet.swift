@@ -5,7 +5,6 @@ import UIKit.UIGestureRecognizerSubclass
 struct ExtensionFormSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.tronPresentationActivityCoordinator) private var presentationActivityCoordinator
@@ -112,30 +111,7 @@ struct ExtensionFormSheet: View {
         .onChange(of: expired) { _, expired in
             if expired { focusedQuestionID = nil }
         }
-        .task(id: PresentationActivityTaskID(
-            source: ExtensionInteractionScope(interaction),
-            presentationActive: expiryClockRuns
-        )) {
-            await runExpiryClock()
-        }
-    }
-
-    private var expiryClockRuns: Bool {
-        PresentationClockPolicy.runs(
-            surfaceActive: presentationActivity.allowsPresentationPublication,
-            sceneActive: scenePhase == .active
-        )
-    }
-
-    private func runExpiryClock() async {
-        guard expiryClockRuns else { return }
-        now = Date()
-        while !Task.isCancelled {
-            guard ExtensionFormExpiryClockPolicy.ticks(deadline: expiry, now: now) else { return }
-            do { try await Task.sleep(for: .seconds(1)) }
-            catch { return }
-            now = Date()
-        }
+        .modifier(ExtensionInteractionExpiryClock(interaction: interaction, now: $now))
     }
 
     private func questionStatus(_ question: ExtensionFormQuestion, index: Int, form: ExtensionFormDescriptor) -> some View {
@@ -499,10 +475,25 @@ struct ExtensionFormSheet: View {
     }
 }
 
-enum ExtensionFormExpiryClockPolicy {
-    static func ticks(deadline: Date?, now: Date) -> Bool {
-        guard let deadline else { return false }
-        return now < deadline
+struct ExtensionInteractionExpiryClock: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tronPresentationActivity) private var presentationActivity
+    let interaction: ExtensionInteraction
+    @Binding var now: Date
+
+    func body(content: Content) -> some View {
+        let runs = PresentationClockPolicy.runs(surfaceActive: presentationActivity.allowsPresentationPublication,
+                                                sceneActive: scenePhase == .active)
+        content.task(id: PresentationActivityTaskID(source: ExtensionInteractionScope(interaction), presentationActive: runs)) {
+            guard runs, let deadline = interaction.expiresAt.flatMap(GatewayTimestamp.parse) else { return }
+            now = Date()
+            while now < deadline {
+                do { try await Task.sleep(for: .seconds(1)) }
+                catch { return }
+                now = Date()
+            }
+        }
+        .onChange(of: runs) { _, running in if running { now = Date() } }
     }
 }
 

@@ -246,7 +246,8 @@ struct ConnectionsSettingsView: View {
                 showAddServer = false
             }
         }
-        .task(id: "\(model.profileRevision):\(model.deviceCatalogRevision):\(model.foregroundReconciliationGeneration):\(presentationActivity.allowsPresentationPublication)") {
+        .task(id: PresentationActivityTaskID(source: [model.profileRevision, model.deviceCatalogRevision, model.foregroundReconciliationGeneration],
+                                             presentationActive: presentationActivity.allowsPresentationPublication)) {
             await reload()
         }
     }
@@ -275,7 +276,7 @@ struct ConnectionsSettingsView: View {
 
 }
 
-enum AdministrativeDrainPollingOwner: Equatable {
+enum AdministrativeDrainPollingOwner: Hashable {
     case restart(drainID: String)
     case update(commandID: String, drainID: String?)
 
@@ -623,15 +624,15 @@ struct GatewayConnectionDetailView: View {
                 TronSheetDoneButton { dismiss() }
             }
         }
-        .task(id: "\(detailLoadIdentity):\(presentationActivity.allowsPresentationPublication)") {
+        .task(id: PresentationActivityTaskID(source: detailLoadIdentity, presentationActive: presentationActivity.allowsPresentationPublication)) {
             guard presentationActivity.allowsPresentationPublication else { return }
             await loadInfo()
         }
-        .task(id: "\(updatePollIdentity):\(presentationActivity.allowsPresentationPublication)") {
+        .task(id: PresentationActivityTaskID(source: updatePollIdentity, presentationActive: presentationActivity.allowsPresentationPublication)) {
             guard presentationActivity.allowsPresentationPublication else { return }
             await pollGatewayUpdate()
         }
-        .task(id: "\(drainPollIdentity):\(presentationActivity.allowsPresentationPublication)") {
+        .task(id: PresentationActivityTaskID(source: drainPollIdentity, presentationActive: presentationActivity.allowsPresentationPublication)) {
             guard presentationActivity.allowsPresentationPublication else { return }
             await pollAdministrativeDrain()
         }
@@ -863,17 +864,9 @@ struct GatewayConnectionDetailView: View {
         activeUpdateCommandID != nil || updateStatus?.isActive == true
     }
 
-    private var detailLoadIdentity: String {
-        "\(currentProfile.id):\(model.profiles.selected?.id ?? "none"):\(status.label)"
-    }
-
-    private var updatePollIdentity: String {
-        "\(currentProfile.id):\(model.profiles.selected?.id ?? "none"):\(scenePhase):\(activeUpdateCommandID ?? "none")"
-    }
-
-    private var drainPollIdentity: String {
-        "\(detailLoadIdentity):\(status.label):\(scenePhase):\(String(describing: drainPollingOwner))"
-    }
+    private var detailLoadIdentity: [AnyHashable] { [currentProfile.id, model.profiles.selected?.id, status] }
+    private var updatePollIdentity: [AnyHashable] { [currentProfile.id, model.profiles.selected?.id, scenePhase, activeUpdateCommandID] }
+    private var drainPollIdentity: [AnyHashable] { detailLoadIdentity + [scenePhase, drainPollingOwner] }
 
     private func loadInfo() async {
         infoLoadGeneration &+= 1

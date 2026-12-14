@@ -30,7 +30,7 @@ workspace browser, the model picker and the provider authentication prompt sheet
   Its shortcut/action chips, folder glyphs and loading/editing controls inherit the presenter's
   settings theme (theme accent outside a themed presenter). All callers use this shared owner:
   Onboarding, New Session, Automation, server and paired-device source folders.
-- **Model picker.** `ModelPicker` (title **Models**) organizes one catalog read into a Recent rail
+- **Model picker.** `ModelPicker` (title **Models**) organizes the available models of one catalog read into a Recent rail
   (the Gateway's bounded recent-model history), a Latest rail (Gateway release dates) and one
   collapsible section per provider; rail cards show context window and Gateway-projected prices.
   List options compose `TronCatalogOptionRow` over `TronSettingsRow`: standard subtext facts and a

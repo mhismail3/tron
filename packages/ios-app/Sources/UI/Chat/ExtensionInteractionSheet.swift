@@ -62,16 +62,7 @@ struct ExtensionInteractionSheet: View {
         }
         .onChange(of: selectedOption) { _, _ in persistDraft() }
         .onChange(of: confirmValue) { _, _ in persistDraft() }
-        .task(id: ExtensionInteractionScope(interaction)) {
-            guard let expiresAt = interaction.expiresAt,
-                  let expiration = GatewayTimestamp.parse(expiresAt) else { return }
-            while !Task.isCancelled, currentDate < expiration {
-                currentDate = Date()
-                do { try await Task.sleep(for: .seconds(1)) }
-                catch { return }
-            }
-            currentDate = Date()
-        }
+        .modifier(ExtensionInteractionExpiryClock(interaction: interaction, now: $currentDate))
     }
 
     private var question: some View {

@@ -206,10 +206,7 @@ struct NewSessionSheet: View {
             }
             .tronManagedSheet(isPresented: $showModels, identity: "new-session.models") {
                 NavigationStack {
-                    ModelPicker(
-                        selection: modelSelection,
-                        models: model.providerCatalog(for: .global)?.models.filter(\.available) ?? []
-                    )
+                    ModelPicker(selection: modelSelection, models: model.providerCatalog(for: .global)?.models ?? [])
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .principal) { TronSheetTitle(title: "Model", accent: .tronAccent) }
