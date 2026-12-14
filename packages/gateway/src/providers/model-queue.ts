@@ -91,8 +91,8 @@ export class ModelQueueExhausted extends GatewayError {
   }
 }
 
-export async function admitQueueModel(queue: ModelQueueOwner | undefined, role: ModelQueueRole, model: { provider: string; id: string }, signal?: AbortSignal): Promise<void> {
-  if (!queue) throw new GatewayError("unsupported", `Cannot check ${role} model availability`);
+export async function admitQueueModel(queue: ModelQueueOwner | undefined, role: ModelQueueRole, model: { provider: string; id: string } | undefined, signal?: AbortSignal): Promise<void> {
+  if (!queue || !model) throw new GatewayError("unsupported", `Cannot check ${role} model availability`);
   const { models } = await queue.availability(role, signal, [`${model.provider}/${model.id}`]);
   if (!models[0]?.available) throw new ModelQueueExhausted(role, models);
 }

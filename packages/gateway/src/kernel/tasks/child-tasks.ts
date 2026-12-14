@@ -47,7 +47,7 @@ export class ChildTasks {
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
     subagentModel: (queue: readonly string[]) => Promise<ModelRef | undefined>;
-    admitModel: (model: ModelRef, signal?: AbortSignal) => Promise<void>;
+    admitModel: (model: ModelRef | undefined, signal?: AbortSignal) => Promise<void>;
   }) {}
 
   start(parentSessionId: string, request: ChildTaskRequest & { wake: true }): Promise<ChildTaskStarted>;
