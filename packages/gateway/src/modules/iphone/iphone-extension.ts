@@ -51,7 +51,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_shortcuts_list", label: "List shortcuts", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "List the names of the user's Apple Shortcuts. On the iPhone this runs their \"Tron · List Shortcuts\" helper.",
+      description: "List the user's Apple Shortcuts. On the iPhone this runs their \"Tron · List Shortcuts\" helper.",
       parameters: Type.Object({ device }, { additionalProperties: false }),
       execute: async (_id, params, signal) => {
         const answer = params.device === "mac" ? await listMacShortcuts() : await input.bus.invoke("shortcut.list", {}, 30_000, signal);
@@ -61,7 +61,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_shortcut_run", label: "Run shortcut", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true, idempotentHint: false },
-      description: "Run one of the user's Apple Shortcuts by exact name, with optional text input, and return its text output or an honest \"no output\".",
+      description: "Run an Apple Shortcut by exact name, with optional text input, and return its text output or an honest \"no output\".",
       parameters: Type.Object({
         name: Type.String({ minLength: 1, maxLength: 256 }),
         device,
@@ -91,7 +91,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_screen_capture", label: "See iPhone screen", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "Take a picture of the user's iPhone screen: the whole screen while they run Tron's screen broadcast, otherwise the Tron app's own screen. Works only while their \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
+      description: "Capture the user's iPhone screen: the whole screen while they run Tron's screen broadcast, otherwise the Tron app's own screen. Works only while their \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
       parameters: Type.Object({}, { additionalProperties: false }),
       outputSchema: Type.Object({
         outcome: Type.String(), text: Type.String(),
