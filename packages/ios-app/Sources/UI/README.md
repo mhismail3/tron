@@ -35,7 +35,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   `TronSettingsListRefreshUITests` holds a real AppModel/socket read across edits and checks reopen.
 - Components are presentation only: they take values and emit intents, own no Gateway reads,
   receipts or canonical state. Native sheet sources are preference inputs, not views inside controls;
-  `TronNativeSheetCanvas` mounts retained ordinary SwiftUI sheets at the containing surface root.
+  `TronNativeSheetCanvas` mounts retained ordinary SwiftUI sheets at the containing surface root,
+  publishing the complete source batch once per render.
 - One owner per pattern: a new or changed pattern changes the shared component and
   [presentation parity](../../docs/presentation-parity.md) together.
 - Fonts are built from descriptors and reused, bounded, by every input that shapes them; adaptive
@@ -72,6 +73,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   extension-content glyph shares that identity. Its Canvas renders synchronously.
   The iPad side-column scene panel is masked, not clipped: a clip stops at the layout frame and
   leaves black bars under the status bar and home indicator.
+- A fitted `TronFeedScroll` measures all rows unless their gaps alone exceed the iPhone sheet cap.
+  Each ordinal must represent a displayed row, not an unloaded item.
 - Section headings are visible by default, including dashboard and top-level Settings groups.
   Settings drill-in pages opt in with `TronSettingsSections(hidesLoneHeading: true)`;
   only a structurally lone section loses its heading, never its explanatory detail.
@@ -93,7 +96,9 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
 
 ## Invariants
 
-- Toolbar icons resolve tint through `TronSheetTint`; nothing paints them directly.
+- Toolbar icons resolve tint through `TronSheetTint`; nothing paints them directly. `TronSheetDoneButton`
+  owns the standard button-sized checkmark and Done label; the presenter supplies tint, action and identity.
+  Single-tool routes use `SingleToolSheet` for the same title, action and detail chrome.
 - Every app-owned sheet goes through the managed modifiers; raw `.sheet` calls fail
   `packages/ios-app/scripts/test-source-policy.sh`.
 - Managed sheets and system pickers dispatch one medium, full-intensity impact through

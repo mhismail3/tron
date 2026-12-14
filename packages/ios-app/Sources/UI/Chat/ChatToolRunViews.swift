@@ -377,23 +377,7 @@ struct LiveToolRunDetails: View {
         )
         Group {
             if run.displayCount == 1, let tool = tools.first {
-                NavigationStack {
-                    ToolDetailSheet(tool: tool)
-                        .tronToolDetailNavigationChrome()
-                        .toolbar {
-                            ToolbarItem(placement: .principal) { ToolDetailNavigationTitle(tool: tool) }
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(action: onDismiss) {
-                                    Image(systemName: "checkmark")
-                                        .font(TronTypography.buttonSM)
-                                        .tronToolbarAction(accent: ToolDetailNavigationTitle.accent(for: tool))
-                                }
-                                .accessibilityLabel("Done")
-                            }
-                        }
-                }
-                .tronTopBlur(.toolDetail)
-                .tronPresentation()
+                SingleToolSheet(tool: tool, onDone: onDismiss)
             } else {
                 ToolRunDetailSheet(run: run, tools: tools, onDisplay: onDisplay)
             }
@@ -428,25 +412,7 @@ struct ReadOnlyToolRunView: View {
             identity: "chat.read-only-tool-run.\(run.id)"
         ) {
             if run.displayCount == 1, let tool = resolvedTools.first {
-                NavigationStack {
-                    ToolDetailSheet(tool: tool)
-                    .tronToolDetailNavigationChrome()
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            ToolDetailNavigationTitle(tool: tool)
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button { showsDetails = false } label: {
-                                Image(systemName: "checkmark")
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: ToolDetailNavigationTitle.accent(for: tool))
-                            }
-                            .accessibilityLabel("Done")
-                        }
-                    }
-                }
-                .tronTopBlur(.toolDetail)
-                .tronPresentation()
+                SingleToolSheet(tool: tool) { showsDetails = false }
             } else {
                 ToolRunDetailSheet(run: run, tools: resolvedTools)
             }
@@ -576,12 +542,7 @@ struct ToolRunDetailSheet: View {
                     TronSheetTitle(title: run.title, accent: run.tone.surfaceColor)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: run.tone.surfaceColor)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: run.tone.surfaceColor) { dismiss() }
                 }
             }
         }
@@ -609,31 +570,33 @@ struct ToolRunDetailSheet: View {
     }
 }
 
+private struct SingleToolSheet: View {
+    let tool: ChatToolPresentation
+    let onDone: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ToolDetailSheet(tool: tool)
+                .tronToolDetailNavigationChrome()
+                .toolbar {
+                    ToolbarItem(placement: .principal) { ToolDetailNavigationTitle(tool: tool) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        TronSheetDoneButton(accent: ToolDetailNavigationTitle.accent(for: tool), action: onDone)
+                    }
+                }
+        }
+        .tronTopBlur(.toolDetail)
+        .tronPresentation()
+    }
+}
+
 private struct ToolRunSelectedDetailSheet: View {
     @Binding var tool: ChatToolPresentation?
     let close: () -> Void
 
     var body: some View {
         if let tool {
-            NavigationStack {
-                ToolDetailSheet(tool: tool)
-                .tronToolDetailNavigationChrome()
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        ToolDetailNavigationTitle(tool: tool)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(action: close) {
-                            Image(systemName: "checkmark")
-                                .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: ToolDetailNavigationTitle.accent(for: tool))
-                        }
-                        .accessibilityLabel("Done")
-                    }
-                }
-            }
-            .tronTopBlur(.toolDetail)
-            .tronPresentation()
+            SingleToolSheet(tool: tool, onDone: close)
         }
     }
 }
@@ -1226,25 +1189,7 @@ private struct ToolDetailSheetHost: ViewModifier {
             identity: { "chat.tool-detail.\($0.id)" }
         ) { _ in
             if let tool {
-                NavigationStack {
-                    ToolDetailSheet(tool: tool)
-                    .tronToolDetailNavigationChrome()
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            ToolDetailNavigationTitle(tool: tool)
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button { route = nil } label: {
-                                Image(systemName: "checkmark")
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: ToolDetailNavigationTitle.accent(for: tool))
-                            }
-                            .accessibilityLabel("Done")
-                        }
-                    }
-                }
-                .tronTopBlur(.toolDetail)
-                .tronPresentation()
+                SingleToolSheet(tool: tool) { route = nil }
             }
         }
     }

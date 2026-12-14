@@ -196,13 +196,14 @@ struct SessionTreeSheet: View {
     var body: some View {
         NavigationStack {
             Group {
+                let rows = supported && store.hasPage ? self.rows : []
                 if supported, store.hasPage, rows.isEmpty, store.error == nil, !store.loading,
                    store.pages.last?.page.older == nil {
                     TronFeedEmptyState(identifier: "session-history-viewport") { caption } placeholder: {
                         TronPlaceholderState(title: "No history yet", detail: "Entries appear as this session runs.", icon: "clock.arrow.circlepath")
                     }
                 } else if supported, store.hasPage {
-                    feed
+                    feed(rows)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
@@ -244,10 +245,7 @@ struct SessionTreeSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: Self.title, accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }.accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
@@ -292,8 +290,7 @@ struct SessionTreeSheet: View {
         .padding(.bottom, 4)
     }
 
-    private var feed: some View {
-        let rows = rows
+    private func feed(_ rows: [HistoryFeedRow]) -> some View {
         let trigger = rows.count > 5 ? rows[rows.count - 5].id : rows.last?.id
         return TronFeedScroll(identifier: "session-history-viewport", ordinals: Dictionary(rows.map { ($0.id, $0.ordinal) }, uniquingKeysWith: { first, _ in first }),
                               first: rows.first?.id, total: store.pages.first?.page.totalEntries) {
@@ -468,7 +465,7 @@ struct HistoryEntryDetailsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "History Entry", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }.accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .task(id: "\(active):\(readable):\(offset):\(revision)") {

@@ -403,10 +403,7 @@ struct LipLabView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button { dismiss() } label: {
-                    Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent)
-                }
-                .accessibilityLabel("Done")
+                TronSheetDoneButton(accent: .tronAccent) { dismiss() }
             }
         }
         .onAppear { model.appear(defaultHost: app.profiles.selected?.host) }

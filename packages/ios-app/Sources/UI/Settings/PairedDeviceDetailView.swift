@@ -96,12 +96,7 @@ struct PairedDeviceDetailView: View {
                 .accessibilityIdentifier("device-rename")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button { dismiss() } label: {
-                    Image(systemName: "checkmark")
-                        .font(TronTypography.buttonSM)
-                        .tronToolbarAction(accent: .tronPurple)
-                }
-                .accessibilityLabel("Done")
+                TronSheetDoneButton(accent: .tronPurple) { dismiss() }
             }
         }
         .tronTextEntrySheet(

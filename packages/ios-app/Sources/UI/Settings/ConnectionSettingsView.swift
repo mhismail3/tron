@@ -620,12 +620,7 @@ struct GatewayConnectionDetailView: View {
                 TronSheetInfoButton(accessibilityLabel: "Server info") { showingServerInfo = true }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button { dismiss() } label: {
-                    Image(systemName: "checkmark")
-                        .font(TronTypography.buttonSM)
-                        .tronToolbarAction()
-                }
-                .accessibilityLabel("Done")
+                TronSheetDoneButton { dismiss() }
             }
         }
         .task(id: "\(detailLoadIdentity):\(presentationActivity.allowsPresentationPublication)") {
@@ -1083,12 +1078,7 @@ struct GatewayServerInfoSheet: View {
             .tronNavigationTitle("Server Info", accent: .tronCyan)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronCyan)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronCyan) { dismiss() }
                 }
             }
         }

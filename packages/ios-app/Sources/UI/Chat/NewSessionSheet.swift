@@ -197,12 +197,7 @@ struct NewSessionSheet: View {
                     .tronNavigationTitle("Select Server", accent: .tronAccent)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { showServers = false } label: {
-                                Image(systemName: "checkmark")
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: .tronAccent)
-                            }
-                            .accessibilityLabel("Done")
+                            TronSheetDoneButton(accent: .tronAccent) { showServers = false }
                         }
                     }
                 }
@@ -219,12 +214,7 @@ struct NewSessionSheet: View {
                         .toolbar {
                             ToolbarItem(placement: .principal) { TronSheetTitle(title: "Model", accent: .tronAccent) }
                             ToolbarItem(placement: .confirmationAction) {
-                                Button { showModels = false } label: {
-                                    Image(systemName: "checkmark")
-                                        .font(TronTypography.buttonSM)
-                                        .tronToolbarAction(accent: .tronAccent)
-                                }
-                                .accessibilityLabel("Done")
+                                TronSheetDoneButton(accent: .tronAccent) { showModels = false }
                             }
                         }
                 }

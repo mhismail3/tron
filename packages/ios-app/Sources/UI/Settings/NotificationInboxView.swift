@@ -118,12 +118,7 @@ struct NotificationInboxView: View {
         }
         ToolbarItem(placement: .principal) { TronSheetTitle(title: "Notifications") }
         ToolbarItem(placement: .confirmationAction) {
-            Button { dismiss() } label: {
-                Image(systemName: "checkmark")
-                    .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronAccent)
-            }
-            .accessibilityLabel("Done")
+            TronSheetDoneButton(accent: .tronAccent) { dismiss() }
         }
     }
 
@@ -303,12 +298,7 @@ private struct NotificationInboxHistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Notification History") }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
         }
@@ -448,12 +438,7 @@ private struct NotificationInboxDetailView: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Notification") }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
         }

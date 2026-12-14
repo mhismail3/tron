@@ -35,12 +35,7 @@ struct ComposerResourceInfoSheet: View {
             .tronNavigationTitle("Resource Info", accent: accent)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent) { dismiss() }
                 }
             }
             .tint(accent)

@@ -100,8 +100,7 @@ struct DecisionDetailsSheet: View {
             .tronNavigationTitle("Details")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction() }
-                        .accessibilityLabel("Done")
+                    TronSheetDoneButton { dismiss() }
                         .accessibilityIdentifier("decision-details-done")
                 }
             }

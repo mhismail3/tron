@@ -44,15 +44,11 @@ private struct TronContentFitSheetModifier: ViewModifier {
     }
 
     private var nativeTarget: TronSheetTarget {
-        let window = TronSheetWindowMetrics.current
         guard !TronSheetStage.isEnabled, let content = settledContent else { return .large }
+        let window = TronSheetWindowMetrics.current
         let keyboard = TronSheetKeyboard.shared.screenFrame.map(TronSheetWindowMetrics.keyboardLift) ?? 0
         let height = (content - window.bottomInset + keyboard).rounded(.up)
         return height < window.maximumDetent ? .fit(height) : .large
-    }
-
-    private var fits: Bool {
-        TronSheetStage.isEnabled ? fitHeight != nil : nativeTarget != .large
     }
 
     private func update(_ change: () -> Void) {
@@ -62,8 +58,10 @@ private struct TronContentFitSheetModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let nativeTarget = nativeTarget
+        let fitHeight = fitHeight
         content
-            .environment(\.tronSheetFitsContent, !loading && fits)
+            .environment(\.tronSheetFitsContent, !loading && (fitHeight != nil || nativeTarget != .large))
             .environment(\.tronSheetMeasuresContent, true)
             .onPreferenceChange(TronSheetFitKey.self) { next in
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }

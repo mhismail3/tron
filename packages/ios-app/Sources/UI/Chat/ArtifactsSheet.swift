@@ -71,7 +71,7 @@ struct ArtifactsListing: Decodable {
 
 @MainActor enum ArtifactsPresentation {
     struct Item: Identifiable {
-        enum Kind { case header(String, Int), tool(ArtifactEntry), report(ArtifactEntry) }
+        enum Kind { case header(day: String?, count: Int), tool(ArtifactEntry), report(ArtifactEntry) }
         let id: String
         let kind: Kind
         let position: Int
@@ -79,18 +79,16 @@ struct ArtifactsListing: Decodable {
 
     enum Section: String, CaseIterable { case apps = "Apps", tools = "Tools", reports = "Reports" }
 
-    static func matches(_ title: String, _ query: String) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return needle.isEmpty || title.localizedCaseInsensitiveContains(needle)
-    }
-
     static func items(tools: [ArtifactEntry], reports: [ArtifactEntry], section: Section?, query: String) -> [Item] {
-        let tools = section == nil || section == .tools ? tools.filter { matches($0.title, query) } : []
-        let reports = section == nil || section == .reports ? reports.filter { matches($0.title, query) } : []
+        func filtered(_ entries: [ArtifactEntry]) -> [ArtifactEntry] {
+            query.isEmpty ? entries : entries.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        }
+        let tools = section == nil || section == .tools ? filtered(tools) : []
+        let reports = section == nil || section == .reports ? filtered(reports) : []
         var items: [Item] = []
         var position = 0
         if !tools.isEmpty {
-            items.append(Item(id: "header-tools", kind: .header("Tools", tools.count), position: 1))
+            items.append(Item(id: "header-tools", kind: .header(day: nil, count: tools.count), position: 1))
             for tool in tools { position += 1; items.append(Item(id: tool.id, kind: .tool(tool), position: position)) }
         }
         var days: [(String, [ArtifactEntry])] = []
@@ -99,7 +97,7 @@ struct ArtifactsListing: Decodable {
             if days.last?.0 == day { days[days.count - 1].1.append(report) } else { days.append((day, [report])) }
         }
         for (day, group) in days {
-            items.append(Item(id: "header-day-\(day)", kind: .header(dayTitle(day), group.count), position: position + 1))
+            items.append(Item(id: "header-day-\(day)", kind: .header(day: day, count: group.count), position: position + 1))
             for report in group { position += 1; items.append(Item(id: report.id, kind: .report(report), position: position)) }
         }
         return items
@@ -169,12 +167,7 @@ struct ArtifactsSheet: View {
     private var identity: ReadIdentity { ReadIdentity(knowledge: model.knowledgePresentationIdentity) }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     private var listing: ArtifactsListing? { store.pages.first?.page }
-    private var items: [ArtifactsPresentation.Item] {
-        listing.map { ArtifactsPresentation.items(tools: $0.tools, reports: $0.reports, section: section, query: query) } ?? []
-    }
-    private var apps: [ArtifactsPresentation.App] {
-        section == nil || section == .apps ? ArtifactsPresentation.apps.filter { ArtifactsPresentation.matches($0.title, query) } : []
-    }
+    private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isEmpty: Bool {
         guard let listing else { return false }
         return listing.tools.isEmpty && listing.reports.isEmpty && store.error == nil && !store.loading
@@ -188,17 +181,17 @@ struct ArtifactsSheet: View {
         NavigationStack {
             Group {
                 if isEmpty {
-                    TronFeedEmptyState(identifier: "artifacts-viewport") { caption } placeholder: {
+                    TronFeedEmptyState(identifier: "artifacts-viewport") { caption() } placeholder: {
                         TronPlaceholderState(title: "No artifacts yet", detail: "Tools and reports Tron makes for you appear here.", icon: "doc.richtext")
                             .accessibilityIdentifier("artifacts-empty")
                     }
-                } else if listing != nil {
-                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading,
-                                         actions: filterMenu)
+                } else if let listing {
+                    feed(listing).tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts",
+                                                  placement: .topBarLeading, actions: filterMenu)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                            caption
+                            caption()
                             if let error = store.error {
                                 TronSettingsNotice(message: "Artifacts could not be loaded. \(error)", retry: retry)
                                     .accessibilityIdentifier("artifacts-error")
@@ -219,9 +212,7 @@ struct ArtifactsSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Artifacts", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent)
-                    }.accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                 }
             }
             .task(id: LoadKey(identity: identity, active: active)) {
@@ -260,16 +251,20 @@ struct ArtifactsSheet: View {
         .accessibilityIdentifier("artifacts-placeholder")
     }
 
-    private var feed: some View {
-        TronFeed(items: items, identifier: "artifacts-viewport", ordinal: \.position,
-                 total: items.filter { if case .header = $0.kind { return false }; return true }.count, tail: tail,
-                 loadMore: {}, retry: retry) {
-            caption
+    private func feed(_ listing: ArtifactsListing) -> some View {
+        let items = ArtifactsPresentation.items(tools: listing.tools, reports: listing.reports, section: section, query: searchTerm)
+        return TronFeed(items: items, identifier: "artifacts-viewport", ordinal: \.position,
+                        total: items.last?.position ?? 0, tail: tail, loadMore: {}, retry: retry) {
+            caption(hasItems: !items.isEmpty)
         } row: { row($0) }
     }
 
-    private var caption: some View {
-        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+    private func caption(hasItems: Bool = false) -> some View {
+        let query = searchTerm
+        let apps = section == nil || section == .apps ? ArtifactsPresentation.apps.filter {
+            query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
+        } : []
+        return VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             TronSettingsCaption("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
                 .containerValue(\.tronSettingsSection, false)
             if !apps.isEmpty {
@@ -280,7 +275,7 @@ struct ArtifactsSheet: View {
                 }
                 Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
             }
-            if !isEmpty, items.isEmpty, apps.isEmpty {
+            if !isEmpty, !hasItems, apps.isEmpty {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
             }
         }
@@ -288,8 +283,8 @@ struct ArtifactsSheet: View {
 
     @ViewBuilder private func row(_ item: ArtifactsPresentation.Item) -> some View {
         switch item.kind {
-        case .header(let title, let count):
-            TronListSectionHeader(title: title, count: count)
+        case .header(let day, let count):
+            TronListSectionHeader(title: day.map(ArtifactsPresentation.dayTitle) ?? "Tools", count: count)
                 .padding(.top, item.position > 1 ? TronListMetrics.sectionGap - TronListMetrics.feedGap : 0)
                 .accessibilityIdentifier("artifacts-\(item.id)")
         case .tool(let entry): card(entry, ArtifactsPresentation.toolRow(entry))

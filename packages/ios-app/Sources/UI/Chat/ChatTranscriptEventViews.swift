@@ -183,12 +183,7 @@ struct ChatNotificationDetailSheet: View {
                     TronSheetTitle(title: presentation.title, accent: presentation.tone.surfaceColor)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: presentation.tone.surfaceColor)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: presentation.tone.surfaceColor) { dismiss() }
                 }
             }
         }

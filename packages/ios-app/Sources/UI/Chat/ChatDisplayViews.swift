@@ -1356,12 +1356,7 @@ struct DisplaySheet: View {
                             TronSheetTitle(title: route.display.title, accent: .tronAccent)
                         }
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { dismiss() } label: {
-                                Image(systemName: "checkmark")
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: .tronAccent)
-                            }
-                            .accessibilityLabel("Done")
+                            TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                         }
                     }
             }

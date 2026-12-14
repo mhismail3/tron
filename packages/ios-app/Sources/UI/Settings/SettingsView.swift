@@ -145,12 +145,7 @@ struct TronProgressiveSheetLink<Label: View, Destination: View>: View {
                     themed(destination()
                         .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { isPresented = false } label: {
-                                Image(systemName: "checkmark")
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction()
-                            }
-                            .accessibilityLabel("Done")
+                            TronSheetDoneButton { isPresented = false }
                         }
                     })
                 }

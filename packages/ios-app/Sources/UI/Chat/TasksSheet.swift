@@ -36,16 +36,10 @@ struct TasksSheet: View {
     private var homeStatus: HomeStatus? { if case .tasks(_, let status) = store.pages.first?.page { status } else { nil } }
     private var next: HomeSheetReadQuery? { pages.last?.nextCursor.map { .tasks(owner, $0, filter: filter) } }
 
-    private struct Row: Identifiable { let row: HomeTaskSummary; let position: Int; var id: String { row.id } }
-    private var rows: [Row] {
-        var seen = Set<String>()
-        return pages.flatMap(\.items).filter { seen.insert($0.id).inserted }.enumerated().map { Row(row: $1, position: $0 + 1) }
-    }
-
-    private var tail: TronFeedTail {
+    private func tail(first: HomeTaskSummary?) -> TronFeedTail {
         if let error = store.error { return .failed(error) }
         if store.loading, !polling { return .loading }
-        guard store.hasPage, next == nil, let first = rows.last?.row else { return .idle }
+        guard store.hasPage, next == nil, let first else { return .idle }
         return .end("First task · \(TronListTime.short(milliseconds: first.createdAt))")
     }
 
@@ -54,15 +48,16 @@ struct TasksSheet: View {
     var body: some View {
         NavigationStack {
             Group {
+                let rows = TronFeedRow.unique(pages.lazy.flatMap(\.items))
                 if store.hasPage, store.error == nil, !store.loading || polling, next == nil, rows.isEmpty {
-                    TronFeedEmptyState(identifier: "\(owner.idPrefix)-tasks-viewport") { EmptyView() } placeholder: { placeholders }
+                    TronFeedEmptyState(identifier: "\(owner.idPrefix)-tasks-viewport") { EmptyView() } placeholder: { placeholders(empty: true) }
                 } else if store.hasPage {
                     TronFeed(items: rows, identifier: "\(owner.idPrefix)-tasks-viewport", ordinal: \.position, total: rows.count, totalIsExact: next == nil,
-                             tail: tail, loadMore: loadMore, retry: retry) {
-                        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) { captions; placeholders }.padding(.bottom, 4)
-                    } row: { item in
-                        TronListCard(HomeTaskPresentation.rowContent(item.row), identifier: "\(owner.idPrefix)-task-\(item.row.taskId)") {
-                            guard canAct else { return }; selected = item.row
+                             tail: tail(first: rows.last?.item), loadMore: loadMore, retry: retry) {
+                        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) { captions; placeholders(empty: rows.isEmpty) }.padding(.bottom, 4)
+                    } row: { row in
+                        TronListCard(HomeTaskPresentation.rowContent(row.item), identifier: "\(owner.idPrefix)-task-\(row.item.taskId)") {
+                            guard canAct else { return }; selected = row.item
                         }
                     }
                 } else {
@@ -88,9 +83,7 @@ struct TasksSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Tasks", accent: accent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
-                    }.accessibilityLabel("Done").accessibilityIdentifier("\(owner.idPrefix)-sheet-done-tasks")
+                    TronSheetDoneButton(accent: accent) { dismiss() }.accessibilityIdentifier("\(owner.idPrefix)-sheet-done-tasks")
                 }
             }
             .task(id: LoadKey(identity: identity, active: active)) {
@@ -129,11 +122,11 @@ struct TasksSheet: View {
             .containerValue(\.tronSettingsSection, false)
     }
 
-    @ViewBuilder private var placeholders: some View {
+    @ViewBuilder private func placeholders(empty: Bool) -> some View {
         if let status = homeStatus, !status.admitsTaskReads {
             TronPlaceholderState(title: "Task recovery needed", detail: status.taskRecovery.refusalReason ?? status.reason ?? "Task recovery is unavailable on this Gateway.", icon: "exclamationmark.triangle")
         }
-        if rows.isEmpty, homeStatus?.admitsTaskReads != false {
+        if empty, homeStatus?.admitsTaskReads != false {
             if case .session = owner, filter == .all {
                 TronPlaceholderState(title: "No child tasks", detail: "Workers this session starts appear here.", icon: "checklist")
             } else {
@@ -217,10 +210,7 @@ struct TaskSheet: View {
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Tasks", accent: accent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
+                    TronSheetDoneButton(accent: accent) { dismiss() }
                     .accessibilityIdentifier("\(owner.idPrefix)-sheet-done-task")
                 }
             }

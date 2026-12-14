@@ -487,6 +487,21 @@ struct TronFeedStack<Content: View>: View {
     }
 }
 
+struct TronFeedRow<Item: Identifiable>: Identifiable {
+    let item: Item
+    let position: Int
+    var id: Item.ID { item.id }
+
+    static func unique(_ items: some Sequence<Item>) -> [Self] {
+        var seen = Set<Item.ID>()
+        var rows: [Self] = []
+        for item in items where seen.insert(item.id).inserted {
+            rows.append(Self(item: item, position: rows.count + 1))
+        }
+        return rows
+    }
+}
+
 struct TronFeed<Item: Identifiable, Header: View, Row: View>: View where Item.ID: Hashable & Sendable {
     let items: [Item]
     let identifier: String
@@ -526,10 +541,15 @@ struct TronFeedScroll<ID: Hashable & Sendable, Content: View>: View {
     @Environment(\.tronSheetFitsContent) private var fits
     @ScaledMetric(relativeTo: .caption) private var chipRoom = TronFeedPositionChip.height
 
+    private var measureAllRows: Bool {
+        guard fits, TronSheetStage.isEnabled else { return fits }
+        return CGFloat(ordinals.count - 1) * TronListMetrics.feedGap < TronSheetStage.maximumHeight
+    }
+
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                TronFeedStack(eager: fits) { content() }
+                TronFeedStack(eager: measureAllRows) { content() }
                     .tronSheetContentInsets(top: 4)
             }
             .safeAreaPadding(.bottom, fits ? 0 : chipRoom)
