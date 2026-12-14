@@ -60,7 +60,7 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
   reason to retry.
 - A change to an iOS screen instead shares one signed build (`scripts/tron-ios-device share`), posts
   one `device-test` decision (pattern `phone-test-and-merge`, key `phone-test-and-merge:<branch>`,
-  before/after screenshots) and merges on his answer.
+  before/after screenshots) with proceeding: true after it merges; he reverts by answering.
 
 ## Work tracking
 
