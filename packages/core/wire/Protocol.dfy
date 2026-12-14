@@ -1633,7 +1633,7 @@ module Protocol {
   // @wire enum
   datatype HomeProfileListItemStatus = active | superseded | retired
 
-  /// One learned-profile item as `home.profileList` answers it: the Knowledge note's
+  /// One learned-profile item as `home.profileList` answers it: the Profile note's
   /// identity, its kind label, its one-line text and whether the maintainer confirmed it.
   /// `status` is derived the way Home's instructions derive it: only `active` applies.
   // @wire

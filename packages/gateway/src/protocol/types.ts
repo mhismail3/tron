@@ -2485,7 +2485,7 @@ const HomeProfileListItemStatusValues: ReadonlyArray<unknown> = ["active", "supe
 export function decodeHomeProfileListItemStatus(v: unknown, p = "$"): HomeProfileListItemStatus { if (!HomeProfileListItemStatusValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeProfileListItemStatus; }
 export function encodeHomeProfileListItemStatus(v: HomeProfileListItemStatus): string { return JSON.stringify(v); }
 /**
- * One learned-profile item as `home.profileList` answers it: the Knowledge note's
+ * One learned-profile item as `home.profileList` answers it: the Profile note's
  * identity, its kind label, its one-line text and whether the maintainer confirmed it.
  * `status` is derived the way Home's instructions derive it: only `active` applies.
  */
