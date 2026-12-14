@@ -39,7 +39,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
 - **Dashboard.** Rows are profile-qualified and only user sessions (subagent backing sessions
   stay hidden). Active rows first, held by `activeSince`; settled rows by `updatedAt`. The
   dashboard shows usage, Decisions, the selected server's Pinned artifacts (hidden when none; a row opens the artifact
-  viewer, a trailing swipe unpins it), Home's In Progress and Recently Completed workers, then Other Sessions;
+  viewer, a trailing swipe unpins it, its View All opens the Artifacts sheet), Home's In Progress and Recently Completed workers, then Other Sessions;
   each capped section's View All opens its full list in a sheet. Recently Completed's sheet groups
   its rows under Today, Yesterday, Previous 7 Days, Previous 30 Days, then one header per month
   (`TronDateSections.recency`). A session row keeps one `TimelineView` whose relative-time clock pauses

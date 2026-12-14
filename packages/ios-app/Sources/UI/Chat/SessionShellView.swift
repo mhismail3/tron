@@ -562,7 +562,13 @@ struct SessionShellView: View {
                 Section {
                     ForEach(pinned) { pinnedArtifactRow($0, profileID: profileID) }
                 } header: {
-                    dashboardSectionHeader("Pinned Artifacts")
+                    dashboardSectionHeader("Pinned Artifacts", viewAll: TronSectionHeaderAction(
+                        title: "View All",
+                        accessibilityLabel: "View all artifacts",
+                        hint: "Opens the Artifacts sheet",
+                        identifier: "home-pinned-artifacts-view-all",
+                        action: { showingArtifacts = true }
+                    ))
                 }
             }
             homeSections(filtered)
