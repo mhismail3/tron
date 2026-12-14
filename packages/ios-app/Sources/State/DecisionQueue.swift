@@ -32,7 +32,7 @@ final class DecisionQueue {
         let leaving = self.leaving
         let open = page.items.enumerated()
             .filter { item in !leaving.contains { $0.id == item.element.id } }
-            .sorted { (order[$0.element.id] ?? Int.max, $0.offset) < (order[$1.element.id] ?? Int.max, $1.offset) }
+            .sorted { (order[$0.element.id] ?? -1, -$0.offset) < (order[$1.element.id] ?? -1, -$1.offset) }
             .map { DecisionStackCard(decision: $0.element) }
         cards = open + leaving
     }
