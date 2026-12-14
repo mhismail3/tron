@@ -1,5 +1,5 @@
 import type { ModelRuntime } from "../../kernel/pi/coding-agent.js";
-import { clampThinkingLevel, getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "../../kernel/pi/ai.js";
+import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel } from "../../kernel/pi/ai.js";
 import { GatewayError } from "../../errors.js";
 import { sampleHostMemory, type HostMemory } from "../../foundation/host-memory.js";
 import { isVirtualModel } from "../../providers/virtual-model.js";
@@ -69,7 +69,7 @@ export interface HomeWorkerChoicePort {
   homeRuntime(sessionId: string): Promise<Pick<SessionSnapshot, "model" | "thinkingLevel">>;
   modelQueues(): Promise<{ worker: string[]; subagent: string[] }>;
   availability(role: "worker" | "subagent", signal: AbortSignal | undefined, queue: string[]): ReturnType<ModelQueueOwner["availability"]> | undefined;
-  model(provider: string, id: string): Model<Api> | undefined;
+  runtime: WorkerModelCatalog | undefined;
 }
 
 export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchTask">, ports: HomeWorkerChoicePort,
@@ -83,40 +83,42 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
   const profileThinking = resolution?.keys.find(key => key.key === "model.thinking[role=worker]")?.value as
     string | { sameAs: "home" } | undefined;
   const modelQueues = await ports.modelQueues();
-  const workerQueue = request.model === undefined ? await ports.availability("worker", signal, modelQueues.worker) : undefined;
+  const fixed = request.model ?? (modelQueues.worker.length ? undefined : home.model);
+  const candidates = fixed ? [`${fixed.provider}/${fixed.id}`] : modelQueues.worker;
+  const states = (await ports.availability("worker", signal, candidates))?.models;
+  if (!states?.length) throw new GatewayError("unsupported", "Cannot check worker model availability");
+  const first = states.find(entry => entry.available);
+  if (!first) {
+    if (fixed) await admitTaskWorkerChoice(ports.runtime, { model: fixed });
+    throw new ModelQueueExhausted("worker", states);
+  }
+  const queued = fixed ? undefined : states;
   const subagentQueue = await ports.availability("subagent", signal, modelQueues.subagent);
-  const queued = workerQueue && workerQueue.models.length > 0 ? workerQueue.models : undefined;
-  const first = queued?.find(entry => entry.available);
-  if (queued && !first) throw new ModelQueueExhausted("worker", queued);
-  const candidateModel = request.model ?? (first ? splitModelRef(first.model) : home.model);
+  const candidateModel = fixed ?? splitModelRef(first.model)!;
   const candidateThinking = request.thinking ?? (typeof profileThinking === "string" ? profileThinking : home.thinkingLevel);
   const choice: TaskWorkerChoice = {
-    ...(candidateModel ? { model: candidateModel } : {}),
-    ...(candidateThinking && candidateModel ? { thinking: candidateThinking as NonNullable<TaskWorkerChoice["thinking"]> } : {}),
+    model: candidateModel,
+    ...(candidateThinking ? { thinking: candidateThinking as NonNullable<TaskWorkerChoice["thinking"]> } : {}),
   };
   let clampNote: string | undefined;
-  if (choice.model) {
-    const model = ports.model(choice.model.provider, choice.model.id);
-    const supported = model ? getSupportedThinkingLevels(model) : [];
-    if (choice.thinking && model && supported.length) {
-      const requested = choice.thinking;
-      choice.thinking = clampThinkingLevel(model, requested);
-      if (choice.thinking !== requested) clampNote = `${requested} clamped to ${choice.thinking}`;
-    }
+  const model = ports.runtime?.getModel(candidateModel.provider, candidateModel.id);
+  if (choice.thinking && model && getSupportedThinkingLevels(model).length) {
+    const requested = choice.thinking;
+    choice.thinking = clampThinkingLevel(model, requested);
+    if (choice.thinking !== requested) clampNote = `${requested} clamped to ${choice.thinking}`;
   }
   const skipped = (models: readonly QueueModelState[]) => models.filter(entry => !entry.available)
     .map(entry => `${entry.model} skipped: ${entry.reason ?? "unavailable"}`);
-  const modelText = choice.model ? `${choice.model.provider}/${choice.model.id}` : "Gateway default";
   const thinkingText = choice.thinking ?? "Gateway default";
   const explicitReason = request.model || request.thinking ? request.reason!.trim() : undefined;
   const modelSource = request.model ? `explicit: ${explicitReason}`
-    : queued ? ["worker queue", ...skipped(queued.slice(0, queued.indexOf(first!)))].join("; ") : "same as Home";
+    : queued ? ["worker queue", ...skipped(queued.slice(0, queued.indexOf(first)))].join("; ") : "same as Home";
   const thinkingSource = request.thinking ? `explicit: ${explicitReason}`
     : typeof profileThinking === "string" ? "Home profile" : "same as Home";
   const choiceNotes = [clampNote].filter(Boolean).join("; ");
   const subagentModels = subagentQueue?.models.length ? subagentQueue.models : undefined;
   const { model: _model, thinking: _thinking, ...input } = request;
-  const worker = { model: modelText, thinking: thinkingText, modelSource, thinkingSource, ...(choiceNotes ? { note: choiceNotes } : {}),
+  const worker = { model: first.model, thinking: thinkingText, modelSource, thinkingSource, ...(choiceNotes ? { note: choiceNotes } : {}),
     ...(queued ? { queue: queued } : {}) };
   const handle = await owner.dispatchTask(sessionId, { ...input, ...choice, modelQueues, intent: request.intent,
     provenance: {
