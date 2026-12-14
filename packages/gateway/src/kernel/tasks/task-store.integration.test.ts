@@ -652,6 +652,12 @@ describe("TaskStore operation cost", () => {
     await expect(collectRecords(f.store)).rejects.toMatchObject({ code: "unsafe-state" });
     await chmod(path, 0o600);
     expect(await revisions()).toEqual([3, 3, 3]);
+    const saved = join(f.root, "saved-task.json");
+    await rename(path, saved); await symlink(saved, path);
+    await expect(f.store.read("task-1")).rejects.toMatchObject({ code: "unsafe-state" });
+    await rm(path);
+    expect(await f.store.read("task-1")).toBeUndefined();
+    expect(await collectRecords(f.store)).toEqual([]);
   });
 
   it("reads authorization once per full scan, not once per record", async () => {
