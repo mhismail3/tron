@@ -16,6 +16,11 @@ extension WizardState {
 
         installStages[.validateHelper] = .running
         await paceInstallStage()
+        guard await setup.probeCommandLineTools() else {
+            installOutcome = .helperValidationFailed(CommandLineToolsProbe.missingMessage)
+            installStages[.validateHelper] = .failed(CommandLineToolsProbe.missingMessage)
+            return
+        }
         if let helperProblem = await setup.validateBundledHelper() {
             installOutcome = .helperValidationFailed(helperProblem)
             installStages[.validateHelper] = .failed(helperProblem)

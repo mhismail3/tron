@@ -24,7 +24,7 @@ struct WizardView: View {
             case .welcome:
                 WelcomeStep()
             case .tailscale:
-                TailscaleStep(state: state)
+                BeforeYouInstallStep(state: state)
             case .install:
                 InstallStep(state: state)
             case .permissions:
@@ -241,22 +241,13 @@ struct WizardShell<Content: View>: View {
             .keyboardShortcut(.defaultAction)
         case .tailscale:
             Button {
-                if state.tailscaleStatus?.isReady == true {
-                    state.advance()
-                } else {
-                    Task { @MainActor in
-                        let status = await setup.probeTailscale()
-                        state.tailscaleStatus = status
-                        if status.isReady {
-                            state.advance()
-                        }
-                    }
-                }
+                state.advance()
             } label: {
-                Text(state.tailscaleStatus?.isReady == true ? "Continue" : "I have Tailscale")
+                Text("Continue")
             }
             .buttonStyle(.wizardPrimary)
             .keyboardShortcut(.defaultAction)
+            .disabled(!state.prerequisitesReady)
         case .permissions:
             Button {
                 Task { @MainActor in

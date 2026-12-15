@@ -218,6 +218,49 @@ struct SubprocessTests {
         #expect(status == .signedIn(address: "100.64.0.9"))
     }
 
+    @Test("Tailscale reports missing and signed-out installs distinctly")
+    func tailscaleMissingAndSignedOut() async throws {
+        let root = TestTempDir.make()
+        defer { TestTempDir.cleanup(root) }
+        let signedOut = try script(in: root, "signed-out", "printf '%s' '{\"BackendState\":\"NeedsLogin\"}'")
+        let run: (URL) async -> ProcessResult = { url in await self.observe(executable: url, arguments: []) }
+        #expect(await TailscaleProbe.probe(tailscaleAppExists: { _ in false }, cliPaths: [root.appendingPathComponent("absent")], runProcess: run) == .notInstalled)
+        #expect(await TailscaleProbe.probe(tailscaleAppExists: { _ in false }, cliPaths: [signedOut], runProcess: run) == .installedNotSignedIn)
+        #expect(await TailscaleProbe.probe(tailscaleAppExists: { _ in true }, cliPaths: [], runProcess: run) == .installedNotSignedIn)
+    }
+
+    @Test("Command Line Tools need both xcode-select and a working git")
+    func commandLineToolsStates() async throws {
+        let root = TestTempDir.make()
+        defer { TestTempDir.cleanup(root) }
+        let present = try script(in: root, "present", "exit 0")
+        let absent = try script(in: root, "absent", "exit 2")
+        #expect(await CommandLineToolsProbe.isInstalled(xcodeSelect: absent, environment: ["TRON_GIT_PATH": present.path]) == false)
+        #expect(await CommandLineToolsProbe.isInstalled(xcodeSelect: present, environment: ["TRON_GIT_PATH": absent.path]) == false)
+        #expect(await CommandLineToolsProbe.isInstalled(xcodeSelect: present, environment: ["TRON_GIT_PATH": present.path]))
+    }
+
+    @Test("a failing git stub stops the wizard before it registers the Login Item")
+    @MainActor
+    func failingGitRefusesInstall() async throws {
+        let root = TestTempDir.make()
+        defer { TestTempDir.cleanup(root) }
+        let failingGit = try script(in: root, "git", "exit 1")
+        var setup = EnvironmentSetup.debug
+        setup.probeCommandLineTools = { await CommandLineToolsProbe.isInstalled(environment: ["TRON_GIT_PATH": failingGit.path]) }
+        let state = WizardState(stateURL: root.appendingPathComponent("wizard-state.json"), initialStep: .install)
+        await state.requestInstall(using: setup).value
+        #expect(state.installOutcome == .helperValidationFailed(CommandLineToolsProbe.missingMessage))
+        #expect(state.installStages[.registerAgent] == .pending)
+    }
+
+    private func script(in root: URL, _ name: String, _ body: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try ("#!/bin/sh\n" + body + "\n").write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+        return url
+    }
+
     @Test("cancelled Tailscale probe retires its real helper and stops candidate fallback")
     func tailscaleCancellation() async throws {
         let fixture = try SubprocessFixture()

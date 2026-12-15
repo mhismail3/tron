@@ -38,6 +38,8 @@ struct EnvironmentSetup: Sendable {
 
     var probeTailscale: @Sendable () async -> TailscaleStatus
 
+    var probeCommandLineTools: @Sendable () async -> Bool = { await CommandLineToolsProbe.isInstalled() }
+
     var probePermissions: @Sendable () async -> [Permission: PermissionStatus]
 
     var nativeHostServiceState: @Sendable () async -> NativeHostServiceState = { .unavailable }

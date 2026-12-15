@@ -22,6 +22,8 @@ final class WizardState {
     var slideDirection: WizardSlideDirection = .forward
 
     var tailscaleStatus: TailscaleStatus?
+    var commandLineToolsReady: Bool?
+    var prerequisitesReady: Bool { tailscaleStatus?.isReady == true && commandLineToolsReady == true }
     var permissionStatuses: [Permission: PermissionStatus] = [:]
     var permissionsServerRestarted = false
     var permissionsRestartInProgress = false
