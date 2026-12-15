@@ -177,6 +177,7 @@ struct ChatAnnotationSheet: View {
                     .modifier(TronSheetLastSurfaceClearance(radius: 0))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .tronSheetEndsWithText()
                 .tronSheetContentInsets()
             }
             .scrollDismissesKeyboard(.interactively)
