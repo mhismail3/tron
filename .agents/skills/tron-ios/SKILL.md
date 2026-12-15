@@ -16,7 +16,7 @@ distributed Beta product.
 | Physical development device | Tron Device | LocalDevice | optimized development, production-sandbox, `com.tron.mobile` |
 | Performance measurement | Tron Device Performance | DevicePerformance | `TronMobileProfiling`, production-sandbox, never a validation gate |
 | Scenario profiling (agents) | `scripts/tron-profile ios` (Tron Device Performance) | DevicePerformance | optimized hosted test on the owned test simulator, shared lease |
-| Manual release archive | Tron Release | Release | production; archive/analyze/profile only |
+| TestFlight upload | Tron Release | Release | production; [TestFlight upload](#testflight-upload) only |
 | UI validation (the only `tron-ios-test` product) | Tron UI Validation | Test (run and test actions) | `HOSTED_TEST` app, `TronMobileUITests` |
 
 `LocalDevice` is the optimized normal-use configuration: Swift `-O` whole-module
@@ -119,11 +119,10 @@ Generate Xcode with `scripts/tron ios generate`; it resolves the pinned
 repository-managed XcodeGen. If the tool is absent, install it with
 `scripts/install-ci-tools.sh xcodegen`.
 Use `scripts/validate-ios-artifact.py` on signed products and
-`packages/ios-app/scripts/verify-archive-privacy.sh` for the App Store `.ipa`
-exported from a manually-created archive. Never install Release or DevicePerformance through the ordinary helper.
-Do not archive, upload, deploy, or erase app/Keychain data on a device or the
-Development simulator (lane erases belong to the tooling); the one exception
-is publishing a user-requested development `share` to this Mac's tailnet-only
+`packages/ios-app/scripts/verify-archive-privacy.sh` for the exported App Store `.ipa`.
+Never install Release or DevicePerformance through the ordinary helper. Do not
+erase app/Keychain data on a device or the Development simulator (lane erases
+belong to the tooling); the one exception is publishing a user-requested development `share` to this Mac's tailnet-only
 share host above.
 
 To measure an iOS change, agents run `scripts/tron-profile ios --self-test`,
@@ -141,6 +140,17 @@ profiled app binary. This is user-owned profiling: agents may generate and
 validate source/build artifacts but must not install the app or mutate Gateway
 state. Performance Trace/processor tracing is optional hardware-assisted
 follow-up, not default telemetry; device/OS support and trace size are limits.
+
+## TestFlight upload
+
+Agents upload with the global `ios-distribute` skill's `testflight.py` (its TESTFLIGHT.md), which
+signs the app and its extensions manually with the team Distribution identity. If TestFlight already
+has `TRON_APPLE_BUILD`, land `scripts/tron version bump beta` through the gate first. The archive is
+heavy work: read `host-resources` and check in `heavy: start`/`done`. Run its stages from a clean
+worktree of your own at the gated release commit after `scripts/tron ios generate`, with
+`--container packages/ios-app/TronMobile.xcodeproj --scheme "Tron Release" --bundle-id com.tron.mobile
+--build-setting TRON_DISTRIBUTION=public --ipa-check packages/ios-app/scripts/verify-archive-privacy.sh`.
+Beta App Review, the external group and App Store review or release need the maintainer's approval.
 
 ## Simulator lifecycle
 
@@ -220,5 +230,4 @@ reclaim simulators yourself.
   MobileBuildMCP, AXe or any similar MCP/CLI. They bypass the lanes and
   host admission; use the commands above.
 - Never install a production Release artifact through the ordinary device
-  helper or automate signing, archive delivery, upload, or deployment. The
-  user-requested development `share` is not a release path.
+  helper. The user-requested development `share` is not a release path.
