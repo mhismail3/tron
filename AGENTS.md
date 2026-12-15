@@ -11,8 +11,9 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
    `~/.tron-dev`): read `status` first; never replace another worktree's candidate. Only the
    maintainer runs `scripts/tron dev handoff`, Gateway update/rollback/promotion/restart or their
    RPCs, or touches `/Applications/Tron.app`, `com.tron.server`, `~/.tron`, a Mac reinstall,
-   production or a device release; agents prepare, validate and report the exact action. Never run or
-   add automated production deployment; never delete `~/.tron` or reset credentials.
+   production or a device Release install; agents prepare, validate and report the exact action.
+   Agents archive and upload TestFlight builds by the tron-ios skill. Never run or add automated
+   Gateway or Mac production deployment; never delete `~/.tron` or reset credentials.
 2. To stop agent work use its owner's soft interrupt or stop; if unavailable, settle the exact child
    Home owns, keeping its worktree (SIGSTOP is refused by the agent guard).
 3. Secrets stay in owned stores: provider credentials in the Mac runtime store, device tokens in

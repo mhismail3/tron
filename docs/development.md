@@ -222,9 +222,8 @@ shared or other-writable one such as `/tmp`.
 
 Landing follows the [charter](../AGENTS.md#validation-and-landing). Keep commits reviewable and avoid generated build output. Xcode projects may be
 regenerated from `project.yml`; staged Mac gateway payloads and Node runtimes are
-ignored. TestFlight/App Store delivery,
-Mac signing and notarization, and production deployment are deliberate manual
-maintainer actions. Release tags use `tron-v<version>`.
+ignored. External TestFlight and App Store delivery, Mac signing and notarization, and production
+deployment are deliberate manual maintainer actions. Release tags use `tron-v<version>`.
 
 `VERSION.env` is the only hand-edited product identity file; `scripts/tron version`
 owns its mirrors. `sync` rewrites every generated platform mirror from it, `bump

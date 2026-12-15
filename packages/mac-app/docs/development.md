@@ -303,7 +303,7 @@ Stable and never changes Stable's selection or restarts it.
 
 The public flavor: a notarized DMG on this repository's GitHub Releases and the iPhone build in the
 external TestFlight group. It is separate from the maintainer's own install, share builds and
-Replace, which this section never changes. Only the maintainer publishes; never automate it.
+Replace, which this section never changes. Only the maintainer publishes the DMG and adds builds to the external group; never automate it.
 
 1. **Build** from a clean worktree at the release commit, on the Mac holding the Developer ID
    identity, with the build setting `TRON_DISTRIBUTION=public`. It writes `TRONDistribution`

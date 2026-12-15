@@ -339,16 +339,11 @@ witness. The separate Pi agent directory is not a source for deriving the Gatewa
 Its canonical lifecycle root is `HOME/Workspace` (exact spelling).
 `TRON_IOS_E2E_UI_RUN_TIMEOUT_SECONDS=300` bounds a journey without changing XCTest oracles.
 
-## Manual iOS release validation and delivery
+## iOS release validation and delivery
 
-The repository never archives or uploads production iOS artifacts. The maintainer selects a
-checked commit with a clean checkout (`scripts/tron version check`), runs the minimal set, required
-journeys and a physical review, runs `scripts/verify-ci-toolchain.sh release`, archives
-`Tron Release` (with `TRON_DISTRIBUTION=public` for the external TestFlight group, which hides
-Quick Rebuild, device installation and Gateway update/rollback; unset keeps them), exports it for App Store
-Connect (Organizer's Distribute App with Export, which re-signs it with the production push entitlement), checks the
-exported `.ipa` with `packages/ios-app/scripts/verify-archive-privacy.sh <ipa>`, and uploads that `.ipa`. The archive
-itself is development-signed by automatic signing, so the check refuses it.
+A release commit passes `scripts/tron version check`, the minimal set, required journeys and a
+physical review before its build reaches the external TestFlight group. Upload follows the
+[TestFlight upload](../../../.agents/skills/tron-ios/SKILL.md#testflight-upload) procedure.
 
 ## Privacy
 
