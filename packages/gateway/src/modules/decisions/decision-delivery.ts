@@ -80,6 +80,7 @@ export class DecisionDelivery implements InputTriggerInbox {
   private readonly inflight = new Map<string, { sessionId: string; taskId?: string; at: number }>();
   private readonly forHome = new Map<string, InputMessage>();
   private readonly handedOut = new Set<string>();
+  private readonly messaging = new Set<string>();
   private running: Promise<void> | undefined;
   private again = false;
   private timer: NodeJS.Timeout | undefined;
@@ -93,11 +94,16 @@ export class DecisionDelivery implements InputTriggerInbox {
   start(): void { this.sweep(); }
 
   async messageHome(taskId: string, text: string): Promise<string> {
-    const title = await this.ports.taskTitle(taskId);
     const held = [...this.forHome.keys()].filter(key => key.startsWith("message:"));
     if (!this.ports.homeSession()) throw new GatewayError("conflict", "Home is not enabled; nothing received this message");
-    if (held.some(key => key.startsWith(`message:${taskId}:`))) throw new GatewayError("conflict", "Your previous message to Home is not delivered yet; keep working and send the next one after it arrives");
-    if (held.length >= MESSAGES_HELD) throw new GatewayError("busy", `Home has ${MESSAGES_HELD} undelivered messages; keep working and retry later`, true);
+    if (this.messaging.has(taskId) || held.some(key => key.startsWith(`message:${taskId}:`))) throw new GatewayError("conflict", "Your previous message to Home is not delivered yet; keep working and send the next one after it arrives");
+    if (held.length + this.messaging.size >= MESSAGES_HELD) throw new GatewayError("busy", `Home has ${MESSAGES_HELD} undelivered messages; keep working and retry later`, true);
+    this.messaging.add(taskId);
+    try { return this.holdMessage(taskId, text, await this.ports.taskTitle(taskId)); }
+    finally { this.messaging.delete(taskId); }
+  }
+
+  private holdMessage(taskId: string, text: string, title: string | undefined): string {
     const id = randomUUID();
     const key = `message:${taskId}:${id}`;
     const inbound: InboundEvent = { kind: "message", taskId, ...(title ? { title } : {}), messageId: id, text };
