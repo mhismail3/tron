@@ -1,6 +1,6 @@
 import Foundation
 
 enum TronGatewayProtocolContract {
-    static let protocolVersion = 22
-    static let minimumProtocolVersion = 22
+    static let protocolVersion = 23
+    static let minimumProtocolVersion = 23
 }

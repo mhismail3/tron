@@ -115,7 +115,11 @@ transcript paging and session-keyed context/tree/commands.
 - **Open.** `session.open` returns a snapshot and sync token that stay provisional until
   `session.sync` succeeds and the exact route intent revalidates. Both tokens are nonempty,
   printable UTF-8 of at most 200 bytes; a stale open closes only its provisional token. The same
-  token then owns the subscription and `session.close` releases only a matching token.
+  token then owns the subscription and `session.close` releases only a matching token. The first
+  attempt offers the `transcriptKey` of the mounted snapshot, or of the one this store last closed;
+  a `transcriptDelta` answer is rebuilt with `applied(to:)` from exactly that snapshot into the full
+  page before any admission, so the install is the one a full page makes. A local compaction append
+  drops the key; a delta that does not apply is `invalid_response` and the retry offers no key.
 - **Quarantine.** During an attempt the session's events are quarantined, those the baseline covers
   dropped, contiguity validated, and baseline plus drained suffix published in one MainActor turn.
   One intent-keyed coordinator owns the outcome; reconnect callers await it, and one bounded

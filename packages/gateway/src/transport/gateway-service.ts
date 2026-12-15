@@ -10,7 +10,8 @@ import { asUncertainOutcome, GatewayError } from "../errors.js";
 import { runtimeIdentity } from "./runtime-identity.js";
 import { DeviceLogStore } from "./device-logs.js";
 import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
-import type { AdministrativeDrainSnapshot, CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
+import type { AdministrativeDrainSnapshot, CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage, SessionSnapshot } from "../protocol/types.js";
+import { transcriptCut, transcriptDelta, type TranscriptCut } from "../protocol/transcript-delta.js";
 import { GATEWAY_VERSION, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../version.js";
 import { PI_VERSION } from "../kernel/pi/version.js";
 import type { SettingsStoreAdapter } from "../admin/settings-model.js";
@@ -238,7 +239,9 @@ export interface ClientContext {
   isLocal: boolean;
   signal?: AbortSignal;
   beginSynchronization(sessionId: string): string;
-  establishSynchronization(sessionId: string, snapshot: import("../protocol/types.js").SessionSnapshot): void;
+  establishSynchronization(sessionId: string, snapshot: SessionSnapshot): void;
+  rememberTranscript(cut: TranscriptCut): void;
+  recallTranscript(sessionId: string, key: string): TranscriptCut | undefined;
   completeSynchronization(sessionId: string, syncToken: string): void;
   setPresentationVisibility(
     sessionId: string,
@@ -401,7 +404,7 @@ export class GatewayService {
     this.automationPages.releaseClient(clientID);
   }
 
-  async recoverySnapshot(sessionId: string): Promise<import("../protocol/types.js").SessionSnapshot | undefined> {
+  async recoverySnapshot(sessionId: string): Promise<SessionSnapshot | undefined> {
     try {
       const slot = await this.dependencies.sessions.acquire(sessionId);
       return fitSessionSnapshot(slot.snapshot());
@@ -1195,6 +1198,7 @@ export class GatewayService {
       }
       case "session.open": {
         const sessionId = string(params.sessionId, "sessionId", { max: 200 });
+        const transcriptKey = optionalString(params.transcriptKey, "transcriptKey", 200);
         const slot = await abortableRead(client.signal, () => this.dependencies.sessions.acquire(sessionId, client.signal));
         await abortableRead(client.signal, () => slot.reconcileAttention());
         client.signal?.throwIfAborted();
@@ -1205,12 +1209,20 @@ export class GatewayService {
           throw new GatewayError("conflict", "Session identity changed while opening", true);
         }
         client.establishSynchronization(canonicalSessionId, snapshot);
-        return stage("response.encode", () => safeJson({
-          session: snapshot,
-          syncToken,
-          subscriptionToken: syncToken,
-          completionRevision: this.dependencies.sessions.attentionProjection(canonicalSessionId).completionRevision,
-        }));
+        return stage("response.encode", () => {
+          const sent = (safeJson({ session: snapshot }) as unknown as { session: SessionSnapshot }).session;
+          const cut = transcriptCut(sent);
+          client.rememberTranscript(cut);
+          const session = { ...sent, transcriptKey: cut.key };
+          const base = transcriptKey === undefined ? undefined : client.recallTranscript(canonicalSessionId, transcriptKey);
+          const delta = base && transcriptDelta(base, cut, session);
+          return {
+            ...(delta ? { transcriptDelta: delta } : { session }),
+            syncToken,
+            subscriptionToken: syncToken,
+            completionRevision: this.dependencies.sessions.attentionProjection(canonicalSessionId).completionRevision,
+          } as unknown as JsonValue;
+        });
       }
       case "session.presentation.set": {
         const sessionId = string(params.sessionId, "sessionId", { max: 200 });

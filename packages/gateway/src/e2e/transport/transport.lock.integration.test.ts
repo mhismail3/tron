@@ -2,14 +2,15 @@ import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { realpath } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLockGateway, type LockClient, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
-import { awaitsWithin } from "../../../test-support/wait-for.js";
+import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
+import { applyTranscriptDelta } from "../../protocol/transcript-delta.js";
 
 const gateways: LockGateway[] = [];
 afterEach(async () => { await Promise.all(gateways.splice(0).map((gateway) => gateway.dispose())); });
 
-async function openAndSync(client: LockClient, sessionId: string): Promise<{ ok: boolean; result?: any }> {
-  const opened = await client.request("session.open", { sessionId });
+async function openAndSync(client: LockClient, sessionId: string, transcriptKey?: string): Promise<{ ok: boolean; result?: any }> {
+  const opened = await client.request("session.open", { sessionId, ...(transcriptKey === undefined ? {} : { transcriptKey }) });
   expect(opened.ok, JSON.stringify(opened)).toBe(true);
   expect((await client.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
   return opened;
@@ -99,5 +100,72 @@ describe("gateway/transport kernel locks", () => {
       const record = entry as { customType?: string; data?: { receiptKind?: string; lifecycle?: string } };
       return record.customType === "tron.chat-invocation.v1" ? [`${record.data?.receiptKind}:${record.data?.lifecycle ?? ""}`] : [];
     })).toEqual(["start:staged", "transition:accepted", "binding:", "terminal:completed"]);
+  });
+
+  it("reopen delta: a device's remembered transcript key reopens with only what changed and rebuilds the full page; an unknown key, a rewritten branch or a new runtime gets the full page", async () => {
+    const gateway = await startLockGateway("transport-reopen-delta", { maximumLiveRuntimes: 1 });
+    gateways.push(gateway);
+    gateway.script([() => fauxAssistantMessage("Answered between reopens."), () => fauxAssistantMessage("Second session answer.")]);
+    const mac = await gateway.connect("mac", { local: true });
+    const created = await mac.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
+    const sessionId = created.result.sessionId as string;
+    await openAndSync(mac, sessionId);
+    const reopen = async (label: string, transcriptKey?: string): Promise<any> => {
+      const phone = await gateway.connect(label);
+      const opened = await openAndSync(phone, sessionId, transcriptKey);
+      await phone.close();
+      return opened.result;
+    };
+    const base = (await reopen("phone")).session;
+
+    expect(base.transcriptKey, "a full page states its transcript key").toEqual(expect.any(String));
+    const unchanged = await reopen("unchanged", base.transcriptKey);
+    const full = await reopen("full");
+    expect(unchanged.session, "an unchanged reopen carries no page").toBeUndefined();
+    expect(unchanged.transcriptDelta.snapshot.transcript).toEqual([]);
+    expect(unchanged.transcriptDelta.replaced).toEqual([]);
+    expect(applyTranscriptDelta(base, unchanged.transcriptDelta), "the delta rebuilds exactly the full page").toEqual(full.session);
+
+    expect((await mac.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "grow the transcript" })).ok).toBe(true);
+    await gateway.settled(sessionId);
+    const grown = await reopen("grown", base.transcriptKey);
+    const fullAfter = await reopen("full-after");
+    expect(grown.session).toBeUndefined();
+    expect(rows(grown.transcriptDelta.snapshot)).toEqual(["user | completed | grow the transcript", "assistant:stop |  | Answered between reopens."]);
+    expect(applyTranscriptDelta(base, grown.transcriptDelta)).toEqual(fullAfter.session);
+    expect(fullAfter.session.transcriptKey).not.toBe(base.transcriptKey);
+
+    const unknown = await reopen("unknown", "not-a-transcript-key");
+    expect(unknown.transcriptDelta).toBeUndefined();
+    expect(unknown.session).toEqual(fullAfter.session);
+
+    const watcher = await gateway.connect("watcher");
+    await openAndSync(watcher, sessionId, fullAfter.session.transcriptKey);
+    expect((await mac.request("session.rename", { commandId: gateway.commandId(), sessionId, name: "Reopen delta" })).ok).toBe(true);
+    const broadcast = await waitFor(() => watcher.events.map((event) => (event.payload as { data?: { snapshot?: { transcriptKey?: string } } }).data?.snapshot?.transcriptKey)
+      .find((key) => key !== undefined), "a live delta to the mounted phone");
+    await watcher.close();
+    const renamed = await reopen("renamed");
+    expect(broadcast, "a live delta states the key a full page of the same transcript states").toBe(renamed.session.transcriptKey);
+
+    const navigated = await mac.request("session.navigate", { commandId: gateway.commandId(), sessionId, entryId: fullAfter.session.transcript[1].id });
+    expect(navigated.ok, JSON.stringify(navigated)).toBe(true);
+    const rewound = await reopen("rewound", renamed.session.transcriptKey);
+    expect(rewound.transcriptDelta, "a shorter branch cannot extend the longer window").toBeUndefined();
+    expect(rows(rewound.session)).toEqual(["modelChange | ", "thinkingChange | "]);
+
+    await mac.close();
+    const other = await gateway.connect("other", { local: true });
+    const second = await other.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
+    expect(second.ok, "the second session evicts the first runtime").toBe(true);
+    const secondOpen = await openAndSync(other, second.result.sessionId);
+    expect((await other.request("session.prompt", { commandId: gateway.commandId(), sessionId: second.result.sessionId, text: "persist the second session" })).ok).toBe(true);
+    await gateway.settled(second.result.sessionId);
+    expect((await other.request("session.close", { sessionId: second.result.sessionId, subscriptionToken: secondOpen.result.subscriptionToken })).ok).toBe(true);
+    await other.close();
+    const reloaded = await reopen("reloaded", rewound.session.transcriptKey);
+    expect(reloaded.transcriptDelta, "a new runtime generation cannot extend the old window").toBeUndefined();
+    expect(reloaded.session.runtimeGeneration).not.toBe(base.runtimeGeneration);
+    expect(reloaded.session, "the fallback is exactly the full page").toEqual((await reopen("reloaded-full")).session);
   });
 });

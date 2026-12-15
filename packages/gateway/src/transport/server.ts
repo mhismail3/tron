@@ -27,7 +27,7 @@ import { LanEndpoint, httpListenerOptions, type LanAdvertisement, type LanEndpoi
 import { isTailscaleAddress } from "../config.js";
 import { OrderedOutboundQueue, UNKNOWN_OUTBOUND_TOPIC, type OutboundFrame } from "./ordered-outbound-queue.js";
 import { handleUploadHttp } from "./upload-http.js";
-import { transcriptCut, transcriptDelta, type TranscriptCut } from "../protocol/transcript-delta.js";
+import { TranscriptCutMemory, transcriptCut, transcriptDelta, type TranscriptCut } from "../protocol/transcript-delta.js";
 
 export const MAXIMUM_REKEYED_SESSION_IDS = 64;
 const MAXIMUM_UNANSWERED_HEARTBEATS = GATEWAY_CONNECTION_POLICY.missedHeartbeatLimit;
@@ -545,6 +545,7 @@ export class GatewayServer {
   private readonly pairedSockets: WebSocketServer;
   private readonly clients = new Map<string, Connection>();
   private readonly deltaSnapshots = new WeakMap<object, SessionSnapshot>();
+  private readonly transcriptCuts = new TranscriptCutMemory();
   private connectionAdmissions = 0;
   private readonly httpSockets = new Set<Duplex>();
   private readonly pendingUpgrades = new Set<() => void>();
@@ -934,8 +935,9 @@ export class GatewayServer {
     this.resourceSampler.recordTopicFrame(topic, prepared?.outputBytes ?? 0, recipients);
   }
 
-  private broadcastSessionSnapshot(sessionId: string, snapshot: SessionSnapshot, recipients: number): void {
-    const cut = stage("snapshot.cut", () => transcriptCut(snapshot));
+  private broadcastSessionSnapshot(sessionId: string, published: SessionSnapshot, recipients: number): void {
+    const cut = stage("snapshot.cut", () => transcriptCut(published));
+    const snapshot: SessionSnapshot = { ...published, transcriptKey: cut.key };
     const full: BufferedSessionEvent = { type: "event", topic: "session.snapshot", sessionId, payload: snapshot as unknown as JsonValue };
     const sparse = new Map<TranscriptCut, BufferedSessionEvent>();
     const prepared = new Map<BufferedSessionEvent, PreparedOutboundFrame | null>();
@@ -961,6 +963,7 @@ export class GatewayServer {
       const base = client.transcriptBases.get(sessionId);
       const event = !barrier && base ? eventFrom(base) : full;
       client.transcriptBases.set(sessionId, cut);
+      this.transcriptCuts.remember(client.identity, cut);
       const deliverable = barrier ? barrier.offer(event, prepare(event)) : event;
       if (deliverable && this.sendOutcome(client, deliverable, prepare(event)) !== "sent") client.transcriptBases.delete(sessionId);
     }
@@ -1817,6 +1820,8 @@ export class GatewayServer {
           if (Array.isArray(snapshot.transcript)) connection.transcriptBases.set(sessionId, transcriptCut(snapshot));
           else connection.transcriptBases.delete(sessionId);
         },
+        rememberTranscript: (cut) => this.transcriptCuts.remember(connection.identity, cut),
+        recallTranscript: (sessionId, key) => this.transcriptCuts.recall(connection.identity, resolveSessionId(sessionId), key),
         completeSynchronization: (sessionId, syncToken) => {
           sessionId = resolveSessionId(sessionId);
           const active = connection.synchronizations.get(sessionId);

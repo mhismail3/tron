@@ -118,16 +118,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
 
     private func transcriptDeltaFrame(base: SessionSnapshot, next: SessionSnapshot, replaced: [(Int, TranscriptItem)] = [],
                                       extra: [String: JSONValue] = [:]) throws -> Data {
-        var sparse = next
-        sparse.transcript = Array(next.transcript.dropFirst(base.transcriptTotal - next.transcriptStart))
-        sparse.transcriptStart = base.transcriptTotal
-        var data: [String: JSONValue] = [
-            "cut": .object(["baseTranscriptStart": .number(Double(base.transcriptStart)),
-                            "baseLeafEntryId": base.leafEntryId.map(JSONValue.string) ?? .null,
-                            "transcriptStart": .number(Double(next.transcriptStart))]),
-            "replaced": .array(try replaced.map { .object(["index": .number(Double($0.0)), "item": try JSONValue.wire($0.1.encode())]) }),
-            "snapshot": try JSONValue.wire(sparse.encode()),
-        ]
+        var data = try SnapshotCacheFixtureGateway.transcriptDelta(base: base, next: next, replaced: replaced).objectValue ?? [:]
         data.merge(extra) { $1 }
         return try JSONEncoder.gateway.encode(JSONValue.object([
             "type": .string("event"), "topic": .string("session.transcriptDelta"), "sessionId": .string(next.sessionId),
@@ -268,6 +259,60 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         try await until("an off-base delta resynchronizes from one full snapshot") { model.selectedSnapshot == authoritative }
         let opensAfterGap = await gateway.opens
         XCTAssertEqual(opensAfterGap, opensBeforeGap + 1, "Recovery opens exactly once")
+    }
+
+    @MainActor
+    func testReopenAndReconnectOfferTheLastTranscriptKeyAndInstallExactlyTheFullPage() async throws {
+        let gateway = SnapshotCacheFixtureGateway(offline: false)
+        let root = FileManager.default.temporaryDirectory.appending(path: "open-delta-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = AutomationFixtureProfileStore()
+        let profiles = GatewayProfileStore(metadata: store, tokens: store)
+        try profiles.save(GatewayProfile(id: "open-delta-fixture", label: "Open delta", host: "open-delta.example.test", port: 9847,
+                                         machineId: "cache-fixture-machine", deviceId: "fixture-device"), token: "fixture-only-token")
+        let model = AppModel(client: GatewayClient(socketFactory: GatewaySocketFactory { _ in SnapshotCacheFixtureSocket(gateway: gateway) }),
+                             profiles: profiles, cache: SnapshotCache(root: root.appending(path: "snapshots")),
+                             composerDraftStore: ComposerDraftStore(root: root.appending(path: "drafts")))
+        await model.start()
+        _ = await model.refreshSessions()
+        func offeredKey() async -> String? { await gateway.params["session.open"]?.objectValue?["transcriptKey"]?.stringValue }
+
+        var base = SnapshotCacheFixtureGateway.snapshot()
+        base.transcriptKey = "key-base"
+        await gateway.serveOpen(base)
+        var generation = try await model.openSessionPresentation("cache-live")
+        try await until("the first full page mounts") { model.selectedSnapshot == base }
+        let firstOffer = await offeredKey()
+        XCTAssertNil(firstOffer, "A first open has no transcript to offer")
+
+        var unchanged = base
+        unchanged.eventSequence += 3
+        unchanged.revision += 1
+        await gateway.serveOpen(unchanged, deltaFrom: base)
+        try await model.resynchronizeSessionPresentation("cache-live", generation: generation)
+        let reconnectOffer = await offeredKey()
+        XCTAssertEqual(reconnectOffer, "key-base", "A reconnect offers the mounted transcript")
+        XCTAssertEqual(model.selectedSnapshot, unchanged, "An unchanged reconnect installs exactly the full page")
+
+        await model.closeSessionPresentation("cache-live", generation: generation)
+        var grown = advanced(unchanged, appending: [try transcriptItem("open-1", "First new row"), try transcriptItem("open-2", "Second new row")])
+        grown.transcriptKey = "key-grown"
+        await gateway.serveOpen(grown, deltaFrom: unchanged)
+        generation = try await model.openSessionPresentation("cache-live")
+        let reopenOffer = await offeredKey()
+        XCTAssertEqual(reopenOffer, "key-base", "A reopen offers the transcript it closed")
+        XCTAssertEqual(model.selectedSnapshot, grown, "A reopen with new rows installs exactly the full page")
+        XCTAssertEqual(model.transcriptSnapshot(for: "cache-live")?.transcript.map(\.id), ["cache-message", "open-1", "open-2"])
+
+        await model.closeSessionPresentation("cache-live", generation: generation)
+        var replaced = grown
+        replaced.runtimeGeneration = "fixture-reloaded"
+        replaced.transcriptKey = "key-reloaded"
+        await gateway.serveOpen(replaced)
+        _ = try await model.openSessionPresentation("cache-live")
+        let fallbackOffer = await offeredKey()
+        XCTAssertEqual(fallbackOffer, "key-grown")
+        XCTAssertEqual(model.selectedSnapshot, replaced, "A Gateway that cannot extend the offered transcript sends the full page, installed as before")
     }
 
     func testDisplayURLsAdmitTheGatewaysCanonicalHostsAndRefuseRawFormsItWouldBlock() {

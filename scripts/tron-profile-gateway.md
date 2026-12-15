@@ -6,7 +6,7 @@
 
 ```bash
 scripts/tron-profile gateway --self-test             # prove the recording path first
-scripts/tron-profile gateway --scenario stream-reply # tool-loop, idle, dashboard-observer, all
+scripts/tron-profile gateway --scenario stream-reply # tool-loop, reopen, idle, dashboard-observer, all
 scripts/tron-profile gateway --scenario multi-session # qualification; wants an idle host
 ```
 
@@ -24,7 +24,7 @@ the child cannot be stopped safely). Runs are serialized per host by a lock.
 `scripts/tron-profile-gateway-driver.mjs` pairs and connects phone-like clients:
 `permessage-deflate`, protocol hello with `clientRole: "mobile"`, 10 s pings, answered
 server pings, `session.list` (500, `user`). The mobile client mounts chats as
-`SessionPresentationStore` does (`session.open`, `session.sync`, a visible
+`SessionPresentationStore` does (`session.open` offering the last transcript key it holds, `session.sync`, a visible
 `session.presentation.set` renewed every 15 s, hidden then `session.close`) and selects
 the profile model with a Chat-layer `settings.change` before each window (the report
 warns if a session needed it). The dashboard has no subscription.
@@ -33,6 +33,7 @@ warns if a session needed it). The dashboard has no subscription.
 |---|---|---|
 | `stream-reply` | 800-character thinking block, then 6,000 characters of Markdown | prompt to idle + 1.5 s quiet |
 | `tool-loop` | seeded session filling the 512-item/600 KB page; ten `bash` calls (~1.7 KB each), then 1,500 characters | prompt to idle + 1.5 s |
+| `reopen` | the seeded tool-loop session, unchanged: the mobile closes it, reconnects and reopens it | close to reopened |
 | `idle` | mobile mounted in an idle chat, dashboard connected | `--window-seconds` |
 | `dashboard-observer` | only the dashboard records while another client runs the tool loop | prompt to idle + 1.5 s |
 

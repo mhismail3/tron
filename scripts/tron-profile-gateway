@@ -103,6 +103,9 @@ SCENARIOS = {
         Scenario("tool-loop", "seeded session whose transcript page reaches its 512-item/600 KB bound; one prompt "
                  "runs ten sequential bash tool calls (about 1.7 KB output each) and a 1,500-character answer",
                  ("mobile", "dashboard"), TOOL_PROMPT, True),
+        Scenario("reopen", "seeded session whose transcript page reaches its 512-item/600 KB bound; the mobile closes "
+                 "it, reconnects and reopens it unchanged, offering its last transcript key; window is that reopen",
+                 ("mobile", "dashboard"), None, True),
         Scenario("idle", "both clients connected, mobile mounted in an idle chat holding its presentation lease; "
                  "no activity for --window-seconds", ("mobile", "dashboard"), None, False),
         Scenario("dashboard-observer", "only a dashboard mobile client records while an unrecorded paired client "
@@ -113,7 +116,7 @@ SCENARIOS = {
                  False),
     )
 }
-WIRE_SCENARIOS = ("stream-reply", "tool-loop", "idle", "dashboard-observer")
+WIRE_SCENARIOS = ("stream-reply", "tool-loop", "reopen", "idle", "dashboard-observer")
 
 IMPAIRMENT_CASES = ("blackhole", "bandwidth", "bandwidth-stream", "restart")
 
@@ -1542,8 +1545,8 @@ def self_test(args: argparse.Namespace, root: Path) -> int:
 
 
 USAGE_EPILOG = """\
-Scenarios (--list for descriptions): stream-reply, tool-loop, idle, dashboard-observer, or all
-of those four; multi-session (the connection and scale qualification run) only by name.
+Scenarios (--list for descriptions): stream-reply, tool-loop, reopen, idle, dashboard-observer,
+or all of those five; multi-session (the connection and scale qualification run) only by name.
 
 The multi-session run's impairment cases (--cases, default
 blackhole,bandwidth,bandwidth-stream,restart) run after each iteration's mixed window:

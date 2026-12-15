@@ -1,8 +1,8 @@
 import Foundation
 
 package enum TronGatewayProtocolContract {
-    package static let protocolVersion = 22
-    package static let minimumProtocolVersion = 22
+    package static let protocolVersion = 23
+    package static let minimumProtocolVersion = 23
 }
 
 package enum GatewayProtocolMismatchClose {

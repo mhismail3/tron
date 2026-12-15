@@ -67,6 +67,7 @@ final class SessionPresentationStore {
     private(set) var chatTimelineGeneration = 0
     private(set) var isAuthoritative = false
     @ObservationIgnored private var mountedTranscriptWindow: MountedTranscriptWindow?
+    @ObservationIgnored private var closedSnapshot: SessionSnapshot?
     private struct VisibleTranscriptProjection {
         let timelineGeneration: Int
         let items: [TranscriptItem]
@@ -469,6 +470,7 @@ extension SessionPresentationStore {
         transcriptLoadTarget = nil
         loadingEarlierTranscript = false
         transcriptLoadState = .idle
+        closedSnapshot = snapshot?.transcriptKey == nil ? nil : snapshot
         snapshot = nil
         mountedTranscriptWindow = nil
         advanceChatProjection(canonical: true)
@@ -981,6 +983,7 @@ extension SessionPresentationStore {
         target = nil
         pendingTarget = nil
         snapshot = nil
+        closedSnapshot = nil
         mountedTranscriptWindow = nil
         advanceChatProjection(canonical: true)
         isAuthoritative = false
@@ -1003,6 +1006,7 @@ extension SessionPresentationStore {
         target = nil
         pendingTarget = nil
         snapshot = nil
+        if closedSnapshot?.sessionId == sessionID { closedSnapshot = nil }
         mountedTranscriptWindow = nil
         advanceChatProjection(canonical: true)
         isAuthoritative = false
@@ -1513,7 +1517,8 @@ extension SessionPresentationStore {
                 sessionID: sessionID,
                 lease: lease,
                 operation: nextOperation,
-                retriesInvalidResponse: attempt < 2
+                retriesInvalidResponse: attempt < 2,
+                offersTranscriptBase: attempt == 0
             ) {
             case .success:
                 if let recovery = automaticSynchronization,
@@ -1607,7 +1612,8 @@ extension SessionPresentationStore {
         sessionID: String,
         lease: SessionSynchronizationCoordinator.Lease,
         operation: PerformanceOperation,
-        retriesInvalidResponse: Bool
+        retriesInvalidResponse: Bool,
+        offersTranscriptBase: Bool
     ) async -> AttemptOutcome {
         let interval = performanceSignposts.begin(operation)
         var result = PerformanceResult.failure
@@ -1620,10 +1626,13 @@ extension SessionPresentationStore {
         var provisionalToken: String?
         do {
             try Task.checkCancellation()
-            struct Params: Codable { let sessionId: String }
+            let transcriptBase = offersTranscriptBase
+                ? [snapshot, closedSnapshot].lazy.compactMap({ $0 }).first { $0.sessionId == sessionID && $0.transcriptKey != nil }
+                : nil
+            struct Params: Codable { let sessionId: String; let transcriptKey: String? }
             let responseValue = try await client.requestValue(
                 "session.open",
-                Params(sessionId: sessionID)
+                Params(sessionId: sessionID, transcriptKey: transcriptBase?.transcriptKey)
             )
             if let token = responseValue.objectValue?["subscriptionToken"]?.stringValue,
                GatewayTokenAdmissionPolicy.admit(token) {
@@ -1632,9 +1641,8 @@ extension SessionPresentationStore {
             }
             let response = try GatewayResponseDecoding.decode(
                 responseValue,
-                method: "session.open",
-                GatewaySessionOpenResponse.decode
-            )
+                method: "session.open"
+            ) { try GatewaySessionOpenResponse.decode($0, $1, base: transcriptBase) }
             guard response.session.sessionId == sessionID else {
                 throw GatewayFailure(
                     code: "invalid_response",
@@ -2421,6 +2429,7 @@ extension SessionPresentationStore {
             let hadMountedPrefix = mountedWindow(for: previous) != nil
             var next = previous
             next.transcript.append(item)
+            next.transcriptKey = nil
             next.transcriptTotal = nextTotal
             next.leafEntryId = item.id
             let overflow = max(0, next.transcript.count - SessionSnapshot.maximumTranscriptItems)

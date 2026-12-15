@@ -1702,8 +1702,7 @@ private extension GatewayClient {
     func openSession(_ sessionID: String, timeout: Duration = .seconds(30)) async throws -> GatewaySessionOpenResponse {
         try GatewayResponseDecoding.decode(
             try await requestValue("session.open", ["sessionId": sessionID], timeout: timeout),
-            method: "session.open",
-            GatewaySessionOpenResponse.decode
-        )
+            method: "session.open"
+        ) { try GatewaySessionOpenResponse.decode($0, $1, base: nil) }
     }
 }

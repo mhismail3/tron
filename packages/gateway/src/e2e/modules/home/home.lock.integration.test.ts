@@ -303,7 +303,7 @@ describe("gateway/home scenario lock", () => {
       leafEntryId: "<id>", liveActivityRevision: 0, model: MODEL_REF, name: "Home", phase: "idle",
       queueRevision: 0, queuedItems: [], revision: "<n>", runtimeGeneration: "<id>", sessionId: "<id>",
       stats: extra.latestCacheHitRate === undefined ? STATS : { ...STATS, latestCacheHitRate: extra.latestCacheHitRate },
-      thinkingLevel: "off", toolExecutions: [], transcriptStart: 0, transcriptTotal });
+      thinkingLevel: "off", toolExecutions: [], transcriptKey: expect.stringMatching(/^[\w-]{43}$/), transcriptStart: 0, transcriptTotal });
     const { transcript: openedRows, ...openedSession } = answers[5].result.session;
     expect({ ...answers[5], result: { ...answers[5].result, session: openedSession } }, "the new chapter's first runtime, before any message is saved").toEqual({ error: null, ok: true,
       result: { completionRevision: 0, subscriptionToken: "<id>", syncToken: "<id>", session: snapshot(3, { warning: "This new session and its context override are not yet saved to disk; they persist after the first user or assistant message." }) } });

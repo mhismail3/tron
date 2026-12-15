@@ -4,6 +4,7 @@ import type { SessionSnapshot, SessionTranscriptDelta } from "./types.js";
 export const MAXIMUM_TRANSCRIPT_DELTA_REPLACEMENTS = 16;
 
 export interface TranscriptCut {
+  readonly sessionId: string;
   readonly runtimeGeneration: string;
   readonly eventSequence: number;
   readonly transcriptStart: number;
@@ -11,18 +12,52 @@ export interface TranscriptCut {
   readonly leafEntryId: string | null;
   readonly ids: readonly string[];
   readonly digests: readonly string[];
+  readonly key: string;
 }
 
 export function transcriptCut(snapshot: SessionSnapshot): TranscriptCut {
+  const leafEntryId = snapshot.leafEntryId ?? null;
+  const digests = snapshot.transcript.map((item) => createHash("sha256").update(JSON.stringify(item)).digest("base64"));
   return {
+    sessionId: snapshot.sessionId,
     runtimeGeneration: snapshot.runtimeGeneration,
     eventSequence: snapshot.eventSequence,
     transcriptStart: snapshot.transcriptStart,
     transcriptTotal: snapshot.transcriptTotal,
-    leafEntryId: snapshot.leafEntryId ?? null,
+    leafEntryId,
     ids: snapshot.transcript.map((item) => item.id),
-    digests: snapshot.transcript.map((item) => createHash("sha256").update(JSON.stringify(item)).digest("base64")),
+    digests,
+    key: createHash("sha256").update(JSON.stringify([snapshot.sessionId, snapshot.runtimeGeneration,
+      snapshot.transcriptStart, snapshot.transcriptTotal, leafEntryId, digests])).digest("base64url"),
   };
+}
+
+export class TranscriptCutMemory {
+  private readonly owners = new Map<string, Map<string, TranscriptCut[]>>();
+
+  constructor(private readonly ownersHeld = 8, private readonly sessionsPerOwner = 4, private readonly cutsPerSession = 4) {}
+
+  remember(owner: string, cut: TranscriptCut): void {
+    const sessions = this.owners.get(owner) ?? new Map<string, TranscriptCut[]>();
+    this.owners.delete(owner);
+    this.owners.set(owner, sessions);
+    const held = (sessions.get(cut.sessionId) ?? []).filter((earlier) => earlier.key !== cut.key);
+    sessions.delete(cut.sessionId);
+    sessions.set(cut.sessionId, [...held.slice(1 - this.cutsPerSession), cut]);
+    evictOldest(sessions, this.sessionsPerOwner);
+    evictOldest(this.owners, this.ownersHeld);
+  }
+
+  recall(owner: string, sessionId: string, key: string): TranscriptCut | undefined {
+    return this.owners.get(owner)?.get(sessionId)?.find((cut) => cut.key === key);
+  }
+}
+
+function evictOldest(map: Map<string, unknown>, maximum: number): void {
+  for (const key of map.keys()) {
+    if (map.size <= maximum) return;
+    map.delete(key);
+  }
 }
 
 export function transcriptDelta(base: TranscriptCut, current: TranscriptCut, snapshot: SessionSnapshot): SessionTranscriptDelta | undefined {
