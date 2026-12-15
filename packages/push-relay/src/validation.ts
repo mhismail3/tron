@@ -6,11 +6,12 @@ import {
   type NotificationRequest,
   type PushRoute,
 } from "./contracts";
-import { utf8 } from "./crypto";
+import { base64Url, decodeBase64Url, utf8 } from "./crypto";
 
 const OPAQUE_ID = /^[A-Za-z0-9_-]{16,128}$/;
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/;
 const KEY_ID = /^[A-Za-z0-9_-]{32,128}$/;
+const CANONICAL_KEY_ID = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const APNS_TOKEN = /^(?:[0-9a-f]{2}){1,256}$/;
 const BASE64URL = /^[A-Za-z0-9_-]{16,16384}$/;
@@ -41,6 +42,20 @@ export function validateRegistration(value: unknown):
     return { ok: false, error: "invalid_registration" };
   }
   return { ok: true, value: value as unknown as InstallationRegistration };
+}
+
+export function validateChallengeRequest(value: unknown):
+  | { ok: true; value: { keyId: string; route: PushRoute } }
+  | { ok: false; error: string } {
+  if (!isRecord(value) || Object.keys(value).some((key) => !["version", "keyId", "route"].includes(key))) {
+    return { ok: false, error: "invalid_request" };
+  }
+  if (value.version !== 1 || !isCanonicalKeyId(value.keyId) || !isPushRoute(value.route)) return { ok: false, error: "invalid_request" };
+  return { ok: true, value: { keyId: value.keyId, route: value.route } };
+}
+
+export function isCanonicalKeyId(value: unknown): value is string {
+  return typeof value === "string" && CANONICAL_KEY_ID.test(value) && base64Url(decodeBase64Url(value)) === value;
 }
 
 export function validateNotification(value: unknown, now = Date.now()):

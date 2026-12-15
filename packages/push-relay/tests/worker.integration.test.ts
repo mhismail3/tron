@@ -1,11 +1,17 @@
-import { createScheduledController, env, SELF, reset, runInDurableObject } from "cloudflare:test";
+import { createScheduledController, env, listDurableObjectIds, SELF, reset, runInDurableObject } from "cloudflare:test";
 import { encode } from "cbor-x";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { REGISTRY_NAME } from "../src/contracts";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { REGISTRY_NAME, type InstallationRegistration } from "../src/contracts";
+import type { InstallationRegistry } from "../src/installation-registry";
 import { base64Url, canonicalRegistration, concatBytes, decodeBase64Url, hmacHex, ownedBuffer, sha256, sha256Hex, utf8 } from "../src/crypto";
 import worker from "../src/index";
 import type { PushRegistry } from "../src/registry";
-import { notification, testGrant } from "./fixtures";
+import { appAttestAuthority, appAttestKey, attest, notification, testGrant } from "./fixtures";
+
+const trust = vi.hoisted(() => ({ rootPem: "" }));
+vi.mock("../src/apple-app-attestation-root", () => ({
+  get APPLE_APP_ATTESTATION_ROOT_PEM() { return trust.rootPem; },
+}));
 
 function rawEcdsaToDer(raw: Uint8Array): Uint8Array {
   function integer(value: Uint8Array): Uint8Array {
@@ -741,5 +747,175 @@ describe("v3 Worker boundary", () => {
     vi.setSystemTime(new Date("2026-12-14T13:01:00Z"));
     await tick();
     expect(sent()).toEqual([...expected, ...expected]);
+  });
+});
+
+let issuer: Awaited<ReturnType<typeof appAttestAuthority>>;
+beforeAll(async () => {
+  issuer = await appAttestAuthority();
+  trust.rootPem = issuer.root.certificate.toString("pem");
+});
+
+describe("v4 registration", () => {
+  const json = { "content-type": "application/json" };
+  const appId = () => `${env.APPLE_TEAM_ID}.com.tron.mobile.beta`;
+
+  async function challengeFor(keyId: string) {
+    const response = await SELF.fetch("https://push.test/v4/attestation/challenge", {
+      method: "POST", headers: json, body: JSON.stringify({ version: 1, keyId, route: "beta" }),
+    });
+    expect(response.status).toBe(200);
+    return response.json<{ challengeId: string; challenge: string; expiresAt: string }>();
+  }
+
+  function fieldsFor(keyId: string, challenge: { challengeId: string; challenge: string }) {
+    return {
+      version: 1 as const, challengeId: challenge.challengeId, challenge: challenge.challenge, keyId,
+      apnsToken: testGrant.deviceToken, route: "beta" as const, bindingHash: testGrant.bindingHash,
+    };
+  }
+
+  async function attestationRequest(key: Awaited<ReturnType<typeof appAttestKey>>, challenge = undefined as undefined | { challengeId: string; challenge: string }) {
+    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId));
+    const { object } = await attest(issuer, key, appId(), await sha256(canonicalRegistration(fields)));
+    return { method: "POST", headers: json, body: JSON.stringify({ ...fields, proof: "attestation", attestationObject: object() }) };
+  }
+
+  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }) {
+    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId));
+    const authenticatorData = new Uint8Array(37);
+    authenticatorData.set(await sha256(utf8(appId())));
+    new DataView(authenticatorData.buffer).setUint32(33, counter, false);
+    const signature = new Uint8Array(await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" }, key.keys.privateKey,
+      ownedBuffer(concatBytes(authenticatorData, await sha256(canonicalRegistration(fields)))),
+    ));
+    const assertionObject = base64Url(encode({ authenticatorData, signature: rawEcdsaToDer(signature) }));
+    return { method: "POST", headers: json, body: JSON.stringify({ ...fields, proof: "assertion", assertionObject }) };
+  }
+
+  const register = (request: RequestInit) => SELF.fetch("https://push.test/v4/installations", request);
+  const allShards = async () => (await listDurableObjectIds(env.INSTALLATION_REGISTRY)).map((id) => id.toString());
+  let existing: string[] = [];
+  beforeEach(async () => { existing = await allShards(); });
+  const shardIds = async () => (await allShards()).filter((id) => !existing.includes(id)).sort();
+  const installationIdOf = async (keyId: string) => base64Url(await sha256(utf8(`tron-installation-v1${keyId}`)));
+  const shardOf = async (keyId: string) => env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(await installationIdOf(keyId)));
+
+  test("registers two keys by attestation in distinct installation objects, then re-registers by assertion", async () => {
+    const v3Before = (await listDurableObjectIds(env.PUSH_REGISTRY)).length;
+    const [first, second] = [await appAttestKey(), await appAttestKey()];
+    const results = [];
+    for (const key of [first, second]) {
+      const response = await register(await attestationRequest(key));
+      expect(response.status).toBe(201);
+      results.push(await response.json<{ installationId: string; grantId: string; grantSecret: string; route: string }>());
+    }
+    for (const [index, key] of [first, second].entries()) {
+      const installationId = await installationIdOf(key.keyId);
+      expect(results[index]).toMatchObject({ version: 1, installationId, route: "beta" });
+      expect(results[index].grantId).toMatch(/^[A-Za-z0-9_-]{86}$/u);
+      expect(results[index].grantId.slice(0, 43)).toBe(installationId);
+    }
+    expect(results[0].installationId).not.toBe(results[1].installationId);
+    expect(await listDurableObjectIds(env.PUSH_REGISTRY), "v4 never touches the v3 registry").toHaveLength(v3Before);
+    expect(await shardIds()).toEqual([
+      env.INSTALLATION_REGISTRY.idFromName(results[0].installationId).toString(),
+      env.INSTALLATION_REGISTRY.idFromName(results[1].installationId).toString(),
+    ].sort());
+
+    const asserted = await register(await assertionRequest(first, 1));
+    expect(asserted.status).toBe(201);
+    expect(await asserted.json()).toEqual(results[0]);
+    const stale = await register(await assertionRequest(first, 1));
+    expect(stale.status).toBe(401);
+    expect(await shardIds()).toHaveLength(2);
+  });
+
+  test("refuses a forged, expired, reused or other-key challenge, and a shard stores nothing before its proof verifies", async () => {
+    const [key, other] = [await appAttestKey(), await appAttestKey()];
+    const challenge = await challengeFor(key.keyId);
+    const mac = decodeBase64Url(challenge.challenge);
+    mac[mac.length - 1] ^= 1;
+    const forged = await register(await attestationRequest(key, { ...challenge, challenge: base64Url(mac) }));
+    const otherKey = await register(await attestationRequest(other, challenge));
+    const otherId = await register(await attestationRequest(key, { ...challenge, challengeId: "another-challenge-identifier" }));
+    for (const response of [forged, otherKey, otherId]) {
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "invalid_attestation" });
+    }
+    expect(await shardIds(), "the Worker refused before routing").toEqual([]);
+
+    const badProof = JSON.parse((await attestationRequest(key, challenge)).body as string) as Record<string, string>;
+    const refusedProof = await register({ method: "POST", headers: json, body: JSON.stringify({ ...badProof, attestationObject: "a".repeat(64) }) });
+    expect(refusedProof.status).toBe(401);
+    const tables = await runInDurableObject(await shardOf(key.keyId), async (_instance, state) =>
+      state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray());
+    expect(tables, "a refused proof wrote nothing").toEqual([]);
+
+    expect((await register(await attestationRequest(key, challenge))).status).toBe(201);
+    const assertionChallenge = await challengeFor(key.keyId);
+    expect((await register(await assertionRequest(key, 1, assertionChallenge))).status).toBe(201);
+    const reused = await register(await assertionRequest(key, 2, assertionChallenge));
+    expect(reused.status, "a fresh valid proof cannot reuse a consumed challenge").toBe(401);
+    expect(await reused.json()).toEqual({ error: "invalid_attestation" });
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const late = await attestationRequest(other);
+    vi.setSystemTime(Date.now() + 5 * 60_000 + 1_000);
+    const expired = await register(late);
+    expect(expired.status).toBe(401);
+    expect(await shardIds()).toEqual([(await shardOf(key.keyId)).id.toString()]);
+  });
+
+  test("lets a challenge register at most once when two proofs race across verification", async () => {
+    const key = await appAttestKey();
+    expect((await register(await attestationRequest(key))).status).toBe(201);
+    const challenge = await challengeFor(key.keyId);
+    const [held, overtaking] = [await assertionRequest(key, 3, challenge), await assertionRequest(key, 2, challenge)];
+    const entered = deferred();
+    const release = deferred();
+    const verify = crypto.subtle.verify.bind(crypto.subtle);
+    let gated = false;
+    vi.spyOn(crypto.subtle, "verify").mockImplementation(async (algorithm, cryptoKey, signature, data) => {
+      const result = await verify(algorithm, cryptoKey, signature, data);
+      if (!gated) {
+        gated = true;
+        entered.resolve();
+        await release.promise;
+      }
+      return result;
+    });
+    const installationId = await installationIdOf(key.keyId);
+    const expiresAt = Date.parse(challenge.expiresAt) / 1000;
+    const body = (request: RequestInit) => JSON.parse(request.body as string) as InstallationRegistration;
+    await runInDurableObject(await shardOf(key.keyId), async (instance: InstallationRegistry) => {
+      const pending = instance.register(body(held), installationId, expiresAt);
+      try {
+        await Promise.race([entered.promise, pending.then(() => { throw new Error("Registration bypassed proof gate"); })]);
+        expect(await instance.register(body(overtaking), installationId, expiresAt)).toMatchObject({ ok: true });
+        release.resolve();
+        expect(await pending, "the held proof passes its counter check, so only consumption refuses it")
+          .toEqual({ ok: false, status: 409, error: "registration_conflict" });
+      } finally {
+        release.resolve();
+        await pending;
+      }
+    });
+  });
+
+  test("refuses a malformed keyId before any installation object exists", async () => {
+    const key = await appAttestKey();
+    const challenge = await SELF.fetch("https://push.test/v4/attestation/challenge", {
+      method: "POST", headers: json, body: JSON.stringify({ version: 1, keyId: "k".repeat(44), route: "beta" }),
+    });
+    expect(challenge.status).toBe(400);
+    const valid = JSON.parse((await attestationRequest(key)).body as string) as Record<string, string>;
+    for (const keyId of ["k".repeat(44), "short", `${key.keyId.slice(0, 42)}B`]) {
+      const response = await register({ method: "POST", headers: json, body: JSON.stringify({ ...valid, keyId }) });
+      expect(response.status).toBe(400);
+    }
+    expect(await shardIds()).toEqual([]);
   });
 });
