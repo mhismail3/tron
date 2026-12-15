@@ -1,4 +1,5 @@
 #!/bin/bash
+# Checks the exported App Store .ipa's privacy manifests and signed Release metadata before upload (manual release step).
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
