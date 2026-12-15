@@ -23,6 +23,7 @@ import { core as wakePush } from "../core/home/wake-push/facade.js";
 const INTENT_TTL_MS = 15 * 60_000;
 const RECEIPT_TTL_MS = 24 * 60 * 60_000;
 const GENERIC_MESSAGE = "Tron has an update. Open Tron to view it.";
+const INPUT_MESSAGE = "Tron needs your input. Open Tron to respond.";
 const RETRY_DELAYS_MS = [5_000, 20_000, 60_000, 180_000] as const;
 const ACTIVE_OUTCOMES = new Set(["pending", "retryable"]);
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/u;
@@ -92,7 +93,8 @@ function parseInboxCursor(value: string): InboxOrderKey {
 }
 function entryOrder(entry: NotificationInboxEntry): InboxOrderKey { return inboxOrder(entry.createdAt, entry.id); }
 
-function carriesAgentText(kind: NotificationKind): boolean { return kind === "explicit" || kind === "agent_finished"; }
+function carriesAgentText(kind: NotificationKind): boolean { return kind !== "waiting"; }
+function genericMessage(kind: NotificationKind): string { return kind === "ask" ? INPUT_MESSAGE : GENERIC_MESSAGE; }
 function iso(ms: number): string { return new Date(ms).toISOString(); }
 function isID(value: string): boolean { return /^[A-Za-z0-9_-]{8,160}$/u.test(value); }
 function boundedText(value: string, maximumBytes: number, field: "message" | "title"): string {
@@ -679,7 +681,7 @@ export class NotificationService {
       const expiresAt = iso(now + INTENT_TTL_MS);
       const targets = grants.map((grant) => {
         const exposesModelText = !carriesAgentText(input.kind) || grant.previewsEnabled;
-        const targetMessage = exposesModelText ? message : GENERIC_MESSAGE;
+        const targetMessage = exposesModelText ? message : genericMessage(input.kind);
         const targetTitle = title ? (isHome || input.kind === "ask" || grant.previewsEnabled ? title : "Tron") : undefined;
         const requestId = notificationHash(`${intentId}\0${grant.grantId}`);
         const relayEnvelope = JSON.stringify({
@@ -712,7 +714,7 @@ export class NotificationService {
         createdAt: iso(now),
         updatedAt: iso(now),
         title: isHome || input.kind === "ask" || grants.every((grant) => grant.previewsEnabled) ? title ?? "Tron" : "Tron",
-        message: inboxExposesModelText ? message : GENERIC_MESSAGE,
+        message: inboxExposesModelText ? message : genericMessage(input.kind),
         sessionId: input.sessionId,
         ...(route ? { machineId: route.machineId } : {}),
         outcome: "queued",
@@ -749,7 +751,7 @@ export class NotificationService {
       sourceId: input.interactionId,
       kind: "ask",
       title: "Input needed",
-      message: "Tron needs your input. Open Tron to respond.",
+      message: INPUT_MESSAGE,
       interruptionLevel: "time-sensitive",
       ...(input.machineId ? { route: { sessionId: input.sessionId, machineId: input.machineId } } : {}),
     });

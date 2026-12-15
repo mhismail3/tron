@@ -68,8 +68,8 @@ document holds no policy.
   I/O) means a durable `suppressed` receipt with no intent, inbox row or quota charge.
 - **Copy.** Terminal alerts carry the session title (an automation run's: the automation's name)
   and the exact machine/session route; titles drop the `[from: …]` relay header through
-  `userFacingPromptPreview`. Preview-disabled grants replace agent text (`explicit` and `agent_finished`) with fixed
-  copy, and every title except `ask`'s and Home's with `Tron`, in APNs and the inbox alike.
+  `userFacingPromptPreview`. Preview-disabled grants replace agent text (`explicit`, `agent_finished` and `ask`, so decision
+  alerts too) with fixed copy (`ask`: the input-needed line), and every title except `ask`'s and Home's with `Tron`, in APNs and the inbox alike.
   Notification titles carry no control characters. Home's "waiting for you" notice
   is `waiting`. The relay threads alerts by session (`thread-id`), sends `ask` time-sensitive and
   `waiting` passive.

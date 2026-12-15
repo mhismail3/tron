@@ -141,6 +141,9 @@ describe("notification-hooks", () => {
         observed: false,
       });
       await host.policy("interactionRequired")!()!({ sessionId: "session-hooks", interactionId: "ask-hooks", observed: false });
+      await notifications.enqueue({ sessionId: "session-hooks", sourceId: "explicit-hooks", kind: "explicit", title: "Private title", message: "Private agent text" });
+      await notifications.enqueue({ sessionId: "session-hooks", sourceId: "decision:hooks", kind: "ask", title: "Decisions", message: "Decision: Private decision title",
+        interruptionLevel: "time-sensitive" });
       await waitFor(async () => (await store.snapshot()).pending.length === 0, "both notification hooks to settle at the relay");
       const page = await notifications.inbox();
       expect(page.notifications).toEqual(expect.arrayContaining([
@@ -151,6 +154,11 @@ describe("notification-hooks", () => {
         expect.objectContaining({ notificationKind: "agent_finished", sessionId: "session-hooks", machineId: "machine-hooks" }),
         expect.objectContaining({ notificationKind: "ask", sessionId: "session-hooks", machineId: "machine-hooks" }),
       ]));
+      expect(envelopes.filter((envelope) => !("machineId" in envelope)).map(({ notificationKind, title, message }) => ({ notificationKind, title, message })),
+        "with previews off the relay sees only generic text for an agent alert and a decision alert").toEqual([
+        { notificationKind: "explicit", title: "Tron", message: "Tron has an update. Open Tron to view it." },
+        { notificationKind: "ask", title: "Decisions", message: "Tron needs your input. Open Tron to respond." },
+      ]);
       available = undefined;
       expect(host.policy("runTerminal")!()).toBeUndefined();
       expect(host.policy("interactionRequired")!()).toBeUndefined();
