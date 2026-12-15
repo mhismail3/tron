@@ -218,7 +218,10 @@ describe("tool view projection", () => {
     manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: worker; kind: message; authority: none]\nMessage m1 from task t: Schema v2 is done. Next up.\nAnswer with task steer when it needs one; settle objective questions yourself.", true,
       { eventId: "m", inbound: { kind: "message", taskId: "t", title: "Schema work", messageId: "m1", text: "Schema v2 is done. Next up." } });
     manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: worker; kind: message; authority: none]\nMessage m0 from task old: hello", true, { eventId: "old" });
-    const [result, message, old] = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.filter(item => item.kind === "customMessage");
+    manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: gateway; kind: trigger; authority: none]\ngateway.version-changed\n\nTron was updated.", true,
+      { eventId: "u", inbound: { kind: "tron-updated", from: "d5c01839796a", to: "5e29628713dc", rolledBack: false, migrations: [], released: [] } });
+    manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: gateway; kind: trigger; authority: none]\niPhone · Focus", true, { eventId: "d", inbound: { kind: "device", event: "Focus" } });
+    const [result, message, old, updated, device] = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.filter(item => item.kind === "customMessage");
     expect(result?.kind === "customMessage" ? result.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
     expect(result?.semantic?.inbound).toMatchObject({ sender: { kind: "task", id: "t", title: "Typed chip labels" }, summary: "Task finished: Typed chip labels" });
     expect(message?.semantic?.inbound).toMatchObject({ summary: "Schema work: Schema v2 is done.", refs: [{ label: "Message", value: "m1" }, { label: "Task", value: "t" }] });
@@ -226,6 +229,9 @@ describe("tool view projection", () => {
     expect(old?.semantic?.inbound).toMatchObject({ summary: "Task message: hello" });
     expect(old?.semantic?.inbound?.event).toBeUndefined();
     expect(old?.kind === "customMessage" ? old.view?.body : undefined).toEqual([{ kind: "markdown", text: "Message m0 from task old: hello" }]);
+    expect(updated?.kind === "customMessage" ? updated.view : undefined).toEqual({ schema: "tron.toolview.v1", source: "template", title: "Tron updated", summary: "d5c0183 → 5e29628",
+      body: [{ kind: "list", title: "Migrations", items: [{ title: "None" }] }, { kind: "list", title: "Released workers", items: [{ title: "None" }] }] });
+    expect(device?.kind === "customMessage" ? device.view : undefined).toEqual({ schema: "tron.toolview.v1", source: "template", title: "Focus", summary: "iPhone", body: [] });
   });
 
   it("gives a prompt Tron delivered its envelope from its inbound event entry, and an older one from its origin", () => {

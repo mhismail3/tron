@@ -24,7 +24,7 @@ and input. Codemode's nested displays (live browser views included) follow the b
 
 - `title`, `summary` and `body` (1–12 blocks). Block kinds: `keyValue` (`rows` of `label`/`value`),
   `markdown` (`text`), `code` (`text`), `diff` (`patch`), `terminal` (`command`, `output`,
-  `exitCode` path), `list` (`items` path, `item` with `title`, `detail`, `url`), `table` (`rows` path,
+  `exitCode` path), `list` (`items` path, `item` with `title`, `detail`, `url`; optional `empty`, the one row an empty list shows), `table` (`rows` path,
   `columns` of `label`/`value`), `link` (`url`, `detail`), `json` (`value` path), `messages` (`items` path to `ToolViewMessage` objects,
   optional `highlight`, `empty`, `note`); every block takes an
   optional `title`.
@@ -34,7 +34,7 @@ and input. Codemode's nested displays (live browser views included) follow the b
   `{key, value}` entries. Filters: `basename`, `dirname`, `duration` (ms), `humanize`, `join`, `short` (first 7 characters), `yes`, `plus`
   (`+` for true).
 - A field whose every placeholder is empty is dropped (separators around an empty one are trimmed);
-  a block that selects nothing (an empty `json` list or object included) is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.
+  a block that selects nothing (an empty `json` list or object included) is dropped; a tool template that selects nothing falls through; an `inbound.<kind>` template whose title renders always wins, with whatever body it selects. Views are bounded to 32 KB.
 - Templates never run code and read only the call's own fields. Links open only for http, https and
   mailto; a `tron://session/<id>` link (in a `link` block or a list item's `url`) opens that session.
 - A running call has no view, except `child`: its live progress carries the view of its

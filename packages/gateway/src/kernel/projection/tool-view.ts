@@ -13,7 +13,7 @@ export type ToolViewTemplateBlock =
   | { kind: "code"; title?: Format; text: Format }
   | { kind: "diff"; title?: Format; patch: Format }
   | { kind: "terminal"; title?: Format; command?: Format; output: Format; exitCode?: Path }
-  | { kind: "list"; title?: Format; items: Path; item: { title: Format; detail?: Format; url?: Format } }
+  | { kind: "list"; title?: Format; items: Path; item: { title: Format; detail?: Format; url?: Format }; empty?: Format }
   | { kind: "table"; title?: Format; rows: Path; columns: { label: Format; value: Format }[] }
   | { kind: "link"; title?: Format; url: Format; detail?: Format }
   | { kind: "json"; title?: Format; value: Path }
@@ -132,8 +132,8 @@ export function validateToolViewTemplate(value: unknown): ToolViewTemplate {
         if (block.exitCode !== undefined) path(`${at}.exitCode`, block.exitCode, false);
         break;
       case "list":
-        keys(at, block, ["kind", "title", "items", "item"], ["items", "item"]);
-        format(`${at}.title`, block.title);
+        keys(at, block, ["kind", "title", "items", "item", "empty"], ["items", "item"]);
+        for (const name of ["title", "empty"]) format(`${at}.${name}`, block[name]);
         path(`${at}.items`, block.items, false);
         fields(`${at}.item`, block.item, { title: true, detail: false, url: false }, true);
         break;
@@ -271,6 +271,8 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
         const itemTitle = render(block.item.title, inner, budget);
         if (itemTitle) items.push({ title: itemTitle, ...optional("detail", render(block.item.detail, inner, budget)), ...optional("url", render(block.item.url, inner, budget)) });
       }
+      const empty = items.length ? "" : render(block.empty, scope, budget);
+      if (empty) items.push({ title: empty });
       return items.length ? { kind: "list", ...title, items } : undefined;
     }
     case "table": {
@@ -409,7 +411,7 @@ export function resolveInboundView(inbound: JsonValue, message: string, resolver
     const title = render(template.title, scope, budget);
     const summary = optional("summary", render(template.summary, scope, budget));
     const body = template.body.map(block => applyBlock(block, scope, budget)).filter((block): block is ToolViewBlock => block !== undefined);
-    if (body.length && title) return fitted({ schema: "tron.toolview.v1", source, title, ...summary, body });
+    if (title) return fitted({ schema: "tron.toolview.v1", source, title, ...summary, body });
   }
   return undefined;
 }
