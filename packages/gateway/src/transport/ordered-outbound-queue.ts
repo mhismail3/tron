@@ -48,6 +48,12 @@ const SNAPSHOT_STATED_TOPICS: ReadonlySet<string> = new Set([
   "session.compaction",
 ]);
 
+const TRANSCRIPT_STATED_TOPICS: ReadonlySet<string> = new Set([
+  "session.snapshot",
+  "session.transcriptDelta",
+  "session.rebaseline",
+]);
+
 function snapshotRestates(queued: QueuedOutboundFrame, frame: OutboundFrame): boolean {
   return queued.runtimeGeneration === frame.runtimeGeneration
     && queued.sequence !== undefined
@@ -81,7 +87,9 @@ export class OrderedOutboundQueue {
   enqueue(frame: OutboundFrame): boolean {
     if (this.retired) return false;
     const candidates = this.supersededIndices(frame);
-    const replacement = candidates.length > 0 && frame.sequence !== undefined ? frame.rebaseline?.() : undefined;
+    const replacement = frame.sequence !== undefined
+      && candidates.some((index) => TRANSCRIPT_STATED_TOPICS.has(this.frames[index]!.topic))
+      ? frame.rebaseline?.() : undefined;
     const superseded = frame.sequence === undefined || replacement !== undefined ? candidates : [];
     const entry = replacement ?? frame;
     const releasedBytes = superseded.reduce((total, index) => total + (this.frames[index]?.bytes ?? 0), 0);
