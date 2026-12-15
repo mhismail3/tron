@@ -34,7 +34,7 @@ moving its product copy or changing prompt timing.
   path and availability, and active-tool guidance (its lines stay in code because each depends on the cwd,
   workspace or active tools). It does not change `cwd`, load
   workspace contents or write JSONL.
-- **Browser preference.** The `agent_browser` section states the browser rule; core
+- **Browser preference.** The `agent_browser` tool's guideline states the browser rule; core
   context adds on-screen and web-versus-`computer` guidance only for active tools.
 - **Shared web capability.** Workspace's `web-research.ts` owns bounded public-web
   evidence; `tron-web-research` registers its definition from `web-research-contract.ts`.
