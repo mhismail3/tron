@@ -44,10 +44,10 @@ type ProfileRequest = {
 
 const ACTION_FIELDS = {
   learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"],
-    effect: "save a durable statement, cited from his message, as a note inferred until he confirms it; sensitive=true only with his verbatim words" },
-  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"], effect: "change a note's text or kind, after his tap on the exact card" },
-  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"], effect: "replace a note with a new one, after his tap on the exact card" },
-  retire: { required: ["id", "reason"], allowed: ["id", "reason"], effect: "retire a note; only your own unconfirmed notes skip his tap" },
+    effect: "save a durable statement cited from their message, inferred until they confirm it; sensitive=true only with their verbatim words" },
+  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"], effect: "change a note's text or kind, after their tap on the exact card" },
+  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"], effect: "replace a note with a new one, after their tap on the exact card" },
+  retire: { required: ["id", "reason"], allowed: ["id", "reason"], effect: "retire a note; only your own unconfirmed notes skip their tap" },
   read: { required: [], allowed: ["path", "offset", "cursor", "includeInactive", "id", "revisionId", "contentOffset"],
     effect: "the area index, an explicit path, or an exact note revision; decide relevance yourself, since no note text is inserted automatically" },
   reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"], effect: "move up to 8 notes to new paths; placement only, never splitting or promoting them" },

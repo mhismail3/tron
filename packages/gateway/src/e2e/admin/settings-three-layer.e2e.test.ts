@@ -193,7 +193,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     }]);
     await slot.prompt("Clean up the Mac");
     await waitFor(() => results.length === calls.length, "every guarded tool result reaches the provider");
-    const guarded = /lifecycle is the maintainer's|No broad kills|OS-freeze|git stash is refused|without the maintainer's approval|only through the settings tool|computer never operates a browser|only through his tap on its card/u;
+    const guarded = /lifecycle is the maintainer's|No broad kills|OS-freeze|git stash is refused|without the maintainer's approval|only through the settings tool|computer never operates a browser|only through the maintainer's tap on its card/u;
     expect(results.filter(result => guarded.test(result.text)).map(result => result.toolCallId)).toEqual(refused.map(call => call.id));
     expect(await readFile(globalPath, "utf8")).toBe(before);
     expect(await readFile(pin, "utf8")).toBe("pinned");
