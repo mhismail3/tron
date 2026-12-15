@@ -119,8 +119,8 @@ Generate Xcode with `scripts/tron ios generate`; it resolves the pinned
 repository-managed XcodeGen. If the tool is absent, install it with
 `scripts/install-ci-tools.sh xcodegen`.
 Use `scripts/validate-ios-artifact.py` on signed products and
-`packages/ios-app/scripts/verify-archive-privacy.sh` for a manually-created
-archive. Never install Release or DevicePerformance through the ordinary helper.
+`packages/ios-app/scripts/verify-archive-privacy.sh` for the App Store `.ipa`
+exported from a manually-created archive. Never install Release or DevicePerformance through the ordinary helper.
 Do not archive, upload, deploy, or erase app/Keychain data on a device or the
 Development simulator (lane erases belong to the tooling); the one exception
 is publishing a user-requested development `share` to this Mac's tailnet-only

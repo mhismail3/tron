@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 protocol="$(PYTHONPATH="$root/scripts" python3 -c 'from gateway_protocol_contract import load_contract; print(load_contract().protocol_version)')"
 app="$tmp/TronMobile.app"
 ext="$app/PlugIns/com.tron.mobile.ShareExtension.appex"
-broadcast="$app/PlugIns/com.tron.mobile.core.BroadcastUpload.appex"
+broadcast="$app/PlugIns/com.tron.mobile.BroadcastUpload.appex"
 mkdir -p "$ext/_CodeSignature" "$broadcast/_CodeSignature" "$app/_CodeSignature"
 cat >"$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
@@ -28,7 +28,7 @@ cat >"$ext/Info.plist" <<'PLIST'
 PLIST
 cat >"$broadcast/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.tron.mobile.core.BroadcastUpload</string>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.BroadcastUpload</string>
 </dict></plist>
 PLIST
 touch "$app/_CodeSignature/CodeResources" "$ext/_CodeSignature/CodeResources" "$broadcast/_CodeSignature/CodeResources"
@@ -47,7 +47,7 @@ if [[ "$*" == *"-dvv"* ]]; then
 else
   if [[ "$path" == *BroadcastUpload.appex ]]; then
     cat >&2 <<PLIST
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>${BROADCAST_KEYCHAIN:-$team.com.tron.shared}</string></array><key>get-task-allow</key><true/></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>${BROADCAST_KEYCHAIN:-$team.com.tron.shared}</string></array><key>get-task-allow</key><true/></dict></plist>
 PLIST
   elif [[ "$path" == *.appex ]]; then
     cat >&2 <<PLIST
