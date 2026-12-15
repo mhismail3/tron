@@ -104,8 +104,6 @@ enum AgentInstructionsPresentation {
             SectionCopy(title: "MCP Servers", purpose: "MCP servers whose tools are reached through codemode or search, with a short description of each server.")
         case "codemode":
             SectionCopy(title: "Codemode", purpose: "The tool namespaces codemode scripts can call. Pi writes it.")
-        case "agent_browser":
-            SectionCopy(title: "Agent Browser", purpose: "How to use Tron's managed browser. Tron's browser module adds it at the start of every turn.")
         case "task":
             SectionCopy(title: "Task", purpose: "The contract of a delegated task: how the worker checks in, asks and reports. Tron adds it to task workers each turn.")
         case "tron":

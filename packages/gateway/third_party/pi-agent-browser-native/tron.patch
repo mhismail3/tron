@@ -1,10 +1,16 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 6f078db4..70aba743 100644
+index 6f078db4..dd30af11 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
+@@ -43 +43 @@ Optional `agent_browser_web_search` remains separately credential/config gated a
+-`lib/playbook.ts` keeps the core browser orientation (`BROWSER_GUIDANCE`), the web-search guideline (`WEB_SEARCH_GUIDANCE`), and the installed-docs and config guideline builders. `agent_browser` registers static `promptGuidelines: [...BROWSER_GUIDANCE]` and `agent_browser_web_search` registers static `promptGuidelines: [WEB_SEARCH_GUIDANCE]` with zero startup filesystem I/O (the five deferred tools carry no `promptGuidelines`). On `before_agent_start`, `BrowserPrompt` checks whether `agent_browser` or `tool_search` is declared (`selectedTools` excluding `hiddenTools`): it sets `sections.agent_browser` and clears `toolGuidelines.agent_browser = []` when `agent_browser` is declared, refreshes `toolGuidelines.agent_browser` via `guidelineLines(ctx)` when only `tool_search` is declared, and emits nothing with zero config/fs reads otherwise. There is no discovery handshake, keyword gate, bash interception, compact fallback mode, or full system-prompt replacement. Detailed command and result contracts live in the installed docs for targeted reads.
++`lib/playbook.ts` keeps the one-line declared-tool rule (`BROWSER_RULE`), the deferred-path orientation (`BROWSER_GUIDANCE`), the web-search guideline (`WEB_SEARCH_GUIDANCE`), and the installed-docs and config guideline builders. `agent_browser` registers static `promptGuidelines: [BROWSER_RULE]` and `agent_browser_web_search` registers static `promptGuidelines: [WEB_SEARCH_GUIDANCE]` with zero startup filesystem I/O (the five deferred tools carry no `promptGuidelines`). On `before_agent_start`, `BrowserPrompt` checks whether `agent_browser` or `tool_search` is declared (`selectedTools` excluding `hiddenTools`): it changes nothing when `agent_browser` is declared, refreshes `toolGuidelines.agent_browser` via `guidelineLines(ctx)` when only `tool_search` is declared, and emits nothing with zero config/fs reads otherwise. There is no discovery handshake, keyword gate, bash interception, compact fallback mode, or full system-prompt replacement. Detailed command and result contracts live in the installed docs for targeted reads.
+@@ -110 +110 @@ Global/override package profile names with `policy: "always"` and executable def
+-Use Pi-native `promptGuidelines`, tool declarations, and named `systemPromptOptions.sections` contributions. Do not return a replacement full system prompt from `before_agent_start`: it breaks additive declaration anchoring. Official Pi and the fork use this same composition; hosted programmatic tool calling, async provider lifecycle, image-detail overrides, or model-specific payload edits are not package dependencies. Prefix stability is not proof of a cache hit.
++Use Pi-native `promptGuidelines`, tool declarations, and `systemPromptOptions.toolGuidelines` contributions. Do not return a replacement full system prompt from `before_agent_start`: it breaks additive declaration anchoring. Official Pi and the fork use this same composition; hosted programmatic tool calling, async provider lifecycle, image-detail overrides, or model-specific payload edits are not package dependencies. Prefix stability is not proof of a cache hit.
 @@ -112 +112 @@ Use Pi-native `promptGuidelines`, tool declarations, and named `systemPromptOpti
 -Core orientation lives on static `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `before_agent_start` emits one short `agent_browser` section (orientation, installed-doc paths, and trusted/project config) and clears `toolGuidelines.agent_browser = []` so `<rules>` never duplicates it. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` omits `<agent_browser>` and refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
-+Core orientation lives on static `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `before_agent_start` emits a one-line `agent_browser` section (use agent_browser, not bash; open, snapshot -i, act on current @refs, re-snapshot) and clears `toolGuidelines.agent_browser = []` so `<rules>` never duplicates it. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` omits `<agent_browser>` and refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
++Core orientation lives on static `promptGuidelines` (`BROWSER_RULE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `<rules>` carries its one-line `promptGuidelines` (`BROWSER_RULE`) and `before_agent_start` changes nothing. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
 @@ -479,0 +480,10 @@ Upstream restore-state persistence remains upstream-owned. The wrapper passes an
 +## Tron-owned host
 +
@@ -16,6 +22,27 @@ index 6f078db4..70aba743 100644
 +
 +Personal profile selection/copying, auto-discovered or unrecorded endpoints, imported browser state, opaque plugin/flow runners and system-browser-opening commands are refused. Attachments must be standalone so their receipt precedes page work; batches may operate on an already attached owned browser. Existing personal-Chrome login state is unavailable and is never copied. New logins in the owned profile persist through native close/restart.
 +
+diff --git a/docs/CODE_QUALITY.md b/docs/CODE_QUALITY.md
+index 6bf8e6fb..7e49d3aa 100644
+--- a/docs/CODE_QUALITY.md
++++ b/docs/CODE_QUALITY.md
+@@ -151 +151 @@ retain their profile's parameter limit.
+-### QX-003: Pi's additive prompt section and tool guidelines
++### QX-003: Pi's additive tool guidelines
+@@ -154 +154 @@ Pi explicitly exposes mutable `before_agent_start.systemPromptOptions`. The brow
+-sets only `sections.agent_browser` and `toolGuidelines.agent_browser`. Later handlers
++sets only `toolGuidelines.agent_browser`. Later handlers
+@@ -166 +166 @@ The return-value alternative is:
+-return { systemPrompt: `${event.systemPrompt}\n\n${this.instructions(ctx)}` };
++return { systemPrompt: `${event.systemPrompt}\n\n${this.guidelineLines(ctx).join("\n")}` };
+@@ -169 +169 @@ return { systemPrompt: `${event.systemPrompt}\n\n${this.instructions(ctx)}` };
+-It forces the complete prompt instead of a named section, changing prompt replay,
++It forces the complete prompt instead of per-tool guidelines, changing prompt replay,
+@@ -175 +174,0 @@ Next-line `no-param-reassign` directives are authorized only for
+-`event.systemPromptOptions.sections.agent_browser` or
+@@ -177 +176 @@ Next-line `no-param-reassign` directives are authorized only for
+-assignment target and event registration. Writes to any other section or tool key,
++assignment target and event registration. Writes to any section or other tool key,
 diff --git a/docs/COMMAND_REFERENCE.md b/docs/COMMAND_REFERENCE.md
 index 4f2ecbd7..d9d5f457 100644
 --- a/docs/COMMAND_REFERENCE.md
@@ -85,29 +112,63 @@ index 25be3839..d9a72a15 100644
 -Single-instance Electron behavior is a common cause of `timeout` and `upstream-error`. Many Electron apps enforce a single running instance and silently drop a second invocation's `--remote-debugging-port` flag. If the app is already running without a debug port, quit it first or use the manual host-launch path against the existing instance instead.
 +Single-instance Electron behavior is a common cause of `timeout` and `upstream-error`. Many Electron apps enforce a single running instance and silently drop a second invocation's `--remote-debugging-port` flag. If the app is already running without a debug port, quit it first; for signed-in state use a recorded owned launch (see [Wrapper-owned vs recorded external launches](#wrapper-owned-vs-recorded-external-launches)).
 diff --git a/docs/REFERENCE.md b/docs/REFERENCE.md
-index d0c4b156..e5b497a5 100644
+index d0c4b156..28ee974c 100644
 --- a/docs/REFERENCE.md
 +++ b/docs/REFERENCE.md
+@@ -51 +51 @@ The agent gets a native tool, not a bash workaround:
+-Use native commands for individual actions, `batch --bail` for fixed sequences, and Pi codemode scripts that call `agent_browser` for loops or branches. Specialized tools are deferred; load them with native `tool_search` or call them from codemode, see [advanced browser tools](#advanced-browser-tools). A short always-on prompt section carries the orientation; these docs hold the details for targeted reads.
++Use native commands for individual actions, `batch --bail` for fixed sequences, and Pi codemode scripts that call `agent_browser` for loops or branches. Specialized tools are deferred; load them with native `tool_search` or call them from codemode, see [advanced browser tools](#advanced-browser-tools). The `agent_browser` tool's one-line guideline carries the orientation; these docs hold the details for targeted reads.
 @@ -566 +566 @@ QA defaults to `domcontentloaded`. URL QA clears enabled network/console buffers
 -Electron launch uses a new temporary app profile and does not inherit the normal app's signed-in state. Use `agent_browser_electron` to list, launch, probe/status, then clean up its returned `launchId`. A manually launched debug-enabled app uses native `connect` and stays host-owned. Read [the Electron guide](ELECTRON.md) for lifecycle and timeout details.
 +Electron launch uses a new temporary app profile and does not inherit the normal app's signed-in state. Use `agent_browser_electron` to list, launch, probe/status, then clean up its returned `launchId`. For signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`). Read [the Electron guide](ELECTRON.md) for lifecycle and timeout details.
 @@ -644 +644 @@ Use these rules:
 -- For non-Chrome Chromium browsers such as Brave, Edge, Arc, or Vivaldi, use `--executable-path <path>` when upstream can launch that executable. If you need that browser's existing login state, use the browser's real profile/user-data directory path when upstream accepts it, or attach with `--auto-connect` / `connect` to a debug-enabled running browser when appropriate.
 +- For non-Chrome Chromium browsers such as Brave, Edge, Arc, or Vivaldi, use `--executable-path <path>` when upstream can launch that executable. For signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`).
+diff --git a/docs/RELEASE.md b/docs/RELEASE.md
+index 343689dd..a09dce3f 100644
+--- a/docs/RELEASE.md
++++ b/docs/RELEASE.md
+@@ -51 +51 @@ The tested Pi runtime floor is 1.7.0. Wildcard peers remain host-owned dependenc
+-Qualify official Pi and the fork independently with the existing host/package/lifecycle infrastructure. Required evidence for the redesign includes compact schema and additive activation/history, native prompt sections, auth continuity across calls, real images and conservative geometry, visible handled failures/exact recovery, real cross-process helper/action ordering, cancellation, and ordered transition replay after interruption/branch changes. Retain native batch and advanced action/QA/Electron/source outcome coverage. Small synthetic timing comparisons are not universal performance claims or sandbox certification.
++Qualify official Pi and the fork independently with the existing host/package/lifecycle infrastructure. Required evidence for the redesign includes compact schema and additive activation/history, native prompt guidelines, auth continuity across calls, real images and conservative geometry, visible handled failures/exact recovery, real cross-process helper/action ordering, cancellation, and ordered transition replay after interruption/branch changes. Retain native batch and advanced action/QA/Electron/source outcome coverage. Small synthetic timing comparisons are not universal performance claims or sandbox certification.
 diff --git a/docs/REQUIREMENTS.md b/docs/REQUIREMENTS.md
-index 733fa641..eff78a6d 100644
+index 733fa641..d41bb243 100644
 --- a/docs/REQUIREMENTS.md
 +++ b/docs/REQUIREMENTS.md
 @@ -125 +125 @@ The design should comfortably support workflows such as:
 -- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or raw `args: ["connect", …]` when the operator launches the real app with a debug port for signed-in state (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
 +- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or, for signed-in state, a recorded owned launch (`owned-launch prepare|record`, then `connect`) (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
+@@ -131 +131 @@ The design should comfortably support workflows such as:
+-- The extension uses native Pi tool registration/activation and a short named prompt section rather than replacing the full system prompt or gating tool use on discovery. Require Pi 1.7.0 and qualify official and fork hosts independently; hosted provider orchestration is not required.
++- The extension uses native Pi tool registration/activation and static tool `promptGuidelines` rather than replacing the full system prompt or gating tool use on discovery. Require Pi 1.7.0 and qualify official and fork hosts independently; hosted provider orchestration is not required.
+diff --git a/docs/SUPPORT_MATRIX.md b/docs/SUPPORT_MATRIX.md
+index dc9e8350..e0098b56 100644
+--- a/docs/SUPPORT_MATRIX.md
++++ b/docs/SUPPORT_MATRIX.md
+@@ -52 +52 @@ Direct `read` readback keeps command spill and `outputPath` payloads distinct fr
+-| Pi integration           | Pi 1.7.0 floor with independently qualified official/fork graphs. Five specialized tools register with native `exposure: "deferred"`; native `tool_search` loads them, codemode calls them directly, and host selections (`--tools`, `defaultTools`, restored transcript history, tree, reload) stay native with no package loader, activation registry, or resume replay. `agent_browser` and `agent_browser_web_search` attach static `promptGuidelines` with zero startup I/O (`BROWSER_GUIDANCE` and `WEB_SEARCH_GUIDANCE`); `before_agent_start` gates the `agent_browser` section on declaration (clearing `toolGuidelines.agent_browser = []` to avoid `<rules>` duplication), refreshes `toolGuidelines.agent_browser` with live config/doc rules when only `tool_search` is declared, and emits nothing with zero config/fs reads otherwise. No discovery handshake, bash interception, or compact mode. `test/agent-browser.discovery.test.ts` covers gated prompt guidance and deferred registration; tool-surface tests preserve host selections, with native `tool_search`, web-search-only, and `codemode` pipeline coverage in `test/agent-browser.pi-pipeline.test.ts`. No checkpoint or fork metadata/revision APIs, provider payload edits or image-detail overrides. |
++| Pi integration           | Pi 1.7.0 floor with independently qualified official/fork graphs. Five specialized tools register with native `exposure: "deferred"`; native `tool_search` loads them, codemode calls them directly, and host selections (`--tools`, `defaultTools`, restored transcript history, tree, reload) stay native with no package loader, activation registry, or resume replay. `agent_browser` and `agent_browser_web_search` attach static `promptGuidelines` with zero startup I/O (`BROWSER_RULE` and `WEB_SEARCH_GUIDANCE`); `before_agent_start` changes nothing while `agent_browser` is declared, refreshes `toolGuidelines.agent_browser` with live config/doc rules when only `tool_search` is declared, and emits nothing with zero config/fs reads otherwise. No discovery handshake, bash interception, or compact mode. `test/agent-browser.discovery.test.ts` covers gated prompt guidance and deferred registration; tool-surface tests preserve host selections, with native `tool_search`, web-search-only, and `codemode` pipeline coverage in `test/agent-browser.pi-pipeline.test.ts`. No checkpoint or fork metadata/revision APIs, provider payload edits or image-detail overrides. |
+diff --git a/docs/Strict-Oxlint-Oxfmt-Engineering-Guide.md b/docs/Strict-Oxlint-Oxfmt-Engineering-Guide.md
+index f69d603d..a2e4fbbc 100644
+--- a/docs/Strict-Oxlint-Oxfmt-Engineering-Guide.md
++++ b/docs/Strict-Oxlint-Oxfmt-Engineering-Guide.md
+@@ -1063 +1063 @@ actual comment attachment.
+-| QX-003: Additive prompt section  | Pi observes mutation of the shared options object. A complete prompt replacement changes composition. Three exact next-line `no-param-reassign` directives permit the `before_agent_start` assignments to `sections.agent_browser` and `toolGuidelines.agent_browser`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Both selected SDK runners and the official prompt-customizer example implement this contract. Prompt tests retain managed and fallback composition. Same-line extra mutations fail policy.                                                                                                                                                                 |
++| QX-003: Additive tool guidelines | Pi observes mutation of the shared options object. A complete prompt replacement changes composition. One exact next-line `no-param-reassign` directive permits the `before_agent_start` assignment to `toolGuidelines.agent_browser`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Both selected SDK runners and the official prompt-customizer example implement this contract. Prompt tests retain managed and fallback composition. Same-line extra mutations fail policy.                                                                                                                                                                 |
 diff --git a/docs/TOOL_CONTRACT.md b/docs/TOOL_CONTRACT.md
-index 1ad93178..ae9f4449 100644
+index 1ad93178..0c7ff86b 100644
 --- a/docs/TOOL_CONTRACT.md
 +++ b/docs/TOOL_CONTRACT.md
-@@ -18 +18 @@ Core orientation lives statically on each tool's native `promptGuidelines` (`BRO
+@@ -16 +16 @@ The entry tool is `agent_browser` (native argv over a persistent browser). Pi's
+-Core orientation lives statically on each tool's native `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser` and `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, with zero startup filesystem reads; the five deferred specialized tools carry no `promptGuidelines`). On `before_agent_start`, the extension gates the named `agent_browser` system prompt section on whether `agent_browser` is declared (`selectedTools` minus `hiddenTools`):
++Core orientation lives statically on each tool's native `promptGuidelines` (`BROWSER_RULE` on `agent_browser` and `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, with zero startup filesystem reads; the five deferred specialized tools carry no `promptGuidelines`). On `before_agent_start`, the extension gates deferred guidance on whether `agent_browser` is declared (`selectedTools` minus `hiddenTools`):
+@@ -18,3 +18,3 @@ Core orientation lives statically on each tool's native `promptGuidelines` (`BRO
 -- When `agent_browser` is declared, it emits the `agent_browser` section (core orientation, installed documentation paths, and trusted/project config guidance) and clears `systemPromptOptions.toolGuidelines.agent_browser = []` so `<rules>` does not duplicate it.
-+- When `agent_browser` is declared, it emits a one-line `agent_browser` section (use agent_browser, not bash; open, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes) and clears `systemPromptOptions.toolGuidelines.agent_browser = []` so `<rules>` does not duplicate it.
+-- When `agent_browser` is not declared directly and `tool_search` is declared, it omits the `agent_browser` section (zero browser tokens on turn 1) and refreshes `systemPromptOptions.toolGuidelines.agent_browser` with the live orientation, doc-path, and config rules so activating `agent_browser` mid-run delivers them in `<rules>` on the next turn.
+-- When neither `agent_browser` nor `tool_search` is declared (for example, an `agent_browser_web_search`-only or `codemode`-only session), it emits nothing and performs zero config or filesystem reads. `agent_browser_web_search` still contributes `WEB_SEARCH_GUIDANCE` through its own `promptGuidelines`, and `codemode` surfaces `BROWSER_GUIDANCE` from `agent_browser.promptGuidelines` when hiding direct declarations.
++- When `agent_browser` is declared, it changes nothing: Pi renders the tool's one-line `promptGuidelines` (`BROWSER_RULE`: use agent_browser, not bash; open, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes) in `<rules>`.
++- When `agent_browser` is not declared directly and `tool_search` is declared, it refreshes `systemPromptOptions.toolGuidelines.agent_browser` with the live orientation, doc-path, and config rules so activating `agent_browser` mid-run delivers them in `<rules>` on the next turn.
++- When neither `agent_browser` nor `tool_search` is declared (for example, an `agent_browser_web_search`-only or `codemode`-only session), it emits nothing and performs zero config or filesystem reads. `agent_browser_web_search` still contributes `WEB_SEARCH_GUIDANCE` through its own `promptGuidelines`, and `codemode` surfaces `BROWSER_RULE` from `agent_browser.promptGuidelines` when hiding direct declarations.
 @@ -239 +239 @@ URL-less `open` is executed as native `get url`, including effective raw/stdin b
 -- `--executable-path <path>` selects a custom Chromium-compatible browser executable when upstream can launch it. Use it with `sessionMode: "fresh"` when switching from an already-active implicit session. For non-Chrome Chromium login state, use a full profile/user-data directory path only when upstream accepts it, or attach to a debug-enabled running browser with `--auto-connect` / `connect` when appropriate.
 +- `--executable-path <path>` selects a custom Chromium-compatible browser executable when upstream can launch it. Use it with `sessionMode: "fresh"` when switching from an already-active implicit session. For signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`).
@@ -230,10 +291,10 @@ index 6cb4e273..a83c297d 100644
 -		lifecycle.shutdown(ctx, getShutdownScope(event)),
 +		owned(() => lifecycle.shutdown(ctx, getShutdownScope(event))),
 diff --git a/extensions/agent-browser/lib/orchestration/extension-prompt.ts b/extensions/agent-browser/lib/orchestration/extension-prompt.ts
-index 4838db53..9eab4b48 100644
+index 4838db53..311dc5f9 100644
 --- a/extensions/agent-browser/lib/orchestration/extension-prompt.ts
 +++ b/extensions/agent-browser/lib/orchestration/extension-prompt.ts
-@@ -136,7 +136,2 @@ export class BrowserPrompt {
+@@ -136,8 +135,0 @@ export class BrowserPrompt {
 -	instructions(ctx: ExtensionContext): string {
 -		const { guidelines, projectGuidance } = this.resolveGuidance(ctx);
 -		const configPrompt =
@@ -241,11 +302,20 @@ index 4838db53..9eab4b48 100644
 -				? `\n\nProject agent_browser config guidance:\n${projectGuidance.map((line) => `- ${line}`).join("\n")}`
 -				: "";
 -		return `${guidelines.map((line) => `- ${line}`).join("\n")}${configPrompt}`;
-+	instructions(): string {
-+		return "- Use agent_browser, not bash, for agent-browser. Workflow: open <url>, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes.";
-@@ -153 +148 @@ export class BrowserPrompt {
+-	}
+@@ -151,8 +143,4 @@ export class BrowserPrompt {
+-			if (isToolDeclared(event.systemPromptOptions, "agent_browser")) {
+-				// oxlint-disable-next-line no-param-reassign -- QX-003: Pi composes additive prompt sections through this mutable event.
 -				event.systemPromptOptions.sections.agent_browser = this.instructions(ctx);
-+				event.systemPromptOptions.sections.agent_browser = this.instructions();
+-				// oxlint-disable-next-line no-param-reassign -- QX-003: Pi composes per-tool guidelines through this mutable event.
+-				event.systemPromptOptions.toolGuidelines.agent_browser = [];
+-				return;
+-			}
+-			if (isToolDeclared(event.systemPromptOptions, "tool_search")) {
++			if (
++				!isToolDeclared(event.systemPromptOptions, "agent_browser") &&
++				isToolDeclared(event.systemPromptOptions, "tool_search")
++			) {
 diff --git a/extensions/agent-browser/lib/orchestration/extension-runtime.ts b/extensions/agent-browser/lib/orchestration/extension-runtime.ts
 index ab66f152..3ea8a25b 100644
 --- a/extensions/agent-browser/lib/orchestration/extension-runtime.ts
@@ -1248,6 +1318,14 @@ index 00000000..817a9b1d
 +		await this.save(launch);
 +	}
 +}
+diff --git a/extensions/agent-browser/lib/playbook.ts b/extensions/agent-browser/lib/playbook.ts
+index 3281dbdd..42c995c2 100644
+--- a/extensions/agent-browser/lib/playbook.ts
++++ b/extensions/agent-browser/lib/playbook.ts
+@@ -2,0 +3,3 @@ import type { BrowserDefaultProfilePolicy } from "./config.js";
++export const BROWSER_RULE =
++	"Use agent_browser, not bash, for agent-browser. Workflow: open <url>, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes.";
++
 diff --git a/extensions/agent-browser/lib/process.ts b/extensions/agent-browser/lib/process.ts
 index eacb0c10..07f00b1c 100644
 --- a/extensions/agent-browser/lib/process.ts
@@ -1294,6 +1372,16 @@ index eacb0c10..07f00b1c 100644
 +			}),
 +	});
 +}
+diff --git a/extensions/agent-browser/lib/tool-surface.ts b/extensions/agent-browser/lib/tool-surface.ts
+index 83b9adf5..d18f17b4 100644
+--- a/extensions/agent-browser/lib/tool-surface.ts
++++ b/extensions/agent-browser/lib/tool-surface.ts
+@@ -21 +21 @@ import {
+-import { BROWSER_GUIDANCE } from "./playbook.js";
++import { BROWSER_RULE } from "./playbook.js";
+@@ -82 +82 @@ function registerBrowserTool(
+-		promptGuidelines: [...BROWSER_GUIDANCE],
++		promptGuidelines: [BROWSER_RULE],
 diff --git a/package-lock.json b/package-lock.json
 index 89f7ca7d..a78c0cf5 100644
 --- a/package-lock.json
