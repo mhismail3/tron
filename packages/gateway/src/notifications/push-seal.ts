@@ -26,6 +26,13 @@ export const x25519PrivateKey = (raw: Buffer): KeyObject =>
 export const x25519PublicKey = (raw: Buffer): KeyObject =>
   createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: "der", type: "spki" });
 
+export function isX25519PublicKey(raw: Buffer): boolean {
+  try {
+    diffieHellman({ privateKey: generateKeyPairSync("x25519").privateKey, publicKey: x25519PublicKey(raw) });
+    return true;
+  } catch { return false; }
+}
+
 function u16(value: number): Buffer {
   const out = Buffer.alloc(2);
   out.writeUInt16BE(value);

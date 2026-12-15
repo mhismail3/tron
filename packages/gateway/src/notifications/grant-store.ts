@@ -12,6 +12,8 @@ import { CONTROL_CHARACTER } from "../foundation/control-characters.js";
 export type NotificationKind = "explicit" | "ask" | "agent_finished" | "waiting";
 type DeliveryOutcome = "pending" | "accepted_by_apns" | "retryable" | "invalid_token" | "permanent_failure" | "ambiguous" | "expired";
 
+export interface SealKey { kid: string; publicKey: string }
+
 export interface PushGrant {
   deviceId: string;
   installationId: string;
@@ -19,6 +21,7 @@ export interface PushGrant {
   secret: string;
   previewsEnabled: boolean;
   relayOrigin?: string;
+  sealKey?: SealKey;
   active: boolean;
   disabledReason?: "invalid_token";
   createdAt: string;
@@ -64,6 +67,7 @@ export interface RevocationTombstone {
   createdAt: string;
   attempts: number;
   nextAttemptAt: string;
+  api?: "v4";
 }
 
 export type NotificationInboxOutcome = "queued" | "accepted_by_apns" | "failed" | "ambiguous" | "expired";
@@ -120,16 +124,27 @@ export function isEndpointSecret(value: unknown): value is string {
     return decoded.length >= 32 && decoded.length <= 128 && decoded.toString("base64url") === value;
   } catch { return false; }
 }
+function canonicalBase64Url(value: unknown, bytes: number): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]+$/u.test(value)
+    && Buffer.from(value, "base64url").length === bytes && Buffer.from(value, "base64url").toString("base64url") === value;
+}
+export function isSealKey(value: unknown): value is SealKey {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return exact(v, ["kid", "publicKey"]) && canonicalBase64Url(v.kid, 8) && canonicalBase64Url(v.publicKey, 32)
+    && createHash("sha256").update(Buffer.from(v.publicKey, "base64url")).digest().subarray(0, 8).toString("base64url") === v.kid;
+}
 function stringList(value: unknown, maximum: number): value is string[] {
   return Array.isArray(value) && value.length <= maximum && value.every(id) && new Set(value).size === value.length;
 }
 function isGrant(value: unknown): value is PushGrant {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return exact(v, ["deviceId", "installationId", "grantId", "secret", "previewsEnabled", "active", "createdAt", "updatedAt"], ["disabledReason", "relayOrigin"])
+  return exact(v, ["deviceId", "installationId", "grantId", "secret", "previewsEnabled", "active", "createdAt", "updatedAt"], ["disabledReason", "relayOrigin", "sealKey"])
     && id(v.deviceId) && id(v.installationId) && id(v.grantId) && isEndpointSecret(v.secret)
     && typeof v.previewsEnabled === "boolean"
     && (v.relayOrigin === undefined || (typeof v.relayOrigin === "string" && v.relayOrigin.length <= 512))
+    && (v.sealKey === undefined || isSealKey(v.sealKey))
     && typeof v.active === "boolean"
     && (v.disabledReason === undefined || v.disabledReason === "invalid_token")
     && timestamp(v.createdAt) && timestamp(v.updatedAt);
@@ -139,7 +154,7 @@ function isTarget(value: unknown): value is PendingTarget {
   const v = value as Record<string, unknown>;
   const route = v.route as Record<string, unknown> | undefined;
   return exact(v, ["grantId", "requestId", "relayEnvelope", "message", "attempts", "nextAttemptAt", "outcome"], ["title", "interruptionLevel", "route"])
-    && id(v.grantId) && id(v.requestId) && typeof v.relayEnvelope === "string" && Buffer.byteLength(v.relayEnvelope) <= 2_048
+    && id(v.grantId) && id(v.requestId) && typeof v.relayEnvelope === "string" && Buffer.byteLength(v.relayEnvelope) <= 4_096
     && typeof v.message === "string" && Buffer.byteLength(v.message) <= 512
     && (v.title === undefined || (typeof v.title === "string" && Buffer.byteLength(v.title) > 0 && Buffer.byteLength(v.title) <= 256))
     && (v.interruptionLevel === undefined || v.interruptionLevel === "time-sensitive")
@@ -170,8 +185,8 @@ function isReceipt(value: unknown): value is NotificationReceipt {
 function isRevocation(value: unknown): value is RevocationTombstone {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return exact(v, ["grantId", "secret", "requestId", "createdAt", "attempts", "nextAttemptAt"])
-    && id(v.grantId) && isEndpointSecret(v.secret) && id(v.requestId) && timestamp(v.createdAt)
+  return exact(v, ["grantId", "secret", "requestId", "createdAt", "attempts", "nextAttemptAt"], ["api"])
+    && (v.api === undefined || v.api === "v4") && id(v.grantId) && isEndpointSecret(v.secret) && id(v.requestId) && timestamp(v.createdAt)
     && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0 && timestamp(v.nextAttemptAt);
 }
 function isInboxEntry(value: unknown): value is NotificationInboxEntry {

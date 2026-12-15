@@ -8,7 +8,7 @@ interface RelayFetchResponse { status: number; headers: Headers; body: ReadableS
 type RelayFetch = (input: string, init: RequestInit) => Promise<RelayFetchResponse>;
 
 const RESPONSE_MAX_BYTES = 16 * 1_024;
-const REQUEST_MAX_BYTES = 2 * 1_024;
+const REQUEST_MAX_BYTES = 4 * 1_024;
 const TIMEOUT_MS = 20_000;
 const PUBLIC_HOST_LABEL = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
@@ -85,9 +85,10 @@ export class PushRelayClient {
     secret: string;
     requestId: string;
     relayEnvelope: string;
+    api: "v3" | "v4";
   }): Promise<RelayNotificationResult> {
     if (!this.origin) return { status: "retryable", reason: "relay_unavailable" };
-    const path = "/v3/notifications";
+    const path = `/${input.api}/notifications`;
     const body = input.relayEnvelope;
     if (Buffer.byteLength(body) > REQUEST_MAX_BYTES) throw new GatewayError("invalid_request", "Notification request exceeds its bounded payload");
     const response = await this.request("POST", path, input.grantId, input.secret, input.requestId, body);
@@ -112,9 +113,9 @@ export class PushRelayClient {
       : { status: "ambiguous", reason: relayError ?? `http_${response.status}` };
   }
 
-  async revoke(grantId: string, secret: string, requestId: string): Promise<"revoked" | "retryable"> {
+  async revoke(grantId: string, secret: string, requestId: string, api: "v3" | "v4"): Promise<"revoked" | "retryable"> {
     if (!this.origin) return "retryable";
-    const path = `/v3/grants/${encodeURIComponent(grantId)}`;
+    const path = `/${api}/grants/${encodeURIComponent(grantId)}`;
     const response = await this.request("DELETE", path, grantId, secret, requestId, "");
     const text = await boundedBody(response);
     if (response.status === 404) return "revoked";

@@ -52,6 +52,7 @@ import { fitSessionSnapshot, safeJson } from "../kernel/projection/projection.js
 import { MODEL_CATALOG_LIMITS, ModelCatalogPager } from "./model-pagination.js";
 import { SessionListPaginationStore } from "./session-list-pagination.js";
 import type { NotificationService } from "../notifications/notification-service.js";
+import type { SealKey } from "../notifications/grant-store.js";
 import { AsyncMutex } from "../util/async-mutex.js";
 import { isGatewayTimestamp } from "../util/timestamp.js";
 import type { GatewayWorkRegistry } from "../kernel/run/gateway-work-registry.js";
@@ -886,7 +887,7 @@ export class GatewayService {
         });
       case "push.registration.upsert":
         if (client.isLocal) throw new GatewayError("auth_required", "Only an authenticated mobile device can register push delivery");
-        const allowed = new Set(["commandId", "installationId", "grantId", "secret", "previewsEnabled", "relayOrigin"]);
+        const allowed = new Set(["commandId", "installationId", "grantId", "secret", "previewsEnabled", "relayOrigin", "sealKey"]);
         if (Object.keys(params).some((key) => !allowed.has(key))) throw new GatewayError("invalid_request", "Push registration contains unknown fields");
         const notifications = this.requireNotifications();
         void string(params.commandId, "commandId", { min: 8, max: 160 });
@@ -897,6 +898,7 @@ export class GatewayService {
           secret: string(params.secret, "secret", { min: 43, max: 171 }),
           previewsEnabled: params.previewsEnabled === undefined ? false : boolean(params.previewsEnabled, "previewsEnabled"),
           relayOrigin: string(params.relayOrigin, "relayOrigin", { min: 1, max: 512 }),
+          ...(params.sealKey === undefined ? {} : { sealKey: params.sealKey as SealKey }),
         };
         if (await notifications.registrationIsCurrent(input)) {
           return safeJson(await notifications.status(client.identity));
