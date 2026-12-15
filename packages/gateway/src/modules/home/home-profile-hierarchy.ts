@@ -49,7 +49,7 @@ export function profileIndex(read: IndexRead, offset = 0): string {
     `Capacity: ${facts.capacity}`,
     "Personal profile: seven areas, separate Unsorted holding notes, and read-only Prior organization for historical placement. This is metadata, not selected instructions. Use profile read path=<path> for exact content and provenance; Home decides relevance and worker briefs.",
     "Confirmed by you and Inferred describe evidence, not execution permission. Existing explicitly binding safety and standing instructions retain their force wherever placed; inspect and respect them before acting.",
-    `Sorting arrival version: ${read.sorting.version}. Use profile defer version=<version> only for his Not now on a maintainer turn.`,
+    `Sorting arrival version: ${read.sorting.version}. Use profile defer version=<version> only for the maintainer's Not now on a maintainer turn.`,
     `Unsorted active: ${facts.unsorted}. Sorting offer: ${facts.offer}. Edits, moves, time and restarts do not reset Not now; no timers or polling.`,
     `Profile diagnostics: ${read.diagnostics.length}.`,
   ], rows, offset);

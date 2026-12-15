@@ -28,7 +28,7 @@ const waiting = (decision: Decision, waiters: ReadonlyMap<string, DecisionWaitin
 export function createDecisionsModule(owners: () => DecisionOwners, started: (delivery: DecisionDelivery) => void): ModuleDescriptor<DecisionDelivery> {
   return {
     name: "tron-decisions",
-    purpose: "The Decision Center: agents post self-sufficient decisions and keep working; his paired device answers them.",
+    purpose: "The Decision Center: agents post self-sufficient decisions and keep working; the maintainer answers them.",
     tools: ["decision", "message"], commands: [],
     start: async host => {
       const store = new DecisionStore(host.tronHome, (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }));

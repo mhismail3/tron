@@ -27,12 +27,12 @@ const PARAMETERS = Type.Object({
   reason: Type.Optional(text(280, "withdraw: why it became moot.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
   key: Type.Optional(text(200, "One key per piece of work (e.g. phone-test-and-merge:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
-  kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): he picks an option; action: he must do something himself." })),
+  kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): they pick an option; action: they must do something." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
   category: Type.Optional(StringEnum(CATEGORIES)),
-  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters his answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
+  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters their answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
   title: Type.Optional(text(B.title)), question: Type.Optional(text(B.question)),
-  context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact he needs to answer.")),
+  context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact they need to answer.")),
   evidence: Type.Optional(Type.Array(Type.Union([
     Type.Object({ kind: StringEnum(["image", "video"] as const), path: text(4096, "Absolute, or relative to your working directory; must sit under it or the internal workspace files/.") }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal("text"), text: text(B.excerptLines * (B.excerptLineChars + 1), `At most ${B.excerptLines} lines of ${B.excerptLineChars} characters.`) }, { additionalProperties: false }),
@@ -43,19 +43,19 @@ const PARAMETERS = Type.Object({
   recommended: Type.Optional(text(32, "One of the option ids.")), why: Type.Optional(text(B.why, "Why the recommended option.")),
   blocks: Type.Optional(Type.Object({ text: text(B.blocks, "What waits on the answer."), taskId: Type.Optional(text(160, "Defaults to your task unless proceeding.")) },
     { additionalProperties: false })),
-  proceeding: Type.Optional(Type.Literal(true, { description: "You already acted on the recommendation; he may revert." })),
+  proceeding: Type.Optional(Type.Literal(true, { description: "You already acted on the recommendation; they may revert." })),
   summary: Type.Optional(text(B.summary, "Details sheet only.")),
   steps: Type.Optional(Type.Array(Type.Object({
     text: text(B.stepText, "What this step does, in a few words."),
-    command: Type.Optional(text(B.command, "The exact text he copies and runs, verbatim: one command (multi-line only when it must run as one), full paths, no secrets; a placeholder only when text says what to put there.")),
+    command: Type.Optional(text(B.command, "The exact text they copy and run, verbatim: one command (multi-line only when it must run as one), full paths, no secrets; a placeholder only when text says what to put there.")),
   }, { additionalProperties: false }), { minItems: 1, maxItems: B.steps,
-    description: "Every step he runs himself, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs him to run." })),
+    description: "Every step they run, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs them to run." })),
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
   expiresAt: Type.Optional(text(64, "ISO expiry time.")),
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
+const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so they can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -107,7 +107,7 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
   const took = recent.filter(answer => answer.tookRecommended).length;
   return { id: decision.id, revision: decision.revision, state: decision.state, pattern: decision.pattern, existing, ...(replaced ? { replaced } : {}), recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),
-    ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
+    ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "Their last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
 export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[]): ToolDefinition {

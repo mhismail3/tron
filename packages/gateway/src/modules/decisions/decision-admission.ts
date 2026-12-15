@@ -37,11 +37,11 @@ const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 export const ONE_OFF = "one-off";
 export const PATTERNS: Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>> = {
-  land: { category: "land", meaning: "land a reviewed, green change that needs his go-ahead" },
-  "phone-test-and-merge": { category: "device-test", meaning: "an iOS screen change: he checks the shared build on his phone, then it merges" },
+  land: { category: "land", meaning: "land a reviewed, green change that needs the maintainer's go-ahead" },
+  "phone-test-and-merge": { category: "device-test", meaning: "an iOS screen change: they check the shared build on their phone, then it merges" },
   "device-install": { category: "device-test", meaning: "install or rebuild a build and confirm it works; nothing merges" },
   "mac-rebuild": { category: "delivery", meaning: "rebuild, replace or restart live Tron on the Mac" },
-  "improvement-landed": { category: "land", meaning: "FYI with proceeding: objective improvements already landed in a build; he may revert" },
+  "improvement-landed": { category: "land", meaning: "FYI with proceeding: objective improvements already landed in a build; they may revert" },
   "review-after-rejections": { category: "scope", meaning: "allow another review round after three REJECTs" },
   "extend-timebox": { category: "scope", meaning: "give a worker more time past its timebox" },
   automation: { category: "scope", meaning: "create or change a scheduled automation" },
