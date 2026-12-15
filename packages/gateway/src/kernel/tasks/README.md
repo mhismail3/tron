@@ -48,7 +48,8 @@ the full task contract.
   `wake: true` return at once and wake the parent with the result. `wait` takes child IDs or `all`
   (every running child and every unread result) and returns their results. Every result (the tool's,
   `wait`'s and the wake) names the model the child last ran (` on provider/id`; `details.model`, `null`
-  before any model change), so a queue fallback shows without prompt text; `steer` (authority
+  before any model change) and `details.durationMs` (record creation to last update), so a queue
+  fallback shows without prompt text; `steer` (authority
   `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
   at once per parent (`TaskPolicy.runningLimit`); its folder must sit inside the parent's trusted
   project; it runs the requested model (refused unless available in the Subagent check), else the first available `model.queue[role=subagent]` model

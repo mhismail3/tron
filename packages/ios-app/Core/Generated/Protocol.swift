@@ -3051,7 +3051,8 @@ package struct ToolExecutionState: Hashable, Sendable {
   package var extensionActivity: ExtensionRunActivity?
   package var liveActivityRevision: Int?
   package var extensionActivityAsOf: String?
-  package init(toolCallId: String, toolName: String, toolLabel: String? = nil, order: Int, status: ToolExecutionStateStatus, arguments: JsonValue, partialResult: JsonValue? = nil, result: JsonValue? = nil, nestedCalls: NestedToolCallsProjection? = nil, output: String? = nil, outputTruncated: Bool? = nil, isError: Bool, startedAt: String, updatedAt: String, lastProgressAt: String, completedAt: String? = nil, durationMs: Int? = nil, progressSequence: Int, extensionOrigin: ExtensionToolOrigin? = nil, toolSegmentId: String? = nil, groupId: String? = nil, groupIndex: Int? = nil, groupCount: Int? = nil, groupFinalized: Bool? = nil, extensionActivity: ExtensionRunActivity? = nil, liveActivityRevision: Int? = nil, extensionActivityAsOf: String? = nil) {
+  package var view: ToolView?
+  package init(toolCallId: String, toolName: String, toolLabel: String? = nil, order: Int, status: ToolExecutionStateStatus, arguments: JsonValue, partialResult: JsonValue? = nil, result: JsonValue? = nil, nestedCalls: NestedToolCallsProjection? = nil, output: String? = nil, outputTruncated: Bool? = nil, isError: Bool, startedAt: String, updatedAt: String, lastProgressAt: String, completedAt: String? = nil, durationMs: Int? = nil, progressSequence: Int, extensionOrigin: ExtensionToolOrigin? = nil, toolSegmentId: String? = nil, groupId: String? = nil, groupIndex: Int? = nil, groupCount: Int? = nil, groupFinalized: Bool? = nil, extensionActivity: ExtensionRunActivity? = nil, liveActivityRevision: Int? = nil, extensionActivityAsOf: String? = nil, view: ToolView? = nil) {
     self.toolCallId = toolCallId
     self.toolName = toolName
     self.toolLabel = toolLabel
@@ -3079,6 +3080,7 @@ package struct ToolExecutionState: Hashable, Sendable {
     self.extensionActivity = extensionActivity
     self.liveActivityRevision = liveActivityRevision
     self.extensionActivityAsOf = extensionActivityAsOf
+    self.view = view
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolExecutionState {
     let o = try wObj(v, p)
@@ -3109,7 +3111,8 @@ package struct ToolExecutionState: Hashable, Sendable {
     let f_extensionActivity: ExtensionRunActivity? = wAbsent(o.value("extensionActivity")) ? nil : try ExtensionRunActivity.decode(o.value("extensionActivity")!, p + ".extensionActivity")
     let f_liveActivityRevision: Int? = wAbsent(o.value("liveActivityRevision")) ? nil : try wInt(o.value("liveActivityRevision")!, p + ".liveActivityRevision", nat: false)
     let f_extensionActivityAsOf: String? = wAbsent(o.value("extensionActivityAsOf")) ? nil : try wStr(o.value("extensionActivityAsOf")!, p + ".extensionActivityAsOf")
-    return ToolExecutionState(toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, order: f_order, status: f_status, arguments: f_arguments, partialResult: f_partialResult, result: f_result, nestedCalls: f_nestedCalls, output: f_output, outputTruncated: f_outputTruncated, isError: f_isError, startedAt: f_startedAt, updatedAt: f_updatedAt, lastProgressAt: f_lastProgressAt, completedAt: f_completedAt, durationMs: f_durationMs, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized, extensionActivity: f_extensionActivity, liveActivityRevision: f_liveActivityRevision, extensionActivityAsOf: f_extensionActivityAsOf)
+    let f_view: ToolView? = wAbsent(o.value("view")) ? nil : try ToolView.decode(o.value("view")!, p + ".view")
+    return ToolExecutionState(toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, order: f_order, status: f_status, arguments: f_arguments, partialResult: f_partialResult, result: f_result, nestedCalls: f_nestedCalls, output: f_output, outputTruncated: f_outputTruncated, isError: f_isError, startedAt: f_startedAt, updatedAt: f_updatedAt, lastProgressAt: f_lastProgressAt, completedAt: f_completedAt, durationMs: f_durationMs, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized, extensionActivity: f_extensionActivity, liveActivityRevision: f_liveActivityRevision, extensionActivityAsOf: f_extensionActivityAsOf, view: f_view)
   }
   package func encode() -> String {
     var s = ""
@@ -3140,6 +3143,7 @@ package struct ToolExecutionState: Hashable, Sendable {
     s += (self.extensionActivity == nil ? "" : ",\"extensionActivity\":" + self.extensionActivity!.encode())
     s += (self.liveActivityRevision == nil ? "" : ",\"liveActivityRevision\":" + String(self.liveActivityRevision!))
     s += (self.extensionActivityAsOf == nil ? "" : ",\"extensionActivityAsOf\":" + wEscape(self.extensionActivityAsOf!))
+    s += (self.view == nil ? "" : ",\"view\":" + self.view!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }
 }

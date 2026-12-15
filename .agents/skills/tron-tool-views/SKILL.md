@@ -36,7 +36,9 @@ and input. Codemode's nested displays (live browser views included) follow the b
 - A field whose every placeholder is empty is dropped (separators around an empty one are trimmed);
   a block that selects nothing (an empty `json` list or object included) is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.
 - Templates never run code and read only the call's own fields. Links open only for http, https and
-  mailto.
+  mailto; a `tron://session/<id>` link (in a `link` block or a list item's `url`) opens that session.
+- A running call has no view, except `child`: its live progress carries the view of its
+  `child.<action>` template rendered from the arguments alone (`activity.ts`).
 
 ## Editing an override (agents)
 

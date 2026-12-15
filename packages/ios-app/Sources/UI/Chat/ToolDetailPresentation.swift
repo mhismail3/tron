@@ -477,6 +477,7 @@ enum ToolDetailPresentation {
         "display": ("Display", "rectangle.on.rectangle"),
         "history": ("History", "clock.arrow.circlepath"),
         "delegate": ("Delegate", "person.crop.circle.badge.plus"),
+        "child": ("Child task", "person.2"),
         "tool_search": ("Search tools", "magnifyingglass"),
         "list_mcp_resources": ("List MCP resources", "externaldrive"),
         "list_mcp_resource_templates": ("List MCP resource templates", "externaldrive"),
@@ -522,7 +523,7 @@ enum ToolDetailPresentation {
 
     static func contextualDisplayTitle(for tool: ChatToolPresentation) -> String {
         let title = displayTitle(for: tool)
-        guard let owner = tool.extensionOrigin?.owner else { return title }
+        guard tool.toolName != "child", let owner = tool.extensionOrigin?.owner else { return title }
         return "\(owner.title) · \(title)"
     }
 
