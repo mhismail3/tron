@@ -1,22 +1,6 @@
 import SwiftUI
 import TronMobileCore
 
-struct ToolDetailCodeBlock: View {
-    let text: String
-    let accent: Color
-
-    var body: some View {
-        Text(verbatim: text)
-            .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronPrimary)
-            .textSelection(.enabled)
-            .padding(12)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(accent.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
 struct ChatDetailSheet<Content: View>: View {
     let title: String
     let accent: Color
