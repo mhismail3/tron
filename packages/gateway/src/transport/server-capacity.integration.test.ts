@@ -989,7 +989,7 @@ describe("WebSocket connection and outbound capacity", () => {
       runtimeGeneration: "generation", eventSequence: 3, revision: 3,
       data: { message: "the submission failed", operationId: "operation-1" },
     });
-    gateway.broadcastSession("fenced-session", "session.progress", progress(4));
+    gateway.broadcastSession("fenced-session", "session.snapshot", snapshot(4));
     gateway.broadcastSession("fenced-session", "session.snapshot", snapshot(5));
 
     expect(connection.outbound.snapshot()).toMatchObject({ queuedFrames: 4, oldestTopic: "session.snapshot" });
@@ -1014,6 +1014,46 @@ describe("WebSocket connection and outbound capacity", () => {
     expect(sample.outboundCoalescedFrames).toBe(1);
     const handedToSocket = held.reduce((total, write) => total + Buffer.byteLength(write.encoded), 0);
     expect(sample.outboundBytes - sample.outboundCoalescedBytes).toBe(handedToSocket);
+  });
+
+  it("delivers a transcript delta behind still-queued progress and rebaselines only over a queued transcript frame", async () => {
+    const logger = { log: vi.fn() };
+    const { gateway, connection, release, sampler, held } = await stalledLink(64 * 1_024, logger);
+    connection.subscriptionTokens.set("delta-session", "token");
+    await sampler.sample();
+    const state = (eventSequence: number, items: number) => ({
+      sessionId: "delta-session", runtimeGeneration: "generation", eventSequence, revision: eventSequence,
+      transcriptStart: 0, transcriptTotal: items, leafEntryId: `item-${items}`,
+      transcript: Array.from({ length: items }, (_, index) => ({ kind: "message", id: `item-${index + 1}`, text: "x".repeat(1_024) })),
+    });
+    const progress = (eventSequence: number) => ({ runtimeGeneration: "generation", eventSequence, revision: eventSequence, data: {} });
+
+    gateway.broadcastSession("delta-session", "session.snapshot", state(1, 4));
+    gateway.broadcastSession("delta-session", "session.progress", progress(2));
+    gateway.broadcastSession("delta-session", "session.snapshot", state(3, 5));
+    expect(connection.outbound.snapshot().queuedFrames).toBe(3);
+    release();
+    await waitFor(() => connection.outbound.snapshot().queuedFrames === 0, "the outbound queue to drain");
+
+    gateway.broadcastSession("delta-session", "session.progress", progress(4));
+    gateway.broadcastSession("delta-session", "session.snapshot", state(5, 6));
+    gateway.broadcastSession("delta-session", "session.snapshot", state(6, 7));
+    release();
+    await waitFor(() => connection.outbound.snapshot().queuedFrames === 0, "the outbound queue to drain");
+
+    const frames = delivered(held);
+    expect(frames.map((frame) => frame.topic === "session.rebaseline"
+      ? `rebaseline:${frame.payload.snapshot?.eventSequence}`
+      : `${frame.topic}:${frame.payload.eventSequence}`)).toEqual([
+      "session.snapshot:1",
+      "session.progress:2",
+      "session.transcriptDelta:3",
+      "session.progress:4",
+      "rebaseline:6",
+    ]);
+    expect(frames[4]!.payload.subscriptionToken).toBe("token");
+    expect(frames[4]!.payload.snapshot).toMatchObject({ eventSequence: 6, transcriptTotal: 7 });
+    expect((await sampler.sample()).outboundCoalescedFrames).toBe(1);
   });
 
   it("supersedes only the frames of the surviving snapshot's own runtime generation", async () => {
