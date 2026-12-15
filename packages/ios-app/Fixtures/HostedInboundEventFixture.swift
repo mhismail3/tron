@@ -48,7 +48,7 @@ enum HostedInboundEventFixture {
         "automation": (#"{"kind":"automation","id":"auto-1","title":"Morning review"}"#, "Automation: Morning review"),
         "released": (#"{"kind":"tron"}"#, "Wait over; task resumed"),
         "models": (#"{"kind":"tron"}"#, "No worker model is available"),
-        "generic": (#"{"kind":"tron"}"#, "[Tron settings] Home changed this session's settings while you work."),
+        "generic": (#"{"kind":"tron"}"#, "Home changed this session's settings while you work."),
         "decision-steer": (#"{"kind":"maintainer"}"#, "You answered: Approve"),
         "home-steer": (#"{"kind":"home"}"#, "Home steered this task"),
         "resume": (#"{"kind":"home"}"#, "Home resumed this task"),

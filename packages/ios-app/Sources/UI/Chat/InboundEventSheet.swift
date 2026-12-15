@@ -42,11 +42,6 @@ struct InboundEventSheet: View {
 
     @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let sender = presentation.envelope?.sender {
-                Label(InboundEventPresentation.sender(sender), systemImage: "person.crop.circle")
-                    .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                    .foregroundStyle(accent).labelStyle(.tronAccentIcon)
-            }
             if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
                 ToolViewBlockView(block: .keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }), accent: accent)
             }

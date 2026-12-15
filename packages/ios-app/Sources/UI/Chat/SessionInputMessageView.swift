@@ -129,19 +129,6 @@ struct InboundEventPresentation: Equatable {
         return String(text[text.index(after: newline)...])
     }
 
-    static func sender(_ sender: InboundSender) -> String {
-        switch sender.kind {
-        case .task: sender.title ?? sender.id ?? "A task"
-        case .parent: "Parent session"
-        case .home: "Home"
-        case .maintainer: "You"
-        case .tron: "Tron"
-        case .automation: sender.title ?? "Automation"
-        case .iphone: "iPhone"
-        case .extension: sender.title ?? "Extension"
-        }
-    }
-
     init(item: TranscriptItem) {
         let envelope = item.semantic?.inbound
         self.envelope = envelope
