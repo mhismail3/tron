@@ -7,8 +7,8 @@ struct FeedbackIssueOpenPlan: Equatable {
 
 struct FeedbackIssueComposer {
     static let maxPrefilledURLLength = 7_000
-    private static let repoOwner = "tron-owner"
-    private static let repoName = "tron"
+    private static let newIssueURL = (Bundle.main.object(forInfoDictionaryKey: "TRONFeedbackURL") as? String)
+        .flatMap(URL.init(string:))
 
     let appVersion: String
     let buildNumber: String
@@ -57,10 +57,8 @@ struct FeedbackIssueComposer {
     }
 
     static func issueURL(title: String, body: String) -> URL? {
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "github.com"
-        components.path = "/\(repoOwner)/\(repoName)/issues/new"
+        guard let newIssueURL,
+              var components = URLComponents(url: newIssueURL, resolvingAgainstBaseURL: false) else { return nil }
         components.queryItems = [
             URLQueryItem(name: "title", value: title),
             URLQueryItem(name: "body", value: body),

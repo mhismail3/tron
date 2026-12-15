@@ -1,0 +1,6 @@
+// Public product links read by the iPhone and Mac apps through their Info.plists.
+// Release builds require HTTPS download and feedback links; the TestFlight link stays empty until a
+// public link exists. xcconfig escapes `//` as `/$()/`. Checked by scripts/distribution/validate-distribution-config.sh.
+TRON_DOWNLOAD_URL = https:/$()/github.com/mhismail3/tron/releases
+TRON_FEEDBACK_URL = https:/$()/github.com/mhismail3/tron/issues/new
+TRON_TESTFLIGHT_URL =

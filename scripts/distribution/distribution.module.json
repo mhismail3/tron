@@ -1,0 +1,7 @@
+{
+  "layer": "L5",
+  "purpose": "The validator of the public product links in config/Distribution.xcconfig that both apps' prebuild phases run.",
+  "owns": [
+    "**"
+  ]
+}
