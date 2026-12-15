@@ -4,7 +4,10 @@ import Observation
 @MainActor
 @Observable
 final class AppLocalBehaviorSettings {
-    static let shared = AppLocalBehaviorSettings(defaults: .standard)
+    static let shared = AppLocalBehaviorSettings(
+        defaults: .standard,
+        buildRole: Bundle.main.object(forInfoDictionaryKey: "TRONBuildRole") as? String
+    )
 
     static let dashboardChatsPerProjectKey = "dashboardChatsPerProject.v1"
     nonisolated static let defaultDashboardChatsPerProject = 10
@@ -36,10 +39,10 @@ final class AppLocalBehaviorSettings {
         }
     }
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, buildRole: String?) {
         self.defaults = defaults
         dashboardFilter = DashboardServerFilterPreferences.load(from: defaults)
-        pushPreviewsEnabled = defaults.object(forKey: Self.pushPreviewsEnabledKey) as? Bool ?? true
+        pushPreviewsEnabled = defaults.object(forKey: Self.pushPreviewsEnabledKey) as? Bool ?? (buildRole != "release")
         dashboardChatsPerProject = Self.boundedDashboardChatsPerProject(
             (defaults.object(forKey: Self.dashboardChatsPerProjectKey) as? Int)
                 ?? Self.defaultDashboardChatsPerProject
