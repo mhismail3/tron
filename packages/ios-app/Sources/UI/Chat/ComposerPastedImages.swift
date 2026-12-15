@@ -9,7 +9,11 @@ enum ProviderImageFormat {
         accepted.contains { type.conforms(to: $0) }
     }
 
-    static func jpeg(from data: Data) -> Data? {
+    static func jpeg(from data: Data) async -> Data? {
+        await Task.detached(priority: .userInitiated) { transcode(data) }.value
+    }
+
+    private static func transcode(_ data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -69,7 +73,7 @@ enum ComposerPastedImages {
         if ProviderImageFormat.isAccepted(type) {
             return .init(name: "photo.\(type.preferredFilenameExtension ?? "image")", mimeType: mimeType, data: data)
         }
-        guard let jpeg = ProviderImageFormat.jpeg(from: data) else { throw ImportError.unsupported }
+        guard let jpeg = await ProviderImageFormat.jpeg(from: data) else { throw ImportError.unsupported }
         guard jpeg.count <= maximumBytes else { throw ImportError.tooLarge }
         return .init(name: "photo.jpg", mimeType: "image/jpeg", data: jpeg)
     }

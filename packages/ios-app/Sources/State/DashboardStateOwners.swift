@@ -587,23 +587,24 @@ enum SessionListCorrelation {
 
 struct ArchivedSessionsContainerState: Equatable {
     private(set) var isLoading = false
-    private(set) var rowsByProfile: [String: [CatalogSession]] = [:]
+    private(set) var rowsByProfile: [String: [CatalogSession]] = [:] {
+        didSet { rows = Self.newestArchivedFirst(rowsByProfile.values.flatMap { $0 }) }
+    }
+    private(set) var rows: [CatalogSession] = []
     private(set) var nextCursorByProfile: [String: String] = [:]
     private(set) var unavailableProfileIDs: Set<String> = []
     private var generation = 0
 
-    var rows: [CatalogSession] {
-        rowsByProfile.values.flatMap { $0 }.sorted { left, right in
-            let leftInstant = left.archivedAt.flatMap(GatewayTimestamp.parse)
-            let rightInstant = right.archivedAt.flatMap(GatewayTimestamp.parse)
-            switch (leftInstant, rightInstant) {
+    private static func newestArchivedFirst(_ sessions: [CatalogSession]) -> [CatalogSession] {
+        sessions.map { ($0, $0.archivedAt.flatMap(GatewayTimestamp.parse)) }.sorted { left, right in
+            switch (left.1, right.1) {
             case let (leftDate?, rightDate?) where leftDate != rightDate:
                 return leftDate > rightDate
             case (_?, nil): return true
             case (nil, _?): return false
-            default: return left.dashboardID < right.dashboardID
+            default: return left.0.dashboardID < right.0.dashboardID
             }
-        }
+        }.map(\.0)
     }
 
     var hasMore: Bool { !nextCursorByProfile.isEmpty }
