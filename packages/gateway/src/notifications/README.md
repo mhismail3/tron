@@ -90,14 +90,22 @@ document holds no policy.
   the existing service for these two kernel calls; it adds no persistence or retry owner.
 - **Registration.** `push.registration.upsert|remove`. Upsert derives `deviceId`
   from the connection and takes an installation ID, endpoint-scoped grant ID/secret,
-  the issuing relay origin and the iPhone's Show previews boolean; an
-  identical registration writes nothing. `hello`/`system.info` carry
+  the issuing relay origin, the iPhone's Show previews boolean and an optional
+  `sealKey {kid, publicKey}` (canonical base64url X25519 public key; `kid` is the first 8 bytes of
+  its SHA-256, refused otherwise); an identical registration, `kid` included, writes nothing, and a
+  rotated `kid` replaces the stored key. The key stays in the grant store, out of logs, RPC results
+  and JSONL. A grant cannot gain or lose a key without a new grant ID. `hello`/`system.info` carry
   `pushRegistrationRevision` so a phone re-registers after rotation. A grant from
   another origin or rejected by the relay is rotated by iOS through App Attest, never
   reactivated. Upsert, remove and `device.revoke` share one lane per device;
   revocation disables push before removing the bearer and keeps a tombstone.
 - **Relay.** The origin comes only from maintainer-owned `config/PushService.xcconfig`
-  (exact public HTTPS). One `/v3/notifications` route, no category/action metadata,
+  (exact public HTTPS). A grant with a `sealKey` uses `/v4/notifications` and `/v4/grants/{id}`; every
+  target is sealed with `sealPushAlert` (title, body, route and expiry: the agent text with previews
+  on, the preview-disabled copy above with previews off) and the body is the relay's v4
+  `{version: 2, notificationKind, interruptionLevel?, requestId, kid, sealed, expiresAt}`, with no text.
+  A grant without one keeps the plaintext `/v3` routes: a bridge for phones registered before seal
+  keys, removed with a run-once migration in #2960. No category/action metadata,
   no redirects, a `TIMEOUT_MS` deadline, `REQUEST_MAX_BYTES` request and
   `RESPONSE_MAX_BYTES` response bounds, HMAC over method, path, timestamp, request ID and body hash.
   Transient outcomes retry with the same request ID after the relay's `retryAfterSeconds`
@@ -106,7 +114,7 @@ document holds no policy.
   owns the per-device backstop ([push relay](../../../push-relay/README.md); ask and explicit
   notify skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.
 
-- **Seal** (`push-seal.ts`, not yet called by delivery): `sealPushAlert` is HPKE base mode (RFC 9180)
+- **Seal** (`push-seal.ts`): `sealPushAlert` is HPKE base mode (RFC 9180)
   DHKEM(X25519, HKDF-SHA256)/HKDF-SHA256/ChaCha20-Poly1305 from `node:crypto`, info `tron-push-v1`.
   AAD is u16-length-prefixed `tron-push-v1`, kid, requestId, notificationKind, interruptionLevel (or
   empty) and the u64 big-endian `expiresAtMs`. Plaintext is version byte 1, u16-length-prefixed UTF-8
@@ -143,7 +151,8 @@ document holds no policy.
 ```bash
 scripts/tron gate --check
 scripts/tron test gateway src/notifications/notification-inbox.integration.test.ts \
-  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts src/notifications/push-seal.test.ts
+  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts src/notifications/push-seal.test.ts \
+  src/e2e/notifications/notifications-queue.lock.integration.test.ts
 ```
 
 `runtime-terminal-notifications.integration.test.ts` drives a local fake relay and the

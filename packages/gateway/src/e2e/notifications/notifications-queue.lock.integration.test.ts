@@ -1,12 +1,16 @@
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
-import { readFile } from "node:fs/promises";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLockGateway, type LockClient, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
-import { NotificationGrantStore } from "../../notifications/grant-store.js";
+import { NotificationGrantStore, notificationHash } from "../../notifications/grant-store.js";
 import { NotificationService } from "../../notifications/notification-service.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
+import { pushAlertAad } from "../../notifications/push-seal.js";
+import { openPushAlert, readPushAlert } from "../../../test-support/push-seal-open.js";
 
 const RELAY_ORIGIN = "https://relay.lock.invalid";
 interface RelayRequest { method: string; path: string; requestDigest: string; status: number; envelope: unknown }
@@ -97,7 +101,21 @@ interface PushLock {
   prompt(text: string): Promise<{ ok: boolean; result?: any; error?: any }>;
 }
 
-async function pushLock(name: string, extensions: Array<{ name: string; source: string }> = []): Promise<PushLock> {
+function recipient() {
+  const pair = generateKeyPairSync("x25519");
+  const publicKey = pair.publicKey.export({ format: "der", type: "spki" }).subarray(12);
+  return {
+    privateKey: pair.privateKey.export({ format: "der", type: "pkcs8" }).subarray(16),
+    sealKey: { kid: createHash("sha256").update(publicKey).digest().subarray(0, 8).toString("base64url"), publicKey: publicKey.toString("base64url") },
+  };
+}
+
+async function filesUnder(root: string): Promise<string[]> {
+  const entries = await readdir(root, { withFileTypes: true, recursive: true });
+  return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+}
+
+async function pushLock(name: string, registration: Record<string, unknown> = {}): Promise<PushLock> {
   const relay = new Relay();
   let skew = 0;
   let frozen: number | undefined;
@@ -112,12 +130,12 @@ async function pushLock(name: string, extensions: Array<{ name: string; source: 
     owned.push(async () => current.dispose());
     return current;
   };
-  gateway = await startLockGateway(name, { extensions, notifications: async (tronHome) => { home = tronHome; return build(); } });
+  gateway = await startLockGateway(name, { notifications: async (tronHome) => { home = tronHome; return build(); } });
   owned.push(() => gateway.dispose());
   const phone = await gateway.connect("phone", { clientRole: "mobile" });
   expect(answer(await phone.request("push.registration.upsert", {
     commandId: gateway.commandId(), installationId: "lock-installation", grantId: GRANT,
-    secret: SECRET, previewsEnabled: false, relayOrigin: RELAY_ORIGIN,
+    secret: SECRET, previewsEnabled: false, relayOrigin: RELAY_ORIGIN, ...registration,
   })), "the registration").toEqual({ ok: true, result: REGISTERED, error: null });
   const created = await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
   const sessionId = created.result.sessionId as string;
@@ -230,6 +248,82 @@ describe("gateway/notifications delivery locks", () => {
     lock.advance(1);
     await waitFor(async () => (await lock.document()).pending.length === 0, "the retry at exactly +7 s");
     expect(posts(relay).map((post) => post.id), "under the same request id").toEqual([posts(relay)[0]!.id, posts(relay)[0]!.id]);
+  });
+
+  it.each([true, false])("notifications-sealed: a sealed grant's v4 bodies carry no text and open with its key to the target copy (previews %s)", async (previewsEnabled) => {
+    const key = recipient();
+    const lock = await pushLock(`notifications-sealed-${previewsEnabled}`, { previewsEnabled, sealKey: key.sealKey });
+    const { gateway, phone, relay, sessionId } = lock;
+    const title = "Sealed chat title text";
+    const message = "Finished with sealed message text.";
+    expect((await phone.request("session.rename", { commandId: gateway.commandId(), sessionId, name: title })).ok).toBe(true);
+    gateway.script([() => fauxAssistantMessage(message)]);
+    expect((await lock.prompt("finish a sealed run")).ok).toBe(true);
+    await gateway.settled(sessionId);
+    await lock.service().userInputRequired({ sessionId, interactionId: "sealed-input", observed: false, machineId: "lock-machine" });
+    await waitFor(async () => (await lock.document()).pending.length === 0 && relay.requests.length === 2, "both sealed pushes to reach the relay");
+
+    const opened = relay.requests.map((request) => {
+      expect(request.path).toBe("/v4/notifications");
+      const body = request.envelope as { notificationKind: string; interruptionLevel?: string; requestId: string; kid: string; sealed: string; expiresAt: string };
+      const raw = JSON.stringify(body);
+      for (const text of [title, message, "Input needed", "Tron needs your input", "Tron has an update", sessionId, "lock-machine"]) {
+        expect(raw, `the relay body never carries ${text}`).not.toContain(text);
+      }
+      expect(Object.keys(body).sort()).toEqual(["expiresAt", "kid", "notificationKind", "requestId", "sealed", "version", ...(body.interruptionLevel ? ["interruptionLevel"] : [])].sort());
+      expect(body).toMatchObject({ version: 2, kid: key.sealKey.kid, requestId: request.requestDigest });
+      expect(body.sealed).toHaveLength(1_771);
+      const expiresAtMs = Date.parse(body.expiresAt);
+      const aad = pushAlertAad({ kid: body.kid, requestId: body.requestId, notificationKind: body.notificationKind,
+        ...(body.interruptionLevel ? { interruptionLevel: body.interruptionLevel } : {}), expiresAtMs, title: "", body: "", sessionId: "", machineId: "" });
+      return { kind: body.notificationKind, level: body.interruptionLevel, alert: readPushAlert(openPushAlert(key.privateKey, aad, Buffer.from(body.sealed, "base64url"))), expiresAtMs };
+    });
+    expect(opened, "each body opens with the recipient key to the agent text, or the generic copy with previews off").toEqual([
+      { kind: "agent_finished", level: undefined, expiresAtMs: expect.any(Number), alert: { title: previewsEnabled ? title : "Tron",
+        body: previewsEnabled ? message : "Tron has an update. Open Tron to view it.", sessionId, machineId: "lock-machine", expiresAtMs: opened[0]!.expiresAtMs } },
+      { kind: "ask", level: "time-sensitive", expiresAtMs: expect.any(Number), alert: { title: "Input needed",
+        body: "Tron needs your input. Open Tron to respond.", sessionId, machineId: "lock-machine", expiresAtMs: opened[1]!.expiresAtMs } },
+    ]);
+
+    const upsert = (sealKey: unknown) => phone.request("push.registration.upsert", { commandId: gateway.commandId(), installationId: "lock-installation",
+      grantId: GRANT, secret: SECRET, previewsEnabled, relayOrigin: RELAY_ORIGIN, sealKey });
+    const rotated = recipient();
+    expect(answer(await upsert({ kid: rotated.sealKey.kid, publicKey: key.sealKey.publicKey })).error, "a kid that does not name its key is refused")
+      .toMatchObject({ code: "invalid_request" });
+    const answered = await upsert(rotated.sealKey);
+    expect(answer(answered), "the rotated key's upsert answers without the key").toEqual({ ok: true, result: REGISTERED, error: null });
+    const grants = (await lock.document() as unknown as { grants: Array<{ grantId: string; sealKey?: unknown }> }).grants;
+    expect(grants.map((grant) => [grant.grantId, grant.sealKey]), "an otherwise identical upsert with a rotated kid is stored").toEqual([[GRANT, rotated.sealKey]]);
+
+    expect((await phone.request("push.registration.remove", { commandId: gateway.commandId() })).ok).toBe(true);
+    await waitFor(async () => (await lock.document()).revocations.length === 0, "the sealed grant's revocation");
+    expect(relay.requests.filter((request) => request.method === "DELETE").map((request) => request.path), "a sealed grant revokes on v4").toEqual([`/v4/grants/${GRANT}`]);
+    const holders: string[] = [];
+    for (const file of await filesUnder(gateway.tronHome)) {
+      if (file.endsWith(join("state", "notifications.json"))) continue;
+      const text = await readFile(file, "utf8").catch(() => "");
+      if ([key.sealKey.publicKey, rotated.sealKey.publicKey].some((publicKey) => text.includes(publicKey))) holders.push(file);
+    }
+    expect(holders, "no file but the grant store holds a seal key: not logs, receipts or JSONL").toEqual([]);
+  });
+
+  it("notifications-envelope-cap: maximum-size relay envelopes round-trip through the store and one byte more is refused", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-notifications-cap-"));
+    owned.push(() => rm(root, { recursive: true, force: true }));
+    const store = new NotificationGrantStore(root);
+    await store.initialize();
+    const now = new Date().toISOString();
+    const intent = (relayEnvelope: string) => (document: Awaited<ReturnType<NotificationGrantStore["snapshot"]>>) => {
+      document.pending = Array.from({ length: 4 }, (_, index) => ({ id: `cap-intent-${index}`, dedupeKey: notificationHash(`cap\0${index}`),
+        sessionKey: notificationHash("cap-session"), kind: "explicit" as const, createdAt: now, expiresAt: now,
+        targets: [{ grantId: GRANT, requestId: `cap-request-${index}`, relayEnvelope, message: "m", attempts: 0, nextAttemptAt: now, outcome: "pending" as const }] }));
+      return document;
+    };
+    const maximum = "x".repeat(4_096);
+    await store.update(intent(maximum));
+    expect((await new NotificationGrantStore(root).snapshot()).pending.map((item) => item.targets[0]!.relayEnvelope), "a reopened store reads them back")
+      .toEqual(Array(4).fill(maximum));
+    await expect(store.update(intent(`${maximum}x`)), "one byte over is refused").rejects.toThrow();
   });
 
   it("notifications-queued-cancel: removing the registration cancels a queued push and revokes the grant once the relay is back", async () => {

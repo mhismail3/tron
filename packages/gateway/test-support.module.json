@@ -33,6 +33,7 @@
     "test-support/persisted-logs.ts",
     "test-support/profile-partition-crash.ts",
     "test-support/profile-v1-fixture.ts",
+    "test-support/push-seal-open.ts",
     "test-support/runtime-registry-fixture.ts",
     "test-support/scenario-lock.ts",
     "test-support/session-states.ts",

@@ -9,13 +9,17 @@ import {
   NotificationGrantStore,
   notificationHash,
   isEndpointSecret,
+  isSealKey,
   type NotificationDocument,
   type NotificationInboxEntry,
   type NotificationInboxOutcome,
   type NotificationKind,
   type NotificationReceipt,
+  type RevocationTombstone,
   type PushGrant,
+  type SealKey,
 } from "./grant-store.js";
+import { isX25519PublicKey, sealPushAlert } from "./push-seal.js";
 import { PushRelayClient, type RelayNotificationOutcome, type RelayNotificationResult } from "./relay-client.js";
 import { CONTROL_CHARACTER, CONTROL_CHARACTER_EXCEPT_LINE_BREAKS } from "../foundation/control-characters.js";
 import { core as wakePush } from "../core/home/wake-push/facade.js";
@@ -235,6 +239,24 @@ interface PushRegistrationInput {
   secret: string;
   previewsEnabled: boolean;
   relayOrigin: string;
+  sealKey?: SealKey;
+}
+
+function assertRegistration(input: PushRegistrationInput): void {
+  if (![input.deviceId, input.installationId, input.grantId].every(isID) || !isEndpointSecret(input.secret)
+    || (input.sealKey !== undefined && (!isSealKey(input.sealKey) || !isX25519PublicKey(Buffer.from(input.sealKey.publicKey, "base64url"))))) {
+    throw new GatewayError("invalid_request", "Push registration credentials are malformed");
+  }
+}
+
+function revocationOf(grant: PushGrant, now: number): RevocationTombstone {
+  return {
+    grantId: grant.grantId,
+    secret: grant.secret,
+    requestId: notificationHash(`revoke\0${grant.grantId}`),
+    createdAt: iso(now), attempts: 0, nextAttemptAt: iso(now),
+    ...(grant.sealKey ? { api: "v4" as const } : {}),
+  };
 }
 
 function isUnchangedRegistration(
@@ -249,6 +271,7 @@ function isUnchangedRegistration(
     && previous.secret === input.secret
     && previous.relayOrigin === input.relayOrigin
     && previous.previewsEnabled === input.previewsEnabled
+    && previous.sealKey?.kid === input.sealKey?.kid
     && previous.active && previous.disabledReason === undefined
     && before === JSON.stringify(document);
 }
@@ -259,7 +282,8 @@ function registrationRevision(grants: readonly PushGrant[], relayOrigin: string 
       relayOrigin ?? "",
       ...grants
         .map((grant) => [grant.deviceId, grant.installationId, grant.grantId,
-          grant.active ? "active" : grant.disabledReason ?? "inactive", grant.relayOrigin ?? ""].join("\0"))
+          grant.active ? "active" : grant.disabledReason ?? "inactive", grant.relayOrigin ?? "",
+          ...(grant.sealKey ? [grant.sealKey.kid] : [])].join("\0"))
         .sort(),
     ].join("\n"))
     .digest("hex")
@@ -328,9 +352,7 @@ export class NotificationService {
   }
 
   async upsertGrant(input: PushRegistrationInput): Promise<NotificationStatus> {
-    if (![input.deviceId, input.installationId, input.grantId].every(isID) || !isEndpointSecret(input.secret)) {
-      throw new GatewayError("invalid_request", "Push registration credentials are malformed");
-    }
+    assertRegistration(input);
     if (!this.relay.relayOrigin || input.relayOrigin !== this.relay.relayOrigin) {
       return this.status(input.deviceId);
     }
@@ -357,7 +379,8 @@ export class NotificationService {
         return document;
       }
       if (previous && previous.grantId === input.grantId
-        && (previous.installationId !== input.installationId || previous.secret !== input.secret)) {
+        && (previous.installationId !== input.installationId || previous.secret !== input.secret
+          || (previous.sealKey === undefined) !== (input.sealKey === undefined))) {
         throw new GatewayError("conflict", "Push grant identity changed without an endpoint rotation");
       }
       const addsGrant = previous === undefined;
@@ -367,12 +390,7 @@ export class NotificationService {
       }
       if (addsRevocation) {
         rotated = true;
-        document.revocations.push({
-          grantId: previous.grantId,
-          secret: previous.secret,
-          requestId: notificationHash(`revoke\0${previous.grantId}`),
-          createdAt: iso(now), attempts: 0, nextAttemptAt: iso(now),
-        });
+        document.revocations.push(revocationOf(previous, now));
       }
       const next: PushGrant = {
         deviceId: input.deviceId,
@@ -381,6 +399,7 @@ export class NotificationService {
         secret: input.secret,
         previewsEnabled: input.previewsEnabled,
         relayOrigin: input.relayOrigin,
+        ...(input.sealKey ? { sealKey: { kid: input.sealKey.kid, publicKey: input.sealKey.publicKey } } : {}),
         active: true,
         createdAt: previous?.createdAt ?? iso(now),
         updatedAt: iso(now),
@@ -394,9 +413,7 @@ export class NotificationService {
   }
 
   async registrationIsCurrent(input: PushRegistrationInput): Promise<boolean> {
-    if (![input.deviceId, input.installationId, input.grantId].every(isID) || !isEndpointSecret(input.secret)) {
-      throw new GatewayError("invalid_request", "Push registration credentials are malformed");
-    }
+    assertRegistration(input);
     if (!this.relay.relayOrigin || input.relayOrigin !== this.relay.relayOrigin) return false;
     const document = await this.store.snapshot();
     const before = JSON.stringify(document);
@@ -436,12 +453,7 @@ export class NotificationService {
       current.pending = current.pending.filter((intent) => intent.targets.length > 0);
       for (const grant of grants) {
         current.revocations = current.revocations.filter((item) => item.grantId !== grant.grantId);
-        current.revocations.push({
-          grantId: grant.grantId,
-          secret: grant.secret,
-          requestId: notificationHash(`revoke\0${grant.grantId}`),
-          createdAt: iso(now), attempts: 0, nextAttemptAt: iso(now),
-        });
+        current.revocations.push(revocationOf(grant, now));
       }
       return current;
     });
@@ -684,7 +696,18 @@ export class NotificationService {
         const targetMessage = exposesModelText ? message : genericMessage(input.kind);
         const targetTitle = title ? (isHome || input.kind === "ask" || grant.previewsEnabled ? title : "Tron") : undefined;
         const requestId = notificationHash(`${intentId}\0${grant.grantId}`);
-        const relayEnvelope = JSON.stringify({
+        const relayEnvelope = grant.sealKey ? JSON.stringify({
+          version: 2, notificationKind: input.kind,
+          ...(input.interruptionLevel ? { interruptionLevel: input.interruptionLevel } : {}),
+          requestId, kid: grant.sealKey.kid,
+          sealed: sealPushAlert(Buffer.from(grant.sealKey.publicKey, "base64url"), {
+            kid: grant.sealKey.kid, requestId, notificationKind: input.kind,
+            ...(input.interruptionLevel ? { interruptionLevel: input.interruptionLevel } : {}),
+            expiresAtMs: Date.parse(expiresAt), title: targetTitle ?? "Tron", body: targetMessage,
+            sessionId: route?.sessionId ?? "", machineId: route?.machineId ?? "",
+          }).toString("base64url"),
+          expiresAt,
+        }) : JSON.stringify({
           version: 1, kind: "agent_alert", notificationKind: input.kind,
           ...(input.interruptionLevel ? { interruptionLevel: input.interruptionLevel } : {}),
           requestId, message: targetMessage,
@@ -777,7 +800,7 @@ export class NotificationService {
           try {
             outcome = await this.relay.send({
               grantId: item.grant.grantId, secret: item.grant.secret, requestId: item.target.requestId,
-              relayEnvelope: item.target.relayEnvelope,
+              relayEnvelope: item.target.relayEnvelope, api: item.grant.sealKey ? "v4" : "v3",
             });
           } catch { outcome = { status: "retryable", reason: "relay_error" }; }
           if (outcome.status === "rate_limited") {
@@ -843,7 +866,7 @@ export class NotificationService {
     const document = await this.store.snapshot();
     for (const item of document.revocations.filter((candidate) => Date.parse(candidate.nextAttemptAt) <= now).slice(0, 1)) {
       let revoked = false;
-      try { revoked = await this.relay.revoke(item.grantId, item.secret, item.requestId) === "revoked"; } catch { }
+      try { revoked = await this.relay.revoke(item.grantId, item.secret, item.requestId, item.api ?? "v3") === "revoked"; } catch { }
       await this.update((current) => {
         const candidate = current.revocations.find((entry) => entry.grantId === item.grantId);
         if (!candidate) return undefined;
