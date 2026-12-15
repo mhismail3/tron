@@ -228,9 +228,10 @@ describe("packaged agent-browser receipts", () => {
       const profile=join(root,"Studio Chrome");
       await mkdir(profile,{mode:0o700});
       const unmarked=JSON.stringify(await step("persistent-unmarked",["owned-launch","prepare",profile]));
-      expect(unmarked).toContain("owned_launch_required");
-      expect(unmarked).toContain("owned-launch prepare <profileDir>");
-      await writeFile(join(profile,".tron-owned-profile"),randomUUID(),{mode:0o600});
+      expect(unmarked).toContain(`owned_launch_marker_missing: ${profile}/.tron-owned-profile`);
+      await writeFile(join(profile,".tron-owned-profile"),randomUUID(),{mode:0o644});
+      expect(JSON.stringify(await step("persistent-marker-mode",["owned-launch","prepare",profile]))).toContain("owned_launch_marker_mode");
+      await chmod(join(profile,".tron-owned-profile"),0o600);
       const launch=async(label:string,probe=false)=>{
         const prepared=await step(label+"-prepare",["owned-launch","prepare",profile]);
         expect(prepared).toMatchObject({isError:false,details:{data:{profile}}});
