@@ -1,11 +1,13 @@
-import type { Env, PushRoute } from "./contracts";
+import { V4_GRANT_PATH_PREFIX, type Env, type PushRoute, type SignedRequest } from "./contracts";
 import { base64Url, concatBytes, constantTimeEqual, decodeBase64Url, hexBytes, hmacHex, randomOpaqueId } from "./crypto";
-import { installationIdFor } from "./installation-registry";
+import { installationIdFor, type ShardReply } from "./installation-registry";
 import { json } from "./response";
-import { isCanonicalKeyId, validateChallengeRequest, validateRegistration } from "./validation";
+import { isCanonicalKeyId, isOpaqueId, validateChallengeRequest, validateRegistration, validateSealedNotification } from "./validation";
 
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const CHALLENGE = /^[A-Za-z0-9_-]{48}$/;
+const GRANT_ID = /^[A-Za-z0-9_-]{86}$/;
+const INSTALLATION_ID_LENGTH = 43;
 
 export async function issueChallenge(env: Env, body: Uint8Array): Promise<Response> {
   if (!env.CHALLENGE_SECRET) return json({ error: "service_not_configured" }, 503);
@@ -37,6 +39,50 @@ export async function registerInstallation(env: Env, body: Uint8Array): Promise<
     const shard = env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(installationId));
     const outcome = await shard.register(registration, installationId, expiresAt);
     return outcome.ok ? json(outcome.result, 201) : json({ error: outcome.error }, outcome.status);
+  } catch {
+    return json({ error: "temporarily_unavailable" }, 503);
+  }
+}
+
+export async function dispatchNotification(env: Env, request: Request, body: Uint8Array): Promise<Response> {
+  const parsed = validateSealedNotification(parseJson(body));
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  const signed = {
+    grantId: request.headers.get("x-tron-grant-id") ?? "",
+    timestamp: request.headers.get("x-tron-timestamp") ?? "",
+    requestId: request.headers.get("x-tron-request-id") ?? "",
+    signature: request.headers.get("x-tron-signature") ?? "",
+  } satisfies SignedRequest;
+  if (!signed.grantId || !signed.timestamp || !signed.signature || !isOpaqueId(signed.requestId) || signed.requestId !== parsed.value.requestId) {
+    return json({ error: "invalid_authentication_headers" }, 401);
+  }
+  if (!GRANT_ID.test(signed.grantId)) return json({ error: "invalid_signature" }, 401);
+  return shardReply(() => shardOf(env, signed.grantId).dispatch(signed, body, parsed.value));
+}
+
+export async function revokeGrant(env: Env, request: Request, path: string): Promise<Response> {
+  const grantId = path.slice(V4_GRANT_PATH_PREFIX.length);
+  const signed = {
+    timestamp: request.headers.get("x-tron-timestamp") ?? "",
+    requestId: request.headers.get("x-tron-request-id") ?? "",
+    signature: request.headers.get("x-tron-signature") ?? "",
+  };
+  if (!signed.timestamp || !signed.signature || !isOpaqueId(signed.requestId)) return json({ error: "invalid_authentication_headers" }, 401);
+  return shardReply(() => shardOf(env, grantId).revoke(grantId, signed));
+}
+
+export function isV4GrantPath(path: string): boolean {
+  return path.startsWith(V4_GRANT_PATH_PREFIX) && GRANT_ID.test(path.slice(V4_GRANT_PATH_PREFIX.length));
+}
+
+function shardOf(env: Env, grantId: string) {
+  return env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(grantId.slice(0, INSTALLATION_ID_LENGTH)));
+}
+
+async function shardReply(call: () => Promise<ShardReply>): Promise<Response> {
+  try {
+    const reply = await call();
+    return json(reply.body, reply.status);
   } catch {
     return json({ error: "temporarily_unavailable" }, 503);
   }

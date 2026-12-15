@@ -6,13 +6,15 @@ import {
   NOTIFICATIONS_PATH,
   REGISTRY_NAME,
   V4_CHALLENGE_PATH,
+  V4_GRANT_PATH_PREFIX,
   V4_INSTALLATIONS_PATH,
+  V4_NOTIFICATIONS_PATH,
   type Env,
 } from "./contracts";
 import { alertOnDegradedDelivery } from "./alerting";
 import { ownedBuffer, readBoundedStream } from "./crypto";
 import { json } from "./response";
-import { issueChallenge, registerInstallation } from "./v4";
+import { dispatchNotification, isV4GrantPath, issueChallenge, registerInstallation, revokeGrant } from "./v4";
 
 export { InstallationRegistry } from "./installation-registry";
 export { ProviderToken } from "./provider-token";
@@ -28,11 +30,13 @@ export default {
       (request.method === "POST" && url.pathname === NOTIFICATIONS_PATH) ||
       (request.method === "POST" && url.pathname === V4_CHALLENGE_PATH) ||
       (request.method === "POST" && url.pathname === V4_INSTALLATIONS_PATH) ||
-      (request.method === "DELETE" && exactGrantPath(url.pathname));
+      (request.method === "POST" && url.pathname === V4_NOTIFICATIONS_PATH) ||
+      (request.method === "DELETE" && (exactGrantPath(url.pathname) || isV4GrantPath(url.pathname)));
     if (!admitted) {
       const knownPath = url.pathname === CHALLENGE_PATH || url.pathname === INSTALLATIONS_PATH ||
         url.pathname === NOTIFICATIONS_PATH || url.pathname.startsWith(GRANT_PATH_PREFIX) ||
-        url.pathname === V4_CHALLENGE_PATH || url.pathname === V4_INSTALLATIONS_PATH;
+        url.pathname === V4_CHALLENGE_PATH || url.pathname === V4_INSTALLATIONS_PATH ||
+        url.pathname === V4_NOTIFICATIONS_PATH || url.pathname.startsWith(V4_GRANT_PATH_PREFIX);
       return json({ error: knownPath ? "method_not_allowed" : "not_found" }, knownPath ? 405 : 404);
     }
     if (!env.PUSH_REGISTRY) return json({ error: "service_not_configured" }, 503);
@@ -47,6 +51,8 @@ export default {
     if (!expectsBody && body.byteLength !== 0) return json({ error: "unexpected_body" }, 400);
     if (url.pathname === V4_CHALLENGE_PATH) return issueChallenge(env, body);
     if (url.pathname === V4_INSTALLATIONS_PATH) return registerInstallation(env, body);
+    if (url.pathname === V4_NOTIFICATIONS_PATH) return dispatchNotification(env, request, body);
+    if (url.pathname.startsWith(V4_GRANT_PATH_PREFIX)) return revokeGrant(env, request, url.pathname);
 
     const id = env.PUSH_REGISTRY.idFromName(REGISTRY_NAME);
     const headers = new Headers();
