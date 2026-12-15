@@ -54,10 +54,13 @@ interface AssertionRegistration extends RegistrationFields {
 
 export type InstallationRegistration = AttestationRegistration | AssertionRegistration;
 
+export const NOTIFICATION_KINDS = ["ask", "explicit", "agent_finished", "waiting"] as const;
+export type NotificationKind = typeof NOTIFICATION_KINDS[number];
+
 export interface NotificationRequest {
   version: 1;
   kind: "agent_alert";
-  notificationKind: "ask" | "explicit" | "agent_finished" | "waiting";
+  notificationKind: NotificationKind;
   interruptionLevel?: "time-sensitive";
   requestId: string;
   message: string;
@@ -65,6 +68,23 @@ export interface NotificationRequest {
   sessionId?: string;
   machineId?: string;
   expiresAt: string;
+}
+
+export interface SealedNotificationRequest {
+  version: 2;
+  notificationKind: NotificationKind;
+  interruptionLevel?: "time-sensitive";
+  requestId: string;
+  kid: string;
+  sealed: string;
+  expiresAt: string;
+}
+
+export interface SignedRequest {
+  grantId: string;
+  timestamp: string;
+  requestId: string;
+  signature: string;
 }
 
 type RelayStatus =
@@ -129,7 +149,17 @@ export const NOTIFICATIONS_PATH = "/v3/notifications";
 export const GRANT_PATH_PREFIX = "/v3/grants/";
 export const V4_CHALLENGE_PATH = "/v4/attestation/challenge";
 export const V4_INSTALLATIONS_PATH = "/v4/installations";
+export const V4_NOTIFICATIONS_PATH = "/v4/notifications";
+export const V4_GRANT_PATH_PREFIX = "/v4/grants/";
 export const MAX_BODY_BYTES = 16 * 1024;
+export const MAX_GRANTS_PER_INSTALLATION = 8;
+export const HOURLY_LIMIT = 120;
+export const DAILY_LIMIT = 1_000;
+export const INSTALLATION_HOURLY_LIMIT = 120;
+export const INSTALLATION_DAILY_LIMIT = 1_000;
+export const RECEIPT_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+export const ACTIVE_PROVIDER_ATTEMPT_SECONDS = 30;
+export const DISABLED_RETENTION_SECONDS = 30 * 24 * 60 * 60;
 export const MAX_MESSAGE_BYTES = 512;
 export const MAX_TITLE_BYTES = 256;
 export const REGISTRY_NAME = "push-registry-v3";

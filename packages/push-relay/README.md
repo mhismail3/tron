@@ -80,7 +80,7 @@ Review Apple PKI announcements before changing it.
 
 v4 keeps one `InstallationRegistry` Durable Object per installation instead of
 the single v3 `PushRegistry`. The v3 routes above are unchanged until their
-removal (#2962); v4 dispatch and revocation are not served yet.
+removal (#2962).
 
 `POST /v4/attestation/challenge` takes
 `{"version":1,"keyId":"...","route":"beta"}` and stores nothing. `keyId` is the
@@ -106,6 +106,54 @@ random bytes (43 characters): 86 characters, split at 43 to find the object.
 One installation holds at most eight grants. v4 has no global installation,
 grant or challenge caps; App Attest bounds new keys. Changing
 `CHALLENGE_SECRET` invalidates only outstanding challenges.
+
+## v4 dispatch contract
+
+`POST /v4/notifications` and `DELETE /v4/grants/{grantId}` use the v3 headers
+and canonical signed string below with their own paths (`/v4/notifications`,
+`/v4/grants/{grantId}`). The Worker routes both to the object named by the
+first 43 characters of the 86-character `grantId`; a grant ID of any other shape
+is refused 401 `invalid_signature` before any object. The body carries no text:
+
+```json
+{
+  "version": 2,
+  "notificationKind": "ask | explicit | agent_finished | waiting",
+  "interruptionLevel": "optional, time-sensitive",
+  "requestId": "stable opaque ID, equal to x-tron-request-id",
+  "kid": "11 base64url characters: the 8-byte seal key ID",
+  "sealed": "exactly 1,771 base64url characters: the 1,328-byte HPKE enc and ciphertext",
+  "expiresAt": "RFC 3339 within 24 hours"
+}
+```
+
+Any other field, including `message`, `title`, `sessionId` and `machineId`, is
+refused 400 `unknown_field`; a wrong version, size or non-canonical base64url is
+refused 400 `invalid_request`. Both happen before any object or APNs.
+
+The APNs payload is fixed apart from the passed-through fields. `aps.alert` is
+title `Tron` and a body from one table keyed by kind: `ask` "Input needed",
+`agent_finished` "A chat finished", every other kind "Tron has an update. Open
+Tron to view it." It sets `mutable-content: 1`, the v3 sound and
+interruption-level rules, no `thread-id` and no route data, and
+`tron: {requestId, kid, kind, level, expiresAt, sealed}`, where `level` is the
+request's `interruptionLevel` or the empty string, so a Notification Service
+Extension can rebuild the AAD. The `apns-id` and `apns-collapse-id` rules are
+v3's.
+
+Each installation object holds its grants, the per-grant and per-installation
+quotas, the request ledger and invalid-token handling, with the v3 semantics
+under "Delivery semantics". Request IDs are unique per installation, not
+globally. Revocation is idempotent and an unknown grant answers 404 without
+writing; re-registration of a revoked binding rotates `grantId` and
+`grantSecret` as in v3.
+
+Each object keeps `last_used_at`, written at registration and at most once a
+day by dispatch. One Durable Object alarm, rescheduled at most daily, deletes
+the whole object (token, keys, grants, counters and ledger) 180 days after last
+use, or 30 days after an APNs invalid-token response disabled it; before that it
+prunes ledger rows older than 7 days and grants revoked over 30 days ago. v3
+keeps its own pruning and has no idle cleanup.
 
 ## Dispatch authentication
 
@@ -204,7 +252,7 @@ both admission and provider completion, including replay without double quota.
 Every dispatch that reaches a ledger outcome writes one Workers Analytics Engine
 point to `RELAY_METRICS` (dataset `tron_push_relay`, sandbox
 `tron_push_relay_sandbox`): blobs `status`, `reason` (empty when none), `route`,
-API version `v3`; double `1`. Points carry no IDs, tokens or hashes. Provider
+API version `v3` or `v4`; double `1`. Points carry no IDs, tokens or hashes. Provider
 throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
 ## Operator alerting
@@ -340,8 +388,10 @@ command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI
    Deploy B (S3–S5, sandbox only) also needs `CHALLENGE_SECRET` set on sandbox
    with `npx wrangler secret put CHALLENGE_SECRET --env sandbox`; it adds the
    `v3` migration (`InstallationRegistry`), so its first deploy is step 2's
-   `npx wrangler deploy --env sandbox`. Production stays on Deploy A until
-   Deploy C.
+   `npx wrangler deploy --env sandbox`. Deploy B also serves v4 dispatch and
+   revocation (S4); that adds no migration or secret beyond the above, because
+   the `InstallationRegistry` tables are created on first use. Production stays
+   on Deploy A until Deploy C.
 2. A release that adds a migration (such as `v2` or `v3`) deploys with
    `npx wrangler deploy --env sandbox`; Wrangler refuses
    `versions upload` while a migration is pending. Otherwise upload with
@@ -376,8 +426,8 @@ be built with the manually verified public Worker origin.
 Do not add logging of request bodies, messages, APNs tokens, installation IDs,
 grant IDs/secrets, signatures, attestation objects, Apple receipts, certificate
 fields, or APNs response bodies. Metrics carry outcome classes only, never IDs
-or hashes. Cloudflare and Apple necessarily observe routing and alert
-content.
+or hashes. Cloudflare and Apple necessarily observe routing and v3 alert
+content; for v4 they see only the per-kind generic alert and the sealed blob.
 
 Recommended infrastructure controls outside this source package are a
 Cloudflare request-size rule, challenge-route rate limit, and aggregate

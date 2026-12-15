@@ -1,7 +1,7 @@
-import { createScheduledController, env, listDurableObjectIds, SELF, reset, runInDurableObject } from "cloudflare:test";
+import { createScheduledController, env, listDurableObjectIds, SELF, reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { encode } from "cbor-x";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { REGISTRY_NAME, type InstallationRegistration } from "../src/contracts";
+import { REGISTRY_NAME, type InstallationRegistration, type SealedNotificationRequest } from "../src/contracts";
 import type { InstallationRegistry } from "../src/installation-registry";
 import { base64Url, canonicalRegistration, concatBytes, decodeBase64Url, hmacHex, ownedBuffer, sha256, sha256Hex, utf8 } from "../src/crypto";
 import worker from "../src/index";
@@ -756,7 +756,7 @@ beforeAll(async () => {
   trust.rootPem = issuer.root.certificate.toString("pem");
 });
 
-describe("v4 registration", () => {
+describe("v4 registration and dispatch", () => {
   const json = { "content-type": "application/json" };
   const appId = () => `${env.APPLE_TEAM_ID}.com.tron.mobile.beta`;
 
@@ -768,10 +768,10 @@ describe("v4 registration", () => {
     return response.json<{ challengeId: string; challenge: string; expiresAt: string }>();
   }
 
-  function fieldsFor(keyId: string, challenge: { challengeId: string; challenge: string }) {
+  function fieldsFor(keyId: string, challenge: { challengeId: string; challenge: string }, apnsToken = testGrant.deviceToken) {
     return {
       version: 1 as const, challengeId: challenge.challengeId, challenge: challenge.challenge, keyId,
-      apnsToken: testGrant.deviceToken, route: "beta" as const, bindingHash: testGrant.bindingHash,
+      apnsToken, route: "beta" as const, bindingHash: testGrant.bindingHash,
     };
   }
 
@@ -781,8 +781,8 @@ describe("v4 registration", () => {
     return { method: "POST", headers: json, body: JSON.stringify({ ...fields, proof: "attestation", attestationObject: object() }) };
   }
 
-  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }) {
-    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId));
+  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = testGrant.deviceToken) {
+    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId), apnsToken);
     const authenticatorData = new Uint8Array(37);
     authenticatorData.set(await sha256(utf8(appId())));
     new DataView(authenticatorData.buffer).setUint32(33, counter, false);
@@ -917,5 +917,312 @@ describe("v4 registration", () => {
       expect(response.status).toBe(400);
     }
     expect(await shardIds()).toEqual([]);
+  });
+
+  interface V4Grant { installationId: string; grantId: string; grantSecret: string }
+  const sealedBlob = base64Url(new Uint8Array(1_328).fill(0xa5));
+  const kid = base64Url(new Uint8Array(8).fill(1));
+  const fallbackCopy = {
+    ask: "Input needed",
+    agent_finished: "A chat finished",
+    explicit: "Tron has an update. Open Tron to view it.",
+    waiting: "Tron has an update. Open Tron to view it.",
+  } as const;
+
+  async function registered(key?: Awaited<ReturnType<typeof appAttestKey>>): Promise<V4Grant & { key: Awaited<ReturnType<typeof appAttestKey>> }> {
+    const attestationKey = key ?? await appAttestKey();
+    const response = await register(await attestationRequest(attestationKey));
+    expect(response.status).toBe(201);
+    return { key: attestationKey, ...await response.json<V4Grant>() };
+  }
+
+  function v4Body(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      version: 2, notificationKind: "agent_finished", requestId: "v4-request-identifier-01", kid,
+      sealed: sealedBlob, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(), ...overrides,
+    };
+  }
+
+  async function signedV4(grant: V4Grant, fields: Record<string, unknown> = v4Body()): Promise<RequestInit> {
+    const body = JSON.stringify(fields);
+    const requestId = String(fields.requestId);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = await hmacHex(grant.grantSecret, `POST\n/v4/notifications\n${timestamp}\n${requestId}\n${await sha256Hex(utf8(body))}`);
+    return {
+      method: "POST",
+      headers: {
+        "content-type": "application/json", "x-tron-grant-id": grant.grantId, "x-tron-timestamp": timestamp,
+        "x-tron-request-id": requestId, "x-tron-signature": signature,
+      },
+      body,
+    };
+  }
+
+  async function signedV4Revocation(grant: V4Grant, requestId = "v4-revoke-request-0001"): Promise<RequestInit> {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = await hmacHex(grant.grantSecret,
+      `DELETE\n/v4/grants/${grant.grantId}\n${timestamp}\n${requestId}\n${await sha256Hex(new Uint8Array())}`);
+    return { method: "DELETE", headers: { "x-tron-timestamp": timestamp, "x-tron-request-id": requestId, "x-tron-signature": signature } };
+  }
+
+  const dispatch = (request: RequestInit) => SELF.fetch("https://push.test/v4/notifications", request);
+  const revoke = (grant: V4Grant, request: RequestInit) => SELF.fetch(`https://push.test/v4/grants/${grant.grantId}`, request);
+  const shardFor = (grant: V4Grant) => env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(grant.installationId));
+  const inShard = <R>(grant: V4Grant, callback: (state: DurableObjectState) => R) =>
+    runInDurableObject(shardFor(grant), async (_instance: InstallationRegistry, state) => callback(state));
+  const receipts = (grant: V4Grant) => inShard(grant, (state) =>
+    state.storage.sql.exec<{ request_id: string }>("SELECT request_id FROM relay_requests ORDER BY request_id").toArray().map((row) => row.request_id));
+  function acceptingProvider() {
+    const providerFetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(null, { status: 200, headers: { "apns-id": "provider-id" } }));
+    vi.stubGlobal("fetch", providerFetch);
+    return providerFetch;
+  }
+
+  test("renders only the per-kind generic alert and the opaque sealed blob into APNs", async () => {
+    const grant = await registered();
+    const providerFetch = acceptingProvider();
+    const points = vi.spyOn(env.RELAY_METRICS, "writeDataPoint");
+    const cases = [
+      ...(["ask", "agent_finished", "explicit", "waiting"] as const).map((kind) => ({ kind, level: undefined })),
+      { kind: "ask" as const, level: "time-sensitive" as const },
+    ];
+    for (const [index, { kind, level }] of cases.entries()) {
+      const fields = v4Body({ notificationKind: kind, requestId: `v4-kind-request-${index}-000`, ...(level ? { interruptionLevel: level } : {}) });
+      const response = await dispatch(await signedV4(grant, fields));
+      expect(await response.json()).toEqual({ status: "accepted_by_apns", apnsId: "provider-id" });
+      const [url, init] = providerFetch.mock.calls[index];
+      expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${testGrant.deviceToken}`);
+      expect(new Headers(init?.headers).get("apns-collapse-id")).toBe(fields.requestId);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        aps: {
+          alert: { title: "Tron", body: fallbackCopy[kind] },
+          sound: "tron-notification.caf",
+          "mutable-content": 1,
+          ...(level ? { "interruption-level": level } : kind === "waiting" ? { "interruption-level": "passive" } : {}),
+        },
+        tron: { requestId: fields.requestId, kid, kind, level: level ?? "", expiresAt: fields.expiresAt, sealed: sealedBlob },
+      });
+    }
+    expect(sealedBlob).toHaveLength(1_771);
+    expect(points.mock.calls.map(([point]) => point)).toEqual(cases.map(() => ({ blobs: ["accepted_by_apns", "", "beta", "v4"], doubles: [1] })));
+  });
+
+  test("refuses any text field, a v3 body or a sealed blob of the wrong size before the shard", async () => {
+    const grant = await registered();
+    const providerFetch = acceptingProvider();
+    const { sealed: _sealed, kid: _kid, ...unsealed } = v4Body();
+    const refusals: [Record<string, unknown>, string][] = [
+      [v4Body({ message: "Deploy finished on prod" }), "unknown_field"],
+      [v4Body({ title: "Home" }), "unknown_field"],
+      [v4Body({ sessionId: "session-1", machineId: "mac" }), "unknown_field"],
+      [{ ...unsealed, version: 1, kind: "agent_alert", message: "Deploy finished on prod" }, "unknown_field"],
+      [v4Body({ version: 1 }), "invalid_request"],
+      [v4Body({ sealed: sealedBlob.slice(1) }), "invalid_request"],
+      [v4Body({ sealed: `${sealedBlob}A` }), "invalid_request"],
+      [v4Body({ sealed: `${sealedBlob.slice(1)}=` }), "invalid_request"],
+      [v4Body({ sealed: `${sealedBlob.slice(0, -1)}B` }), "invalid_request"],
+      [v4Body({ kid: `${kid}0` }), "invalid_request"],
+      [v4Body({ kid: `${kid.slice(0, -1)}B` }), "invalid_request"],
+      [v4Body({ notificationKind: "marketing" }), "invalid_request"],
+    ];
+    for (const [fields, error] of refusals) {
+      const response = await dispatch(await signedV4(grant, fields));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error });
+    }
+    expect(providerFetch).not.toHaveBeenCalled();
+    expect(await receipts(grant)).toEqual([]);
+  });
+
+  test("keeps one request ledger per installation shard: replay, conflict, in-progress and ambiguous", async () => {
+    const [first, second] = [await registered(), await registered()];
+    const providerFetch = acceptingProvider();
+    const request = await signedV4(first);
+    expect(await (await dispatch(request)).json()).toEqual({ status: "accepted_by_apns", apnsId: "provider-id" });
+    expect(await (await dispatch(await signedV4(second))).json(), "another shard admits the same request ID")
+      .toEqual({ status: "accepted_by_apns", apnsId: "provider-id" });
+    expect(await (await dispatch(request)).json(), "a terminal outcome replays").toEqual({ status: "accepted_by_apns", apnsId: "provider-id" });
+    expect(await (await dispatch(await signedV4(first, v4Body({ kid: base64Url(new Uint8Array(8).fill(2)) })))).json())
+      .toEqual({ status: "permanent_failure", reason: "request_id_conflict" });
+    expect(providerFetch).toHaveBeenCalledTimes(2);
+    expect(await receipts(first)).toEqual(["v4-request-identifier-01"]);
+    expect(await receipts(second)).toEqual(["v4-request-identifier-01"]);
+
+    for (const [requestId, age, expected] of [
+      ["v4-active-attempt-000001", 0, { status: "in_progress", reason: "provider_request_in_progress" }],
+      ["v4-stale-attempt-0000001", 31, { status: "ambiguous", reason: "provider_outcome_unknown" }],
+    ] as const) {
+      const pending = await signedV4(first, v4Body({ requestId }));
+      const bodyHash = await sha256Hex(utf8(pending.body as string));
+      await inShard(first, (state) => state.storage.sql.exec(
+        "INSERT INTO relay_requests (request_id, grant_id, body_hash, state, response_json, updated_at) VALUES (?, ?, ?, 'in_progress', NULL, ?)",
+        requestId, first.grantId, bodyHash, Math.floor(Date.now() / 1000) - age,
+      ));
+      expect(await (await dispatch(pending)).json()).toEqual(expected);
+    }
+    expect(providerFetch).toHaveBeenCalledTimes(2);
+  });
+
+  test("enforces grant and installation quota in the shard and refuses bad authentication without a receipt", async () => {
+    const grant = await registered();
+    const providerFetch = acceptingProvider();
+    const now = Math.floor(Date.now() / 1000);
+    const [hour, day] = [Math.floor(now / 3600) * 3600, Math.floor(now / 86400) * 86400];
+    await inShard(grant, (state) => state.storage.sql.exec(
+      "UPDATE installation SET hourly_window = ?, hourly_count = 120", hour));
+    expect(await (await dispatch(await signedV4(grant, v4Body({ requestId: "v4-hourly-limited-0001", notificationKind: "ask" })))).json())
+      .toMatchObject({ status: "rate_limited", reason: "hourly_limit" });
+    await inShard(grant, (state) => {
+      state.storage.sql.exec("UPDATE installation SET hourly_count = 0");
+      state.storage.sql.exec("UPDATE grants SET daily_window = ?, daily_count = 1000", day);
+    });
+    expect(await (await dispatch(await signedV4(grant, v4Body({ requestId: "v4-daily-limited-00001" })))).json())
+      .toMatchObject({ status: "rate_limited", reason: "daily_limit" });
+    for (const notificationKind of ["ask", "explicit"]) {
+      const response = await dispatch(await signedV4(grant, v4Body({ requestId: `v4-daily-exempt-${notificationKind}`, notificationKind })));
+      expect(await response.json()).toMatchObject({ status: "accepted_by_apns" });
+    }
+    expect(providerFetch).toHaveBeenCalledTimes(2);
+    expect(await inShard(grant, (state) => state.storage.sql.exec("SELECT hourly_count, daily_count FROM installation").one()))
+      .toEqual({ hourly_count: 2, daily_count: 0 });
+
+    const forged = await signedV4(grant, v4Body({ requestId: "v4-forged-signature-001" }));
+    const headers = new Headers(forged.headers);
+    headers.set("x-tron-signature", "0".repeat(64));
+    const unsigned = await dispatch({ ...forged, headers });
+    expect(unsigned.status).toBe(401);
+    expect(await unsigned.json()).toEqual({ error: "invalid_signature" });
+    headers.set("x-tron-grant-id", grant.grantId.slice(0, 85));
+    const malformed = await dispatch({ ...forged, headers });
+    expect(malformed.status).toBe(401);
+    expect(await malformed.json()).toEqual({ error: "invalid_signature" });
+    expect(await receipts(grant)).not.toContain("v4-forged-signature-001");
+    expect(await shardIds()).toHaveLength(1);
+  });
+
+  test("revokes a grant idempotently in its shard, and re-registration rotates it past an old revoke", async () => {
+    const grant = await registered();
+    const providerFetch = acceptingProvider();
+    for (const requestId of ["v4-revoke-request-0001", "v4-revoke-request-0002"]) {
+      const response = await revoke(grant, await signedV4Revocation(grant, requestId));
+      expect(await response.json()).toEqual({ version: 1, revoked: true });
+    }
+    const refused = await dispatch(await signedV4(grant));
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({ error: "invalid_signature" });
+
+    const rotated = await register(await assertionRequest(grant.key, 1));
+    const renewed = await rotated.json<V4Grant>();
+    expect(renewed.grantId).not.toBe(grant.grantId);
+    expect(renewed.grantId.slice(0, 43)).toBe(grant.installationId);
+    const stale = await revoke(grant, await signedV4Revocation(grant, "v4-revoke-request-0003"));
+    expect(stale.status).toBe(404);
+    expect(await (await dispatch(await signedV4(renewed))).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(providerFetch).toHaveBeenCalledTimes(1);
+
+    const unknown = { ...grant, installationId: "A".repeat(43), grantId: `${"A".repeat(43)}${grant.grantId.slice(43)}` };
+    expect((await revoke(unknown, await signedV4Revocation(unknown))).status).toBe(404);
+    expect(await inShard(unknown, (state) => state.storage.sql.exec(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray()), "an unknown grant writes nothing").toEqual([]);
+  });
+
+  test("disables the installation on an invalid token, unless a registration replaced the token in flight", async () => {
+    const [stale, replaced] = [await registered(), await registered()];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"reason":"Unregistered"}', { status: 410 })));
+    expect(await (await dispatch(await signedV4(stale))).json()).toEqual({ status: "invalid_token", reason: "Unregistered" });
+    const afterwards = await dispatch(await signedV4(stale, v4Body({ requestId: "v4-after-invalid-token-1" })));
+    expect(afterwards.status).toBe(401);
+    expect(await inShard(stale, (state) => state.storage.sql.exec<{ disabled: number }>(
+      "SELECT (SELECT COUNT(*) FROM installation WHERE disabled_at IS NOT NULL) + (SELECT COUNT(*) FROM grants WHERE disabled_at IS NOT NULL) AS disabled",
+    ).one().disabled)).toBe(2);
+
+    const replacementToken = "ef".repeat(32);
+    const entered = deferred();
+    const release = deferred();
+    const providerFetch = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).endsWith(testGrant.deviceToken)) {
+        entered.resolve();
+        await release.promise;
+        return new Response('{"reason":"Unregistered"}', { status: 410 });
+      }
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", providerFetch);
+    const request = await signedV4(replaced);
+    const headers = new Headers(request.headers);
+    const signed = {
+      grantId: replaced.grantId, timestamp: headers.get("x-tron-timestamp")!,
+      requestId: headers.get("x-tron-request-id")!, signature: headers.get("x-tron-signature")!,
+    };
+    const fields = JSON.parse(request.body as string) as SealedNotificationRequest;
+    const rotation = JSON.parse((await assertionRequest(replaced.key, 1, undefined, replacementToken)).body as string) as InstallationRegistration;
+    await runInDurableObject(shardFor(replaced), async (instance: InstallationRegistry) => {
+      const pending = instance.dispatch(signed, utf8(request.body as string), fields);
+      try {
+        await Promise.race([entered.promise, pending.then(() => { throw new Error("Dispatch bypassed APNs gate"); })]);
+        expect(await instance.register(rotation, replaced.installationId, Math.floor(Date.now() / 1000) + 60)).toMatchObject({ ok: true });
+        release.resolve();
+        expect((await pending).body).toEqual({ status: "retryable", reason: "apns_token_changed", retryAfterSeconds: 30 });
+      } finally {
+        release.resolve();
+        await pending;
+      }
+    });
+    expect(await (await dispatch(request)).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(providerFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `https://api.sandbox.push.apple.com/3/device/${testGrant.deviceToken}`,
+      `https://api.sandbox.push.apple.com/3/device/${replacementToken}`,
+    ]);
+    expect(await inShard(replaced, (state) => state.storage.sql.exec("SELECT hourly_count FROM grants").one()), "a retry is not charged twice")
+      .toEqual({ hourly_count: 1 });
+  });
+
+  test("an idle alarm at last use + 180 days deletes the token and grants; use moves it at most daily", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Math.floor(Date.now() / 1000);
+    vi.setSystemTime(start * 1000);
+    const day = 24 * 60 * 60;
+    const at = (days: number, seconds = 0) => vi.setSystemTime((start + days * day + seconds) * 1000);
+    const grant = await registered();
+    acceptingProvider();
+    const alarm = () => inShard(grant, (state) => state.storage.getAlarm());
+    const lastUsed = () => inShard(grant, (state) => state.storage.sql.exec<{ last_used_at: number }>("SELECT last_used_at FROM installation").one().last_used_at);
+    expect(await alarm()).toBe((start + 180 * day) * 1000);
+
+    at(100);
+    expect(await (await dispatch(await signedV4(grant, v4Body({ requestId: "v4-idle-use-request-01" })))).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(await lastUsed()).toBe(start + 100 * day);
+    at(100, 3600);
+    expect(await (await dispatch(await signedV4(grant, v4Body({ requestId: "v4-idle-use-request-02" })))).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(await lastUsed(), "last_used_at is written at most daily").toBe(start + 100 * day);
+    expect(await alarm()).toBe((start + 107 * day) * 1000);
+
+    at(181);
+    expect(await runDurableObjectAlarm(shardFor(grant))).toBe(true);
+    expect(await receipts(grant), "expired receipts are pruned").toEqual([]);
+    expect(await lastUsed()).toBe(start + 100 * day);
+    expect(await alarm()).toBe((start + 280 * day) * 1000);
+
+    at(280);
+    expect(await runDurableObjectAlarm(shardFor(grant))).toBe(true);
+    expect(await inShard(grant, (state) => state.storage.sql.exec(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray())).toEqual([]);
+    expect(await alarm()).toBeNull();
+    const idle = await dispatch(await signedV4(grant, v4Body({ requestId: "v4-idle-use-request-03" })));
+    expect(idle.status).toBe(401);
+  });
+
+  test("a disabled installation is deleted 30 days after its invalid token", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Math.floor(Date.now() / 1000);
+    vi.setSystemTime(start * 1000);
+    const grant = await registered();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"reason":"BadDeviceToken"}', { status: 400 })));
+    expect(await (await dispatch(await signedV4(grant))).json()).toEqual({ status: "invalid_token", reason: "BadDeviceToken" });
+    expect(await inShard(grant, (state) => state.storage.getAlarm())).toBe((start + 7 * 86400) * 1000);
+    vi.setSystemTime((start + 30 * 86400) * 1000);
+    expect(await runDurableObjectAlarm(shardFor(grant))).toBe(true);
+    expect(await inShard(grant, (state) => state.storage.sql.exec(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray())).toEqual([]);
   });
 });

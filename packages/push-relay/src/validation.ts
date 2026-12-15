@@ -1,20 +1,23 @@
 import {
   MAX_MESSAGE_BYTES,
   MAX_TITLE_BYTES,
+  NOTIFICATION_KINDS,
   ROUTES,
   type InstallationRegistration,
   type NotificationRequest,
   type PushRoute,
+  type SealedNotificationRequest,
 } from "./contracts";
 import { base64Url, decodeBase64Url, utf8 } from "./crypto";
 
 const OPAQUE_ID = /^[A-Za-z0-9_-]{16,128}$/;
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/;
 const KEY_ID = /^[A-Za-z0-9_-]{32,128}$/;
-const CANONICAL_KEY_ID = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const APNS_TOKEN = /^(?:[0-9a-f]{2}){1,256}$/;
 const BASE64URL = /^[A-Za-z0-9_-]{16,16384}$/;
+const KID_LENGTH = 11;
+const SEALED_LENGTH = 1_771;
 
 export function validateRegistration(value: unknown):
   | { ok: true; value: InstallationRegistration }
@@ -55,7 +58,12 @@ export function validateChallengeRequest(value: unknown):
 }
 
 export function isCanonicalKeyId(value: unknown): value is string {
-  return typeof value === "string" && CANONICAL_KEY_ID.test(value) && base64Url(decodeBase64Url(value)) === value;
+  return isCanonicalBase64Url(value, 43);
+}
+
+function isCanonicalBase64Url(value: unknown, length: number): value is string {
+  return typeof value === "string" && value.length === length && /^[A-Za-z0-9_-]+$/.test(value)
+    && base64Url(decodeBase64Url(value)) === value;
 }
 
 export function validateNotification(value: unknown, now = Date.now()):
@@ -66,23 +74,50 @@ export function validateNotification(value: unknown, now = Date.now()):
   if (Object.keys(value).some((key) => !allowed.includes(key))) {
     return { ok: false, error: "unknown_field" };
   }
-  const expiration = typeof value.expiresAt === "string" ? Date.parse(value.expiresAt) : Number.NaN;
   const hasSessionId = value.sessionId !== undefined;
   const hasMachineId = value.machineId !== undefined;
   if (
     value.version !== 1 || value.kind !== "agent_alert"
-    || !["ask", "explicit", "agent_finished", "waiting"].includes(value.notificationKind as string)
+    || !isNotificationKind(value.notificationKind)
     || (value.interruptionLevel !== undefined && value.interruptionLevel !== "time-sensitive")
     || !isOpaqueId(value.requestId) ||
     typeof value.message !== "string" || value.message.length < 1 || utf8(value.message).byteLength > MAX_MESSAGE_BYTES ||
     (value.title !== undefined && (typeof value.title !== "string" || value.title.length < 1 || utf8(value.title).byteLength > MAX_TITLE_BYTES)) ||
     hasSessionId !== hasMachineId ||
     (hasSessionId && (!isSessionRouteId(value.sessionId) || !isMachineRouteId(value.machineId))) ||
-    !Number.isFinite(expiration) || expiration < now - 60_000 || expiration > now + 24 * 60 * 60 * 1000
+    !isExpiry(value.expiresAt, now)
   ) {
     return { ok: false, error: "invalid_request" };
   }
   return { ok: true, value: value as unknown as NotificationRequest };
+}
+
+export function validateSealedNotification(value: unknown, now = Date.now()):
+  | { ok: true; value: SealedNotificationRequest }
+  | { ok: false; error: string } {
+  if (!isRecord(value)) return { ok: false, error: "invalid_request" };
+  const allowed = ["version", "notificationKind", "interruptionLevel", "requestId", "kid", "sealed", "expiresAt"];
+  if (Object.keys(value).some((key) => !allowed.includes(key))) return { ok: false, error: "unknown_field" };
+  if (
+    value.version !== 2 || !isNotificationKind(value.notificationKind)
+    || (value.interruptionLevel !== undefined && value.interruptionLevel !== "time-sensitive")
+    || !isOpaqueId(value.requestId)
+    || !isCanonicalBase64Url(value.kid, KID_LENGTH)
+    || !isCanonicalBase64Url(value.sealed, SEALED_LENGTH)
+    || !isExpiry(value.expiresAt, now)
+  ) {
+    return { ok: false, error: "invalid_request" };
+  }
+  return { ok: true, value: value as unknown as SealedNotificationRequest };
+}
+
+function isNotificationKind(value: unknown): boolean {
+  return (NOTIFICATION_KINDS as readonly unknown[]).includes(value);
+}
+
+function isExpiry(value: unknown, now: number): boolean {
+  const expiration = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(expiration) && expiration >= now - 60_000 && expiration <= now + 24 * 60 * 60 * 1000;
 }
 
 export function isOpaqueId(value: unknown): value is string {
