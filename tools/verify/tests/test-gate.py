@@ -197,7 +197,7 @@ class ContextLintTests(unittest.TestCase):
     def tree(self, core: str, tool: str) -> Path:
         root = Path(tempfile.mkdtemp(prefix='context-lint-'))
         self.addCleanup(shutil.rmtree, root)
-        for path, text in (('AGENTS.md', 'Charter.\n'), ('tools/verify/context-lint-globals.txt', 'host-resources\n'),
+        for path, text in (('AGENTS.md', 'Charter.\n'), ('packages/gateway/src/admin/context-seed.json', '{"skills/host-resources/SKILL.md": ""}'),
                            ('packages/gateway/src/modules/home/tron-home-extension.ts', 'export const H = "Home rules text here.";\n'),
                            ('packages/gateway/src/modules/home/home-task-actions.ts', 'export const T = "Home task text here.";\n'),
                            ('packages/gateway/src/kernel/delegation/task-worker-extension.ts', 'export const W = 1;\n'),
@@ -209,6 +209,7 @@ class ContextLintTests(unittest.TestCase):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text)
         (root / '.agents/skills/tron-ios').mkdir(parents=True)
+        (root / 'tools/verify').mkdir(parents=True)
         (root / 'tools/verify/context-lint-baseline.json').write_text('[]')
         (root / 'tools/verify/context-budgets.json').write_text(json.dumps(context_lint.sizes(context_lint.layers(root), root)))
         return root

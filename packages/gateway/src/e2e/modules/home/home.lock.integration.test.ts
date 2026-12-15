@@ -350,7 +350,7 @@ describe("gateway/home scenario lock", () => {
     expect(callers.filter((caller) => caller !== "worker"), "Home's activations' requests").toEqual(["home-input", "home-delegated", "home-wake"]);
     expect(callers.filter((caller) => caller === "worker"), "the worker reports in one request").toEqual(["worker"]);
     expect(homeHeadings, "every Home request carries Home's prompt and the learned profile").toEqual([
-      ["home-input", ["## Tron Home", "## Learned profile"]], ["home-delegated", ["## Tron Home", "## Learned profile"]], ["home-wake", ["## Tron Home", "## Learned profile"]]]);
+      ["home-input", ["## Approvals", "## Guidance", "## Tron Home", "## Learned profile"]], ["home-delegated", ["## Approvals", "## Guidance", "## Tron Home", "## Learned profile"]], ["home-wake", ["## Approvals", "## Guidance", "## Tron Home", "## Learned profile"]]]);
     const OPTIONS = { headers: {}, identity: { attribution: null, userAgent: "detailed", version: VERSION },
       maxRetryDelayMs: 60000, sessionId: "<id>", timeoutMs: 300000, toolExecution: "parallel", transport: "auto",
       model: { api: "<api>", baseUrl: "http://localhost:0", contextWindow: 128000, cost: { cacheRead: "<value>", cacheWrite: "<value>", input: "<value>", output: "<value>" },

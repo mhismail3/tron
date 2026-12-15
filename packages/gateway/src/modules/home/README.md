@@ -241,7 +241,7 @@ A missing, empty, non-UTF-8 or over-`CONTEXT_FILE_MAX_BYTES` file logs `home.rul
 the last good text of this process stays in use; with none, the request is refused. The context folder
 `<tronHome>/context` is a git repository of guidance only: no code reads a meaning from its wording. The start-up
 migration `context-seed` creates it once, moving the live `state/home/rules.md` and `task.md` into it (or, on a fresh
-home, writing `admin/context-seed.json`) and committing `seed`; `context-core` then adds the absent `core.md`,
+home, writing `admin/context-seed.json` with the Approvals list, seeded skills, global `AGENTS.md` and `agent/` links) and committing `seed`; `context-core` then adds the absent `core.md`,
 `workspace.md` and `workspace-unavailable.md` from the same seed and commits `core`, never replacing an existing file;
 `context-guidance` then moves the global `AGENTS.md`, `skills/` and `prompts/` in (see `admin/README.md`). After that,
 agents edit guidance in the folder and commit with reason and evidence; undo is `git revert`. Tron's code writes only

@@ -6,7 +6,7 @@ itself enforces one host-admission rule, `hostAdmission()` in `src/foundation/ho
 task starts only while kernel memory pressure (`kern.memorystatus_vm_pressure_level`) is normal, and a
 heavy phase starts only while no other task holds the host's one heavy job. An unreadable level (another
 OS, a failed `sysctl`) admits. There is no worker or automation count. Home plans each task's heavy phases in its brief and adjusts by steer, using
-the `host-resources` skill (PLANNING.md). Host pressure is one of its inputs.
+its host-planning notes if present. Host pressure is one of its inputs.
 
 There is no CPU or load-average admission, no merge lock and no load guard. Do not add one: they were
 removed for cause (#1253), and worker-written load guards interrupted passing runs. Decisions belong to
@@ -20,7 +20,7 @@ Home. Code keeps only that rule, exclusion and cleanup:
   (below). Do not kill another worker or Stable.
 
 Workers follow the "Heavy work" paragraph of their brief, mark heavy phases with the check-in field
-`heavy: "start" | "done"` (task rows show `heavy`), and read the host with the `host-resources` skill
+`heavy: "start" | "done"` (task rows show `heavy`), and read the host load
 before they start. A worker that must wait parks with `waitFor: {heavy: true}` or
 `{task, until: "heavy-done"}`; the Gateway releases it (one heavy waiter at a time, oldest first).
 Use ordinary Git/gh to inspect current branches, worktrees and issues. A parked claim is not proof of
