@@ -196,6 +196,8 @@ enum ExistingInstallDetector {
         )
     }
 
+    static let reinstallInstruction = "This copy of Tron is damaged, so macOS won't start it. Download Tron again, drag it into Applications to replace this copy, then open it."
+
     static func codeSignatureIdentityProblem(
         _ identityText: String,
         expectedBundleIdentifier: String = TronGatewayProfile.stable.launchAgentLabel,
@@ -212,7 +214,11 @@ enum ExistingInstallDetector {
             return "\(helperName) is present but its code signature is not bound to \(expectedBundleIdentifier)"
         }
         if lines.contains("Signature=adhoc") || uniqueValue("TeamIdentifier") == "not set" {
+            #if DEBUG
             return "\(helperName) is ad-hoc signed. Build Debug with Apple Development signing so macOS can launch the Login Item."
+            #else
+            return reinstallInstruction
+            #endif
         }
         guard let team = uniqueValue("TeamIdentifier"), !team.trimmingCharacters(in: .whitespaces).isEmpty else {
             return "\(helperName) is present but its code signature team identity could not be checked"

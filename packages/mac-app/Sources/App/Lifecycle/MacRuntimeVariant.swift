@@ -31,6 +31,7 @@ enum MacRuntimeVariant: Equatable, Sendable {
 
     static let releaseBundleIdentifier = "com.tron.mac"
     static let debugBundleIdentifier = "com.tron.mac.dev"
+    static let moveToApplicationsInstruction = "Tron needs to run from your Applications folder. Quit Tron, drag Tron.app into Applications, then open it from there."
 
     static func detect(
         bundleURL: URL = Bundle.main.bundleURL,
@@ -66,7 +67,7 @@ enum MacRuntimeVariant: Equatable, Sendable {
         case .xcodeDebug, .installedRelease:
             return nil
         case .misplacedRelease:
-            return "Move Tron.app to /Applications before installing Tron."
+            return Self.moveToApplicationsInstruction
         case .unsupported(let bundleIdentifier):
             let identifier = bundleIdentifier ?? "missing bundle identifier"
             return "Unsupported Tron wrapper build (\(identifier)). Use Xcode Debug or /Applications/Tron.app."

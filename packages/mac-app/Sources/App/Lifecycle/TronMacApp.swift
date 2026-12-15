@@ -80,25 +80,21 @@ struct RootView: View {
                 MenuBarHostView()
             case .companion:
                 CompanionHostView()
+            case .moveToApplications:
+                MoveToApplicationsView()
             }
         }
         .task(id: mode) {
             switch mode {
             case .loading:
-                switch startupMode {
-                case .testHost: mode = .companion
-                case .debugReadOnly: mode = .companion
-                case .wizard: mode = .wizard
-                case .onboarded: mode = .menuBarOnly
-                case .misplacedRelease, .unsupported: mode = .companion
-                }
+                mode = AppMode.initial(for: startupMode)
             case .wizard:
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first?.makeKeyAndOrderFront(nil)
             case .menuBarOnly:
                 NSApp.setActivationPolicy(.accessory)
-            case .companion:
+            case .companion, .moveToApplications:
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first?.makeKeyAndOrderFront(nil)
@@ -112,6 +108,16 @@ enum AppMode: Equatable {
     case wizard
     case menuBarOnly
     case companion
+    case moveToApplications
+
+    static func initial(for startupMode: MacStartupMode) -> AppMode {
+        switch startupMode {
+        case .testHost, .debugReadOnly, .unsupported: .companion
+        case .wizard: .wizard
+        case .onboarded: .menuBarOnly
+        case .misplacedRelease: .moveToApplications
+        }
+    }
 }
 
 struct MenuBarHostView: View {
@@ -140,6 +146,33 @@ struct CompanionHostView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
+        }
+        .padding(28)
+        .frame(width: WizardLayout.width, height: WizardLayout.height, alignment: .topLeading)
+        .background(.regularMaterial)
+    }
+}
+
+struct MoveToApplicationsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Move Tron to Applications", systemImage: "folder.fill")
+                .font(TronTypography.wizardTitle)
+                .foregroundStyle(Color.tronEmerald)
+            Text(MacRuntimeVariant.moveToApplicationsInstruction)
+                .font(TronTypography.wizardBody)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            HStack {
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
+                .buttonStyle(.wizardSecondary)
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }
+                    .buttonStyle(.wizardPrimary)
+                    .keyboardShortcut(.defaultAction)
+            }
         }
         .padding(28)
         .frame(width: WizardLayout.width, height: WizardLayout.height, alignment: .topLeading)

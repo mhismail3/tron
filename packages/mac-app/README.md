@@ -36,8 +36,9 @@ preserve it and `state/workspace-state`
 
 `MacStartupMode.resolve` is the single startup authority: test host first, Xcode Debug
 → read-only observation, installed Release → wizard or onboarded lifecycle, misplaced Release →
-a visible error. Test-host detection accepts known XCTest and Swift Testing environment markers;
-Debug never creates a LaunchAgent.
+a Move to Applications screen (Show in Finder, Quit), never the companion. Test-host detection
+accepts known XCTest and Swift Testing environment markers; Debug never creates a LaunchAgent. An
+ad-hoc signed helper tells Release users to download Tron again; Debug keeps the signing instruction.
 
 | Variant | Login Item | Label | Home | Port |
 |---|---|---|---|---|
