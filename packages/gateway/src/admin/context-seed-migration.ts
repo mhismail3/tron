@@ -9,6 +9,7 @@ import { pinApprovals } from "../kernel/resources/approvals-pin.js";
 
 const MOVED = [["state/home/rules.md", "home/rules.md"], ["state/home/task.md", "home/task.md"]] as const;
 const CORE = ["core.md", "workspace.md", "workspace-unavailable.md"] as const;
+const LINKED = ["skills", "prompts", "AGENTS.md"] as const;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -31,7 +32,11 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
   try { await readFile(manifest); return undefined; } catch (error) { if (!missing(error)) throw error; }
   const context = tronHomePath(tronHome, "context");
   const files = join(backup, "files");
-  const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm -rf ${quote(context)} && rm -f ${quote(manifest)}`;
+  const agent = tronHomePath(tronHome, "agent");
+  const guidanceManifest = join(contextGuidanceBackup(tronHome), "manifest.json");
+  const exists = (path: string) => lstat(path).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error; });
+  const unlink = LINKED.map(name => `{ if [ "$(readlink ${quote(join(agent, name))})" = ${quote(`../context/${name}`)} ]; then rm ${quote(join(agent, name))}; fi; }`);
+  const restore = [...unlink, `rm -f ${quote(guidanceManifest)}`, `ditto ${quote(files)} ${quote(tronHome)}`, `rm -rf ${quote(context)}`, `rm -f ${quote(manifest)}`].join(" && ");
   if (await stat(context).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error; })) {
     throw new Error(`${context} exists but the context-seed migration has not finished; if an earlier start was interrupted, run: ${restore}; otherwise move it aside; then restart`);
   }
@@ -44,6 +49,8 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
     try { texts.push(bytes ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) : seed[to]); }
     catch { throw new Error(`${join(tronHome, from)} is not UTF-8; fix it, then restart`); }
   }
+  let fresh = live.size === 0 && !(await exists(guidanceManifest));
+  for (const name of LINKED) if (await exists(join(agent, name))) fresh = false;
   const staged = join(backup, "context");
   await rm(files, { recursive: true, force: true });
   await rm(staged, { recursive: true, force: true });
@@ -62,12 +69,24 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
   try {
     for (const [index, [, to]] of MOVED.entries()) await durableAtomicWriteText(join(staged, to), texts[index]!);
     for (const file of CORE) await durableAtomicWriteText(join(staged, file), seed[file]);
+    if (fresh) {
+      await durableAtomicWriteText(join(staged, ".gitignore"), "node_modules/\n__pycache__/\n");
+      await durableAtomicWriteText(join(staged, "AGENTS.md"), guidance["AGENTS.md"]);
+      for (const file of ["APPROVALS.md", "skills/display-and-computer/SKILL.md"] as const) await durableAtomicWriteText(join(staged, file), seed[file]);
+      await mkdir(join(staged, "prompts"), { mode: 0o700 });
+    }
     await git(staged, ["init", "-q"]);
     await git(staged, ["add", "-A"]);
     await git(staged, ["commit", "-q", "-m", "seed"]);
     await rename(staged, context);
     renamed = true;
     await syncPath(tronHome);
+    if (fresh) {
+      await mkdir(agent, { recursive: true, mode: 0o700 });
+      for (const name of LINKED) await symlink(`../context/${name}`, join(agent, name));
+      await syncPath(agent);
+      await durableAtomicWriteJson(guidanceManifest, { version: 1, files: [], moved: [], restore: `rm -f ${quote(guidanceManifest)}` });
+    }
     for (const [from] of live) {
       reverted.push(from);
       await durableRemove(join(tronHome, from));
@@ -77,6 +96,7 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
   } catch (error) {
     if (manifestReached && isDurablePublicationUncertain(error)) throw error;
     for (const path of reverted) { await copyFile(join(files, path), join(tronHome, path)); await syncPath(join(tronHome, path)); }
+    if (fresh) for (const path of [...LINKED.map(name => join(agent, name)), guidanceManifest]) await rm(path, { force: true });
     await rm(renamed ? context : staged, { recursive: true, force: true });
     throw error;
   }

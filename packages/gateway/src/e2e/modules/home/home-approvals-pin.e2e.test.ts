@@ -1,4 +1,4 @@
-import { readFile, symlink, writeFile } from "node:fs/promises";
+import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
@@ -8,12 +8,31 @@ import { answerChangeCard } from "../../../../test-support/native-change.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { approvalsDigest, pinApprovals, pinnedApprovals } from "../../../kernel/resources/approvals-pin.js";
 import { runGit } from "../../../util/git-inspection.js";
+import contextSeed from "../../../admin/context-seed.json" with { type: "json" };
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 
 afterEach(async () => { await disposeFixtures(); });
 
 const phone = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => true, isRevoked: () => false } as unknown as ClientContext;
+
+it("asks to approve the seeded Approvals list on a fresh home's first Home turn", async () => {
+  const f = await fixture();
+  const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome, agentDir: f.agentDir },
+    modelRuntime: f.gateway, trust: f.trust, settingsModel: f.settings.settingsModel, settingsChanges: f.settings.settingsChanges,
+    sessions: f.registry, home: homeOwnerOf(f.registry), receipts: new CommandReceiptStore(f.tronHome), broadcast: () => {},
+  } as unknown as GatewayServiceDependencies);
+  await rm(join(f.tronHome, "state/context-approvals.json"));
+  await releaseHome(f.registry);
+  const home = await f.registry.acquire(f.home.sessionId);
+  f.faux.setResponses([fauxAssistantMessage("ok")]);
+  await home.prompt("hello");
+  const answered = await answerChangeCard(service, phone, home, true, "approvals-fresh");
+  await answered.response;
+  await waitFor(() => !home.isBusy || undefined, "Home settled");
+  expect(answered.interaction.review).toMatchObject({ items: [{ before: "Not approved", after: contextSeed["APPROVALS.md"] }] });
+  expect(await pinnedApprovals(f.tronHome)).toMatchObject({ text: contextSeed["APPROVALS.md"], approved: { by: "maintainer" } });
+});
 
 it("loads only the pinned Approvals text into sessions and re-pins it only on his exact tap", async () => {
   const f = await fixture();

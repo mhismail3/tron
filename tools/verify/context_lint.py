@@ -130,7 +130,8 @@ def at_base(root: Path, base: str | None, name: str):
 def problems(root: Path, base: str | None = None) -> list[str]:
     found = []
     known = {path.name for path in (root / ".agents/skills").iterdir() if path.is_dir()}
-    known |= set((root / "tools/verify/context-lint-globals.txt").read_text().split())
+    seeded = json.loads((root / "packages/gateway/src/admin/context-seed.json").read_text())
+    known |= {name.split("/")[1] for name in seeded if name.startswith("skills/")}
     every = layers(root)
     found += budget_problems(root, every)
     docs = [*sorted((root / "packages/gateway/docs").glob("*.md")), *sorted((root / "docs").glob("*.md"))]

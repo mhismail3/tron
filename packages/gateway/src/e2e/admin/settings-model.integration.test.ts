@@ -846,22 +846,54 @@ describe("context seed migration", () => {
     await expect(readdir(join(home, "context"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("seeds a fresh home from the bundled text", async () => {
+  it("seeds a fresh home with the whole guidance tree and agent links in one commit, and leaves a migrated home byte-identical", async () => {
     const home = await mkdtemp(join(tmpdir(), "tron-context-seed-fresh-"));
     roots.push(home);
-    expect(await migrateContextSeed(home)).toMatchObject({ files: 0 });
-    expect(await readFile(join(home, "context/home/rules.md"), "utf8")).toBe(contextSeed["home/rules.md"]);
-    expect(await readFile(join(home, "context/home/task.md"), "utf8")).toBe(contextSeed["home/task.md"]);
-    expect(await readFile(join(home, "context/core.md"), "utf8")).toBe(contextSeed["core.md"]);
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
+    const migrated = await migrateContextSeed(home);
+    expect(migrated).toMatchObject({ files: 0 });
+    for (const file of ["core.md", "workspace.md", "workspace-unavailable.md", "home/rules.md", "home/task.md", "APPROVALS.md", "skills/display-and-computer/SKILL.md"] as const) {
+      expect(await readFile(join(home, "context", file), "utf8")).toBe(contextSeed[file]);
+    }
+    expect(await readFile(join(home, "agent/AGENTS.md"), "utf8")).toBe(contextGuidance["AGENTS.md"]);
+    expect(await readdir(join(home, "agent/prompts"))).toEqual([]);
+    for (const name of ["AGENTS.md", "skills", "prompts"]) expect(await readlink(join(home, "agent", name))).toBe(`../context/${name}`);
+    expect(git("log", "--format=%s")).toBe("seed");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", "APPROVALS.md", "core.md", "home/rules.md", "home/task.md", "skills/display-and-computer/SKILL.md", "workspace-unavailable.md", "workspace.md"]);
     expect(await migrateContextSeed(home)).toBeUndefined();
     expect(await migrateContextCore(home)).toBeUndefined();
-    expect(await migrateContextGuidance(home)).toMatchObject({ files: 0 });
+    expect(await migrateContextGuidance(home)).toBeUndefined();
     await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    const tree = async (root: string): Promise<Record<string, string>> => Object.fromEntries(await Promise.all((await readdir(root, { recursive: true })).sort().map(async path => {
+      const info = await lstat(join(root, path));
+      return [path, info.isSymbolicLink() ? `link ${await readlink(join(root, path))}` : info.isDirectory() ? `dir ${info.mode}` : `${info.mode} ${(await readFile(join(root, path))).toString("base64")}`];
+    })));
+    await writeFile(join(home, "context/APPROVALS.md"), "His own list\n");
+    await rm(join(home, "context/skills/display-and-computer"), { recursive: true });
+    const before = await tree(home);
+    expect(await migrateContextSeed(home)).toBeUndefined();
+    expect(await migrateContextCore(home)).toBeUndefined();
+    expect(await migrateContextGuidance(home)).toBeUndefined();
+    expect(await tree(home)).toEqual(before);
+
+    await rm(join(contextSeedBackup(home), "manifest.json"));
+    await expect(migrateContextSeed(home)).rejects.toThrow(migrated!.restore);
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    for (const path of ["context", "agent/AGENTS.md", "agent/skills", "agent/prompts", "state/migrations/context-guidance/manifest.json"]) await expect(lstat(join(home, path))).rejects.toMatchObject({ code: "ENOENT" });
+
+    publication.failBefore = join(contextGuidanceBackup(home), "manifest.json");
+    await expect(migrateContextSeed(home)).rejects.toThrow("injected write failure");
+    await expect(readdir(join(home, "context"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readdir(join(home, "agent"))).toEqual([]);
+    expect(await migrateContextSeed(home)).toMatchObject({ files: 0 });
   });
 
   it("adds the core text to a seeded folder once, keeps an existing file, restores and rolls back a failed manifest", async () => {
     const home = await mkdtemp(join(tmpdir(), "tron-context-core-"));
     roots.push(home);
+    await mkdir(join(home, "agent/prompts"), { recursive: true });
     const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
     await migrateContextSeed(home);
     await rm(join(home, "context/core.md"));
@@ -903,6 +935,7 @@ describe("context seed migration", () => {
   it("moves global guidance and the Approvals list into context once, pins the moved list, restores byte-exact and rolls back a failed write", async () => {
     const home = await mkdtemp(join(tmpdir(), "tron-context-guidance-"));
     roots.push(home);
+    await mkdir(join(home, "agent/prompts"), { recursive: true });
     const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), "-c", "user.name=T", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
     await migrateContextSeed(home);
     const [coreBefore, coreAfter] = contextGuidance["core.md"];
