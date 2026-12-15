@@ -279,6 +279,7 @@ actor ChatTextPreparationCache {
         let newest = newestSources(requested)
         guard cacheEpoch >= retiredBeforeEpoch else { return snapshot(for: newest) }
         var allMisses: [ChatTextPreparationSource] = []
+        var previousDocuments: [ChatTextPreparationIdentity: MarkdownPresentation.Document] = [:]
         for source in newest {
             guard !Task.isCancelled, cacheEpoch >= retiredBeforeEpoch else {
                 return snapshot(for: newest)
@@ -293,6 +294,9 @@ actor ChatTextPreparationCache {
                 entry.accessOrdinal = accessOrdinal
                 entries[source.identity] = entry
             } else {
+                if case .markdown(let document)? = entries[source.identity]?.value {
+                    previousDocuments[source.identity] = document
+                }
                 remove(source.identity)
                 allMisses.append(source)
             }
@@ -330,7 +334,8 @@ actor ChatTextPreparationCache {
             let batch = Array(misses[start..<end])
             let prepared = await withTaskGroup(of: Prepared.self, returning: [Prepared].self) { group in
                 for source in batch {
-                    group.addTask { Self.prepare(source) }
+                    let previous = previousDocuments[source.identity]
+                    group.addTask { Self.prepare(source, extending: previous) }
                 }
                 var result: [Prepared] = []
                 for await value in group { result.append(value) }
@@ -387,10 +392,14 @@ actor ChatTextPreparationCache {
         return result
     }
 
-    private static func prepare(_ source: ChatTextPreparationSource) -> Prepared {
+    private static func prepare(
+        _ source: ChatTextPreparationSource,
+        extending previous: MarkdownPresentation.Document?
+    ) -> Prepared {
         switch source.identity.kind {
         case .markdown:
-            let document = MarkdownPresentation.Document(source: source.source)
+            let document = previous.map { MarkdownPresentation.Document(source: source.source, extending: $0) }
+                ?? MarkdownPresentation.Document(source: source.source)
             return Prepared(
                 source: source,
                 value: .markdown(document),

@@ -10,6 +10,11 @@ enum MarkdownPresentation: Sendable {
             blocks = ColdParser.parse(source, rendersImages: rendersImages)
         }
 
+        init(source: String, extending previous: Document) {
+            self.source = source
+            blocks = ColdParser.parse(source, extending: previous)
+        }
+
         var accountedByteCount: Int {
             source.utf8.count + blocks.reduce(0) { $0 + $1.accountedByteCount }
         }
@@ -18,11 +23,19 @@ enum MarkdownPresentation: Sendable {
     struct SourceRange: Hashable, Sendable {
         let lowerBound: Int
         let upperBound: Int
+
+        func shifted(by offset: Int) -> SourceRange {
+            SourceRange(lowerBound: lowerBound + offset, upperBound: upperBound + offset)
+        }
     }
 
     struct SourceIdentity: Hashable, Sendable {
         let sourceRange: SourceRange
         let content: String
+
+        func shifted(by offset: Int) -> SourceIdentity {
+            SourceIdentity(sourceRange: sourceRange.shifted(by: offset), content: content)
+        }
     }
 
     struct Inline: Hashable, Sendable {
@@ -95,6 +108,20 @@ enum MarkdownPresentation: Sendable {
         var accountedByteCount: Int {
             id.content.utf8.count + kind.accountedByteCount
         }
+
+        func shifted(by offset: Int) -> Block {
+            let kind: Kind = if case .list(let items) = self.kind {
+                .list(items.map { $0.shifted(by: offset) })
+            } else {
+                self.kind
+            }
+            return Block(
+                id: id.shifted(by: offset),
+                sourceRange: sourceRange.shifted(by: offset),
+                kind: kind,
+                isOpenCodeFence: isOpenCodeFence
+            )
+        }
     }
 
     struct ListItem: Identifiable, Hashable, Sendable {
@@ -106,6 +133,13 @@ enum MarkdownPresentation: Sendable {
 
         var accountedByteCount: Int {
             id.content.utf8.count + marker.utf8.count + inline.accountedByteCount
+        }
+
+        func shifted(by offset: Int) -> ListItem {
+            ListItem(
+                id: id.shifted(by: offset), sourceRange: sourceRange.shifted(by: offset),
+                depth: depth, marker: marker, inline: inline
+            )
         }
     }
 
@@ -159,6 +193,31 @@ enum MarkdownPresentation: Sendable {
     }
 
     private enum ColdParser {
+        static func parse(_ source: String, extending previous: Document) -> [Block] {
+            var source = source
+            var previousSource = previous.source
+            let reuse: (count: Int, tail: String, offset: Int)? = source.withUTF8 { current in
+                previousSource.withUTF8 { old in
+                    let newline = UInt8(ascii: "\n")
+                    guard let stableEnd = old.lastIndex(of: newline), current.count > stableEnd,
+                          memcmp(current.baseAddress!, old.baseAddress!, stableEnd + 1) == 0 else { return nil }
+                    for (index, block) in previous.blocks.enumerated().reversed() {
+                        let terminator = block.sourceRange.upperBound + 1
+                        guard terminator <= stableEnd else { continue }
+                        let terminatorEnd = current[terminator...stableEnd].firstIndex(of: newline)!
+                        let terminatorIsBlank = String(decoding: current[terminator..<terminatorEnd], as: UTF8.self)
+                            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        guard terminatorEnd < stableEnd || terminatorIsBlank else { continue }
+                        return (index + 1, String(decoding: current[terminator...], as: UTF8.self), terminator)
+                    }
+                    return nil
+                }
+            }
+            guard let reuse else { return parse(source) }
+            return Array(previous.blocks.prefix(reuse.count))
+                + parse(reuse.tail).map { $0.shifted(by: reuse.offset) }
+        }
+
         static func parse(_ source: String, rendersImages: Bool = false) -> [Block] {
             let lines = sourceLines(source)
             var result: [Block] = []
