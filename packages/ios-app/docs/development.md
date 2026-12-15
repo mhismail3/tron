@@ -344,7 +344,8 @@ Its canonical lifecycle root is `HOME/Workspace` (exact spelling).
 The repository never archives or uploads production iOS artifacts. The maintainer selects a
 checked commit with a clean checkout (`scripts/tron version check`), runs the minimal set, required
 journeys and a physical review, runs `scripts/verify-ci-toolchain.sh release`, archives
-`Tron Release`, checks it with `packages/ios-app/scripts/verify-archive-privacy.sh <xcarchive>`,
+`Tron Release` (with `TRON_DISTRIBUTION=public` for the external TestFlight group, which hides
+Quick Rebuild, device installation and Gateway update/rollback; unset keeps them), checks it with `packages/ios-app/scripts/verify-archive-privacy.sh <xcarchive>`,
 and uploads through Xcode Organizer.
 
 ## Privacy
