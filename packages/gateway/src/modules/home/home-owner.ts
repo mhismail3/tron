@@ -22,7 +22,7 @@ import { projectTranscript } from "../../kernel/tasks/task-transcript-projection
 import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
+import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, InboundEvent, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
 import { GatewayError } from "../../errors.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
@@ -529,9 +529,10 @@ export class HomeOwner {
 
   triggerRoute() { return this.wakeRoute(); }
   workerTask(sessionId: string): string | undefined { return this.tasks.workerTask(sessionId); }
+  async taskTitle(taskId: string): Promise<string | undefined> { return this.unavailable ? undefined : this.tasks.taskTitle(taskId); }
   async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }
-  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string): Promise<boolean> {
-    return !this.unavailable && this.tasks.deliverToTask(taskId, text, from, title);
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent): Promise<boolean> {
+    return !this.unavailable && this.tasks.deliverToTask(taskId, text, from, inbound);
   }
   notifyTrigger(): void { this.requestWake(); }
   async commitTriggerSources(sessionId: string, operationId: string): Promise<void> {

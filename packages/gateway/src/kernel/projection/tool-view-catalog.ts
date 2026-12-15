@@ -180,7 +180,7 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
   "inbound.decision-expired": { title: "{args.question}", summary: "{args.title}", body: [
     { kind: "markdown", text: "Expired without an answer." },
   ] },
-  "inbound.decision-ask": { title: "{args.question}", summary: "{args.title} · from {args.postedBy}", body: [
+  "inbound.decision-ask": { title: "{args.question}", summary: "{args.title} · from {args.posterTitle}", body: [
     { kind: "list", title: "Options", items: "args.options", item: { title: "{item.label}" } },
     { kind: "keyValue", rows: [{ label: "Recommended", value: "{args.recommended}" }] },
   ] },
@@ -194,7 +194,7 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "keyValue", rows: [{ label: "Silent since", value: "{args.idleSince}" }, { label: "Running tool", value: "{args.runningTool}" }] },
   ] },
   "inbound.pending-results": { title: "{args.count} more task results waiting", body: [{ kind: "markdown", text: "They arrive with Home's next turn." }] },
-  "inbound.tron-updated": { title: "Tron updated", summary: "{args.from} → {args.to}", body: [
+  "inbound.tron-updated": { title: "Tron updated", summary: "{args.from|short} → {args.to|short}", body: [
     { kind: "keyValue", rows: [{ label: "Rolled back", value: "{args.rolledBack|yes}" }] },
     { kind: "list", title: "Migrations", items: "args.migrations", item: { title: "{item}" } },
     { kind: "list", title: "Released workers", items: "args.released", item: { title: "{item}" } },
@@ -202,6 +202,14 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
   "inbound.device": { title: "{args.event}", summary: "iPhone", body: [{ kind: "markdown", title: "Payload", text: "{args.payload}" }] },
   "inbound.automation": { title: "{args.name}", summary: "Automation", body: [{ kind: "markdown", title: "Message", text: "{output}" }] },
   "inbound.wait-released": { title: "Wait released", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.message": { title: "{args.title}", summary: "Message", body: [{ kind: "markdown", text: "{args.text}" }] },
+  "inbound.steer": { title: "Steering", summary: "From {args.by|humanize}", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.brief": { title: "Task brief", summary: "From {args.by|humanize}", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.settings": { title: "Settings changed", summary: "By {args.by|humanize}", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.child-result": { title: "{args.title}", summary: "Child task · {args.outcome|humanize}", body: [
+    { kind: "markdown", title: "Result", text: "{args.excerpt}" },
+    { kind: "keyValue", rows: [{ label: "Outcome", value: "{args.outcome|humanize}" }, { label: "Settled because", value: "{args.reason|humanize}" }, { label: "Model", value: "{args.model}" }] },
+  ] },
   "inbound.models-exhausted": { title: "No {args.role} model is available", body: [
     { kind: "list", title: "Models", items: "args.models", item: { title: "{item.model}", detail: "{item.reason}" } },
   ] },

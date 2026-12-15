@@ -1783,7 +1783,7 @@ describe("Home task production dispatch", () => {
       await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "interrupt", ...command })).rejects.toThrow("Extension commands cannot be scheduled");
       expect(called).toEqual([homeSteer, "Maintainer second", maintainerSteer]);
       await expect(homeOwnerOf(f.registry).steerTask(f.home.sessionId, { ...control, operationId: "stale-operation", text: "stale" })).rejects.toThrow(/stale|changed|conflict/i);
-      await expect(slot.prompt(...taskWorkerSteeringInput({ ...control, operationId: "stale-operation" }, "stale slot control", "tron-home", "Home steering"))).rejects.toThrow(/stale|changed|conflict/i);
+      await expect(slot.prompt(...taskWorkerSteeringInput({ ...control, operationId: "stale-operation" }, "stale slot control", "tron-home", { kind: "steer", by: "home" }))).rejects.toThrow(/stale|changed|conflict/i);
       const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome }, sessions: f.registry, home: homeOwnerOf(f.registry),
         tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }),
         receipts: new CommandReceiptStore(join(f.root, "control-receipts")) } as unknown as GatewayServiceDependencies);
@@ -1902,7 +1902,7 @@ describe("Home task production dispatch", () => {
     const slot = await f.registry.acquire(run.sessionId);
     try {
       await waitFor(() => entered, "task provider running before queued Stop");
-      const first = await slot.prompt(...taskWorkerSteeringInput({ taskId: run.taskId, operationId: run.operationId }, "not delivered Home steer", "tron-home", "Home steering"));
+      const first = await slot.prompt(...taskWorkerSteeringInput({ taskId: run.taskId, operationId: run.operationId }, "not delivered Home steer", "tron-home", { kind: "steer", by: "home" }));
       const second = await slot.prompt("not delivered maintainer steer", [], "steer");
       expect(slot.snapshot().queuedItems.map(item => item.id)).toEqual([first.operationId, second.operationId]);
       if (surface === "taskRPC") await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });

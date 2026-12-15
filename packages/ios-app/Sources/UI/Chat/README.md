@@ -173,15 +173,15 @@ Manage Session, Home's chat and sheets, New Session and session history.
   the compact-pill owner's contrast-safe success palette; failures keep the shared error palette.
 - **Thinking and context.** Thinking shows at most four measured lines, opening the full trace on
   tap. Compaction, branch, configuration and extension status share one notification-pill language;
-  command pills never show arguments. `custom_message` is right-aligned context drawn only from
-  its typed `details.inbound` (`InboundEvent` in `Protocol.dfy`; `InboundEventPresentation`), never
-  from its text: decisions (answered, expired, for Home), worker results and silences, Tron updated,
-  iPhone events, **Automation · name**, wait releases and unavailable
-  models each have their own pill; the pending count is a footnote. `InboundEventSheet` draws the
-  row's Gateway view (`inbound.<kind>` template) through `ToolViewBody`; a row without one shows its
-  message as text directly on the sheet. Every sheet hides the attribution line
-  and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
-  the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
+  command pills never show arguments. Every row another agent or Tron delivered (custom messages and
+  prompts Tron sent: messages, steers, briefs, decisions, task and child results, triggers) is
+  right-aligned context drawn only from its `semantic.inbound` envelope (`InboundEnvelope` in
+  `Protocol.dfy`; `InboundEventPresentation`), never from its text: the pill is the Gateway's
+  one-line `summary`, its icon and tone come from the typed event, and the pending count is a
+  footnote. `InboundEventSheet` names the sender and draws the row's Gateway view through
+  `ToolViewBody`. The exact text (attribution line and model instructions), details JSON and the
+  envelope's ids stay behind its top-leading info button, in the shared **Technical details** sheet
+  tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
   red), Automation `tronAutomation` teal, Worker `tronSteel`, subagent-origin context seafoam, notifications and
   processes blue, commands and prompt templates indigo, other inbound context neutral slate.

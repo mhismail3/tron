@@ -15,7 +15,9 @@ import { HOME_TASK_MARKER } from "../delegation/task-report.js";
 import type { TaskWorkerControl } from "../delegation/worker-contract.js";
 import { TaskAuthorization } from "./task-authorization.js";
 import { TaskOperations, type TaskHandle, type TaskResultInbox } from "./task-operations.js";
-import { TaskStore, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord, type TaskWakeEvent } from "./task-store.js";
+import type { InboundEvent } from "../../protocol/types.js";
+import { inboundSummary } from "../../protocol/inbound-envelope.js";
+import { TaskStore, taskTitle, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord, type TaskWakeEvent } from "./task-store.js";
 
 const CHILD_TASK_LIMIT = 8;
 const READ_ONLY_TOOLS = ["read", "grep", "find", "ls"];
@@ -354,10 +356,13 @@ class ChildResultInbox implements TaskResultInbox {
       const text = await this.text(task);
       if (this.held(task)) return;
       const resume = task.sessionId && task.operationId ? ` To continue it, call child resume with taskId ${task.taskId}.` : "";
-      const content = injectedText(`Child task ${task.taskId} settled ${childEnded(task, await ranOn(this.sessions, task))}${resume}${text ? `\n\n${text}` : ""}`,
+      const model = await ranOn(this.sessions, task);
+      const content = injectedText(`Child task ${task.taskId} settled ${childEnded(task, model)}${resume}${text ? `\n\n${text}` : ""}`,
         "worker", "task-result", "none", `child session ${task.sessionId}`);
       await this.mark(taskId, "claimed", operationId, content);
-      const origin = { kind: "gateway" as const, ownerId: task.taskId, title: "Child task", confidence: "boundary" as const };
+      const inbound: InboundEvent = { kind: "child-result", taskId: task.taskId, title: task.title ?? taskTitle(task.intent.text),
+        outcome: evidence.outcome, reason: evidence.reason, ...(model ? { model } : {}), ...(text ? { excerpt: [...text].slice(0, 1200).join("") } : {}) };
+      const origin = { kind: "gateway" as const, ownerId: task.taskId, title: inboundSummary(inbound), confidence: "boundary" as const };
       try {
         if (worker) {
           await slot.prompt(content, [], "steer", undefined, undefined, { kind: "subagentWake", operationId, origin, expandPromptTemplates: false });
@@ -365,7 +370,7 @@ class ChildResultInbox implements TaskResultInbox {
           const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
           let released = false;
           const done = () => { if (!released) { released = true; lease.release(); } };
-          try { await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId, origin, onTerminal: done }); }
+          try { await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId, origin, inbound, onTerminal: done }); }
           catch (error) { done(); throw error; }
         }
       } catch (error) {

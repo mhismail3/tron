@@ -449,14 +449,16 @@ export interface ChatSemanticMetadata {
   submittedText?: string;
   /** Set only on a command row a fork inherited from its origin, whose lifecycle settled there. */
   settledInOriginSession?: LiteralTrue;
+  /** Set on every row another agent or Tron delivered into this session. */
+  inbound?: InboundEnvelope;
 }
 export function decodeChatSemanticMetadata(v: unknown, p = "$"): ChatSemanticMetadata {
   const o = obj(v, p);
-  only(o, p, ["version","direction","contextEffect","delivery","visibility","kind","origin","invocationId","operationId","sequence","lifecycle","resourceInvocations","submittedText","settledInOriginSession"]);
-  return { version: decodeLiteral1(own(o, "version"), p + ".version"), direction: decodeChatDirection(own(o, "direction"), p + ".direction"), contextEffect: decodeChatContextEffect(own(o, "contextEffect"), p + ".contextEffect"), delivery: decodeChatDelivery(own(o, "delivery"), p + ".delivery"), visibility: decodeChatSemanticMetadataVisibility(own(o, "visibility"), p + ".visibility"), kind: decodeChatSemanticKind(own(o, "kind"), p + ".kind"), origin: decodeChatOrigin(own(o, "origin"), p + ".origin"), ...(own(o, "invocationId") === undefined ? {} : { invocationId: str(own(o, "invocationId"), p + ".invocationId") }), ...(own(o, "operationId") === undefined ? {} : { operationId: str(own(o, "operationId"), p + ".operationId") }), sequence: int(own(o, "sequence"), p + ".sequence"), ...(own(o, "lifecycle") === undefined ? {} : { lifecycle: decodeInvocationLifecycle(own(o, "lifecycle"), p + ".lifecycle") }), ...(own(o, "resourceInvocations") === undefined ? {} : { resourceInvocations: seq(own(o, "resourceInvocations"), p + ".resourceInvocations", (x, q) => decodeResourceInvocation(x, q)) }), ...(own(o, "submittedText") === undefined ? {} : { submittedText: str(own(o, "submittedText"), p + ".submittedText") }), ...(own(o, "settledInOriginSession") === undefined ? {} : { settledInOriginSession: decodeLiteralTrue(own(o, "settledInOriginSession"), p + ".settledInOriginSession") }) };
+  only(o, p, ["version","direction","contextEffect","delivery","visibility","kind","origin","invocationId","operationId","sequence","lifecycle","resourceInvocations","submittedText","settledInOriginSession","inbound"]);
+  return { version: decodeLiteral1(own(o, "version"), p + ".version"), direction: decodeChatDirection(own(o, "direction"), p + ".direction"), contextEffect: decodeChatContextEffect(own(o, "contextEffect"), p + ".contextEffect"), delivery: decodeChatDelivery(own(o, "delivery"), p + ".delivery"), visibility: decodeChatSemanticMetadataVisibility(own(o, "visibility"), p + ".visibility"), kind: decodeChatSemanticKind(own(o, "kind"), p + ".kind"), origin: decodeChatOrigin(own(o, "origin"), p + ".origin"), ...(own(o, "invocationId") === undefined ? {} : { invocationId: str(own(o, "invocationId"), p + ".invocationId") }), ...(own(o, "operationId") === undefined ? {} : { operationId: str(own(o, "operationId"), p + ".operationId") }), sequence: int(own(o, "sequence"), p + ".sequence"), ...(own(o, "lifecycle") === undefined ? {} : { lifecycle: decodeInvocationLifecycle(own(o, "lifecycle"), p + ".lifecycle") }), ...(own(o, "resourceInvocations") === undefined ? {} : { resourceInvocations: seq(own(o, "resourceInvocations"), p + ".resourceInvocations", (x, q) => decodeResourceInvocation(x, q)) }), ...(own(o, "submittedText") === undefined ? {} : { submittedText: str(own(o, "submittedText"), p + ".submittedText") }), ...(own(o, "settledInOriginSession") === undefined ? {} : { settledInOriginSession: decodeLiteralTrue(own(o, "settledInOriginSession"), p + ".settledInOriginSession") }), ...(own(o, "inbound") === undefined ? {} : { inbound: decodeInboundEnvelope(own(o, "inbound"), p + ".inbound") }) };
 }
 export function encodeChatSemanticMetadata(v: ChatSemanticMetadata): string {
-  return "{" + (',"version":' + encodeLiteral1(v.version) + ',"direction":' + encodeChatDirection(v.direction) + ',"contextEffect":' + encodeChatContextEffect(v.contextEffect) + ',"delivery":' + encodeChatDelivery(v.delivery) + ',"visibility":' + encodeChatSemanticMetadataVisibility(v.visibility) + ',"kind":' + encodeChatSemanticKind(v.kind) + ',"origin":' + encodeChatOrigin(v.origin) + (v.invocationId === undefined ? "" : ',"invocationId":' + JSON.stringify(v.invocationId)) + (v.operationId === undefined ? "" : ',"operationId":' + JSON.stringify(v.operationId)) + ',"sequence":' + encNum(v.sequence) + (v.lifecycle === undefined ? "" : ',"lifecycle":' + encodeInvocationLifecycle(v.lifecycle)) + (v.resourceInvocations === undefined ? "" : ',"resourceInvocations":' + "[" + v.resourceInvocations.map((x) => encodeResourceInvocation(x)).join(",") + "]") + (v.submittedText === undefined ? "" : ',"submittedText":' + JSON.stringify(v.submittedText)) + (v.settledInOriginSession === undefined ? "" : ',"settledInOriginSession":' + encodeLiteralTrue(v.settledInOriginSession))).slice(1) + "}";
+  return "{" + (',"version":' + encodeLiteral1(v.version) + ',"direction":' + encodeChatDirection(v.direction) + ',"contextEffect":' + encodeChatContextEffect(v.contextEffect) + ',"delivery":' + encodeChatDelivery(v.delivery) + ',"visibility":' + encodeChatSemanticMetadataVisibility(v.visibility) + ',"kind":' + encodeChatSemanticKind(v.kind) + ',"origin":' + encodeChatOrigin(v.origin) + (v.invocationId === undefined ? "" : ',"invocationId":' + JSON.stringify(v.invocationId)) + (v.operationId === undefined ? "" : ',"operationId":' + JSON.stringify(v.operationId)) + ',"sequence":' + encNum(v.sequence) + (v.lifecycle === undefined ? "" : ',"lifecycle":' + encodeInvocationLifecycle(v.lifecycle)) + (v.resourceInvocations === undefined ? "" : ',"resourceInvocations":' + "[" + v.resourceInvocations.map((x) => encodeResourceInvocation(x)).join(",") + "]") + (v.submittedText === undefined ? "" : ',"submittedText":' + JSON.stringify(v.submittedText)) + (v.settledInOriginSession === undefined ? "" : ',"settledInOriginSession":' + encodeLiteralTrue(v.settledInOriginSession)) + (v.inbound === undefined ? "" : ',"inbound":' + encodeInboundEnvelope(v.inbound))).slice(1) + "}";
 }
 export type TranscriptItemMessageRole = "user" | "assistant" | "toolResult";
 const TranscriptItemMessageRoleValues: ReadonlyArray<unknown> = ["user", "assistant", "toolResult"];
@@ -3879,10 +3881,9 @@ export function encodeInboundUnavailableModel(v: InboundUnavailableModel): strin
   return "{" + (',"model":' + JSON.stringify(v.model) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason))).slice(1) + "}";
 }
 /**
- * `details.inbound` of a visible inbound custom message: the typed facts the app draws that row's pill
- * and sheet from. The message text stays the model's copy; the app shows it without its attribution
- * line and never parses it. A row without this field is shown generically. `excerpt` holds at most
- * 1,200 characters of the report.
+ * The typed facts of one inbound delivery: `details.inbound` of a custom message, or the
+ * `tron.inbound-event.v1` entry of a prompt Tron delivered. The message text stays the model's copy.
+ * `excerpt` holds at most 1,200 characters of the report.
  */
 export type InboundEvent =
   | {
@@ -3904,6 +3905,7 @@ export type InboundEvent =
     postedBy: string;
     options: InboundDecisionChoice[];
     recommended: string;
+    posterTitle?: string;
   }
   | {
     kind: "task-result";
@@ -3934,13 +3936,32 @@ export type InboundEvent =
   | { kind: "device"; event: string; payload?: string }
   | { kind: "automation"; automationId: string; name: string }
   | { kind: "wait-released" }
-  | { kind: "models-exhausted"; role: string; models: InboundUnavailableModel[] };
+  | { kind: "models-exhausted"; role: string; models: InboundUnavailableModel[] }
+  | {
+    kind: "message";
+    taskId: string;
+    title?: string;
+    messageId?: string;
+    text: string;
+  }
+  | { kind: "steer"; by: InboundSenderKind }
+  | { kind: "brief"; by: InboundSenderKind; resumed: boolean }
+  | {
+    kind: "child-result";
+    taskId: string;
+    title: string;
+    outcome: HomeTaskOutcome;
+    reason: string;
+    model?: string;
+    excerpt?: string;
+  }
+  | { kind: "settings"; by: InboundSenderKind };
 export function decodeInboundEvent(v: unknown, p = "$"): InboundEvent {
   const o = obj(v, p);
   switch (own(o, "kind")) {
     case "decision-answered": only(o, p, ["kind","decisionId","title","question","by","choice","recommended","text"]); return { kind: "decision-answered", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), by: decodeDecisionAnswerer(own(o, "by"), p + ".by"), ...(own(o, "choice") === undefined ? {} : { choice: decodeInboundDecisionChoice(own(o, "choice"), p + ".choice") }), recommended: bool(own(o, "recommended"), p + ".recommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }) };
     case "decision-expired": only(o, p, ["kind","decisionId","title","question"]); return { kind: "decision-expired", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question") };
-    case "decision-ask": only(o, p, ["kind","decisionId","title","question","postedBy","options","recommended"]); return { kind: "decision-ask", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), postedBy: str(own(o, "postedBy"), p + ".postedBy"), options: seq(own(o, "options"), p + ".options", (x, q) => decodeInboundDecisionChoice(x, q)), recommended: str(own(o, "recommended"), p + ".recommended") };
+    case "decision-ask": only(o, p, ["kind","decisionId","title","question","postedBy","options","recommended","posterTitle"]); return { kind: "decision-ask", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), postedBy: str(own(o, "postedBy"), p + ".postedBy"), options: seq(own(o, "options"), p + ".options", (x, q) => decodeInboundDecisionChoice(x, q)), recommended: str(own(o, "recommended"), p + ".recommended"), ...(own(o, "posterTitle") === undefined ? {} : { posterTitle: str(own(o, "posterTitle"), p + ".posterTitle") }) };
     case "task-result": only(o, p, ["kind","taskId","title","outcome","reported","reason","durationMs","excerpt"]); return { kind: "task-result", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), outcome: decodeHomeTaskOutcome(own(o, "outcome"), p + ".outcome"), reported: bool(own(o, "reported"), p + ".reported"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), durationMs: int(own(o, "durationMs"), p + ".durationMs"), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }) };
     case "task-silent": only(o, p, ["kind","taskId","title","idleSince","runningTool"]); return { kind: "task-silent", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), idleSince: str(own(o, "idleSince"), p + ".idleSince"), ...(own(o, "runningTool") === undefined ? {} : { runningTool: str(own(o, "runningTool"), p + ".runningTool") }) };
     case "pending-results": only(o, p, ["kind","count"]); return { kind: "pending-results", count: int(own(o, "count"), p + ".count") };
@@ -3949,6 +3970,11 @@ export function decodeInboundEvent(v: unknown, p = "$"): InboundEvent {
     case "automation": only(o, p, ["kind","automationId","name"]); return { kind: "automation", automationId: str(own(o, "automationId"), p + ".automationId"), name: str(own(o, "name"), p + ".name") };
     case "wait-released": only(o, p, ["kind"]); return { kind: "wait-released" };
     case "models-exhausted": only(o, p, ["kind","role","models"]); return { kind: "models-exhausted", role: str(own(o, "role"), p + ".role"), models: seq(own(o, "models"), p + ".models", (x, q) => decodeInboundUnavailableModel(x, q)) };
+    case "message": only(o, p, ["kind","taskId","title","messageId","text"]); return { kind: "message", taskId: str(own(o, "taskId"), p + ".taskId"), ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), ...(own(o, "messageId") === undefined ? {} : { messageId: str(own(o, "messageId"), p + ".messageId") }), text: str(own(o, "text"), p + ".text") };
+    case "steer": only(o, p, ["kind","by"]); return { kind: "steer", by: decodeInboundSenderKind(own(o, "by"), p + ".by") };
+    case "brief": only(o, p, ["kind","by","resumed"]); return { kind: "brief", by: decodeInboundSenderKind(own(o, "by"), p + ".by"), resumed: bool(own(o, "resumed"), p + ".resumed") };
+    case "child-result": only(o, p, ["kind","taskId","title","outcome","reason","model","excerpt"]); return { kind: "child-result", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), outcome: decodeHomeTaskOutcome(own(o, "outcome"), p + ".outcome"), reason: str(own(o, "reason"), p + ".reason"), ...(own(o, "model") === undefined ? {} : { model: str(own(o, "model"), p + ".model") }), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }) };
+    case "settings": only(o, p, ["kind","by"]); return { kind: "settings", by: decodeInboundSenderKind(own(o, "by"), p + ".by") };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
   }
 }
@@ -3956,7 +3982,7 @@ export function encodeInboundEvent(v: InboundEvent): string {
   switch (v.kind) {
     case "decision-answered": return "{\"kind\":\"decision-answered\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"by":' + encodeDecisionAnswerer(v.by) + (v.choice === undefined ? "" : ',"choice":' + encodeInboundDecisionChoice(v.choice)) + ',"recommended":' + JSON.stringify(v.recommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + "}";
     case "decision-expired": return "{\"kind\":\"decision-expired\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + "}";
-    case "decision-ask": return "{\"kind\":\"decision-ask\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"postedBy":' + JSON.stringify(v.postedBy) + ',"options":' + "[" + v.options.map((x) => encodeInboundDecisionChoice(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + "}";
+    case "decision-ask": return "{\"kind\":\"decision-ask\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"postedBy":' + JSON.stringify(v.postedBy) + ',"options":' + "[" + v.options.map((x) => encodeInboundDecisionChoice(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + (v.posterTitle === undefined ? "" : ',"posterTitle":' + JSON.stringify(v.posterTitle)) + "}";
     case "task-result": return "{\"kind\":\"task-result\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"outcome":' + encodeHomeTaskOutcome(v.outcome) + ',"reported":' + JSON.stringify(v.reported) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"durationMs":' + encNum(v.durationMs) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + "}";
     case "task-silent": return "{\"kind\":\"task-silent\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"idleSince":' + JSON.stringify(v.idleSince) + (v.runningTool === undefined ? "" : ',"runningTool":' + JSON.stringify(v.runningTool)) + "}";
     case "pending-results": return "{\"kind\":\"pending-results\"" + ',"count":' + encNum(v.count) + "}";
@@ -3965,7 +3991,54 @@ export function encodeInboundEvent(v: InboundEvent): string {
     case "automation": return "{\"kind\":\"automation\"" + ',"automationId":' + JSON.stringify(v.automationId) + ',"name":' + JSON.stringify(v.name) + "}";
     case "wait-released": return "{\"kind\":\"wait-released\"" + "}";
     case "models-exhausted": return "{\"kind\":\"models-exhausted\"" + ',"role":' + JSON.stringify(v.role) + ',"models":' + "[" + v.models.map((x) => encodeInboundUnavailableModel(x)).join(",") + "]" + "}";
+    case "message": return "{\"kind\":\"message\"" + ',"taskId":' + JSON.stringify(v.taskId) + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + (v.messageId === undefined ? "" : ',"messageId":' + JSON.stringify(v.messageId)) + ',"text":' + JSON.stringify(v.text) + "}";
+    case "steer": return "{\"kind\":\"steer\"" + ',"by":' + encodeInboundSenderKind(v.by) + "}";
+    case "brief": return "{\"kind\":\"brief\"" + ',"by":' + encodeInboundSenderKind(v.by) + ',"resumed":' + JSON.stringify(v.resumed) + "}";
+    case "child-result": return "{\"kind\":\"child-result\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"outcome":' + encodeHomeTaskOutcome(v.outcome) + ',"reason":' + JSON.stringify(v.reason) + (v.model === undefined ? "" : ',"model":' + JSON.stringify(v.model)) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + "}";
+    case "settings": return "{\"kind\":\"settings\"" + ',"by":' + encodeInboundSenderKind(v.by) + "}";
   }
+}
+export type InboundSenderKind = "task" | "parent" | "home" | "maintainer" | "tron" | "automation" | "iphone" | "extension";
+const InboundSenderKindValues: ReadonlyArray<unknown> = ["task", "parent", "home", "maintainer", "tron", "automation", "iphone", "extension"];
+export function decodeInboundSenderKind(v: unknown, p = "$"): InboundSenderKind { if (!InboundSenderKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as InboundSenderKind; }
+export function encodeInboundSenderKind(v: InboundSenderKind): string { return JSON.stringify(v); }
+/**
+ * Who delivered an inbound row: a task (its id and title), the session that started this child task,
+ * Home, the maintainer, Tron itself, an automation (its id and name), the iPhone or an extension.
+ */
+export interface InboundSender { kind: InboundSenderKind; id?: string; title?: string }
+export function decodeInboundSender(v: unknown, p = "$"): InboundSender {
+  const o = obj(v, p);
+  only(o, p, ["kind","id","title"]);
+  return { kind: decodeInboundSenderKind(own(o, "kind"), p + ".kind"), ...(own(o, "id") === undefined ? {} : { id: str(own(o, "id"), p + ".id") }), ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }) };
+}
+export function encodeInboundSender(v: InboundSender): string {
+  return "{" + (',"kind":' + encodeInboundSenderKind(v.kind) + (v.id === undefined ? "" : ',"id":' + JSON.stringify(v.id)) + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title))).slice(1) + "}";
+}
+/** One technical reference of an inbound row (a message, decision, task or operation id, a revision). */
+export interface InboundRef { label: string; value: string }
+export function decodeInboundRef(v: unknown, p = "$"): InboundRef {
+  const o = obj(v, p);
+  only(o, p, ["label","value"]);
+  return { label: str(own(o, "label"), p + ".label"), value: str(own(o, "value"), p + ".value") };
+}
+export function encodeInboundRef(v: InboundRef): string {
+  return "{" + (',"label":' + JSON.stringify(v.label) + ',"value":' + JSON.stringify(v.value)).slice(1) + "}";
+}
+/**
+ * `semantic.inbound`: the one envelope of a row another agent or Tron delivered into a session, built
+ * by the Gateway (protocol/inbound-envelope.ts) from the row's typed event, or from its origin for
+ * rows that predate one. `summary` is the row's one-line pill text and `refs` its ids; the row's
+ * `view` is its sheet. The raw text stays the model's copy.
+ */
+export interface InboundEnvelope { sender: InboundSender; summary: string; refs: InboundRef[]; event?: InboundEvent }
+export function decodeInboundEnvelope(v: unknown, p = "$"): InboundEnvelope {
+  const o = obj(v, p);
+  only(o, p, ["sender","summary","refs","event"]);
+  return { sender: decodeInboundSender(own(o, "sender"), p + ".sender"), summary: str(own(o, "summary"), p + ".summary"), refs: seq(own(o, "refs"), p + ".refs", (x, q) => decodeInboundRef(x, q)), ...(own(o, "event") === undefined ? {} : { event: decodeInboundEvent(own(o, "event"), p + ".event") }) };
+}
+export function encodeInboundEnvelope(v: InboundEnvelope): string {
+  return "{" + (',"sender":' + encodeInboundSender(v.sender) + ',"summary":' + JSON.stringify(v.summary) + ',"refs":' + "[" + v.refs.map((x) => encodeInboundRef(x)).join(",") + "]" + (v.event === undefined ? "" : ',"event":' + encodeInboundEvent(v.event))).slice(1) + "}";
 }
 /**
  * Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for

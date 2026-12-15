@@ -6,6 +6,7 @@ import type { Decision, InboundEvent } from "../../protocol/types.js";
 import type { DecisionStore } from "./decision-store.js";
 import { randomUUID } from "node:crypto";
 import { GatewayError } from "../../errors.js";
+import { inboundSummary } from "../../protocol/inbound-envelope.js";
 
 const RETRY_MS = 30_000;
 const MESSAGES_HELD = 50;
@@ -18,8 +19,9 @@ export interface DecisionDeliveryPorts {
   homeSession(): string | undefined;
   isHome(sessionId: string): boolean;
   workerTask(sessionId: string): string | undefined;
-  deliverToTask(taskId: string, text: string, from: From | "worker", title: string): Promise<boolean>;
-  prompt(sessionId: string, decisionId: string, text: string): Promise<"sent" | "busy" | "gone">;
+  taskTitle(taskId: string): Promise<string | undefined>;
+  deliverToTask(taskId: string, text: string, from: From | "worker", inbound: InboundEvent): Promise<boolean>;
+  prompt(sessionId: string, decisionId: string, text: string, inbound: InboundEvent): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
   log(message: string, metadata: Record<string, unknown>): void;
 }
@@ -46,10 +48,10 @@ function decisionEvent(decision: Decision): InboundEvent {
     ...(answer.text ? { text: answer.text } : {}) };
 }
 
-function askEvent(decision: Decision): InboundEvent {
+function askEvent(decision: Decision, posterTitle: string | undefined): InboundEvent {
   return { kind: "decision-ask", decisionId: decision.id, title: decision.title, question: decision.question,
     postedBy: decision.poster.taskId ?? decision.poster.sessionId, options: decision.options.map(option => ({ id: option.id, label: option.label })),
-    recommended: decision.recommended };
+    recommended: decision.recommended, ...(posterTitle ? { posterTitle } : {}) };
 }
 
 function text(entry: FileEntry): string | undefined {
@@ -90,23 +92,26 @@ export class DecisionDelivery implements InputTriggerInbox {
 
   start(): void { this.sweep(); }
 
-  messageHome(taskId: string, text: string): string {
+  async messageHome(taskId: string, text: string): Promise<string> {
+    const title = await this.ports.taskTitle(taskId);
     const held = [...this.forHome.keys()].filter(key => key.startsWith("message:"));
     if (!this.ports.homeSession()) throw new GatewayError("conflict", "Home is not enabled; nothing received this message");
     if (held.some(key => key.startsWith(`message:${taskId}:`))) throw new GatewayError("conflict", "Your previous message to Home is not delivered yet; keep working and send the next one after it arrives");
     if (held.length >= MESSAGES_HELD) throw new GatewayError("busy", `Home has ${MESSAGES_HELD} undelivered messages; keep working and retry later`, true);
     const id = randomUUID();
     const key = `message:${taskId}:${id}`;
+    const inbound: InboundEvent = { kind: "message", taskId, ...(title ? { title } : {}), messageId: id, text };
     this.forHome.set(key, { customType: INPUT_TRIGGER_MESSAGE, display: true,
       content: injectedText(`Message ${id} from task ${taskId}: ${text}\nAnswer with task steer when it needs one; settle objective questions yourself.`, "worker", "message", "none"),
-      details: { eventId: key, trigger: { kind: "gateway", sourceId: `task:${taskId}`, eventId: id, title: `Message from ${taskId}` } } });
+      details: { eventId: key, trigger: { kind: "gateway", sourceId: `task:${taskId}`, eventId: id, title: inboundSummary(inbound) }, inbound } });
     this.ports.wakeHome();
     return id;
   }
 
   async messageTask(from: string, to: string, text: string): Promise<void> {
     if (from === to) throw new GatewayError("invalid_request", "A task does not message itself");
-    if (!await this.ports.deliverToTask(to, `Message from task ${from}: ${text}`, "worker", "Task message")) {
+    const title = await this.ports.taskTitle(from);
+    if (!await this.ports.deliverToTask(to, `Message from task ${from}: ${text}`, "worker", { kind: "message", taskId: from, ...(title ? { title } : {}), text })) {
       throw new GatewayError("conflict", `Task ${to} has no live worker to take a message; message home instead, or park with checkin waitFor {task: "${to}", until: "settled"}`);
     }
   }
@@ -178,12 +183,13 @@ export class DecisionDelivery implements InputTriggerInbox {
       open.add(key);
       if (!home || this.forHome.has(key)) continue;
       const body = askMessage(decision);
+      const posterTitle = decision.poster.taskId ? await this.ports.taskTitle(decision.poster.taskId) : undefined;
       try {
         const read = await entries(home);
         if (read && holds(read, body)) continue;
       } catch { this.unproven = true; continue; }
       this.forHome.set(key, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(body, "worker", "decision", "none"),
-        details: { eventId: `decision-ask:${decision.id}:${decision.revision}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: "Decision for Home" }, inbound: askEvent(decision) } });
+        details: { eventId: `decision-ask:${decision.id}:${decision.revision}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: "Decision for Home" }, inbound: askEvent(decision, posterTitle) } });
       this.ports.wakeHome();
     }
     for (const [key, message] of this.forHome) if (key.startsWith("ask:") && !open.has(key)) {
@@ -226,12 +232,12 @@ export class DecisionDelivery implements InputTriggerInbox {
     const { from, authority } = speaker(decision);
     const poster = decision.poster;
     const worker = this.ports.workerTask(poster.sessionId);
-    if (worker && await this.ports.deliverToTask(worker, body, from, "Decision")) {
+    if (worker && await this.ports.deliverToTask(worker, body, from, decisionEvent(decision))) {
       this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: worker, at: Date.now() });
       return;
     }
     if (!poster.taskId && !this.ports.isHome(poster.sessionId)) {
-      const sent = await this.ports.prompt(poster.sessionId, decision.id, injectedText(body, from, "decision", authority));
+      const sent = await this.ports.prompt(poster.sessionId, decision.id, injectedText(body, from, "decision", authority), decisionEvent(decision));
       if (sent === "busy") { this.unproven = true; return; }
       if (sent === "sent") { this.inflight.set(decision.id, { sessionId: poster.sessionId, at: Date.now() }); return; }
     }

@@ -23,6 +23,7 @@
     "gateway/pi",
     "gateway/receipts",
     "gateway/projection",
-    "gateway/resources"
+    "gateway/resources",
+    "gateway/protocol"
   ]
 }

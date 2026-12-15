@@ -6,6 +6,8 @@ enum HostedInboundEventFixture {
     static var enabled: Bool { HostedLaunch.arguments.contains("-home-inbound-events") }
 
     static let rows: [(id: String, customType: String, text: String, inbound: String?)] = [
+        ("message", "tron.home-trigger.v1", "[from: worker; kind: message; authority: none]\nMessage faa3f3cc-1b2a-4c3d-9e8f-001122334455 from task tron-dist-links-2922-20261214-1: Two questions before I land the links page.\n\n1. Should the **Mac download** link point at the notarized DMG or the release page?\n2. Keep the TestFlight link hidden until external testing opens?\nAnswer with task steer when it needs one; settle objective questions yourself.",
+         #"{"kind":"message","taskId":"tron-dist-links-2922-20261214-1","title":"Links worker","messageId":"faa3f3cc-1b2a-4c3d-9e8f-001122334455","text":"Two questions before I land the links page.\n\n1. Should the **Mac download** link point at the notarized DMG or the release page?\n2. Keep the TestFlight link hidden until external testing opens?"}"#),
         ("answered", "tron.home-trigger.v1", "[from: maintainer; kind: decision; authority: task]\nDecision dc-3a6c1627 answered by the maintainer (\"Typed event cards\"): Build, show simulator previews first — \"Light and dark, every kind.\". This answer covers this decision's scope only.",
          #"{"kind":"decision-answered","decisionId":"dc-3a6c1627","title":"Typed event cards","question":"Replace the generic event pills and raw sheets with typed ones?","by":"maintainer","choice":{"id":"build","label":"Build, show simulator previews first"},"recommended":true,"text":"Light and dark, every kind."}"#),
         ("expired", "tron.home-trigger.v1", "[from: gateway; kind: decision; authority: none]\nDecision dc-77 expired without an answer (\"Rename the Home tab\"). Decide again: act, post it anew or drop it.",
@@ -32,15 +34,54 @@ enum HostedInboundEventFixture {
         ("generic", "tron.settings-outcome.v1", "[from: gateway; kind: settings; authority: none]\n[Tron settings] Home changed this session's settings while you work.", nil),
     ]
 
+    static let envelopes: [String: (sender: String, summary: String)] = [
+        "message": (#"{"kind":"task","id":"tron-dist-links-2922-20261214-1","title":"Links worker"}"#, "Links worker: Two questions before I land the links page."),
+        "answered": (#"{"kind":"maintainer"}"#, "You answered: Build, show simulator previews first"),
+        "expired": (#"{"kind":"tron"}"#, "Decision expired: Rename the Home tab"),
+        "ask": (#"{"kind":"task","id":"ios-annotate","title":"Annotate screenshots"}"#, "Annotate screenshots asks Home: Which branch?"),
+        "result": (#"{"kind":"task","id":"ios-chip-labels","title":"Typed chip labels"}"#, "Task finished: Typed chip labels"),
+        "noreport": (#"{"kind":"task","id":"gateway-sweep","title":"Gateway sweep"}"#, "Task ended without a report: Gateway sweep"),
+        "silent": (#"{"kind":"task","id":"ios-build","title":"Signed iPhone build"}"#, "Task quiet for 10 minutes: Signed iPhone build"),
+        "pending": (#"{"kind":"tron"}"#, "3 more task results waiting"),
+        "updated": (#"{"kind":"tron"}"#, "Tron updated to 66317b0"),
+        "device": (#"{"kind":"iphone"}"#, "iPhone: Messages notification"),
+        "automation": (#"{"kind":"automation","id":"auto-1","title":"Morning review"}"#, "Automation: Morning review"),
+        "released": (#"{"kind":"tron"}"#, "Wait over; task resumed"),
+        "models": (#"{"kind":"tron"}"#, "No worker model is available"),
+        "generic": (#"{"kind":"tron"}"#, "[Tron settings] Home changed this session's settings while you work."),
+        "decision-steer": (#"{"kind":"maintainer"}"#, "You answered: Approve"),
+        "home-steer": (#"{"kind":"home"}"#, "Home steered this task"),
+        "resume": (#"{"kind":"home"}"#, "Home resumed this task"),
+    ]
+
+    static let promptEvents: [String: String] = [
+        "decision-steer": #"{"kind":"decision-answered","decisionId":"dc-77bc3750","title":"Branch cleanup","question":"Delete the merged branches?","by":"maintainer","choice":{"id":"approve","label":"Approve"},"recommended":true}"#,
+        "home-steer": #"{"kind":"steer","by":"home"}"#,
+        "resume": #"{"kind":"brief","by":"home","resumed":true}"#,
+    ]
+
+    static func envelope(_ id: String, event: String?, refs: [(String, String)] = []) -> JSONValue? {
+        guard let entry = envelopes[id] else { return nil }
+        var object: [String: JSONValue] = ["sender": try! JSONValue.wire(entry.sender), "summary": .string(entry.summary),
+                                           "refs": .array(refs.map { .object(["label": .string($0.0), "value": .string($0.1)]) })]
+        if let event { object["event"] = try! JSONValue.wire(event) }
+        return .object(object)
+    }
+
     static let views: [String: String] = [
+        "message": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Links worker", "summary": "Message", "body": [{"kind": "markdown", "text": "Two questions before I land the links page.\n\n1. Should the **Mac download** link point at the notarized DMG or the release page?\n2. Keep the TestFlight link hidden until external testing opens?"}]}"###,
+        "generic": ###"{"schema": "tron.toolview.v1", "source": "inferred", "body": [{"kind": "markdown", "text": "[Tron settings] Home changed this session's settings while you work."}]}"###,
+        "decision-steer": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Delete the merged branches?", "summary": "Branch cleanup · answered by Maintainer", "body": [{"kind": "markdown", "title": "Answer", "text": "**Approve**"}]}"###,
+        "home-steer": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Steering", "summary": "From Home", "body": [{"kind": "markdown", "text": "Home: keep your diff away from the evidence image pager."}]}"###,
+        "resume": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Task brief", "summary": "From Home", "body": [{"kind": "markdown", "text": "Continue Home task ios-chips in place. It stopped (progress: explicit-report); pick up exactly where it stopped."}]}"###,
         "answered": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Replace the generic event pills and raw sheets with typed ones?", "summary": "Typed event cards · answered by Maintainer", "body": [{"kind": "markdown", "title": "Answer", "text": "**Build, show simulator previews first**\n\nLight and dark, every kind."}]}"###,
         "expired": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Call the tab Home or Inbox?", "summary": "Rename the Home tab", "body": [{"kind": "markdown", "text": "Expired without an answer."}]}"###,
-        "ask": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Land on main or on the release branch?", "summary": "Which branch? · from ios-annotate", "body": [{"kind": "list", "title": "Options", "items": [{"title": "Main"}, {"title": "Release"}]}, {"kind": "keyValue", "rows": [{"label": "Recommended", "value": "release"}]}]}"###,
+        "ask": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Land on main or on the release branch?", "summary": "Which branch? · from Annotate screenshots", "body": [{"kind": "list", "title": "Options", "items": [{"title": "Main"}, {"title": "Release"}]}, {"kind": "keyValue", "rows": [{"label": "Recommended", "value": "release"}]}]}"###,
         "result": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Typed chip labels", "summary": "Worker finished · 1h 30m", "body": [{"kind": "markdown", "title": "Report", "text": "The chip labels now read from **typed events**. Decision sheets lead with the question and the chosen answer; worker sheets show the outcome, duration and this excerpt."}, {"kind": "keyValue", "rows": [{"label": "Outcome", "value": "Final"}, {"label": "Settled because", "value": "Explicit report"}]}]}"###,
         "noreport": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Gateway sweep", "summary": "Worker finished · 1m 35s", "body": [{"kind": "keyValue", "rows": [{"label": "Outcome", "value": "Unknown"}, {"label": "Settled because", "value": "Provider usage limit"}]}]}"###,
         "silent": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Signed iPhone build", "summary": "No progress for 10 minutes", "body": [{"kind": "keyValue", "rows": [{"label": "Silent since", "value": "2026-12-05T05:00:00.000Z"}, {"label": "Running tool", "value": "bash"}]}]}"###,
         "pending": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "3 more task results waiting", "body": [{"kind": "markdown", "text": "They arrive with Home's next turn."}]}"###,
-        "updated": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Tron updated", "summary": "291b29d7c7aa11bb22cc33dd44ee55ff66aa77bb → 66317b02f4aa11bb22cc33dd44ee55ff66aa77bb", "body": [{"kind": "list", "title": "Migrations", "items": [{"title": "decisions-v2"}]}, {"kind": "list", "title": "Released workers", "items": [{"title": "ios-annotate"}, {"title": "gateway-sweep"}]}]}"###,
+        "updated": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Tron updated", "summary": "291b29d → 66317b0", "body": [{"kind": "list", "title": "Migrations", "items": [{"title": "decisions-v2"}]}, {"kind": "list", "title": "Released workers", "items": [{"title": "ios-annotate"}, {"title": "gateway-sweep"}]}]}"###,
         "device": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Messages notification", "summary": "iPhone", "body": [{"kind": "markdown", "title": "Payload", "text": "Ali: dinner at 7?"}]}"###,
         "automation": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Morning review", "summary": "Automation", "body": [{"kind": "markdown", "title": "Message", "text": "Automation · Morning review\n\nReview yesterday's open loops and draft today's plan."}]}"###,
         "released": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Wait released", "body": [{"kind": "markdown", "text": "The wait is over: a heavy slot is free. Check in heavy start, then run your heavy work."}]}"###,
@@ -63,8 +104,9 @@ enum HostedInboundEventFixture {
             "content": .array([.object(["id": .string("inbound-\(prompt.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(prompt.text)])]
                 + (prompt.id == "resume" ? [.object(["id": .string("inbound-resume-photo"), "ordinal": .number(1), "type": .string("image"), "mimeType": .string("image/png"), "blobId": .string("resume-photo")])] : [])),
             "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
-                                 "visibility": .string("visible"), "kind": .string(prompt.origin == nil ? "prompt" : "resourcePrompt"), "sequence": .number(0), "origin": origin]),
-        ]).decodeWire(TranscriptItem.decode)
+                                 "visibility": .string("visible"), "kind": .string(prompt.origin == nil ? "prompt" : "resourcePrompt"), "sequence": .number(0), "origin": origin]
+                                .merging(envelope(prompt.id, event: promptEvents[prompt.id]).map { ["inbound": $0] } ?? [:]) { $1 }),
+        ].merging(views[prompt.id].map { ["view": try! JSONValue.wire($0)] } ?? [:]) { $1 }).decodeWire(TranscriptItem.decode)
     } }
 
     private static var events: [TranscriptItem] {
@@ -75,7 +117,8 @@ enum HostedInboundEventFixture {
                 "content": .array([.object(["id": .string("inbound-\(row.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(row.text)])]),
                 "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
                                      "visibility": .string("visible"), "kind": .string("message"), "sequence": .number(0),
-                                     "origin": .object(["kind": .string("extension"), "confidence": .string("receipt"), "title": .string("Home task")])]),
+                                     "origin": .object(["kind": .string("extension"), "confidence": .string("receipt"), "title": .string("Home task")])]
+                                    .merging(envelope(row.id, event: row.inbound, refs: row.id == "message" ? [("Message", "faa3f3cc-1b2a-4c3d-9e8f-001122334455"), ("Task", "tron-dist-links-2922-20261214-1")] : []).map { ["inbound": $0] } ?? [:]) { $1 }),
             ]
             var details: [String: JSONValue] = ["eventId": .string("event-\(row.id)")]
             if let inbound = row.inbound { details["inbound"] = try! JSONValue.wire(inbound) }

@@ -31,7 +31,7 @@ and input. Codemode's nested displays (live browser views included) follow the b
 - Text fields are formats: `{path|filter}` placeholders. Paths start at `args`, `details`, `output`,
   `result` (the output parsed as JSON), `calls` (codemode's nested calls) or, inside `list`/`table`,
   `item`; then `.field` or `[n]` (`[-1]` is the last). A list or table over an object iterates
-  `{key, value}` entries. Filters: `basename`, `dirname`, `duration` (ms), `humanize`, `join`, `yes`, `plus`
+  `{key, value}` entries. Filters: `basename`, `dirname`, `duration` (ms), `humanize`, `join`, `short` (first 7 characters), `yes`, `plus`
   (`+` for true).
 - A field whose every placeholder is empty is dropped (separators around an empty one are trimmed);
   a block that selects nothing (an empty `json` list or object included) is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.

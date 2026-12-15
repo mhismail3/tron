@@ -1247,7 +1247,8 @@ package struct ChatSemanticMetadata: Hashable, Sendable {
   package var resourceInvocations: [ResourceInvocation]?
   package var submittedText: String?
   package var settledInOriginSession: LiteralTrue?
-  package init(version: Literal1, direction: ChatDirection, contextEffect: ChatContextEffect, delivery: ChatDelivery, visibility: ChatSemanticMetadataVisibility, kind: ChatSemanticKind, origin: ChatOrigin, invocationId: String? = nil, operationId: String? = nil, sequence: Int, lifecycle: InvocationLifecycle? = nil, resourceInvocations: [ResourceInvocation]? = nil, submittedText: String? = nil, settledInOriginSession: LiteralTrue? = nil) {
+  package var inbound: InboundEnvelope?
+  package init(version: Literal1, direction: ChatDirection, contextEffect: ChatContextEffect, delivery: ChatDelivery, visibility: ChatSemanticMetadataVisibility, kind: ChatSemanticKind, origin: ChatOrigin, invocationId: String? = nil, operationId: String? = nil, sequence: Int, lifecycle: InvocationLifecycle? = nil, resourceInvocations: [ResourceInvocation]? = nil, submittedText: String? = nil, settledInOriginSession: LiteralTrue? = nil, inbound: InboundEnvelope? = nil) {
     self.version = version
     self.direction = direction
     self.contextEffect = contextEffect
@@ -1262,6 +1263,7 @@ package struct ChatSemanticMetadata: Hashable, Sendable {
     self.resourceInvocations = resourceInvocations
     self.submittedText = submittedText
     self.settledInOriginSession = settledInOriginSession
+    self.inbound = inbound
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatSemanticMetadata {
     let o = try wObj(v, p)
@@ -1279,7 +1281,8 @@ package struct ChatSemanticMetadata: Hashable, Sendable {
     let f_resourceInvocations: [ResourceInvocation]? = wAbsent(o.value("resourceInvocations")) ? nil : try wSeq(o.value("resourceInvocations")!, p + ".resourceInvocations") { x, q in try ResourceInvocation.decode(x, q) }
     let f_submittedText: String? = wAbsent(o.value("submittedText")) ? nil : try wStr(o.value("submittedText")!, p + ".submittedText")
     let f_settledInOriginSession: LiteralTrue? = wAbsent(o.value("settledInOriginSession")) ? nil : try LiteralTrue.decode(o.value("settledInOriginSession")!, p + ".settledInOriginSession")
-    return ChatSemanticMetadata(version: f_version, direction: f_direction, contextEffect: f_contextEffect, delivery: f_delivery, visibility: f_visibility, kind: f_kind, origin: f_origin, invocationId: f_invocationId, operationId: f_operationId, sequence: f_sequence, lifecycle: f_lifecycle, resourceInvocations: f_resourceInvocations, submittedText: f_submittedText, settledInOriginSession: f_settledInOriginSession)
+    let f_inbound: InboundEnvelope? = wAbsent(o.value("inbound")) ? nil : try InboundEnvelope.decode(o.value("inbound")!, p + ".inbound")
+    return ChatSemanticMetadata(version: f_version, direction: f_direction, contextEffect: f_contextEffect, delivery: f_delivery, visibility: f_visibility, kind: f_kind, origin: f_origin, invocationId: f_invocationId, operationId: f_operationId, sequence: f_sequence, lifecycle: f_lifecycle, resourceInvocations: f_resourceInvocations, submittedText: f_submittedText, settledInOriginSession: f_settledInOriginSession, inbound: f_inbound)
   }
   package func encode() -> String {
     var s = ""
@@ -1297,6 +1300,7 @@ package struct ChatSemanticMetadata: Hashable, Sendable {
     s += (self.resourceInvocations == nil ? "" : ",\"resourceInvocations\":" + "[" + self.resourceInvocations!.map { $0.encode() }.joined(separator: ",") + "]")
     s += (self.submittedText == nil ? "" : ",\"submittedText\":" + wEscape(self.submittedText!))
     s += (self.settledInOriginSession == nil ? "" : ",\"settledInOriginSession\":" + self.settledInOriginSession!.encode())
+    s += (self.inbound == nil ? "" : ",\"inbound\":" + self.inbound!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -8765,7 +8769,7 @@ package struct InboundUnavailableModel: Hashable, Sendable {
 package indirect enum InboundEvent: Hashable, Sendable {
   case decisionAnswered(decisionId: String, title: String, question: String, by: DecisionAnswerer, choice: InboundDecisionChoice?, recommended: Bool, text: String?)
   case decisionExpired(decisionId: String, title: String, question: String)
-  case decisionAsk(decisionId: String, title: String, question: String, postedBy: String, options: [InboundDecisionChoice], recommended: String)
+  case decisionAsk(decisionId: String, title: String, question: String, postedBy: String, options: [InboundDecisionChoice], recommended: String, posterTitle: String?)
   case taskResult(taskId: String, title: String, outcome: HomeTaskOutcome, reported: Bool, reason: String?, durationMs: Int, excerpt: String?)
   case taskSilent(taskId: String, title: String, idleSince: String, runningTool: String?)
   case pendingResults(count: Int)
@@ -8774,6 +8778,11 @@ package indirect enum InboundEvent: Hashable, Sendable {
   case automation(automationId: String, name: String)
   case waitReleased
   case modelsExhausted(role: String, models: [InboundUnavailableModel])
+  case message(taskId: String, title: String?, messageId: String?, text: String)
+  case steer(by: InboundSenderKind)
+  case brief(by: InboundSenderKind, resumed: Bool)
+  case childResult(taskId: String, title: String, outcome: HomeTaskOutcome, reason: String, model: String?, excerpt: String?)
+  case settings(by: InboundSenderKind)
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundEvent {
     let o = try wObj(v, p)
     switch o.value("kind") {
@@ -8798,7 +8807,8 @@ package indirect enum InboundEvent: Hashable, Sendable {
       let f_postedBy: String = wAbsent(o.value("postedBy")) ? "" : try wStr(o.value("postedBy")!, p + ".postedBy")
       let f_options: [InboundDecisionChoice] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try InboundDecisionChoice.decode(x, q) }
       let f_recommended: String = wAbsent(o.value("recommended")) ? "" : try wStr(o.value("recommended")!, p + ".recommended")
-      return .decisionAsk(decisionId: f_decisionId, title: f_title, question: f_question, postedBy: f_postedBy, options: f_options, recommended: f_recommended)
+      let f_posterTitle: String? = wAbsent(o.value("posterTitle")) ? nil : try wStr(o.value("posterTitle")!, p + ".posterTitle")
+      return .decisionAsk(decisionId: f_decisionId, title: f_title, question: f_question, postedBy: f_postedBy, options: f_options, recommended: f_recommended, posterTitle: f_posterTitle)
     case .string("task-result")?:
       let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
       let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
@@ -8838,6 +8848,30 @@ package indirect enum InboundEvent: Hashable, Sendable {
       let f_role: String = wAbsent(o.value("role")) ? "" : try wStr(o.value("role")!, p + ".role")
       let f_models: [InboundUnavailableModel] = wAbsent(o.value("models")) ? [] : try wSeq(o.value("models")!, p + ".models") { x, q in try InboundUnavailableModel.decode(x, q) }
       return .modelsExhausted(role: f_role, models: f_models)
+    case .string("message")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_messageId: String? = wAbsent(o.value("messageId")) ? nil : try wStr(o.value("messageId")!, p + ".messageId")
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      return .message(taskId: f_taskId, title: f_title, messageId: f_messageId, text: f_text)
+    case .string("steer")?:
+      let f_by: InboundSenderKind = wAbsent(o.value("by")) ? try wMissing(p + ".by") : try InboundSenderKind.decode(o.value("by")!, p + ".by")
+      return .steer(by: f_by)
+    case .string("brief")?:
+      let f_by: InboundSenderKind = wAbsent(o.value("by")) ? try wMissing(p + ".by") : try InboundSenderKind.decode(o.value("by")!, p + ".by")
+      let f_resumed: Bool = wAbsent(o.value("resumed")) ? false : try wBool(o.value("resumed")!, p + ".resumed")
+      return .brief(by: f_by, resumed: f_resumed)
+    case .string("child-result")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_outcome: HomeTaskOutcome = wAbsent(o.value("outcome")) ? .unknown : try HomeTaskOutcome.decode(o.value("outcome")!, p + ".outcome")
+      let f_reason: String = wAbsent(o.value("reason")) ? "" : try wStr(o.value("reason")!, p + ".reason")
+      let f_model: String? = wAbsent(o.value("model")) ? nil : try wStr(o.value("model")!, p + ".model")
+      let f_excerpt: String? = wAbsent(o.value("excerpt")) ? nil : try wStr(o.value("excerpt")!, p + ".excerpt")
+      return .childResult(taskId: f_taskId, title: f_title, outcome: f_outcome, reason: f_reason, model: f_model, excerpt: f_excerpt)
+    case .string("settings")?:
+      let f_by: InboundSenderKind = wAbsent(o.value("by")) ? try wMissing(p + ".by") : try InboundSenderKind.decode(o.value("by")!, p + ".by")
+      return .settings(by: f_by)
     default: throw WireError(path: p + ".kind", message: "unknown variant")
     }
   }
@@ -8859,7 +8893,7 @@ package indirect enum InboundEvent: Hashable, Sendable {
       s += ",\"title\":" + wEscape(title)
       s += ",\"question\":" + wEscape(question)
       return s + "}"
-    case .decisionAsk(let decisionId, let title, let question, let postedBy, let options, let recommended):
+    case .decisionAsk(let decisionId, let title, let question, let postedBy, let options, let recommended, let posterTitle):
       var s = "{\"kind\":" + wEscape("decision-ask")
       s += ",\"decisionId\":" + wEscape(decisionId)
       s += ",\"title\":" + wEscape(title)
@@ -8867,6 +8901,7 @@ package indirect enum InboundEvent: Hashable, Sendable {
       s += ",\"postedBy\":" + wEscape(postedBy)
       s += ",\"options\":" + "[" + options.map { $0.encode() }.joined(separator: ",") + "]"
       s += ",\"recommended\":" + wEscape(recommended)
+      s += (posterTitle == nil ? "" : ",\"posterTitle\":" + wEscape(posterTitle!))
       return s + "}"
     case .taskResult(let taskId, let title, let outcome, let reported, let reason, let durationMs, let excerpt):
       var s = "{\"kind\":" + wEscape("task-result")
@@ -8915,7 +8950,143 @@ package indirect enum InboundEvent: Hashable, Sendable {
       s += ",\"role\":" + wEscape(role)
       s += ",\"models\":" + "[" + models.map { $0.encode() }.joined(separator: ",") + "]"
       return s + "}"
+    case .message(let taskId, let title, let messageId, let text):
+      var s = "{\"kind\":" + wEscape("message")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += (messageId == nil ? "" : ",\"messageId\":" + wEscape(messageId!))
+      s += ",\"text\":" + wEscape(text)
+      return s + "}"
+    case .steer(let by):
+      var s = "{\"kind\":" + wEscape("steer")
+      s += ",\"by\":" + by.encode()
+      return s + "}"
+    case .brief(let by, let resumed):
+      var s = "{\"kind\":" + wEscape("brief")
+      s += ",\"by\":" + by.encode()
+      s += ",\"resumed\":" + (resumed ? "true" : "false")
+      return s + "}"
+    case .childResult(let taskId, let title, let outcome, let reason, let model, let excerpt):
+      var s = "{\"kind\":" + wEscape("child-result")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"outcome\":" + outcome.encode()
+      s += ",\"reason\":" + wEscape(reason)
+      s += (model == nil ? "" : ",\"model\":" + wEscape(model!))
+      s += (excerpt == nil ? "" : ",\"excerpt\":" + wEscape(excerpt!))
+      return s + "}"
+    case .settings(let by):
+      var s = "{\"kind\":" + wEscape("settings")
+      s += ",\"by\":" + by.encode()
+      return s + "}"
     }
+  }
+}
+package enum InboundSenderKind: String, CaseIterable, Hashable, Sendable {
+  case task = "task"
+  case parent = "parent"
+  case home = "home"
+  case maintainer = "maintainer"
+  case tron = "tron"
+  case automation = "automation"
+  case iphone = "iphone"
+  case `extension` = "extension"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundSenderKind {
+    switch v {
+    case .string("task"): return .task
+    case .string("parent"): return .parent
+    case .string("home"): return .home
+    case .string("maintainer"): return .maintainer
+    case .string("tron"): return .tron
+    case .string("automation"): return .automation
+    case .string("iphone"): return .iphone
+    case .string("extension"): return .`extension`
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .task: return "\"task\""
+    case .parent: return "\"parent\""
+    case .home: return "\"home\""
+    case .maintainer: return "\"maintainer\""
+    case .tron: return "\"tron\""
+    case .automation: return "\"automation\""
+    case .iphone: return "\"iphone\""
+    case .`extension`: return "\"extension\""
+    }
+  }
+}
+package struct InboundSender: Hashable, Sendable {
+  package var kind: InboundSenderKind
+  package var id: String?
+  package var title: String?
+  package init(kind: InboundSenderKind, id: String? = nil, title: String? = nil) {
+    self.kind = kind
+    self.id = id
+    self.title = title
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundSender {
+    let o = try wObj(v, p)
+    let f_kind: InboundSenderKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try InboundSenderKind.decode(o.value("kind")!, p + ".kind")
+    let f_id: String? = wAbsent(o.value("id")) ? nil : try wStr(o.value("id")!, p + ".id")
+    let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+    return InboundSender(kind: f_kind, id: f_id, title: f_title)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += (self.id == nil ? "" : ",\"id\":" + wEscape(self.id!))
+    s += (self.title == nil ? "" : ",\"title\":" + wEscape(self.title!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct InboundRef: Hashable, Sendable {
+  package var label: String
+  package var value: String
+  package init(label: String, value: String) {
+    self.label = label
+    self.value = value
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundRef {
+    let o = try wObj(v, p)
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_value: String = wAbsent(o.value("value")) ? "" : try wStr(o.value("value")!, p + ".value")
+    return InboundRef(label: f_label, value: f_value)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"label\":" + wEscape(self.label)
+    s += ",\"value\":" + wEscape(self.value)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct InboundEnvelope: Hashable, Sendable {
+  package var sender: InboundSender
+  package var summary: String
+  package var refs: [InboundRef]
+  package var event: InboundEvent?
+  package init(sender: InboundSender, summary: String, refs: [InboundRef], event: InboundEvent? = nil) {
+    self.sender = sender
+    self.summary = summary
+    self.refs = refs
+    self.event = event
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundEnvelope {
+    let o = try wObj(v, p)
+    let f_sender: InboundSender = wAbsent(o.value("sender")) ? try wMissing(p + ".sender") : try InboundSender.decode(o.value("sender")!, p + ".sender")
+    let f_summary: String = wAbsent(o.value("summary")) ? "" : try wStr(o.value("summary")!, p + ".summary")
+    let f_refs: [InboundRef] = wAbsent(o.value("refs")) ? [] : try wSeq(o.value("refs")!, p + ".refs") { x, q in try InboundRef.decode(x, q) }
+    let f_event: InboundEvent? = wAbsent(o.value("event")) ? nil : try InboundEvent.decode(o.value("event")!, p + ".event")
+    return InboundEnvelope(sender: f_sender, summary: f_summary, refs: f_refs, event: f_event)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"sender\":" + self.sender.encode()
+    s += ",\"summary\":" + wEscape(self.summary)
+    s += ",\"refs\":" + "[" + self.refs.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.event == nil ? "" : ",\"event\":" + self.event!.encode())
+    return "{" + String(s.dropFirst()) + "}"
   }
 }
 package struct GatewayAutomationLimits: Hashable, Sendable {

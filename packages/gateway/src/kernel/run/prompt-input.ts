@@ -7,7 +7,7 @@ import { composeResourcePrompt } from "../resources/resource-expansion.js";
 import { invocationResources } from "./queue-commands.js";
 import type { AgentSession} from "../pi/coding-agent.js";
 import type { ImageContent } from "../pi/ai.js";
-import type { ChatOrigin} from "../../protocol/types.js";
+import type { ChatOrigin, InboundEvent } from "../../protocol/types.js";
 import { makeInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
 import type { OwnedOperationTerminal } from "../delegation/owned-operation-terminal.js";
 import { MAXIMUM_PROMPT_ATTACHMENTS } from "../resources/prompt-bounds.js";
@@ -21,6 +21,7 @@ interface AutomationPromptOwnership<TaskFence> {
   taskFence?: TaskFence;
   signal?: AbortSignal;
   origin: ChatOrigin;
+  inbound?: InboundEvent;
   onAdmitted?: (invocationId: string) => void;
   onTerminal: (terminal: OwnedOperationTerminal) => Promise<void> | void;
 }
@@ -32,6 +33,7 @@ interface HomeWakeOwnership {
   operationId: string;
   origin: ChatOrigin;
   onDelivered: (delivered: boolean) => void;
+  inbound?: never;
   taskFence?: never;
   expandPromptTemplates?: never;
   signal?: never;
@@ -41,6 +43,7 @@ interface HomeWakeOwnership {
 
 export type PromptOwnership<TaskFence> = AutomationPromptOwnership<TaskFence> | HomeWakeOwnership | {
   kind: "subagentWake";
+  inbound?: never;
   taskFence?: never;
   expandPromptTemplates: boolean;
   operationId: string;

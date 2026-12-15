@@ -1,4 +1,5 @@
 import type { RunOperations } from "./run-operations.js";
+import { INBOUND_EVENT_RECEIPT_TYPE, inboundEventReceipt } from "../receipts/inbound-event-receipts.js";
 import { PromptAttempt } from "./prompt-attempt.js";
 import type { ImageContent } from "../pi/ai.js";
 import type { SessionPhase } from "../../protocol/types.js";
@@ -122,6 +123,9 @@ operations: RunOperations<unknown>,
 
       const startReceipt = promptStartReceipt(operations, operationId, intent);
       if (!redelivery) await operations.runInvocations.persistInvocationReceipt(startReceipt, operationWork);
+      if (!redelivery && ownership?.inbound) {
+        await operations.persistCanonicalCustomEntry(INBOUND_EVENT_RECEIPT_TYPE, inboundEventReceipt(invocationId, ownership.inbound), `inbound:${invocationId}`, operationWork);
+      }
       startPersisted = true;
       operations.assertHomePromptAdmission();
 

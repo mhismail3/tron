@@ -67,7 +67,7 @@ it("an answer or expiry that reaches Home carries the typed decision event the a
   await store.answer({ by: "maintainer", deviceId: "phone", commandId: "answer" }, answered.id, 1, "together", "Keep one landing.");
   await waitFor(() => store.get(expiring.id).state === "expired", "the item expires");
   const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", workerTask: () => undefined,
-    deliverToTask: async () => false, prompt: async () => "gone", wakeHome: () => {}, log: () => {} });
+    taskTitle: async () => undefined, deliverToTask: async () => false, prompt: async () => "gone", wakeHome: () => {}, log: () => {} });
   onTestFinished(() => delivery.dispose());
   delivery.start();
   const route = { homeId: "home", routeGeneration: 1, sessionId: "home", enabled: true };
