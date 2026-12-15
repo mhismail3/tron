@@ -6,7 +6,9 @@ import {
   GRANT_PATH_PREFIX,
   INSTALLATIONS_PATH,
   NOTIFICATIONS_PATH,
+  OPERATOR_ALERT_PATH,
   ROUTES,
+  ALERT_CONDITIONS,
   type Env,
   type InstallationRegistration,
   type LedgerRow,
@@ -49,6 +51,7 @@ const INSTALLATION_DAILY_LIMIT = 1_000;
 const RECEIPT_RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const ACTIVE_PROVIDER_ATTEMPT_SECONDS = 30;
 const DISABLED_RETENTION_SECONDS = 30 * 24 * 60 * 60;
+const OPERATOR_ALERT_INTERVAL_SECONDS = 60 * 60;
 
 interface ChallengeRow extends Record<string, SqlStorageValue> {
   challenge_hash: string;
@@ -131,6 +134,7 @@ export class PushRegistry {
     if (request.method === "POST" && url.pathname === INSTALLATIONS_PATH) return this.registerInstallation(request);
     if (request.method === "POST" && url.pathname === NOTIFICATIONS_PATH) return this.dispatch(request);
     if (request.method === "DELETE" && url.pathname.startsWith(GRANT_PATH_PREFIX)) return this.revoke(request, url.pathname);
+    if (request.method === "POST" && url.pathname === OPERATOR_ALERT_PATH) return this.alertOperator(await request.text());
     return json({ error: "not_found" }, 404);
   }
 
@@ -327,6 +331,38 @@ export class PushRegistry {
       result = { status: "retryable", reason: "relay_transport_error", retryAfterSeconds: 30 };
     }
     return json(this.recorded(installation.route, await this.finishDispatch(requestId, installation, result)));
+  }
+
+  private async alertOperator(condition: string): Promise<Response> {
+    if (!(ALERT_CONDITIONS as readonly string[]).includes(condition)) return json({ error: "unknown_condition" }, 400);
+    const installation = this.state.storage.sql.exec<StoredInstallation>(
+      "SELECT * FROM installations WHERE installation_id = ? AND enabled = 1", this.env.OPERATOR_INSTALLATION_ID ?? "",
+    ).toArray()[0];
+    if (!installation) return json({ error: "operator_not_registered" }, 404);
+    const now = epochSeconds();
+    const key = `operator-alert:${condition}`;
+    const admitted = await this.state.storage.transaction(async () => {
+      const last = this.state.storage.sql.exec<{ window_start: number }>(
+        "SELECT window_start FROM service_limits WHERE key = ?", key,
+      ).toArray()[0];
+      if (last && now - Number(last.window_start) < OPERATOR_ALERT_INTERVAL_SECONDS) return false;
+      this.state.storage.sql.exec(
+        `INSERT INTO service_limits (key, window_start, count) VALUES (?, ?, 1)
+         ON CONFLICT(key) DO UPDATE SET window_start = excluded.window_start`,
+        key, now,
+      );
+      return true;
+    });
+    if (!admitted) return json({ status: "suppressed" });
+    const route = ROUTES[installation.route];
+    return json(await sendToApns(this.env, {
+      version: 1,
+      kind: "agent_alert",
+      notificationKind: "explicit",
+      requestId: randomOpaqueId(),
+      message: `Tron Push relay: delivery degraded (${condition})`,
+      expiresAt: new Date((now + OPERATOR_ALERT_INTERVAL_SECONDS) * 1000).toISOString(),
+    }, { deviceToken: installation.apns_token, topic: route.topic, environment: route.apnsEnvironment }));
   }
 
   private recorded(route: PushRoute, result: RelayResult): RelayResult {

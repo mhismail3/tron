@@ -131,3 +131,6 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_MESSAGE_BYTES = 512;
 export const MAX_TITLE_BYTES = 256;
 export const REGISTRY_NAME = "push-registry-v3";
+export const OPERATOR_ALERT_PATH = "/internal/operator-alert";
+export const ALERT_CONDITIONS = ["error-rate", "provider-token", "invalid-token"] as const;
+export type AlertCondition = typeof ALERT_CONDITIONS[number];

@@ -1,8 +1,9 @@
-import { env, SELF, reset, runInDurableObject } from "cloudflare:test";
+import { createScheduledController, env, SELF, reset, runInDurableObject } from "cloudflare:test";
 import { encode } from "cbor-x";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { REGISTRY_NAME } from "../src/contracts";
 import { base64Url, canonicalRegistration, concatBytes, decodeBase64Url, hmacHex, ownedBuffer, sha256, sha256Hex, utf8 } from "../src/crypto";
+import worker from "../src/index";
 import type { PushRegistry } from "../src/registry";
 import { notification, testGrant } from "./fixtures";
 
@@ -707,5 +708,41 @@ describe("v3 Worker boundary", () => {
       "SELECT assertion_counter FROM installations WHERE installation_id = ?", testGrant.installationId,
     ).one().assertion_counter);
     expect(counter).toBe(1);
+  });
+
+  test.each([
+    { name: "error rate over 5%", rows: [["accepted_by_apns", "", 18], ["retryable", "http_503", 2]], alerts: ["error-rate"] },
+    { name: "error rate at 5%", rows: [["accepted_by_apns", "", 19], ["ambiguous", "provider_outcome_unknown", 1]], alerts: [] },
+    { name: "under 20 dispatches", rows: [["retryable", "provider_token_error", 10], ["invalid_token", "Unregistered", 9]], alerts: [] },
+    { name: "provider-token burst", rows: [["accepted_by_apns", "", 97], ["retryable", "InvalidProviderToken", 3]], alerts: ["provider-token"] },
+    { name: "invalid tokens over 20%", rows: [["accepted_by_apns", "", 15], ["invalid_token", "BadDeviceToken", 5], ["invalid_token", "Unregistered", 1]], alerts: ["invalid-token"] },
+  ])("alerts the operator at most hourly per condition: $name", async ({ rows, alerts }) => {
+    await initializeAndSeed();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+    const queries: string[] = [];
+    const providerFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url) === "https://api.cloudflare.com/client/v4/accounts/test-account/analytics_engine/sql") {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-analytics-token");
+        queries.push(String(init?.body));
+        return Response.json({ data: rows.map(([status, reason, dispatches]) => ({ status, reason, dispatches: String(dispatches) })) });
+      }
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal("fetch", providerFetch);
+    const tick = () => worker.scheduled(createScheduledController(), env);
+    const sent = () => providerFetch.mock.calls
+      .filter(([url]) => String(url).includes("api.sandbox.push.apple.com/3/device/" + testGrant.deviceToken))
+      .map(([, init]) => (JSON.parse(String(init?.body)) as { aps: { alert: { body: string } } }).aps.alert.body);
+    const expected = alerts.map((condition) => `Tron Push relay: delivery degraded (${condition})`);
+
+    await tick();
+    vi.setSystemTime(new Date("2026-12-14T12:50:00Z"));
+    await tick();
+    expect(sent()).toEqual(expected);
+    vi.setSystemTime(new Date("2026-12-14T13:01:00Z"));
+    await tick();
+    expect(sent()).toEqual([...expected, ...expected]);
+    expect(queries[0]).toContain("FROM tron_push_relay WHERE timestamp > NOW() - INTERVAL '30' MINUTE");
   });
 });
