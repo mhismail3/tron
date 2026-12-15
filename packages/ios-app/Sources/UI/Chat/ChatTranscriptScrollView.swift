@@ -530,7 +530,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
     let mutatingQueuedMessageIDs: Set<String>
     let orientation: ChatTranscriptOrientation
     let revealSheetTop: CGFloat?
-    @Environment(\.chatAnnotationPresenter) private var annotationPresenter
     @State private var viewportGeometry = ChatTranscriptViewportGeometry()
     @Binding var scrollPosition: ScrollPosition
     let earlierRow: (InstalledChatTranscript) -> Earlier
@@ -579,12 +578,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                 scrollCoordinator.requestOldestHistory(reduceMotion: reduceMotion)
                 onExecuteCommand()
             }
-            .background {
-                if let annotationPresenter {
-                    ChatAnnotationScrollBridge(presenter: annotationPresenter)
-                        .frame(width: 0, height: 0)
-                }
-            }
         }
         .chatTranscriptViewport(orientation, safeAreaInsets: safeAreaInsets)
         .modifier(ChatTranscriptSheetHost(
@@ -602,8 +595,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         ))
         .chatTranscriptScrollBehavior(
             orientation,
-            sizeChangesPinned: scrollCoordinator.usesPinnedSizeChangeAnchor
-                && annotationPresenter?.holdsViewportSizeChangeAnchor != true,
+            sizeChangesPinned: scrollCoordinator.usesPinnedSizeChangeAnchor,
             position: $scrollPosition
         )
         .chatTranscriptEdgeChrome(orientation)
@@ -634,10 +626,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             publishGeometry(change, phase: observation.presentationPhase)
         }
         .onChange(of: orientation.layoutClearance(for: safeAreaInsets).top, initial: true) { _, obstruction in
-            annotationPresenter?.updateViewport(
-                topInset: safeAreaInsets.top,
-                bottomInset: obstruction
-            )
             guard scrollCoordinator.admitsViewportCallback(capturedActivation: viewportActivation),
                   let change = viewportGeometry.update(obstruction: obstruction, orientation: orientation)
             else { return }
@@ -649,7 +637,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             if newPhase == .interacting || newPhase == .tracking || newPhase == .decelerating {
                 transcriptPresentation.discardPendingEntrances()
                 onAbandonLayout()
-                annotationPresenter?.userDidScroll()
             }
             scrollCoordinator.scrollPhaseChanged(
                 from: oldPhase,
@@ -690,10 +677,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         } else {
             scrollCoordinator.geometryChanged(previous: prior, current: current)
         }
-        annotationPresenter?.releaseViewportHoldIfSettled(
-            distanceFromBottom: current.distanceFromBottom,
-            isPinned: scrollCoordinator.viewportMode == .pinned
-        )
     }
 
     @ViewBuilder
