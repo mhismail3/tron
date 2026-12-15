@@ -339,7 +339,7 @@ function failureText(error: unknown, maximum = INSTALL_FAILURE.maximum): string 
 }
 
 function defaultLauncher(environment: NodeJS.ProcessEnv): IosDeviceInstallLauncher | undefined {
-  if (process.platform !== "darwin" || environment.TRON_GATEWAY_SUPERVISED !== "1") return undefined;
+  if (process.platform !== "darwin" || environment.TRON_GATEWAY_SUPERVISED !== "1" || environment.TRON_DISTRIBUTION === "public") return undefined;
   const helper = fileURLToPath(new URL("./ios-device-install-helper.js", import.meta.url));
   return async (request) => {
     const child = spawn(process.execPath, [

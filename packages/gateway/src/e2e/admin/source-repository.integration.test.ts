@@ -190,3 +190,24 @@ print(json.dumps({'operationId': 'fixture', 'outcome': 'started', 'path': 'full'
     vi.unstubAllEnvs();
   }
 });
+
+it("a public distribution withholds the developer delivery capabilities that a source install advertises", async () => {
+  const { root, tronHome } = await fixture();
+  const payloadRoot = join(root, "payload");
+  await mkdir(payloadRoot);
+  await writeFile(join(payloadRoot, "update-helper.mjs"), "");
+  vi.stubEnv("TRON_GATEWAY_SUPERVISED", "1");
+  vi.stubEnv("TRON_GATEWAY_CHANNEL", "stable");
+  vi.stubEnv("TRON_GATEWAY_PAYLOAD_ROOT", payloadRoot);
+  vi.stubEnv("TRON_GATEWAY_UPDATE_HELPER", join(payloadRoot, "update-helper.mjs"));
+  const developer = ["gateway-update.v1", "mac-replace.v1", "ios-device-install.v3"];
+  const advertised = () => (new GatewayService({ display: {} as never, config: { tronHome }, sessions: {} } as never).info() as { capabilities: string[] })
+    .capabilities.filter(capability => developer.includes(capability));
+  try {
+    expect(advertised()).toEqual(developer);
+    vi.stubEnv("TRON_DISTRIBUTION", "public");
+    expect(advertised()).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

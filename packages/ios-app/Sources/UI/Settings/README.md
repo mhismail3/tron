@@ -107,7 +107,9 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   update, promote, rollback and **Rebuild from Source** need the focused profile (**Use This
   Server** first). Rebuild is user-initiated only: agents never press it or submit its RPC. Status
   polling is command-bound and stops at terminal state, reconnect or disappearance. Maintenance
-  action containers inherit the sheet theme; Forget Server keeps semantic red.
+  action containers inherit the sheet theme; Forget Server keeps semantic red. A build with
+  `TRONDistribution` `public` (`TRON_DISTRIBUTION=public`, external TestFlight only) shows no Quick
+  Rebuild, device installation group or Gateway update/rollback rows and never reads them.
 - **Logs.** **Copy Logs** in Connections copies the newest redacted app-log records, client incidents and
   the chat trace from this iPhone. It makes no Gateway request, so it works offline.
 - **Reloads.** Visible reads include `foregroundReconciliationGeneration` in their task identity,

@@ -90,6 +90,11 @@ verify_app_bundle() {
     done
     "$REPO_ROOT/scripts/validate-push-service-config.sh" "$root/$gateway_root/app/PushService.xcconfig" >/dev/null \
         || die "app bundle Gateway PushService.xcconfig is invalid or empty"
+    if [ "$layout" = release ]; then
+        [ "$(plutil -extract TRONDistribution raw -o - "$root/Contents/Info.plist" 2>/dev/null || true)" = public ] \
+            && [ "$(plutil -extract EnvironmentVariables.TRON_DISTRIBUTION raw -o - "$root/$launch_agent" 2>/dev/null || true)" = public ] \
+            || die "release layout needs an app built with TRON_DISTRIBUTION=public"
+    fi
     python3 "$REPO_ROOT/scripts/verify-gateway-protocol-contract.py" --mac-app "$root" >/dev/null \
         || die "app bundle and Gateway protocol contracts differ"
     [ -x "$root/$helper" ] || die "app bundle helper is not executable: $root/$helper"

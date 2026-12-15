@@ -1,6 +1,9 @@
 # Supervised host control
 
 Gateway update, Mac replacement, iPhone install, device labels, drain and exit.
+A public build's LaunchAgent sets `TRON_DISTRIBUTION=public`; that Gateway neither advertises
+nor runs `gateway-update.v1`, `mac-replace.v1` or `ios-device-install.v3`. Unset is the
+maintainer's source install and keeps all three.
 Owners: `gateway/admin` (`gateway-update-service.ts`, `ios-device-install-service.ts`),
 `gateway/run` (`restart-drain.ts`, `gateway-work-registry.ts`), `gateway/lifecycle`
 (`exit-after-shutdown.ts`). A reference,

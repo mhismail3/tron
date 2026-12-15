@@ -306,15 +306,17 @@ external TestFlight group. It is separate from the maintainer's own install, sha
 Replace, which this section never changes. Only the maintainer publishes; never automate it.
 
 1. **Build** from a clean worktree at the release commit, on the Mac holding the Developer ID
-   identity. Developer controls (device install, Mac Replace, source update) are not yet hidden
-   in this build; set the public-flavor build flag here once it exists.
+   identity, with the build setting `TRON_DISTRIBUTION=public`. It writes `TRONDistribution`
+   into Info.plist and `TRON_DISTRIBUTION=public` into the bundled `com.tron.server` environment,
+   so the Gateway drops source update/rollback, Mac Replace and iPhone install; `package-dmg.sh
+   --layout release` refuses an app built without it. Unset (every other build) changes nothing.
 
    ```bash
    scripts/tron mac generate
    (cd packages/mac-app && ../../scripts/tron-xcodebuild build -project TronMac.xcodeproj \
      -scheme TronMac -configuration Release -destination 'platform=macOS,arch=arm64' \
      -derivedDataPath build/DerivedData-Release \
-     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application")
+     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" TRON_DISTRIBUTION=public)
    ```
 
 2. **Package and notarize** (needs `create-dmg`; about 10 minutes):

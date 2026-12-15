@@ -2017,6 +2017,9 @@ extension AppModel {
         return await dashboardConnections.info(for: profileID)
     }
 
+    nonisolated static let isPublicDistribution =
+        Bundle.main.object(forInfoDictionaryKey: "TRONDistribution") as? String == "public"
+
     nonisolated static func supportsGatewayUpdate(capabilities: [String]) -> Bool {
         capabilities.contains("gateway-update.v1")
     }

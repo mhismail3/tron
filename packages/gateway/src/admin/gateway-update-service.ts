@@ -103,7 +103,7 @@ function normalizeRuntimeIdentity(value: RuntimeIdentityFallback | undefined): G
 function gatewayUpdateHelperPath(environment: NodeJS.ProcessEnv = process.env): string | undefined {
   const value = environment.TRON_GATEWAY_UPDATE_HELPER;
   const payloadRoot = environment.TRON_GATEWAY_PAYLOAD_ROOT;
-  if (environment.TRON_GATEWAY_SUPERVISED !== "1" || !value || !payloadRoot
+  if (environment.TRON_GATEWAY_SUPERVISED !== "1" || environment.TRON_DISTRIBUTION === "public" || !value || !payloadRoot
     || !isAbsolute(value) || !isAbsolute(payloadRoot)
     || CONTROL_CHARACTER.test(value) || CONTROL_CHARACTER.test(payloadRoot)) return undefined;
   try {
