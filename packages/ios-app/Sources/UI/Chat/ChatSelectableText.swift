@@ -281,7 +281,6 @@ struct ChatSelectableInlineText: UIViewRepresentable {
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorScheme) private var colorScheme
     @State private var fontSettings = FontSettings.shared
-    @State private var appearance = AppearanceSettings.shared
 
     static let accessibilityIdentifier = "chat.assistant.selectable-text"
 
@@ -394,7 +393,7 @@ struct ChatSelectableInlineText: UIViewRepresentable {
             sizeCategory: sizeCategory,
             colorScheme: colorScheme,
             fontRevision: "\(family.rawValue):\(fontSettings.axisValue(for: family, axis: .weight)):\(fontSettings.axisValue(for: family, axis: .casual)):\(fontSettings.selectedMonoFamily.rawValue)",
-            themeColor: appearance.themeColor
+            themeColor: AppearanceSettings.shared.themeColor
         )
         guard coordinator.key != key else { return }
         coordinator.key = key

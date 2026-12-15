@@ -239,6 +239,7 @@ struct TronMarkdownView: View {
             baseColor: textStyle.color,
             streaming: streaming
         )
+        .tint(Color.tronAccent)
     }
 
 }
