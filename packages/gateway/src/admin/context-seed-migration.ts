@@ -9,6 +9,7 @@ import { pinApprovals } from "../kernel/resources/approvals-pin.js";
 
 const MOVED = [["state/home/rules.md", "home/rules.md"], ["state/home/task.md", "home/task.md"]] as const;
 const CORE = ["core.md", "workspace.md", "workspace-unavailable.md"] as const;
+const TOOLS = Object.keys(seed).filter(file => file.startsWith("tools/")) as Array<keyof typeof seed>;
 const LINKED = ["skills", "prompts", "AGENTS.md"] as const;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -72,7 +73,7 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
     if (fresh) {
       await durableAtomicWriteText(join(staged, ".gitignore"), "node_modules/\n__pycache__/\n");
       await durableAtomicWriteText(join(staged, "AGENTS.md"), guidance["AGENTS.md"]);
-      for (const [file, text] of Object.entries(seed)) if (file === "APPROVALS.md" || file.startsWith("skills/")) await durableAtomicWriteText(join(staged, file), text);
+      for (const [file, text] of Object.entries(seed)) if (file === "APPROVALS.md" || file.startsWith("skills/") || file.startsWith("tools/")) await durableAtomicWriteText(join(staged, file), text);
       await mkdir(join(staged, "prompts"), { mode: 0o700 });
     }
     await git(staged, ["init", "-q"]);
@@ -104,25 +105,27 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
 }
 
 export function contextCoreBackup(tronHome: string): string { return tronHomePath(tronHome, "state/migrations", "context-core"); }
+export function contextToolsBackup(tronHome: string): string { return tronHomePath(tronHome, "state/migrations", "context-tools"); }
+export const migrateContextCore = (tronHome: string) => addSeeded(contextCoreBackup(tronHome), tronHome, CORE, "core");
+export const migrateContextTools = (tronHome: string) => addSeeded(contextToolsBackup(tronHome), tronHome, TOOLS, "tools");
 
-export async function migrateContextCore(tronHome: string): Promise<{ backup: string; files: number; restore: string } | undefined> {
-  const backup = contextCoreBackup(tronHome);
+async function addSeeded(backup: string, tronHome: string, seeded: ReadonlyArray<keyof typeof seed>, message: string): Promise<{ backup: string; files: number; restore: string } | undefined> {
   const manifest = join(backup, "manifest.json");
   try { await readFile(manifest); return undefined; } catch (error) { if (!missing(error)) throw error; }
   const context = tronHomePath(tronHome, "context");
   const info = await stat(context).catch((error: unknown) => { if (missing(error)) return undefined; throw error; });
   if (!info?.isDirectory()) throw new Error(`${context} is missing or not a directory; restore it, then restart`);
   const added: string[] = [];
-  for (const file of CORE) await stat(join(context, file)).catch((error: unknown) => { if (!missing(error)) throw error; added.push(file); });
+  for (const file of seeded) await stat(join(context, file)).catch((error: unknown) => { if (!missing(error)) throw error; added.push(file); });
   const paths = added.map(quote).join(" ");
   const restore = added.length ? `cd ${quote(context)} && rm -f -- ${paths} && git ${GIT_CONFIG.join(" ")} commit -q -m restore -- ${paths} && rm -f ${quote(manifest)}` : `rm -f ${quote(manifest)}`;
   let committed = false;
   let manifestReached = false;
   try {
     if (added.length) {
-      for (const file of added) await durableAtomicWriteText(join(context, file), seed[file as typeof CORE[number]]);
+      for (const file of added) await durableAtomicWriteText(join(context, file), seed[file as keyof typeof seed]);
       await git(context, ["add", "--", ...added]);
-      await git(context, ["commit", "-q", "-m", "core", "--", ...added]);
+      await git(context, ["commit", "-q", "-m", message, "--", ...added]);
       committed = true;
     }
     manifestReached = true;

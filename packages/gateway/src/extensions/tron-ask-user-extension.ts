@@ -63,9 +63,6 @@ export function createTronAskUserExtension(presence: () => SessionPresence): Ext
       label: "Ask User",
       description: "Ask the user one bounded set of questions and wait for one atomic answer in Tron.",
       promptSnippet: "Ask a bounded conversational question in a chat the user is viewing.",
-      promptGuidelines: [
-        "Give URLs as Markdown links, never code. Before asking, put links and copyable text in chat or the question context; fence only commands, paths and IDs there.",
-      ],
       parameters,
       executionMode: "sequential",
       execute: async (toolCallId, request: AskUserParameters, signal, _onUpdate, context) => {

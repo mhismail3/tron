@@ -44,7 +44,7 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
-import { contextCoreBackup, contextGuidanceBackup, contextSeedBackup, migrateContextCore, migrateContextGuidance, migrateContextSeed } from "../../admin/context-seed-migration.js";
+import { contextCoreBackup, contextGuidanceBackup, contextSeedBackup, contextToolsBackup, migrateContextCore, migrateContextGuidance, migrateContextSeed, migrateContextTools } from "../../admin/context-seed-migration.js";
 import contextSeed from "../../admin/context-seed.json" with { type: "json" };
 import contextGuidance from "../../admin/context-guidance.json" with { type: "json" };
 import { createHash } from "node:crypto";
@@ -852,7 +852,7 @@ describe("context seed migration", () => {
     const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
     const migrated = await migrateContextSeed(home);
     expect(migrated).toMatchObject({ files: 0 });
-    for (const file of ["core.md", "workspace.md", "workspace-unavailable.md", "home/rules.md", "home/task.md", "APPROVALS.md", "skills/display-and-computer/SKILL.md", "skills/first-run/SKILL.md"] as const) {
+    for (const file of Object.keys(contextSeed) as Array<keyof typeof contextSeed>) {
       expect(await readFile(join(home, "context", file), "utf8")).toBe(contextSeed[file]);
     }
     expect(await readFile(join(home, "agent/AGENTS.md"), "utf8")).toBe(contextGuidance["AGENTS.md"]);
@@ -860,9 +860,10 @@ describe("context seed migration", () => {
     for (const name of ["AGENTS.md", "skills", "prompts"]) expect(await readlink(join(home, "agent", name))).toBe(`../context/${name}`);
     expect(git("log", "--format=%s")).toBe("seed");
     expect(git("status", "--porcelain")).toBe("");
-    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", "APPROVALS.md", "core.md", "home/rules.md", "home/task.md", "skills/display-and-computer/SKILL.md", "skills/first-run/SKILL.md", "workspace-unavailable.md", "workspace.md"]);
+    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", ...Object.keys(contextSeed)].sort());
     expect(await migrateContextSeed(home)).toBeUndefined();
     expect(await migrateContextCore(home)).toBeUndefined();
+    expect(await migrateContextTools(home)).toBeUndefined();
     expect(await migrateContextGuidance(home)).toBeUndefined();
     await expect(readFile(join(home, "state/context-approvals.json"))).rejects.toMatchObject({ code: "ENOENT" });
 
@@ -930,6 +931,32 @@ describe("context seed migration", () => {
     await rm(contextCoreBackup(home), { recursive: true });
     await rm(join(home, "context"), { recursive: true });
     await expect(migrateContextCore(home)).rejects.toThrow("is missing or not a directory");
+  });
+
+  it("adds the seeded tool guidance to a migrated home once, keeps an edited file and restores", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-context-tools-"));
+    roots.push(home);
+    await mkdir(join(home, "agent/prompts"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), "-c", "user.name=T", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
+    await migrateContextSeed(home);
+    const tools = Object.keys(contextSeed).filter(file => file.startsWith("tools/"));
+    await expect(readdir(join(home, "context/tools"))).rejects.toMatchObject({ code: "ENOENT" });
+    await mkdir(join(home, "context/tools"));
+    await writeFile(join(home, "context/tools/settings.md"), "His own settings guidance.\n");
+    git("add", "tools");
+    git("commit", "-q", "-m", "live");
+    const head = git("rev-parse", "HEAD");
+
+    const migrated = await migrateContextTools(home);
+    expect(migrated).toMatchObject({ backup: contextToolsBackup(home), files: tools.length - 1 });
+    for (const file of tools) expect(await readFile(join(home, "context", file), "utf8")).toBe(file === "tools/settings.md" ? "His own settings guidance.\n" : contextSeed[file as keyof typeof contextSeed]);
+    expect(git("log", "-1", "--format=%s")).toBe("tools");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(await migrateContextTools(home)).toBeUndefined();
+
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(git("ls-files", "tools")).toBe("tools/settings.md");
+    expect(git("diff", head, "--stat")).toBe("");
   });
 
   it("moves global guidance and the Approvals list into context once, pins the moved list, restores byte-exact and rolls back a failed write", async () => {
