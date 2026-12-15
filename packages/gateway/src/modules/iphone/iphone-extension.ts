@@ -9,13 +9,6 @@ import { listMacShortcuts, runMacShortcut } from "./mac-shortcuts.js";
 const NAMESPACE = {
   name: "iphone",
   description: "Run the user's Apple Shortcuts on their iPhone (while Tron is open there) or on this Mac, get the output back, and see the Tron app's screen on their iPhone.",
-  instructions: [
-    "Shortcuts sync through iCloud, so the Mac library and the iPhone library are the same. Prefer device \"mac\" unless the shortcut acts on the phone itself (its timer, its dark mode, its location, its apps).",
-    "An iPhone run needs the Tron app open on the iPhone; otherwise the call returns \"unavailable\" at once. Shortcuts briefly comes to the front on the iPhone while it runs.",
-    "Each shortcut name runs only after the user approves it once per session on a native card.",
-    "An \"unknown\" outcome means the effect is not verified. Never retry it automatically; ask or observe first.",
-    "iphone_screen_capture works only while the user has turned on \"Let Tron see this screen\" on their iPhone. It sees their whole screen while they run Tron's screen broadcast from Control Center, otherwise only the Tron app while it is open. They are shown each capture.",
-  ].join("\n"),
 };
 
 const device = Type.Union([Type.Literal("iphone"), Type.Literal("mac")], { description: "Where the shortcut runs." });

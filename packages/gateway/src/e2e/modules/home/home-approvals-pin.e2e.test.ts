@@ -173,7 +173,7 @@ it("adds context/tools/<tool>.md to the rules only for an active tool, at the se
     await waitFor(() => !slot.isBusy || undefined, "chat settled");
     return String((await slot.context() as { systemPrompt: string }).systemPrompt);
   };
-  await mkdir(join(context, "tools"));
+  await mkdir(join(context, "tools"), { recursive: true });
   await writeFile(join(context, "tools/settings.md"), "- First settings guidance.\n");
   await writeFile(join(context, "tools/no_such_tool.md"), "Inactive tool guidance.\n");
   await commit("tools");

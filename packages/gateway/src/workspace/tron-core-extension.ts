@@ -12,8 +12,6 @@ export function tronContext(workspace: TronWorkspaceDescriptor, cwd: string, too
     `Tron internal workspace: ${JSON.stringify(workspace.root)} (${workspace.available ? "available" : "unavailable"}). This separate, per-installation root is for deliberately retained cross-session information, not a copy of projects or sessions.`,
   ];
   if (tools.includes("display")) lines.push("Use display for useful visual/document results. source.kind=internal_file resolves relative to the internal workspace's files/ directory; source.kind=path remains relative to this session directory.");
-  if (tools.includes("computer") || tools.includes("agent_browser")) lines.push(`Do on-screen work yourself, including OAuth consent${tools.includes("computer") ? ", permission dialogs and Keychain storage without echoing secrets" : ""}; verify each effect by re-observing, and never hand the user on-screen steps. Before consenting, confirm the signed-in account, app and scopes match the authorized task. File tool gaps on the gap-tracking issue, if set.`);
-  if (tools.includes("computer")) lines.push("Do web pages, including signed-in sites, with agent_browser; computer is for native apps and system dialogs.");
   return lines.join("\n");
 }
 

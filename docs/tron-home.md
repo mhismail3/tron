@@ -29,7 +29,7 @@ performs cleanup nor grants deletion authority. `not pruned` records an owner ga
 | Root | Holds |
 |---|---|
 | `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts |
-| `context/` | git repository of guidance text (core, workspace guidance, Home rules and task contract, global `AGENTS.md`, `skills/`, `prompts/`; `agent/` links to the last three) plus `APPROVALS.md`, which loads only at the text pinned in `state/context-approvals.json`; seeded by the `context-seed`, `context-core` and `context-guidance` migrations; guidance only, never enforcement |
+| `context/` | git repository of guidance text (core, workspace guidance, Home rules and task contract, per-tool guidance in `tools/<tool>.md`, global `AGENTS.md`, `skills/`, `prompts/`; `agent/` links to the last three) plus `APPROVALS.md`, which loads only at the text pinned in `state/context-approvals.json`; seeded by the `context-seed`, `context-core`, `context-guidance` and `context-tools` migrations; guidance only, never enforcement |
 | `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, selected Gateway payloads, machine identity, Mac progress, private SSH identity, public report-share tokens and the share node's tailnet identity |
 | `cache/` | network discovery, search/catalog indexes |
 | `workspace/` | lazy task `tmp/`, indexed documents in `files/`, living owner collections in `state/`, and `builds/ios-ota/`; [workspace policy](../packages/gateway/docs/internal-workspace.md) |

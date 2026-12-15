@@ -121,7 +121,6 @@ export function createTronNotifyExtension(input: {
       annotations: { openWorldHint: false },
       label: "Notify",
       description: "Push a short notification to the user's Tron iPhones; queued, not proof of receipt.",
-      promptGuidelines: ["Each notify message states what changed and whether the user must act; send none when nothing is new."],
       parameters: Type.Object({ message: Type.String({ minLength: 1, maxLength: 512 }) }, { additionalProperties: false }),
       executionMode: "sequential",
       execute: async (toolCallId, params) => {
