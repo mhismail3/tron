@@ -33,6 +33,11 @@ candidate, so it goes through the manual local Mac Release reinstall (Mac first,
 the iPhone app). Never widen the advertised minimum or allow a mixed pair to bypass
 that handoff. Same-major updates use the owned Gateway update flow.
 
+**Listeners.** The Gateway binds its configured host and, unless that host is already `127.0.0.1` or
+`localhost`, also `127.0.0.1` on the same port, so local clients such as `tron chat` reach it when the
+Tailscale address goes away after start. Both listeners share admission, authentication and close;
+the loopback one reports transport `primary`.
+
 **Logging.** `GatewayLogger` is the one writer; it persists info and above to `gateway.jsonl`
 and drops debug; readers read that file. Records carry `timestamp`, `level`, `event`, `source`, a
 redacted `message` and the writer-stamped `process`, `runtimeEpoch`, `payloadVersion`;

@@ -31,6 +31,37 @@ function responseStatus(outgoing: ReturnType<typeof request>): Promise<{ respons
 }
 
 describe("Gateway HTTP admission and retirement", () => {
+  it("also serves local clients on loopback while bound to another address, and closes both listeners", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-loopback-"));
+    const devices = new DeviceStore(root, "machine");
+    await devices.initialize();
+    const token = JSON.parse(await readFile(join(root, "state", "local-auth.json"), "utf8")).bearerToken;
+    const port = await unusedPort();
+    const gateway = new GatewayServer({ display: {} as never,
+      host: "::1", port, maxFrameBytes: 16_384, devices, uploads: {} as any,
+      sessions: { unsubscribeClient: vi.fn() } as any, auth: { detachClient: vi.fn() } as any,
+      service: { info: () => ({ protocolVersion: PROTOCOL_VERSION }), releaseClient: vi.fn(), invoke: vi.fn() } as any,
+      logger: { log: () => {} } as any,
+    });
+    await gateway.listen();
+    cleanups.push(async () => { await awaitsWithin(gateway.close(), "loopback gateway close", HOOK_HANG_BOUND_MS); await rm(root, { recursive: true, force: true }); });
+    const hello = async (host: string) => {
+      const socket = new WebSocket(`ws://${host}:${port}/v1/socket`, { headers: { authorization: `Bearer ${token}` } });
+      const frame = new Promise<any>((resolve, reject) => { socket.once("message", raw => resolve(JSON.parse(raw.toString()))); socket.once("error", reject); });
+      await new Promise<void>((resolve, reject) => { socket.once("open", resolve); socket.once("error", reject); });
+      socket.send(JSON.stringify({ type: "hello", protocolVersion: PROTOCOL_VERSION, clientRole: "mobile" }));
+      expect(await awaitsWithin(frame, `hello over ${host}`)).toMatchObject({ type: "hello" });
+      socket.terminate();
+    };
+    await hello("127.0.0.1");
+    const primary = request({ host: "::1", port, path: "/health" });
+    primary.end();
+    expect((await awaitsWithin(responseStatus(primary), "health over the bound address")).status).toBe(200);
+    await awaitsWithin(gateway.close(), "loopback gateway close", HOOK_HANG_BOUND_MS);
+    const refused = new WebSocket(`ws://127.0.0.1:${port}/v1/socket`);
+    await expect(new Promise((resolve, reject) => { refused.once("open", resolve); refused.once("error", reject); })).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  });
+
   it("rejects non-object pairing JSON with bounded invalid_request responses", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-pair-body-"));
     const devices = new DeviceStore(root, "machine");

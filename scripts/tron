@@ -20,7 +20,7 @@ Commands:
                                     Own the immutable Debug Gateway on port 9848;
                                     status/preflight are read-only; users initiate
                                     every mutating Gateway lifecycle transition
-  chat [--session <id>] [--cwd <path>] [--host <host>] [--port <port>]
+  chat [--session <id>] [--cwd <path>] [--host <host> | --tailscale] [--port <port>]
                                     Attach terminal chat to the Gateway-owned runtime
   test [--host <name>] <lane> [args...]
                                     One lane, here or on the host `git config tron.verify.<name>`
