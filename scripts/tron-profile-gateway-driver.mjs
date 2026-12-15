@@ -575,10 +575,10 @@ class RecordingClient {
     return withDeadline(promise, deadlineMs, `${this.name} ${method}`);
   }
 
-  async openPresentation(sessionId, deadlineMs = REQUEST_TIMEOUT_MS) {
+  async openPresentation(sessionId, deadlineMs = REQUEST_TIMEOUT_MS, transcriptKey = undefined) {
     const serial = (this.presentationOpenSerial += 1);
     const id = randomUUID();
-    const opened = await this.request("session.open", { sessionId }, deadlineMs, id);
+    const opened = await this.request("session.open", { sessionId, ...(transcriptKey === undefined ? {} : { transcriptKey }) }, deadlineMs, id);
     if (this.presentationOpenSerial === serial) return { opened, superseded: false };
     this.send({ type: "cancel", id });
     return { opened, superseded: true };
@@ -685,9 +685,10 @@ class MountedChat {
   }
 
   async open(deadlineMs = REQUEST_TIMEOUT_MS) {
-    const attempt = await this.client.openPresentation(this.sessionId, deadlineMs);
-    const opened = attempt.opened;
-    if (opened?.session?.sessionId !== this.sessionId) fail(`session.open returned ${opened?.session?.sessionId}`);
+    const attempt = await this.client.openPresentation(this.sessionId, deadlineMs, this.latest?.transcriptKey);
+    const delta = attempt.opened?.transcriptDelta;
+    const opened = { ...attempt.opened, session: delta ? applyTranscriptDelta(this.latest, delta) : attempt.opened?.session };
+    if (opened.session?.sessionId !== this.sessionId) fail(`session.open returned ${opened.session?.sessionId}`);
     this.token = opened.subscriptionToken;
     this.openSnapshot = opened.session;
     this.latest = opened.session;
@@ -1604,6 +1605,10 @@ async function main() {
       let settledAt = null;
       if (config.scenario === "idle") {
         await sleep(config.windowSeconds * 1000);
+      } else if (config.scenario === "reopen") {
+        await chat.close();
+        await actor.reconnect();
+        await chat.open();
       } else {
         const done = settled(actor, recorders, sessionId, config.runDeadlineSeconds * 1000);
         await actor.request("session.prompt", { sessionId, text: config.prompt, commandId: randomUUID() });

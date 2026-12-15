@@ -17,9 +17,10 @@ actor SnapshotCacheFixtureGateway {
     }
     func record(_ method: String, _ value: JSONValue?) { params[method] = value }
     private var openSnapshot = SnapshotCacheFixtureGateway.snapshot()
+    private var openBase: SessionSnapshot?
     private(set) var opens = 0
     func attach(_ socket: SnapshotCacheFixtureSocket) { self.socket = socket }
-    func serveOpen(_ snapshot: SessionSnapshot) { openSnapshot = snapshot }
+    func serveOpen(_ snapshot: SessionSnapshot, deltaFrom base: SessionSnapshot? = nil) { openSnapshot = snapshot; openBase = base }
     func deliver(_ frame: Data) async { await socket?.deliver(frame) }
 
     static func row(name: String = "Before summary", archived: Bool = false) -> CatalogSession {
@@ -47,8 +48,15 @@ actor SnapshotCacheFixtureGateway {
                 "listRevision": .number(1), "projectionToken": .string("cache:1"), "archivedCount": .number(7)])
         case "session.open":
             opens += 1
-            return .object(["session": try JSONValue.wire(openSnapshot.encode()), "syncToken": .string("cache-sync"),
-                "subscriptionToken": .string("cache-subscription"), "completionRevision": .number(0)])
+            var opened: [String: JSONValue] = ["syncToken": .string("cache-sync"), "subscriptionToken": .string("cache-subscription"),
+                                               "completionRevision": .number(0)]
+            if let openBase, openBase.transcriptKey != nil,
+               params[method]?.objectValue?["transcriptKey"]?.stringValue == openBase.transcriptKey {
+                opened["transcriptDelta"] = try Self.transcriptDelta(base: openBase, next: openSnapshot)
+            } else {
+                opened["session"] = try JSONValue.wire(openSnapshot.encode())
+            }
+            return .object(opened)
         case "session.sync": return .object(["synchronized": .bool(true)])
         case "session.close": return .object(["closed": .bool(true)])
         case "session.commands": return .object(["commands": .array([])])
@@ -61,6 +69,19 @@ actor SnapshotCacheFixtureGateway {
             return .object(["operationId": .string("fixture"), "outcome": .string("started"), "path": .string("full"), "reason": .string("Full signed build")])
         default: return .object([:])
         }
+    }
+
+    static func transcriptDelta(base: SessionSnapshot, next: SessionSnapshot, replaced: [(Int, TranscriptItem)] = []) throws -> JSONValue {
+        var sparse = next
+        sparse.transcript = Array(next.transcript.dropFirst(base.transcriptTotal - next.transcriptStart))
+        sparse.transcriptStart = base.transcriptTotal
+        return .object([
+            "cut": .object(["baseTranscriptStart": .number(Double(base.transcriptStart)),
+                            "baseLeafEntryId": base.leafEntryId.map(JSONValue.string) ?? .null,
+                            "transcriptStart": .number(Double(next.transcriptStart))]),
+            "replaced": .array(try replaced.map { .object(["index": .number(Double($0.0)), "item": try JSONValue.wire($0.1.encode())]) }),
+            "snapshot": try JSONValue.wire(sparse.encode()),
+        ])
     }
 
     static func snapshot(phase: SessionPhase = .idle) -> SessionSnapshot {

@@ -587,13 +587,23 @@ package struct GatewaySessionOpenResponse: Sendable {
     package let subscriptionToken: String
     package let completionRevision: Int
 
-    package static func decode(_ v: WireJSON, _ p: String) throws -> Self {
+    package static func decode(_ v: WireJSON, _ p: String, base: SessionSnapshot?) throws -> Self {
         let o = try wObj(v, p)
         func field(_ key: String) throws -> WireJSON {
             guard let value = o.value(key) else { throw WireError(path: p + "." + key, message: "missing") }
             return value
         }
-        let session = try SessionSnapshot.decode(try field("session"), p + ".session")
+        let session: SessionSnapshot
+        if let value = o.value("transcriptDelta") {
+            let delta = try SessionTranscriptDelta.validated(value, p + ".transcriptDelta")
+            guard delta.replaced.map(\.item).allSatisfy(SessionSnapshotTranscriptAdmissionPolicy.admitsItem),
+                  let base, let rebuilt = delta.applied(to: base) else {
+                throw WireError(path: p + ".transcriptDelta", message: "does not extend the offered transcript")
+            }
+            session = rebuilt
+        } else {
+            session = try SessionSnapshot.decode(try field("session"), p + ".session")
+        }
         func invalid(_ key: String, _ message: String) -> WireError {
             WireError(path: p + ".session." + key, message: message)
         }

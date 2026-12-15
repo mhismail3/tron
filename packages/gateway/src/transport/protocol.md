@@ -21,7 +21,7 @@ requests, cancellation, receipts, ordered delivery and liveness. Methods:
   upgrade answers retryable `busy` meanwhile), `POST /v1/pair` (rate-limited one-time
   enrollment), `POST|DELETE|GET /v1/uploads[/:id]` ([uploads](../machine/uploads.md)),
   `GET /v1/blobs/:id`, `GET /v1/sessions/:id/display-artifacts/:id` and the live-view
-  routes ([display](../display/README.md)), `GET /v1/socket` (protocol 22 WebSocket).
+  routes ([display](../display/README.md)), `GET /v1/socket` (protocol 23 WebSocket).
 - `upload-http.ts` owns the three upload exchanges; its synchronous dispatcher returns
   no work for other paths, so live-view open/frame keep their credential cut without
   an inserted await.
@@ -68,7 +68,7 @@ on every hello. No unauthenticated route names the lane.
 
 ## Hello and identity
 
-Every socket starts with `{"type":"hello","protocolVersion":22}`. Hello, pairing and
+Every socket starts with `{"type":"hello","protocolVersion":23}`. Hello, pairing and
 `system.info` carry `machineId` (per Tron home), `gatewayChannel` (`stable` or `dev`;
 `TRON_GATEWAY_CHANNEL` is validated, absence means `stable`) and `machineGroupID`
 (one physical Mac across homes; a connection-group hint only, clients fall back to
@@ -94,6 +94,14 @@ two workspace inspections. Above `HEAP_EVICTION_SHARE` (`runtime-registry.ts`) i
 largest first until the registry's own accounting is under it; above
 `HEAP_REFUSAL_SHARE` a cold `open` or `import` is refused `busy`
 (`gateway.shed reason=heap`). Protected runtimes are never retired to make room.
+
+Every full snapshot and open page states `transcriptKey`, a digest of its exact transcript window
+(session, runtime, window, leaf and items). The server remembers the last four keys of the last four
+sessions for each of the last eight device identities. `session.open` with a remembered
+`transcriptKey` whose window the current page extends answers `transcriptDelta` (the
+`SessionTranscriptDelta` of `session.transcriptDelta`, its snapshot the complete state) in place of
+`session`; any other key, a new runtime, a shorter or rewritten window or more than 16 replaced
+items answers the full `session`.
 
 A second `session.open` of one session on one connection joins the in-flight attempt
 (abandoned only when its last waiter leaves); a non-joining overlap is rejected.
