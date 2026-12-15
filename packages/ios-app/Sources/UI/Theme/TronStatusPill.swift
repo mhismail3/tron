@@ -1,10 +1,16 @@
 import SwiftUI
 
-struct TronPillShape: Shape {
+struct TronPillShape: InsettableShape {
     static let maximumCornerRadius: CGFloat = 18
+    var inset: CGFloat = 0
 
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: min(rect.height / 2, Self.maximumCornerRadius), style: .continuous).path(in: rect)
+        let rect = rect.insetBy(dx: inset, dy: inset)
+        return RoundedRectangle(cornerRadius: min(rect.height / 2, Self.maximumCornerRadius), style: .continuous).path(in: rect)
+    }
+
+    func inset(by amount: CGFloat) -> TronPillShape {
+        TronPillShape(inset: inset + amount)
     }
 }
 
