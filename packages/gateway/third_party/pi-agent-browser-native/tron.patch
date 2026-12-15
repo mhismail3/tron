@@ -815,10 +815,10 @@ index 00000000..cf5fa673
 +}
 diff --git a/extensions/agent-browser/lib/owned-launches.ts b/extensions/agent-browser/lib/owned-launches.ts
 new file mode 100644
-index 00000000..817a9b1d
+index 00000000..5b0e004a
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-launches.ts
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,517 @@
 +import { execFile } from "node:child_process";
 +import { randomUUID, createHash } from "node:crypto";
 +import { mkdir, readFile, readdir, rename, rm, writeFile, lstat, realpath } from "node:fs/promises";
@@ -937,20 +937,29 @@ index 00000000..817a9b1d
 +	return pid;
 +}
 +
-+async function privateEntry(path: string, directory: boolean): Promise<void> {
-+	const stat = await lstat(path).catch(() => refuseOwnedLaunch());
-+	if (
-+		(directory ? !stat.isDirectory() : !stat.isFile()) ||
-+		stat.uid !== process.getuid?.() ||
-+		(stat.mode & 0o077) !== 0
-+	) {
-+		refuseOwnedLaunch();
++async function privateEntry(path: string, entry: "directory" | "marker"): Promise<void> {
++	const need =
++		entry === "directory" ? "a 0700 directory owned by you" : "a 0600 regular file owned by you";
++	const refuse = (reason: string, detail: string): never => {
++		throw new Error(`owned_launch_${entry}_${reason}: ${path} ${detail}; it must be ${need}`);
++	};
++	const stat = await lstat(path).catch((error: unknown) =>
++		refuse("missing", `is unavailable (${error instanceof Error ? error.message : String(error)})`),
++	);
++	if (entry === "directory" ? !stat.isDirectory() : !stat.isFile()) {
++		refuse("type", "is a symlink or another file type");
++	}
++	if (stat.uid !== process.getuid?.()) {
++		refuse("owner", `is owned by uid ${stat.uid}`);
++	}
++	if ((stat.mode & 0o077) !== 0) {
++		refuse("mode", `has mode ${(stat.mode & 0o777).toString(8).padStart(4, "0")}`);
 +	}
 +}
 +
 +async function privateDirectory(path: string): Promise<void> {
 +	await mkdir(path, { recursive: true, mode: 0o700 });
-+	await privateEntry(path, true);
++	await privateEntry(path, "directory");
 +}
 +
 +export class OwnedLaunches {
@@ -998,21 +1007,25 @@ index 00000000..817a9b1d
 +			}
 +			await writeFile(marker, randomUUID(), { mode: 0o600, flag: "wx" });
 +		}
-+		await privateEntry(marker, false);
++		await privateEntry(marker, "marker");
 +	}
 +
 +	private async persistentProfile(path: string): Promise<string> {
 +		if (path !== resolve(path)) {
-+			refuseOwnedLaunch();
++			throw new Error(
++				`owned_launch_path_not_canonical: ${path} must be an absolute path without ., .. or a trailing /`,
++			);
 +		}
-+		await privateEntry(path, true);
++		await privateEntry(path, "directory");
 +		const real = await realpath(path);
 +		for (const owned of await Promise.all([this.profile, this.root].map((item) => realpath(item)))) {
 +			if (real === owned || real.startsWith(`${owned}/`)) {
-+				refuseOwnedLaunch();
++				throw new Error(
++					`owned_launch_profile_reserved: ${path} is inside Tron's managed browser profile; use a separate directory`,
++				);
 +			}
 +		}
-+		await privateEntry(join(path, ".tron-owned-profile"), false);
++		await privateEntry(join(path, ".tron-owned-profile"), "marker");
 +		return path;
 +	}
 +
@@ -1207,14 +1220,14 @@ index 00000000..817a9b1d
 +		const profile =
 +			persistent === undefined ? temporary : await this.persistentProfile(persistent);
 +		const pid = Number(rawPid);
-+		if (!Number.isSafeInteger(pid) || pid <= 1) {
-+			refuseOwnedLaunch();
++		const start =
++			Number.isSafeInteger(pid) && pid > 1 ? await readProcessStartIdentity(pid) : undefined;
++		if (start === undefined) {
++			throw new Error(
++				`owned_launch_pid_unavailable: ${String(rawPid)} is not a running process id`,
++			);
 +		}
 +		const endpoint = await studioEndpoint(profile);
-+		const start = await readProcessStartIdentity(pid);
-+		if (start === undefined) {
-+			refuseOwnedLaunch();
-+		}
 +		const launch: Launch = {
 +			endpoint,
 +			pid,
@@ -1224,7 +1237,12 @@ index 00000000..817a9b1d
 +			kind: "studio",
 +			sessions: [],
 +		};
-+		if (!(await this.live(launch)) || (await this.records()).length >= 128) {
++		if (!(await this.live(launch))) {
++			throw new Error(
++				`owned_launch_unverified: pid ${pid} is not the only listener on ${endpoint} started with --user-data-dir=${profile} and --tron-owned-launch=${launch.token}; launch Chrome with exactly the prepared args and record its main process id`,
++			);
++		}
++		if ((await this.records()).length >= 128) {
 +			refuseOwnedLaunch();
 +		}
 +		await this.save(launch);
