@@ -278,6 +278,7 @@ interface PeerDiagnostics {
 type UpgradePhase = "request" | "auth" | "handshake" | "hello";
 
 type ConnectionTransport = "lan" | "tailscale" | "primary";
+const LOOPBACK = "127.0.0.1";
 
 interface HttpConnectionTrace {
   acceptedAt: number;
@@ -539,6 +540,7 @@ async function readBoundedBody(request: IncomingMessage, maximum: number): Promi
 
 export class GatewayServer {
   private readonly server: HTTPServer;
+  private readonly loopback: HTTPServer | undefined;
   private readonly localSockets: WebSocketServer;
   private readonly pairedSockets: WebSocketServer;
   private readonly clients = new Map<string, Connection>();
@@ -613,10 +615,16 @@ export class GatewayServer {
       options.maximumHttpRequestsPerIdentity,
     );
     const listenerLimits = this.listenerLimits = options.listenerLimits ?? HTTP_LISTENER_LIMITS;
-    this.server = createServer(httpListenerOptions(listenerLimits), (request, response) => void this.handleHttp(request, response, this.primaryTransport));
-    this.server.timeout = listenerLimits.idleTimeout;
-    this.server.on("connection", (socket) => this.admitHttpConnection(socket, maximumHttpConnections, this.primaryTransport));
-    this.server.on("clientError", (error, socket) => this.httpClientError(error, socket));
+    const server = (transport: ConnectionTransport): HTTPServer => {
+      const created = createServer(httpListenerOptions(listenerLimits), (request, response) => void this.handleHttp(request, response, transport));
+      created.timeout = listenerLimits.idleTimeout;
+      created.on("connection", (socket) => this.admitHttpConnection(socket, maximumHttpConnections, transport));
+      created.on("clientError", (error, socket) => this.httpClientError(error, socket));
+      created.on("upgrade", (request, socket, head) => void this.handleUpgrade(request, socket, head, transport));
+      return created;
+    };
+    this.server = server(this.primaryTransport);
+    this.loopback = options.host === LOOPBACK || options.host === "localhost" ? undefined : server("primary");
     if (options.lanEndpoint) {
       this.lanEndpoint = new LanEndpoint({
         ...options.lanEndpoint,
@@ -635,7 +643,6 @@ export class GatewayServer {
     this.pairedSockets = new WebSocketServer({
       noServer: true, maxPayload: options.maxFrameBytes, perMessageDeflate: PAIRED_PER_MESSAGE_DEFLATE,
     });
-    this.server.on("upgrade", (request, socket, head) => void this.handleUpgrade(request, socket, head, this.primaryTransport));
     this.heartbeat = setInterval(() => {
       const heartbeatAt = performance.now();
       const timerDelayMs = heartbeatTimerDelay(heartbeatAt - this.lastHeartbeatAt);
@@ -801,13 +808,15 @@ export class GatewayServer {
 
   async listen(afterBind: () => Promise<void> = async () => {}): Promise<void> {
     try {
-      await new Promise<void>((resolve, reject) => {
-        this.server.once("error", reject);
-        this.server.listen(this.options.port, this.options.host, () => {
-          this.server.off("error", reject);
-          resolve();
+      for (const [server, host] of [[this.server, this.options.host], ...(this.loopback ? [[this.loopback, LOOPBACK]] : [])] as Array<[HTTPServer, string]>) {
+        await new Promise<void>((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(this.options.port, host, () => {
+            server.off("error", reject);
+            resolve();
+          });
         });
-      });
+      }
       this.options.logger.log("info", "Gateway listener bound; startup warmup beginning", { event: "gateway.bound", source: "transport" });
       await this.lanEndpoint?.start();
       await afterBind();
@@ -817,7 +826,7 @@ export class GatewayServer {
       await this.close();
       throw error;
     }
-    this.options.logger.log("info", `Gateway listening on ${this.options.host}:${this.options.port}`, { event: "gateway.listening", source: "transport" });
+    this.options.logger.log("info", `Gateway listening on ${this.options.host}${this.loopback ? ` and ${LOOPBACK}` : ""}:${this.options.port}`, { event: "gateway.listening", source: "transport" });
   }
 
   rekeySession(previousSessionId: string, nextSessionId: string): void {
@@ -2501,13 +2510,9 @@ export class GatewayServer {
     }
     let httpClosed = false;
     let forceHttpClose!: NodeJS.Timeout;
-    const httpClosedPromise = new Promise<void>((resolve) => {
-      this.server.close(() => {
-        httpClosed = true;
-        clearTimeout(forceHttpClose);
-        resolve();
-      });
-    });
+    const httpClosedPromise = Promise.all([this.server, ...(this.loopback ? [this.loopback] : [])]
+      .map(server => new Promise<void>((resolve) => server.close(() => resolve()))))
+      .then(() => { httpClosed = true; clearTimeout(forceHttpClose); });
     forceHttpClose = setTimeout(() => {
       for (const endPendingUpgrade of this.pendingUpgrades) endPendingUpgrade();
       for (const socket of this.httpSockets) socket.destroy();

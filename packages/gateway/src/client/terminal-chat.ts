@@ -186,7 +186,7 @@ const HOME_COMMANDS = [
 const HOME_USAGE = `Usage: ${HOME_COMMANDS.join(" | ")}\n`;
 
 function usage(): never {
-  process.stderr.write(`Usage: tron-chat [--session <id>] [--cwd <path>] [--host <host>] [--port <port>]\n\n`);
+  process.stderr.write(`Usage: tron-chat [--session <id>] [--cwd <path>] [--host <host> | --tailscale] [--port <port>]\n\n`);
   process.stderr.write(`Attaches to the Gateway-owned canonical runtime. It never opens Pi JSONL directly.\n`);
   process.stderr.write(`Commands: ${HOME_COMMANDS.join(", ")}, /abort, /quit\n`);
   process.exit(64);
@@ -346,7 +346,7 @@ async function runTerminalChat(): Promise<void> {
   const port = Number(argument("--port") ?? process.env.TRON_GATEWAY_PORT ?? (process.env.TRON_HOME_NAME === ".tron-dev" ? 9848 : 9847));
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new Error("Gateway port must be between 1 and 65535");
   const requestedHost = argument("--host") ?? process.env.TRON_GATEWAY_HOST;
-  const host = requestedHost ? resolveBindHost(requestedHost) : resolveBindHost("tailscale");
+  const host = resolveBindHost(process.argv.includes("--tailscale") ? "tailscale" : requestedHost);
   const socketURL = `ws://${host.includes(":") ? `[${host}]` : host}:${port}/v1/socket`;
   let client = new GatewayProtocolClient(socketURL, await readLocalCredential(tronHome));
   await client.connect();
