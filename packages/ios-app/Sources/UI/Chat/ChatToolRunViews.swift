@@ -74,8 +74,7 @@ struct ToolCard: View {
         ChatCompactPillSurface(
             tone: tone,
             material: .glass,
-            interactive: true,
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            interactive: true
         ) {
             ChatCompactPillLabel(
                 icon: icon,
@@ -91,10 +90,7 @@ struct ToolCard: View {
                 }
             }
         }
-        .contentShape(RoundedRectangle(
-            cornerRadius: ChatToolChipShapePolicy.cornerRadius,
-            style: .continuous
-        ))
+        .contentShape(TronPillShape())
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.interpolate)
         .chatCompactPillInteraction(
@@ -443,8 +439,7 @@ struct ToolActivityChip: View {
         ChatCompactPillSurface(
             tone: visual.tone,
             material: visual.material,
-            interactive: true,
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            interactive: true
         ) {
             ChatCompactPillLabel(
                 icon: visual.icon,
@@ -459,10 +454,7 @@ struct ToolActivityChip: View {
             }
             .contentTransition(reduceMotion ? .opacity : .interpolate)
         }
-        .contentShape(RoundedRectangle(
-            cornerRadius: ChatToolChipShapePolicy.cornerRadius,
-            style: .continuous
-        ))
+        .contentShape(TronPillShape())
         .fixedSize(horizontal: false, vertical: true)
         .chatCompactPillInteraction(
             accessibilityLabel: accessibilityLabel(visual),

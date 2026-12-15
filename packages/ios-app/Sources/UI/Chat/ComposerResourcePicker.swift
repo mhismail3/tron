@@ -924,8 +924,7 @@ struct ComposerStagedChip<Accessory: View>: View {
             tone: tone,
             material: .glass,
             interactive: true,
-            accentOverride: accent,
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            accentOverride: accent
         ) {
             HStack(spacing: ChatCompactPillLayoutPolicy.itemSpacing) {
                 Button(action: onOpen) {

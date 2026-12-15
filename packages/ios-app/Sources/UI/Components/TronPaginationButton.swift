@@ -20,8 +20,8 @@ struct TronPaginationButton: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, ChatCompactPillLayoutPolicy.horizontalPadding)
             .padding(.vertical, ChatCompactPillLayoutPolicy.verticalPadding)
-            .contentShape(Capsule())
-            .glassEffect(.regular.interactive(!isLoading && isEnabled), in: Capsule())
+            .contentShape(TronPillShape())
+            .glassEffect(.regular.interactive(!isLoading && isEnabled), in: TronPillShape())
         }
         .buttonStyle(.plain)
         .disabled(isLoading || !isEnabled)

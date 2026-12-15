@@ -37,7 +37,7 @@ struct AutomationStartedByChip: View {
             .foregroundStyle(Color.tronAccent)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(Color.tronAccent.opacity(0.16)))
+            .background(TronPillShape().fill(Color.tronAccent.opacity(0.16)))
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens the source page")

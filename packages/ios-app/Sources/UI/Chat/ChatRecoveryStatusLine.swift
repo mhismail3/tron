@@ -50,10 +50,10 @@ struct ChatRecoveryStatusLine: View {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .contentShape(Capsule())
+            .contentShape(TronPillShape())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(.regular.interactive(), in: TronPillShape())
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer {
             Label(status.title, systemImage: "exclamationmark.triangle.fill")

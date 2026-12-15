@@ -132,12 +132,6 @@ enum ChatCompactPillLayoutPolicy {
     static let toolIconSize: CGFloat = 13
     static let progressIconSize: CGFloat = 13
     static let runningToolPulseOffsetX: CGFloat = -1
-    static let errorCornerRadius: CGFloat = 18
-    static let capsuleCornerRadius: CGFloat = 999
-
-    static func cornerRadius(for tone: ChatNotificationTone) -> CGFloat {
-        tone == .error ? errorCornerRadius : capsuleCornerRadius
-    }
 }
 
 struct ChatCompactPillSurface<Content: View>: View {
@@ -145,7 +139,6 @@ struct ChatCompactPillSurface<Content: View>: View {
     let material: ChatNotificationMaterial
     let interactive: Bool
     let accentOverride: Color?
-    let cornerRadiusOverride: CGFloat?
     let verticalPadding: CGFloat
     @ViewBuilder let content: Content
 
@@ -154,7 +147,6 @@ struct ChatCompactPillSurface<Content: View>: View {
         material: ChatNotificationMaterial,
         interactive: Bool = false,
         accentOverride: Color? = nil,
-        cornerRadiusOverride: CGFloat? = nil,
         verticalPadding: CGFloat = ChatCompactPillLayoutPolicy.verticalPadding,
         @ViewBuilder content: () -> Content
     ) {
@@ -162,17 +154,12 @@ struct ChatCompactPillSurface<Content: View>: View {
         self.material = material
         self.interactive = interactive
         self.accentOverride = accentOverride
-        self.cornerRadiusOverride = cornerRadiusOverride
         self.verticalPadding = verticalPadding
         self.content = content()
     }
 
     @ViewBuilder var body: some View {
-        let shape = RoundedRectangle(
-            cornerRadius: cornerRadiusOverride
-                ?? ChatCompactPillLayoutPolicy.cornerRadius(for: tone),
-            style: .continuous
-        )
+        let shape = TronPillShape()
         let surfaceAccent = accentOverride ?? tone.surfaceColor
         let isGlass = interactive || material == .glass
         content
@@ -222,10 +209,6 @@ extension View {
             action: action
         ))
     }
-}
-
-enum ChatToolChipShapePolicy {
-    static let cornerRadius = ChatCompactPillLayoutPolicy.capsuleCornerRadius
 }
 
 enum ChatCompactPillDetailStyle {

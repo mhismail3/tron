@@ -425,7 +425,7 @@ struct WorkspaceInspectorSheet: View {
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: TronPillShape())
     }
 
     private func fileRow(_ entry: SessionWorkspaceDirectoryEntry) -> some View {

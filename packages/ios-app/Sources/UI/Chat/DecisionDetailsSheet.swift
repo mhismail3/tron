@@ -148,7 +148,7 @@ struct DecisionDetailsSheet: View {
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                         .foregroundStyle(Color.tronPrimary)
                         .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.tronAccent.opacity(0.12)))
+                        .background(TronPillShape().fill(Color.tronAccent.opacity(0.12)))
                 }
                 if decision.answer?.optionId == option.id {
                     Text("Chosen").font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold)).foregroundStyle(Color.tronPrimary)

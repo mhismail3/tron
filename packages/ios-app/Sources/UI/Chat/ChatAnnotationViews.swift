@@ -60,8 +60,7 @@ struct ChatSentAnnotationChip: View, Equatable {
             tone: ChatAnnotationPresentation.tone,
             material: .glass,
             interactive: true,
-            accentOverride: ChatAnnotationPresentation.accent,
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            accentOverride: ChatAnnotationPresentation.accent
         ) {
             ChatCompactPillLabel(
                 icon: ChatAnnotationPresentation.icon,

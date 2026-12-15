@@ -10,7 +10,7 @@ struct ResourceTagLabel: View {
             .foregroundStyle(accent)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(accent.opacity(0.15), in: Capsule())
+            .background(accent.opacity(0.15), in: TronPillShape())
             .fixedSize()
     }
 }

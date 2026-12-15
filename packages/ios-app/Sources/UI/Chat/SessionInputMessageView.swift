@@ -188,7 +188,7 @@ struct InboundProducerMessageView: View {
 
     private var pill: some View {
         let tone = presentation.tone
-        return ChatCompactPillSurface(tone: tone, material: .glass, interactive: true, cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius) {
+        return ChatCompactPillSurface(tone: tone, material: .glass, interactive: true) {
             ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, tone: tone,
                                  iconSize: ChatCompactPillLayoutPolicy.toolIconSize, titleWeight: .bold) {
                 if let duration = presentation.durationMilliseconds {

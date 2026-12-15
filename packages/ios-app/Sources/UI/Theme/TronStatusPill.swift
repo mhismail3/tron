@@ -1,5 +1,13 @@
 import SwiftUI
 
+struct TronPillShape: Shape {
+    static let maximumCornerRadius: CGFloat = 18
+
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: min(rect.height / 2, Self.maximumCornerRadius), style: .continuous).path(in: rect)
+    }
+}
+
 struct TronStatusPill: View {
     let text: String
     let accent: Color
@@ -11,7 +19,7 @@ struct TronStatusPill: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(accent.opacity(0.16)))
+            .background(TronPillShape().fill(accent.opacity(0.16)))
             .accessibilityLabel(text)
     }
 }

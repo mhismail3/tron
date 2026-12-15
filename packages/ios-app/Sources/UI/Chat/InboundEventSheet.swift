@@ -3,8 +3,11 @@ import TronMobileCore
 
 struct InboundEventSheet: View {
     let item: TranscriptItem
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @PresentationState private var showingTechnicalDetails = false
+    @PresentationState private var decision: Decision?
+    @PresentationState private var note = ""
 
     private var presentation: InboundEventPresentation { InboundEventPresentation(item: item) }
     private var accent: Color { presentation.tone.surfaceColor }
@@ -32,6 +35,10 @@ struct InboundEventSheet: View {
         }
         .tronTopBlur(.toolDetail)
         .tronPresentation()
+        .task {
+            guard case let .decisionAnswered(decisionID, _, _, _, _, _, _)? = presentation.event, model.supportsDecisions else { return }
+            decision = try? await model.decision(decisionID)
+        }
         .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.technical.\(item.id)") {
             ToolTechnicalDetails(metadataTitle: "Message", metadata: technicalMetadata, sections: [
                 ToolTechnicalSection(title: "Raw text", text: item.text),
@@ -45,7 +52,9 @@ struct InboundEventSheet: View {
             if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
                 ToolViewBlockView(block: .keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }), accent: accent)
             }
-            if let view = item.view {
+            if let decision {
+                DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: {}, onOpenSession: open)
+            } else if let view = item.view {
                 ToolViewBody(view: view, accent: accent)
             } else {
                 TronMarkdownView(text: messageBody.isEmpty ? "No text content" : messageBody, streaming: false)
@@ -54,6 +63,11 @@ struct InboundEventSheet: View {
                     .tronSheetEndsWithText()
             }
         }
+    }
+
+    private func open(_ sessionID: String) {
+        dismiss()
+        model.requestPushNavigation(PushNotificationTap(sessionID: sessionID, machineID: model.gatewayInfo?.machineId))
     }
 
     private var technicalMetadata: [TronTechnicalMetadataItem] {
