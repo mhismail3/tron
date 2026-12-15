@@ -108,7 +108,6 @@
       "scripts/tron_rebuild_lock.py",
       "scripts/validate-ios-artifact.py",
       "scripts/validate-native-host.py",
-      "scripts/validate-distribution-config.sh",
       "scripts/validate-push-service-config.sh",
       "scripts/verify-ci-toolchain.sh",
       "scripts/verify-gateway-protocol-contract.py",

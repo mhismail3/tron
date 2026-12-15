@@ -130,10 +130,10 @@ targets:
           python3 "$SRCROOT/../../scripts/verify-gateway-protocol-contract.py" >/dev/null
           if [[ "${ACTION:-}" == "install" || "${CONFIGURATION:-}" == "Release" ]]; then
             "$SRCROOT/../../scripts/validate-push-service-config.sh" "$SRCROOT/../../config/PushService.xcconfig" >/dev/null
-            "$SRCROOT/../../scripts/validate-distribution-config.sh" --release "$SRCROOT/../../config/Distribution.xcconfig"
+            "$SRCROOT/../../scripts/distribution/validate-distribution-config.sh" --release "$SRCROOT/../../config/Distribution.xcconfig"
           else
             "$SRCROOT/../../scripts/validate-push-service-config.sh" --allow-empty "$SRCROOT/../../config/PushService.xcconfig" >/dev/null
-            "$SRCROOT/../../scripts/validate-distribution-config.sh" "$SRCROOT/../../config/Distribution.xcconfig"
+            "$SRCROOT/../../scripts/distribution/validate-distribution-config.sh" "$SRCROOT/../../config/Distribution.xcconfig"
           fi
     dependencies:
       - target: TronShareExtension
