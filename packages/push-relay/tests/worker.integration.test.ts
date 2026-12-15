@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { REGISTRY_NAME } from "../src/contracts";
 import { base64Url, canonicalRegistration, concatBytes, decodeBase64Url, hmacHex, ownedBuffer, sha256, sha256Hex, utf8 } from "../src/crypto";
 import type { PushRegistry } from "../src/registry";
-import { testGrant } from "./fixtures";
+import { notification, testGrant } from "./fixtures";
 
 function rawEcdsaToDer(raw: Uint8Array): Uint8Array {
   function integer(value: Uint8Array): Uint8Array {
@@ -263,16 +263,29 @@ describe("v3 Worker boundary", () => {
     expect(providerFetch).toHaveBeenCalledTimes(1);
   });
 
-  test("disables an installation and all grants after APNs rejects its token", async () => {
+  test.each(["Unregistered", "ExpiredToken"])("disables an installation and all grants after APNs 410 %s", async (reason) => {
     await initializeAndSeed();
-    vi.stubGlobal("fetch", vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response('{"reason":"Unregistered"}', { status: 410 })));
+    vi.stubGlobal("fetch", vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({ reason }), { status: 410 })));
     const response = await SELF.fetch("https://push.test/v3/notifications", await signedNotification());
-    expect(await response.json()).toEqual({ status: "invalid_token", reason: "Unregistered" });
+    expect(await response.json()).toEqual({ status: "invalid_token", reason });
     const state = await runInDurableObject(stub(), async (_instance: PushRegistry, durableState) => ({
       installation: durableState.storage.sql.exec<{ enabled: number }>("SELECT enabled FROM installations WHERE installation_id = ?", testGrant.installationId).one().enabled,
       grant: durableState.storage.sql.exec<{ enabled: number }>("SELECT enabled FROM grants WHERE grant_id = ?", testGrant.grantId).one().enabled,
     }));
     expect(state).toEqual({ installation: 0, grant: 0 });
+  });
+
+  test("dispatches through different isolates reuse one provider token", async () => {
+    const providerFetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", providerFetch);
+    const target = { deviceToken: testGrant.deviceToken, topic: "com.tron.mobile.beta", environment: "sandbox" as const };
+    for (const isolate of ["../src/apns?isolate-a", "../src/apns?isolate-b"]) {
+      const { sendToApns }: typeof import("../src/apns") = await import(/* @vite-ignore */ isolate);
+      expect((await sendToApns(env, notification, target)).status).toBe("accepted_by_apns");
+    }
+    const [first, second] = providerFetch.mock.calls.map(([, init]) => new Headers(init?.headers).get("authorization"));
+    expect(first).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
+    expect(second).toBe(first);
   });
 
   test("captures the current APNs token in dispatch admission after concurrent registration", async () => {
