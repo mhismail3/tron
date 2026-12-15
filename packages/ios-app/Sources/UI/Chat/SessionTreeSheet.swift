@@ -455,6 +455,7 @@ struct HistoryEntryDetailsSheet: View {
                     actionGroup
                     content
                 }
+                .tronSheetEndsWithText(readable && store.error == nil && store.page.map { $0.previousOffset == nil && $0.nextOffset == nil } == true)
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
