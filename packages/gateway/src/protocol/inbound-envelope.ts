@@ -67,6 +67,7 @@ export function inboundEnvelope(event: InboundEvent | undefined, origin: ChatOri
   const refs: InboundRef[] = facts ? REFS.flatMap(([key, label]) => typeof facts[key] === "string" ? [{ label, value: facts[key] }] : [])
     : origin.ownerId ? [{ label: "Source", value: origin.ownerId }] : [];
   const line = (text.split("\n").find(candidate => candidate.trim()) ?? "").replace(/^\[[^\]]*\]\s*/u, "");
-  const summary = event ? inboundSummary(event) : short(origin.title ?? line) || "Message";
+  const message = /^Message \S+ from task \S+: (.*)$/u.exec(line)?.[1];
+  const summary = event ? inboundSummary(event) : short(message === undefined ? origin.title ?? line : `Task message: ${firstSentence(message)}`) || "Message";
   return { sender: sender(event, origin, author), summary, refs, ...(event ? { event } : {}) };
 }

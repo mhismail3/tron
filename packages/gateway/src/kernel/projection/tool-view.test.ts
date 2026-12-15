@@ -223,6 +223,7 @@ describe("tool view projection", () => {
     expect(result?.semantic?.inbound).toMatchObject({ sender: { kind: "task", id: "t", title: "Typed chip labels" }, summary: "Task finished: Typed chip labels" });
     expect(message?.semantic?.inbound).toMatchObject({ summary: "Schema work: Schema v2 is done.", refs: [{ label: "Message", value: "m1" }, { label: "Task", value: "t" }] });
     expect(message?.kind === "customMessage" ? message.view?.body : undefined).toEqual([{ kind: "markdown", text: "Schema v2 is done. Next up." }]);
+    expect(old?.semantic?.inbound).toMatchObject({ summary: "Task message: hello" });
     expect(old?.semantic?.inbound?.event).toBeUndefined();
     expect(old?.kind === "customMessage" ? old.view?.body : undefined).toEqual([{ kind: "markdown", text: "Message m0 from task old: hello" }]);
   });
