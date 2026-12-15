@@ -10,7 +10,7 @@ tool and explicit lifecycle result notifications.
 ## Owns
 
 `notification-service.ts` (`NotificationService`), `grant-store.ts`, `relay-client.ts`,
-`notify-module.ts` (optional-owner descriptor) and `tron-notify-extension.ts`.
+`notify-module.ts` (optional-owner descriptor), `tron-notify-extension.ts` and `push-seal.ts`.
 Store: `state/notifications.json`, one bounded
 owner-only document holding grants, pending intents, receipts, revocation tombstones
 and the inbox (caps in `grant-store.ts`). It never stores raw
@@ -106,6 +106,14 @@ document holds no policy.
   owns the per-device backstop ([push relay](../../../push-relay/README.md); ask and explicit
   notify skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.
 
+- **Seal** (`push-seal.ts`, not yet called by delivery): `sealPushAlert` is HPKE base mode (RFC 9180)
+  DHKEM(X25519, HKDF-SHA256)/HKDF-SHA256/ChaCha20-Poly1305 from `node:crypto`, info `tron-push-v1`.
+  AAD is u16-length-prefixed `tron-push-v1`, kid, requestId, notificationKind, interruptionLevel (or
+  empty) and the u64 big-endian `expiresAtMs`. Plaintext is version byte 1, u16-length-prefixed UTF-8
+  title (≤256 B), body (≤512 B), sessionId (≤160 B), machineId (≤256 B), then `expiresAtMs`, zero-padded
+  to 1,280 B; output is enc ‖ ciphertext, always 1,328 B. A field over its bound throws. The
+  [fixture](../../../protocol-fixtures/push-seal.json) is the cross-platform vector the iPhone opens.
+
 ## Invariants
 
 - The inbox is canonical for content, route, delivery outcome and read state; the iOS
@@ -135,7 +143,7 @@ document holds no policy.
 ```bash
 scripts/tron gate --check
 scripts/tron test gateway src/notifications/notification-inbox.integration.test.ts \
-  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts
+  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts src/notifications/push-seal.test.ts
 ```
 
 `runtime-terminal-notifications.integration.test.ts` drives a local fake relay and the
