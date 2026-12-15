@@ -150,7 +150,6 @@ struct ChatView: View {
                     onOpenSheet: { sessionPresentation.presentDisplay(.showSheet($0)) }
                 )
             }
-            .overlay { ChatAnnotationBubbleHost(presenter: annotationPresenter, composer: composerResponder) }
             #if HOSTED_TEST
             .overlay(alignment: .topLeading) {
                 Color.clear
@@ -177,16 +176,23 @@ struct ChatView: View {
             #endif
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                composer
-                    #if HOSTED_TEST
-                    .background {
-                        ChatHostedNativeRowProbe(
-                            physicalID: ChatHostedNativeRowProbe.composerID,
-                            semanticID: ChatHostedNativeRowProbe.composerID,
-                            identity: UUID()
-                        )
-                    }
-                    #endif
+                VStack(spacing: 0) {
+                    ChatAnnotationBubbleHost(
+                        presenter: annotationPresenter,
+                        composer: composerResponder,
+                        reduceMotion: reduceMotion
+                    )
+                    composer
+                        #if HOSTED_TEST
+                        .background {
+                            ChatHostedNativeRowProbe(
+                                physicalID: ChatHostedNativeRowProbe.composerID,
+                                semanticID: ChatHostedNativeRowProbe.composerID,
+                                identity: UUID()
+                            )
+                        }
+                        #endif
+                }
             }
     }
 
@@ -432,6 +438,9 @@ struct ChatView: View {
             let participant = layoutTransaction.joinParticipant(.keyboard)
             layoutTransaction.settleAfterResolvedClock(participant)
         }
+        .onChange(of: keyboardObserver.revision) { _, _ in
+            annotationPresenter.updateKeyboard(keyboardObserver.transition)
+        }
         .onChange(of: reduceMotion) { _, enabled in
             layoutTransaction.configure(keyboard: keyboardObserver.transition, reduceMotion: enabled)
         }
@@ -537,8 +546,14 @@ struct ChatView: View {
         scrollCoordinator.viewportObservationChanged(
             isActive: presentationActivity.allowsViewportObservation
         )
-        keyboardObserver.setOwnerWindow(composerResponder.window)
+        let responder = composerResponder
+        let presenter = annotationPresenter
+        keyboardObserver.setOwnerWindowResolver { [weak responder, weak presenter] in
+            responder?.window ?? presenter?.scrollViewWindow
+        }
+        keyboardObserver.setOwnerWindow(responder.window ?? presenter.scrollViewWindow)
         keyboardObserver.start()
+        annotationPresenter.updateKeyboard(keyboardObserver.transition)
         reconcileSessionPresentationVisibility()
         layoutTransaction.configure(
             keyboard: keyboardObserver.transition,
@@ -3211,6 +3226,7 @@ struct ChatView: View {
                     runtimeGeneration: selectedAuthoritativeSnapshot?.runtimeGeneration
                 )
                 composerResourcePicker = nil
+                annotationPresenter.releaseViewportHold()
                 scrollCoordinator.submitted()
                 let layoutGeneration = layoutTransaction.join(.submission)
                 _ = layoutTransaction.join(.transcriptGrowth)

@@ -95,8 +95,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   settled or abandoned. Catch up from far back first jumps to a staged frame at the reveal (80–140
   points) above the newest end, measured from the pinned end so the composer and keyboard
   obstruction never shrink it, then scrolls smoothly (#330). A detached reader keeps one frozen installed commit until it returns.
-  UIKit owns keyboard motion and the composer's single first responder; the composer is the
-  ScrollView's sole bottom safe-area inset. Exactly one scroll owns the status-bar gesture.
+  UIKit owns keyboard motion and the composer's single first responder; the bottom safe-area inset
+  holds the composer with any open annotation comment bubble stacked directly above it so they ride
+  keyboard transitions together. Exactly one scroll owns the status-bar gesture.
 - **Spatial roles.** User prompts right-anchored (≤ 364 points, clear glass), agent prose and
   tools left, system events centered. Entrances follow the role once per semantic identity;
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
@@ -117,7 +118,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   prompts keep their attachment content in the same card; empty typed text remains editable/sendable. `/` completes commands and
   prompts, `@` skills only (`skill-prompt.v1`). Picker secondary copy uses
   `TronTypography.subheadline`, matching sheet row subtitles; quote annotations (#899) compose `<annotation>`
-  blocks into the sent text; Save hands the keyboard straight to the composer input (#1597); the annotation sheet shows its comment
+  blocks into the sent text; `ChatAnnotationPresenter` shifts the transcript only as needed to keep
+  the annotated range above the open bubble (instant under Reduce Motion); Save hands the keyboard straight to the composer input (#1597); the annotation sheet shows its comment
   above its quote; the comment grows with its text and the sheet scrolls, with no inner box. On iPad
   only, Return sends like an enabled Send (hardware Shift+Return, IME commits, paste and dictation
   still edit) and saves the annotation bubble like its check (hardware Shift+Return adds a line). The `testPad*` journeys run on an iPad
