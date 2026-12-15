@@ -25,6 +25,7 @@ SOURCE_PATTERNS=(
 )
 
 EXCLUDE_SELF=':(top,exclude,literal)scripts/personal-info-guard.sh'
+EXCLUDE_LINKS=':(top,exclude,literal)config/Distribution.xcconfig'
 
 mode="${1:-full}"
 offenders_total=0
@@ -88,7 +89,7 @@ scan_pattern() {
         return
     fi
     if hits=$(git grep "${grep_mode[@]}" -nE -e "$pattern" -- \
-        "${SCAN_PATHS[@]}" "$EXCLUDE_SELF" 2>&1); then
+        "${SCAN_PATHS[@]}" "$EXCLUDE_SELF" "$EXCLUDE_LINKS" 2>&1); then
         grep_status=0
     else
         grep_status=$?

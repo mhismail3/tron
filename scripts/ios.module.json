@@ -26,6 +26,7 @@
     "tron-ios-test",
     "tron-xcodebuild",
     "validate-ios-artifact.py",
+    "validate-distribution-config.sh",
     "validate-push-service-config.sh",
     "xcresult-failures.py"
   ]

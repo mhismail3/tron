@@ -5,7 +5,7 @@ struct IOSBetaStep: View {
     @State private var copiedLink = false
 
     private let qrImage = QRCodeGenerator.makeImage(
-        payload: IOSBetaStepContent.testFlightURL.absoluteString,
+        payload: IOSBetaStepContent.testFlightURL?.absoluteString ?? "",
         size: IOSBetaStepLayout.qrSize
     )
 
@@ -64,7 +64,9 @@ struct IOSBetaStep: View {
         VStack(alignment: .leading, spacing: 10) {
             scanCard
 
-            linkCard
+            if let testFlightURL = IOSBetaStepContent.testFlightURL {
+                linkCard(testFlightURL)
+            }
         }
         .frame(width: IOSBetaStepLayout.infoColumnWidth, alignment: .leading)
     }
@@ -98,7 +100,7 @@ struct IOSBetaStep: View {
     }
 
     @ViewBuilder
-    private var linkCard: some View {
+    private func linkCard(_ testFlightURL: URL) -> some View {
         WizardInfoCard(
             verticalPadding: 0,
             horizontalPadding: IOSBetaStepLayout.cardHorizontalPadding
@@ -109,8 +111,8 @@ struct IOSBetaStep: View {
                         .font(TronTypography.wizardCaption)
                         .foregroundStyle(.secondary)
 
-                    Link(destination: IOSBetaStepContent.testFlightURL) {
-                        Text(IOSBetaStepContent.displayLink)
+                    Link(destination: testFlightURL) {
+                        Text(IOSBetaStepContent.displayLink(testFlightURL))
                             .font(TronTypography.wizardCodeValue)
                             .foregroundStyle(Color.tronEmerald)
                             .lineLimit(1)
@@ -126,7 +128,7 @@ struct IOSBetaStep: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button {
-                    WizardCopyFeedback.copy(IOSBetaStepContent.testFlightURL.absoluteString, mark: $copiedLink, as: true, clearTo: false)
+                    WizardCopyFeedback.copy(testFlightURL.absoluteString, mark: $copiedLink, as: true, clearTo: false)
                 } label: {
                     Image(systemName: copiedLink ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 15, weight: .semibold))
@@ -145,12 +147,15 @@ struct IOSBetaStep: View {
 }
 
 enum IOSBetaStepContent {
-    static let testFlightURL = URL(string: "https://testflight.apple.com/join/xbuX1Grx")!
+    static let testFlightURL = (Bundle.main.object(forInfoDictionaryKey: "TRONTestFlightURL") as? String)
+        .flatMap(URL.init(string:))
     static let intro = "Install Tron iOS Beta on your iPhone before pairing. After TestFlight finishes installing Tron, return here and continue."
     static let scanHeadline = "Scan with your iPhone"
     static let scanBody = "Open Camera to scan this invite. If TestFlight is missing, Apple will send you to the App Store first."
     static let linkLabel = "Public TestFlight link"
-    static let displayLink = "testflight.apple.com/join/xbuX1Grx"
+    static func displayLink(_ url: URL) -> String {
+        (url.host() ?? "") + url.path()
+    }
 }
 
 enum IOSBetaStepLayout {
