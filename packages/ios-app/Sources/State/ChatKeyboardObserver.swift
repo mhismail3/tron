@@ -5,24 +5,8 @@ struct ChatKeyboardTransition: Equatable, Sendable {
     let targetHeight: CGFloat
     let duration: Double
     let curve: UIView.AnimationCurve
-    let rawCurve: Int
-
-    init(
-        targetHeight: CGFloat,
-        duration: Double,
-        curve: UIView.AnimationCurve,
-        rawCurve: Int? = nil
-    ) {
-        self.targetHeight = targetHeight
-        self.duration = duration
-        self.curve = curve
-        self.rawCurve = rawCurve ?? curve.rawValue
-    }
 
     var isVisible: Bool { targetHeight > 0 }
-    var animationOptions: UIView.AnimationOptions {
-        UIView.AnimationOptions(rawValue: UInt(max(0, rawCurve)) << 16)
-    }
 }
 
 @MainActor
@@ -32,16 +16,11 @@ final class ChatKeyboardObserver {
     private(set) var revision = 0
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
     @ObservationIgnored private weak var ownerWindow: UIWindow?
-    @ObservationIgnored private var ownerWindowResolver: (@MainActor () -> UIWindow?)?
 
     var isVisible: Bool { transition?.isVisible == true }
 
     func setOwnerWindow(_ window: UIWindow?) {
         ownerWindow = window
-    }
-
-    func setOwnerWindowResolver(_ resolver: (@MainActor () -> UIWindow?)?) {
-        ownerWindowResolver = resolver
     }
 
     func transitionArrived(after admittedRevision: Int) -> Bool {
@@ -80,7 +59,6 @@ final class ChatKeyboardObserver {
     func stop(center: NotificationCenter = .default) {
         for token in tokens { center.removeObserver(token) }
         tokens.removeAll(keepingCapacity: false)
-        ownerWindowResolver = nil
         transition = nil
     }
 
@@ -90,24 +68,19 @@ final class ChatKeyboardObserver {
         rawCurve: Int,
         isHide: Bool
     ) {
-        let window = ownerWindowResolver?() ?? ownerWindow
-        if let window {
-            ownerWindow = window
-        }
         let curve = UIView.AnimationCurve(rawValue: rawCurve) ?? .easeInOut
         let localFrame = endFrame.flatMap { frame in
-            window?.convert(frame, from: nil)
+            ownerWindow?.convert(frame, from: nil)
         }
         let targetHeight = Self.targetHeight(
             localFrame: localFrame,
-            windowBounds: window?.bounds ?? .null,
+            windowBounds: ownerWindow?.bounds ?? .null,
             isHide: isHide
         )
         transition = ChatKeyboardTransition(
             targetHeight: targetHeight,
             duration: duration,
-            curve: curve,
-            rawCurve: rawCurve
+            curve: curve
         )
         revision &+= 1
     }

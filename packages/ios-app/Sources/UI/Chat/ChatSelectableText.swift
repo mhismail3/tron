@@ -24,44 +24,14 @@ struct ChatAnnotationRequest: Identifiable, Equatable {
 @MainActor
 @Observable
 final class ChatAnnotationPresenter {
-    private struct KeyboardMotion {
-        let targetHeight: CGFloat
-        let duration: Double
-        let options: UIView.AnimationOptions
-        let deadline: ContinuousClock.Instant
-    }
-
     private(set) var pending: ChatAnnotationRequest?
     private(set) var scope: ComposerDraftScope?
-    private(set) var holdsViewportSizeChangeAnchor = false
-    private(set) var animatesBubbleTransition = false
     @ObservationIgnored private weak var drafts: ComposerDraftCoordinator?
-    @ObservationIgnored private weak var transcriptScrollView: UIScrollView?
-    @ObservationIgnored private var keyboardVisible = false
-    @ObservationIgnored private var awaitingKeyboardRise = false
-    @ObservationIgnored private var userScrolledSincePending = false
-    @ObservationIgnored private var activeKeyboardMotion: KeyboardMotion?
-    @ObservationIgnored private var viewportTopInset: CGFloat = 0
-    @ObservationIgnored private var viewportBottomInset: CGFloat = 0
-    @ObservationIgnored private var anchorOriginRect: CGRect?
-    @ObservationIgnored private var alignmentScheduled = false
-    @ObservationIgnored private var keyboardFallbackTask: Task<Void, Never>?
-    @ObservationIgnored private var dismissHoldTask: Task<Void, Never>?
-    @ObservationIgnored private var dismissHoldGeneration: UInt64 = 0
 
     func bind(drafts: ComposerDraftCoordinator, scope: ComposerDraftScope?) {
         self.drafts = drafts
         if self.scope != scope {
             self.scope = scope
-            keyboardFallbackTask?.cancel()
-            keyboardFallbackTask = nil
-            cancelDismissHold()
-            awaitingKeyboardRise = false
-            userScrolledSincePending = false
-            activeKeyboardMotion = nil
-            anchorOriginRect = nil
-            holdsViewportSizeChangeAnchor = false
-            animatesBubbleTransition = false
             pending = nil
             endReveal()
             revealed = nil
@@ -81,153 +51,13 @@ final class ChatAnnotationPresenter {
     }
 
     var admitsAnnotations: Bool { scope != nil && drafts != nil }
-    var scrollViewWindow: UIWindow? { transcriptScrollView?.window }
-
-    func attachScrollView(_ scrollView: UIScrollView) {
-        transcriptScrollView = scrollView
-        if pending != nil, !awaitingKeyboardRise, !userScrolledSincePending {
-            scheduleAlignment()
-        }
-    }
-
-    func detachScrollView(_ scrollView: UIScrollView) {
-        if transcriptScrollView === scrollView {
-            transcriptScrollView = nil
-        }
-    }
-
-    func scrollViewContentSizeChanged(_ scrollView: UIScrollView, oldHeight: CGFloat, newHeight: CGFloat) {
-        guard holdsViewportSizeChangeAnchor,
-              transcriptScrollView === scrollView,
-              !scrollView.isDragging,
-              !scrollView.isDecelerating else { return }
-        let delta = newHeight - oldHeight
-        guard abs(delta) > 0.5 else { return }
-        let minOffsetY = -scrollView.adjustedContentInset.top
-        let maxOffsetY = max(minOffsetY, newHeight - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
-        let compensatedY = min(maxOffsetY, max(minOffsetY, scrollView.contentOffset.y + delta))
-        guard abs(compensatedY - scrollView.contentOffset.y) > 0.5 else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: compensatedY), animated: false)
-        CATransaction.commit()
-        if pending != nil, !awaitingKeyboardRise, !userScrolledSincePending {
-            scheduleAlignment()
-        }
-    }
-
-    func updateKeyboard(_ transition: ChatKeyboardTransition?) {
-        let wasVisible = keyboardVisible
-        keyboardVisible = transition?.isVisible == true
-        if let transition, transition.isVisible {
-            let duration = transition.duration
-            activeKeyboardMotion = KeyboardMotion(
-                targetHeight: transition.targetHeight,
-                duration: duration,
-                options: transition.animationOptions,
-                deadline: .now + .seconds(max(0.15, duration + 0.1))
-            )
-        } else {
-            activeKeyboardMotion = nil
-        }
-        guard pending != nil else { return }
-        if awaitingKeyboardRise {
-            awaitingKeyboardRise = false
-            keyboardFallbackTask?.cancel()
-            keyboardFallbackTask = nil
-            scheduleAlignment()
-        } else if !wasVisible && keyboardVisible && !userScrolledSincePending {
-            scheduleAlignment()
-        }
-    }
-
-    func updateViewport(topInset: CGFloat, bottomInset: CGFloat) {
-        let bottomChanged = abs(bottomInset - viewportBottomInset) > 0.5
-        viewportTopInset = topInset
-        viewportBottomInset = bottomInset
-        if pending != nil, bottomChanged, !awaitingKeyboardRise, !userScrolledSincePending {
-            scheduleAlignment()
-        }
-    }
-
-    func userDidScroll() {
-        userScrolledSincePending = true
-        anchorOriginRect = nil
-        if pending == nil {
-            cancelDismissHold()
-            holdsViewportSizeChangeAnchor = false
-        }
-    }
-
-    func releaseViewportHoldIfSettled(distanceFromBottom: CGFloat, isPinned: Bool) {
-        guard pending == nil, holdsViewportSizeChangeAnchor, dismissHoldTask == nil else { return }
-        if !isPinned || distanceFromBottom <= 1 {
-            holdsViewportSizeChangeAnchor = false
-        }
-    }
-
-    func releaseViewportHold() {
-        cancelDismissHold()
-        holdsViewportSizeChangeAnchor = pending != nil
-    }
 
     func begin(_ request: ChatAnnotationRequest) {
         guard admitsAnnotations else { return }
-        let keyboardAlreadyUp = keyboardVisible
-        animatesBubbleTransition = keyboardAlreadyUp
-        holdsViewportSizeChangeAnchor = true
-        userScrolledSincePending = false
-        awaitingKeyboardRise = !keyboardAlreadyUp
-        keyboardFallbackTask?.cancel()
-        keyboardFallbackTask = nil
-        cancelDismissHold()
         pending = request
-        anchorOriginRect = pendingSourceFrame
-        if awaitingKeyboardRise {
-            let requestID = request.id
-            keyboardFallbackTask = Task { @MainActor [weak self] in
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-                guard !Task.isCancelled,
-                      let self,
-                      self.pending?.id == requestID,
-                      self.awaitingKeyboardRise else { return }
-                self.awaitingKeyboardRise = false
-                self.scheduleAlignment()
-            }
-        } else {
-            scheduleAlignment()
-        }
     }
 
-    func cancel() {
-        keyboardFallbackTask?.cancel()
-        keyboardFallbackTask = nil
-        awaitingKeyboardRise = false
-        anchorOriginRect = nil
-        animatesBubbleTransition = !keyboardVisible
-        pending = nil
-        scheduleDismissHoldRelease()
-    }
-
-    private func cancelDismissHold() {
-        dismissHoldGeneration &+= 1
-        dismissHoldTask?.cancel()
-        dismissHoldTask = nil
-    }
-
-    private func scheduleDismissHoldRelease() {
-        cancelDismissHold()
-        let generation = dismissHoldGeneration
-        dismissHoldTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-            guard !Task.isCancelled,
-                  let self,
-                  self.dismissHoldGeneration == generation,
-                  self.pending == nil else { return }
-            self.dismissHoldTask = nil
-            self.holdsViewportSizeChangeAnchor = false
-        }
-    }
+    func cancel() { pending = nil }
 
     struct RevealScroll: Equatable {
         enum Target: Equatable {
@@ -247,7 +77,6 @@ final class ChatAnnotationPresenter {
     static let revealBandTop: CGFloat = 0.14
     private static let maximumRevealScrolls = 3
     static let maximumSettleFrames = 30
-    private static let viewportMargin: CGFloat = 16
 
     private(set) var revealScroll: RevealScroll?
 
@@ -314,82 +143,6 @@ final class ChatAnnotationPresenter {
         return view.convert(view.bounds(of: reveal.anchor.range), to: window)
     }
 
-    private var pendingSourceFrame: CGRect? {
-        guard let pending else { return nil }
-        if let view = sources[SourceKey(itemID: pending.anchor.itemID, blockKey: pending.anchor.blockKey)]?.view,
-           let window = view.window,
-           NSMaxRange(pending.anchor.range) <= view.attributedText.length {
-            return view.convert(view.bounds(of: pending.anchor.range), to: window)
-        }
-        return pending.selectionRect
-    }
-
-    private func scheduleAlignment() {
-        guard !alignmentScheduled else { return }
-        alignmentScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.alignmentScheduled = false
-                self.alignViewportIfNeeded()
-            }
-        }
-    }
-
-    private func alignViewportIfNeeded() {
-        guard pending != nil,
-              !awaitingKeyboardRise,
-              !userScrolledSincePending,
-              let scrollView = transcriptScrollView,
-              let window = scrollView.window else { return }
-        if let motion = activeKeyboardMotion,
-           motion.targetHeight > 0,
-           viewportBottomInset < motion.targetHeight,
-           ContinuousClock.now < motion.deadline {
-            return
-        }
-        scrollView.layoutIfNeeded()
-        guard let sourceRect = pendingSourceFrame else { return }
-        let initialRect = anchorOriginRect ?? sourceRect
-        let scrollFrame = scrollView.convert(scrollView.bounds, to: window)
-        let bubbleTop = scrollFrame.maxY - viewportBottomInset
-        let targetBottom = bubbleTop - Self.viewportMargin
-        let topLimit = scrollFrame.minY + viewportTopInset + Self.viewportMargin
-        let maxAllowed = max(0, initialRect.minY - topLimit)
-        let desiredShiftUp = min(max(0, initialRect.maxY - targetBottom), maxAllowed)
-        let desiredMinY = initialRect.minY - desiredShiftUp
-        let visualDelta = desiredMinY - sourceRect.minY
-        guard abs(visualDelta) > 0.5 else { return }
-        let minOffsetY = -scrollView.adjustedContentInset.top
-        let maxOffsetY = max(minOffsetY, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
-        let targetY = min(maxOffsetY, max(minOffsetY, scrollView.contentOffset.y + visualDelta))
-        guard abs(targetY - scrollView.contentOffset.y) > 0.5 else { return }
-        let targetOffset = CGPoint(x: scrollView.contentOffset.x, y: targetY)
-        if reduceMotion || desiredShiftUp <= 0.5 {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            scrollView.setContentOffset(targetOffset, animated: false)
-            CATransaction.commit()
-            return
-        }
-        if let motion = activeKeyboardMotion, ContinuousClock.now <= motion.deadline, motion.duration > 0 {
-            let options = motion.options.union([.beginFromCurrentState, .allowUserInteraction])
-            UIView.animate(withDuration: motion.duration, delay: 0, options: options) {
-                scrollView.setContentOffset(targetOffset, animated: false)
-            }
-        } else {
-            UIView.animate(
-                withDuration: 0.36,
-                delay: 0,
-                usingSpringWithDamping: 0.86,
-                initialSpringVelocity: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction]
-            ) {
-                scrollView.setContentOffset(targetOffset, animated: false)
-            }
-        }
-    }
-
     private func placeReveal() -> Bool {
         guard var reveal,
               let view = sources[SourceKey(itemID: reveal.anchor.itemID, blockKey: reveal.anchor.blockKey)]?.view,
@@ -435,11 +188,6 @@ final class ChatAnnotationPresenter {
 
     func save(comment: String) {
         guard let pending, let scope, let drafts else { return }
-        keyboardFallbackTask?.cancel()
-        keyboardFallbackTask = nil
-        awaitingKeyboardRise = false
-        anchorOriginRect = nil
-        animatesBubbleTransition = true
         drafts.addAnnotation(
             ChatAnnotation(
                 quote: pending.quote,
@@ -449,7 +197,6 @@ final class ChatAnnotationPresenter {
             for: scope
         )
         self.pending = nil
-        scheduleDismissHoldRelease()
     }
 }
 
