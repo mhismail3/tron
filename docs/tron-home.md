@@ -87,8 +87,10 @@ unregistered-path credential copies rather than silently excluding or redacting 
   changed staged digest refuses and requires preserving the operation before restart.
   Paths outside the selection may change during the offline window.
 
-`workspace/state/x-library` belongs to its installed skill. The private iPhone-install
-feed remains conservatively keep until its owner enforces newest-three-per-app retention.
+Below `workspace/{tmp,files,state,artifacts,reports}` the registry declares only the
+opaque container; agent conventions for their contents live in `context/workspace.md`.
+The private iPhone-install feed remains conservatively keep until its owner enforces
+newest-three-per-app retention.
 
 ## Read-only audit
 
@@ -107,7 +109,7 @@ not mean assessed safe.
 Traversal uses no-follow directory descriptors, stat and identity checks. Symlinks and
 unregistered special files are reported, never opened; the registered Debug FIFO is
 allowed. A symlink in the selected home address refuses. Use physical absolute paths.
-Hidden entries are included. The default 10,000-entry budget is adjustable with
+Hidden entries are included; `.DS_Store` is never an unknown finding. The default 10,000-entry budget is adjustable with
 `--max-entries`; exhaustion is truncated, never clean. Concurrent replacement or read
 errors make the scan incomplete. It is not an atomic snapshot. Payload and credential
 bodies are not read. The OS may account for access times; audit invokes no mutation API.

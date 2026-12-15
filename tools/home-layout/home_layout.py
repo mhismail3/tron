@@ -344,7 +344,7 @@ def audit(home: str, max_entries: int, root: Path = ROOT, maintenance: str | Non
                                "backup": backed_up(paths, key) if key else None, "opaque": False}
                         report["entries"].append(row)
                         reasons = []
-                        if key is None:
+                        if key is None and child.name != ".DS_Store":
                             reasons.append("unknown")
                         if contract.get("type") == "fifo":
                             if not stat.S_ISFIFO(observed.st_mode):
