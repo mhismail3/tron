@@ -124,6 +124,26 @@ it("an action card is refused without numbered steps, and its steps with exact c
   expect(reopened.get(decision.id).steps).toEqual(steps);
 });
 
+it("only Home reverses an answered decision, once; the reversal survives a restart", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  const { decision } = await store.post(poster, post("reverse"), [], CODE);
+  const source = { kind: "decision" as const, id: decision.id, label: "The card" };
+  await expect(store.reverse(homeCaller, decision.id, "Reverted", [source], [root])).rejects.toThrow(/is open; only an answered decision/u);
+  await store.answer({ by: "maintainer", deviceId: "phone", commandId: "command-a" }, decision.id, 1, "alone", undefined);
+  await expect(store.reverse(poster, decision.id, "Reverted", [], [root])).rejects.toThrow(/reverse is for Home/u);
+  const reversed = await store.reverse(homeCaller, decision.id, "Reverted", [source], [root]);
+  expect(reversed).toMatchObject({ state: "answered", revision: 3, reversed: { reason: "Reverted", sources: [source] } });
+  expect(await store.reverse(homeCaller, decision.id, "Again", [], [root])).toEqual(reversed);
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.get(decision.id)).toEqual(reversed);
+});
+
 it("posting an open key again with new content replaces the poster session's card in place, survives a restart, and is refused for another session of the same task", async () => {
   const root = await home();
   const store = new DecisionStore(root);

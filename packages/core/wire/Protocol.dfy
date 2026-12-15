@@ -2285,13 +2285,17 @@ module Protocol {
   // @wire
   datatype DecisionDelivery = DecisionDelivery(state: DecisionDeliveryState, entryId: Option<string>, at: Option<string>)
 
+  /// Home's record that an answered item was later undone (a revert, his word); it stays answered.
+  // @wire
+  datatype DecisionReversal = DecisionReversal(at: string, reason: string, sources: seq<DecisionSource>)
+
   /// A Home task worker parked on this item right now (`checkin waitFor {decision}`); derived on each read,
   /// never stored.
   // @wire
   datatype DecisionWaitingTask = DecisionWaitingTask(taskId: string, title: string, since: string)
 
   /// One Decision Center item (`gateway/decisions`). Evidence is named, never inlined; `reason` and
-  /// `closedAt` are set when it is withdrawn, superseded or expires.
+  /// `closedAt` are set when it is withdrawn, superseded or expires; `reversed` when Home records an answer undone.
   // @wire
   datatype Decision = Decision(
       id: string,
@@ -2323,6 +2327,7 @@ module Protocol {
       delivery: Option<DecisionDelivery>,
       reason: Option<string>,
       closedAt: Option<string>,
+      reversed: Option<DecisionReversal>,
       waitingTask: Option<DecisionWaitingTask>
     )
 
@@ -2384,6 +2389,7 @@ module Protocol {
 
   /// One row of `decision.metrics`: counts over the items posted in the window under `key` (a category, a
   /// pattern or a UTC day). Answer times are milliseconds; `blockedMs` sums the time workers were parked on them.
+  /// `tookRecommended` excludes `reversed` answers; `escalated` counts home items the maintainer answered.
   // @wire
   datatype DecisionMetricsRow = DecisionMetricsRow(
       key: string,
@@ -2396,7 +2402,9 @@ module Protocol {
       freeText: int,
       medianAnswerMs: Nullable<int>,
       p90AnswerMs: Nullable<int>,
-      blockedMs: int
+      blockedMs: int,
+      reversed: int := 0,
+      escalated: int := 0
     )
 
   /// `decision.metrics`: a read-only projection over the stored items posted in [from_, to).
