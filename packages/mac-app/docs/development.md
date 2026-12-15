@@ -344,6 +344,3 @@ Replace, which this section never changes. Only the maintainer publishes; never 
    every tester on auto-update. The internal group keeps every build.
 5. **Cadence.** TestFlight builds expire after 90 days: cut a paired DMG and iOS release at least
    that often.
-
-Downloaded apps have no source root, so Gateway update and Replace do not apply: updating means
-replacing the app.
