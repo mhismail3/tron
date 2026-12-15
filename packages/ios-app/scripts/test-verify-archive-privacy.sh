@@ -80,6 +80,8 @@ fixture() {
 </dict></plist>
 PLIST
   cp "$manifest" "$app/PrivacyInfo.xcprivacy"
+  mkdir -p "$app/Metadata.appintents"
+  printf '%s' '{"actions":{"TellTronIntent":{"descriptionMetadata":{"descriptionText":{"key":"Send an event and its details to Tron Home."}},"identifier":"TellTronIntent"}}}' >"$app/Metadata.appintents/extract.actionsdata"
   cp "$manifest" "$extension/PrivacyInfo.xcprivacy"
   touch "$app/_CodeSignature/CodeResources" "$extension/_CodeSignature/CodeResources"
   touch "$app/embedded.mobileprovision" "$extension/embedded.mobileprovision"
@@ -127,6 +129,7 @@ FIXTURE_APS=development expect_failure "aps-environment='development', expected 
 expect_failure "missing privacy manifest" "$(fixture missing-app rm "$root/missing-app/$app/PrivacyInfo.xcprivacy")"
 expect_failure "expected exactly one app" "$(fixture duplicate-app cp -R "$root/duplicate-app/$app" "$root/duplicate-app/Payload/Other.app")"
 expect_failure "unexpected embedded extension" "$(fixture duplicate-extension cp -R "$root/duplicate-extension/$app/PlugIns/TronShareExtension.appex" "$root/duplicate-extension/$app/PlugIns/Other.appex")"
+expect_failure "Apple-reserved term" "$(fixture reserved-intent sed -i '' 's/Tron Home\./Tron Home on your Mac./' "$root/reserved-intent/$app/Metadata.appintents/extract.actionsdata")"
 expect_failure "PrivacyInfo.xcprivacy:" "$(fixture malformed cp /dev/null "$root/malformed/$app/PlugIns/TronShareExtension.appex/PrivacyInfo.xcprivacy")"
 
 echo "App Store .ipa privacy and signing verifier fixtures passed"
