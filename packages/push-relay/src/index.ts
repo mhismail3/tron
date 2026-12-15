@@ -7,6 +7,7 @@ import {
   REGISTRY_NAME,
   type Env,
 } from "./contracts";
+import { alertOnDegradedDelivery } from "./alerting";
 import { ownedBuffer, readBoundedStream } from "./crypto";
 import { json } from "./response";
 
@@ -62,6 +63,7 @@ export default {
       return json({ error: "temporarily_unavailable" }, 503);
     }
   },
+  scheduled: alertOnDegradedDelivery,
 };
 
 async function readBoundedBody(request: Request, maximum: number): Promise<Uint8Array | undefined> {

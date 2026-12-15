@@ -176,6 +176,33 @@ point to `RELAY_METRICS` (dataset `tron_push_relay`, sandbox
 API version `v3`; double `1`. Points carry no IDs, tokens or hashes. Provider
 throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
+## Operator alerting
+
+A Cron Trigger (`*/10 * * * *`, both services) runs `scheduled()`. It queries the
+service's own dataset (`METRICS_DATASET`) through the Analytics Engine SQL API for
+the last 30 minutes of outcome points, weighted by `_sample_interval`. Replays
+of a recorded outcome write a point too, so retried requests count each time. With at
+least 20 dispatches, each condition that holds sends one fixed alert, "Tron Push
+relay: delivery degraded (<condition>)", to the operator installation:
+
+| Condition | Rule |
+| --- | --- |
+| `error-rate` | `retryable` + `ambiguous` (APNs 5xx and 429 are `retryable`) above 5% |
+| `provider-token` | at least 3 `provider_token_error`, `InvalidProviderToken`, `ExpiredProviderToken` or `TooManyProviderTokenUpdates` |
+| `invalid-token` | `invalid_token` above 20% |
+
+The cron calls the registry's internal `POST /internal/operator-alert` path,
+which the public `fetch` handler never forwards. The registry looks up the
+enabled installation named by `OPERATOR_INSTALLATION_ID`, admits at most one
+alert per condition per hour (a `service_limits` row
+`operator-alert:<condition>`, written only after APNs accepts the alert, so a
+failed send retries on the next run and fails that cron invocation), and sends through the relay's APNs sender on that
+installation's route. Operator alerts write no outcome point. The cron does
+nothing until `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN` and
+`OPERATOR_INSTALLATION_ID` are all set; a failed query fails that invocation,
+visible in the dashboard's Cron Events. When the Worker itself is down the cron
+cannot alert.
+
 `accepted_by_apns` means only that APNs accepted the provider request. It is not
 proof of presentation or human receipt.
 
@@ -236,7 +263,7 @@ secrets. It does not automatically replace the single client origin in
 `config/PushService.xcconfig`; isolated device validation must deliberately set
 that origin, rebuild and install matching Mac/iOS artifacts, then restore the
 production origin before release review. A bare deploy never counts as sandbox
-validation. Configure the four secret names below independently for sandbox,
+validation. Configure the secret names below independently for sandbox,
 then a maintainer may manually run `npx wrangler deploy --env sandbox`. No script
 in this package performs that mutation.
 
@@ -247,7 +274,23 @@ APNS_KEY_P8
 APNS_KEY_ID
 APNS_TEAM_ID
 APPLE_TEAM_ID
+ANALYTICS_ACCOUNT_ID
+ANALYTICS_READ_TOKEN
+OPERATOR_INSTALLATION_ID
 ```
+
+`ANALYTICS_ACCOUNT_ID` is the Cloudflare account ID. `ANALYTICS_READ_TOKEN` is
+an API token with only the Account Analytics Read permission on that account.
+`OPERATOR_INSTALLATION_ID` is the maintainer's relay installation ID on that
+service. The paired Gateway holds it in its notification state; this prints
+installation IDs only, one per paired device:
+
+```bash
+jq -r '.grants[] | "\(.deviceId) \(.installationId)"' ~/.tron/state/notifications.json
+```
+
+Sandbox and production installations differ; set each service's value from a
+phone registered against that service.
 
 After physical-device sandbox verification, an explicit production release
 review, and a rollback decision, a maintainer may manually run the production
@@ -255,14 +298,19 @@ command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI
 
 ### Deploy runbook
 
-1. Run the inventory above and both dry-run builds.
+1. Run the inventory above and both dry-run builds. Confirm the dry-run output
+   lists the `*/10 * * * *` schedule and the `METRICS_DATASET` variable.
+   Deploy A (S1 + S2) also needs `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN`
+   and `OPERATOR_INSTALLATION_ID` set on the target service with
+   `npx wrangler secret put <NAME> --env <env>` before step 2.
 2. A release that adds a migration (such as `v2`) deploys with
    `npx wrangler deploy --env sandbox`; Wrangler refuses
    `versions upload` while a migration is pending. Otherwise upload with
    `npx wrangler versions upload --env sandbox` and promote that version with
    `npx wrangler versions deploy --env sandbox`.
 3. Prove delivery on a physical device against sandbox: register, receive an
-   alert, and check the outcome point in Analytics Engine.
+   alert, and check the outcome point in Analytics Engine. Confirm the cron
+   appears under the service's Triggers and its Cron Events succeed.
 4. Repeat steps 2–3 for production with `--env=""`.
 5. Rollback is `npx wrangler rollback [version-id] --env <env>`. It restores
    code only; Durable Object migrations and stored data stay. Roll back the relay
@@ -293,5 +341,5 @@ or hashes. Cloudflare and Apple necessarily observe routing and alert
 content.
 
 Recommended infrastructure controls outside this source package are a
-Cloudflare request-size rule, challenge-route rate limit, aggregate emergency
-kill switch, and alerts on quota/invalid-token/ambiguous outcome rates.
+Cloudflare request-size rule, challenge-route rate limit, and aggregate
+emergency kill switch.
