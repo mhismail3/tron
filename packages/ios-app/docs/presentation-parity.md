@@ -442,7 +442,9 @@ separate:
   appearing more than once in one sheet passes `key:`.
 - Sheet-content teardown goes in `PresentationScopedResource.presentationDidRetire()` or
   `.onPresentationRetire { }`, never the content's `onDisappear`. Start hooks are idempotent.
-  The source's own disappearance ends its presentation, including conditional schema rows.
+  The source's own disappearance ends its presentation, including conditional schema rows: a sheet
+  still up when its presenter leaves (an answered decision's card, a removed row) dismisses with its
+  native animation, then retires; it never stays up blank.
 - `TerminalEmulatorHost` keeps a sheet's SwiftTerm view, so screen, scrollback, scroll and
   selection survive and no output is replayed.
 

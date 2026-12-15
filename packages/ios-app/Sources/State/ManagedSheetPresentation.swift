@@ -156,7 +156,8 @@ private struct ManagedSheetAttachment: DynamicProperty {
         .onAppear { if lease.contentAppeared(token), let haptic { TronHaptics.shared.play(haptic) } }
     }
 
-    func attach(_ content: some View, host: some View, presented: Bool, onRemoval: @escaping @MainActor () -> Void) -> some View {
+    func attach(_ content: some View, host: some View, presented: Bool, onRemoval: @escaping @MainActor () -> Void,
+                onRetire: @escaping @MainActor () -> Void) -> some View {
         var environment = nativeEnvironment
         environment.scenePhase = nativeScenePhase
         environment.tronPresentationDependencyRead = nativeDependencyRead
@@ -165,9 +166,13 @@ private struct ManagedSheetAttachment: DynamicProperty {
         return content
             .transformPreference(NativeSheetSources.self) { $0.append(source) }
             .transformPreference(TronPadSheetPresented.self) { $0 = $0 || presented }
-            .onPresentationRetire(fileID: "native-source\(key)", line: 0, perform: onRemoval)
+            .onPresentationRetire(fileID: "native-source\(key)", line: 0, perform: onRetire)
             .onAppear { claims.appear(claimant) }
             .onDisappear { claims.disappear(claimant) }
+    }
+
+    func redraw(_ host: some View) {
+        nativeHost.redraw(AnyView(host))
     }
 
     func register(_ token: PresentationSurfaceToken, dependencies: Set<PresentationRefreshDependency>?,
@@ -249,13 +254,23 @@ private struct TronManagedSheetModifier<SheetContent: View>: ViewModifier {
             } else {
                 attachment.lease.beginDismissal()
             }
-        }, host: Color.clear.accessibilityHidden(true).sheet(isPresented: $isPresented, onDismiss: didDismiss) {
+        }, host: host($isPresented, onDismiss: didDismiss), presented: isPresented, onRemoval: sourceDidDisappear, onRetire: retire)
+    }
+
+    private func host(_ presented: Binding<Bool>, onDismiss: @escaping () -> Void) -> some View {
+        Color.clear.accessibilityHidden(true).sheet(isPresented: presented, onDismiss: onDismiss) {
             attachment.surface(identity: identity, statePath: statePath, keepsParentViewport: keepsPresenterViewport,
                                haptic: haptic, content: sheetContent)
-        }, presented: isPresented, onRemoval: sourceDidDisappear)
+        }
     }
 
     private func sourceDidDisappear() {
+        guard isPresented else { return retire() }
+        isPresented = false
+        attachment.redraw(host(.constant(false), onDismiss: retire))
+    }
+
+    private func retire() {
         if isPresented { isPresented = false }
         attachment.retire(site: site, statePath: statePath)
     }
@@ -300,12 +315,22 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
             if previous == nil, current != nil { attachment.claims.willPresent(site: site) }
             let registered = itemChanged()
             if previous == nil, current != nil { attachment.lease.expectAppearance(of: registered) }
-        }, host: Color.clear.accessibilityHidden(true).sheet(item: $item, onDismiss: didDismiss) { value in
+        }, host: host($item, onDismiss: didDismiss), presented: item != nil, onRemoval: sourceDidDisappear, onRetire: retire)
+    }
+
+    private func host(_ presented: Binding<Item?>, onDismiss: @escaping () -> Void) -> some View {
+        Color.clear.accessibilityHidden(true).sheet(item: presented, onDismiss: onDismiss) { value in
             attachment.surface(identity: identity(value), statePath: statePath(value), haptic: haptic) { sheetContent(value) }
-        }, presented: item != nil, onRemoval: sourceDidDisappear)
+        }
     }
 
     private func sourceDidDisappear() {
+        guard item != nil else { return retire() }
+        item = nil
+        attachment.redraw(host(.constant(nil), onDismiss: retire))
+    }
+
+    private func retire() {
         if item != nil { item = nil }
         attachment.retire(site: site, statePath: presentedStatePath)
         presentedStatePath = nil
