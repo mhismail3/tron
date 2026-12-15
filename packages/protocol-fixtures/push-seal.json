@@ -1,0 +1,18 @@
+{
+  "reason": "A Gateway-sealed push alert (HPKE base mode, DHKEM(X25519, HKDF-SHA256)/HKDF-SHA256/ChaCha20-Poly1305, info \"tron-push-v1\"; packages/gateway/src/notifications/push-seal.ts). The phone rebuilds the AAD from the clear fields, opens sealed with recipientPrivateKey and must read alert's title, body, sessionId, machineId and expiresAtMs from the 1,280-byte padded plaintext. The Gateway test (push-seal.test.ts) opens it the same way. Test-only key; it protects nothing.",
+  "recipientPrivateKey": "yFCh9FWKXJzTXvQFLvfY3Hzp6AWJ97snAoYtF5hHkmw=",
+  "recipientPublicKey": "muZcb2wXm2SRxbfMg0T3IhJpQ2S7aM8dTVIT1eYCLQk=",
+  "alert": {
+    "kid": "q2mUhZ3Y0bA",
+    "requestId": "0f8b5e2c-6a1d-4f7e-9c3b-2d4a8e1f6b70",
+    "notificationKind": "ask",
+    "interruptionLevel": "time-sensitive",
+    "expiresAtMs": 1797292800000,
+    "title": "Input needed · Café ☕",
+    "body": "Approve the plan for \"push seal\"?\nReply in Tron.",
+    "sessionId": "sess_01JFXK8Q2M7Z",
+    "machineId": "mac-studio-7f3a"
+  },
+  "aad": "AAx0cm9uLXB1c2gtdjEAC3EybVVoWjNZMGJBACQwZjhiNWUyYy02YTFkLTRmN2UtOWMzYi0yZDRhOGUxZjZiNzAAA2FzawAOdGltZS1zZW5zaXRpdmUACAAAAaJ2/7gA",
+  "sealed": "31yz4917A_jF_VqRH4_563acwWEJSmPdUHh7kBcNy1F_ztp41un2Y5Ux0EpzFEoIVT6Xotf-ov32HbmfpfXjakYsCNGmxhdgdQATkc69pxmyz2P8ARKx214efVdvCf4m4eoT_1o8tXkCDkmudnAQweaoH5o3o_lg2t5oxIk3SK5_daVNIusCSv65d_0aDC_1JbpCNqrC-wkDz2L9eVrOeWuH7JOQOXFLCJJxNQHY1UVyvrUT4wSQnqWB0kx_VaCC2GBP6T6K17EPIDT0Swq5SvtwLLtUzapXBZujqDDfSAREm8q7zIpTQuLDemsb0UbUwoGSvhJYTV56kB9MkQelI-yGfo9T5_3Cw6HYZqr9SCBRzOvA85EpGgmaZ5TdCCKg10AEasyTsukmuJEh-SeVp3yxcd0DEqwACVFhmENJBqK88Y0EXbQQDp7vwyMGJwIWurDHU4I89Z1QWkX2DM1qzhG4Zi-upkgRC8I4FtsHl5KvKqKaoZ0kcexyOsLcna655gRtAjww3d3SU97WAjLuhQP4rv7jLvFlOGkt_CQArH6seYoA25vhQg0POtoeMjpLQH58cyC4Za4N3xXRuoZMuGwovcA_ott_Ky6t7lOI1XxRoaIuwYILz5ldJ9VrqeBhf1Yk8yBD1hiY2WyzafUmW1gobtERMmFe1qA2hIzhYOZqrk5hpobXiIKB2F3C0Z6UlQrwirsSmHNmrf-Bo7zTkrFuWHahoKxbJIVagV06gFdZFLZA2Iy9p1BBMKHre773jB3hRTwXj-hyaYiHSqJYaxSLQ8JGeRjy4v5cDd1aI6Q81zLnsl05KVcTboXmgMRu2rmcoDTxBzL73mnEVywN22ZaexBRyIqQvPmhhbgJnw7WO9MO3NGN2Dnf_Imdzd81Ub9z-00Gex_EhxTZYq0edu3_5lTR8oDjrhyfCWAkECsFef_Oca0zwxEdr2rRmpU-V8Twe_49oYjm6n_F-rznQ7BQkLUqJg21K65zeO1_BbQWJJ-BNDncHJpaCKxS3MhoXeTBj9HuuSh7yrRqkBGB-fAYt-AoGDTYM_peFk2zXpf3gefszqAZvskAHb203BIzccvsSMYECwqLR_uV7DEe4jToZr7t0qj05AqR0GomrFVp1T0FFp3cwL5gM16VKhTtAWwr__NnTT09ccbE-esy67sWoe3XzZnKVxIl1npWDKbETHCCZGk2jnWaB_qX4ncuJUyQjVDQk7dZvB5iRUPjRDijkI-yuL7IY-5NetX379V3l5A0G2OoloFpVkA2MHaBssZ4fIBNS_BC0HPpu7vEx0J3vQpr1X3SH9GGP4ubp51ic1pkSabBeh9eSk9nrUn0Araalucmaa9UfDSFFm8iXWL9PtBpcGTihTPTZTo6DriCBkCBC27C1a4fF2f5cADEPb33RaqUMOB_b0J35TwALy1PdbudyEa33N735k82Z6fPjk2JhySeAUyW8y8VP2LI8yMcy4fUSs0DlCcrvZ0QjgSlyQ2t6H1SkAr4LIZTwZZ-2jgPriIgSBhGTWb6MTk84u3Pf9TsrTRo6jE5hJwfB3EzEmh2MTtIOO3vXVYHegf1V-iXNjpUpk4J6NPRHAYinV_lZnKi3Ub5VJkK5OLZ3JuKANkIMA9ev2dvRhWLJFsm0vFCrANT783FtoZChqEsk4W07rUab_ctsWoJpVsbwR0xp6NV4PuP1Zw-eiesAn-ue6lCcJQ937fMIGioYV0C5O9H_Ty3uZgA_PfBcgmegVwO5QJNiJ2k4kYJ8iUOgC0"
+}
