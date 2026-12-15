@@ -2,14 +2,29 @@ name = "tron-push-relay"
 main = "src/index.ts"
 compatibility_date = "2026-07-24"
 
+[observability]
+enabled = false
+
 [[durable_objects.bindings]]
 name = "PUSH_REGISTRY"
 class_name = "PushRegistry"
+
+[[durable_objects.bindings]]
+name = "PROVIDER_TOKEN"
+class_name = "ProviderToken"
+
+[[analytics_engine_datasets]]
+binding = "RELAY_METRICS"
+dataset = "tron_push_relay"
 
 # Production is a fresh service.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PushRegistry"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ProviderToken"]
 
 # Isolated physical-device validation target. Named-environment bindings and
 # migrations are intentionally independent from the historical production
@@ -18,13 +33,28 @@ new_sqlite_classes = ["PushRegistry"]
 name = "tron-push-relay-sandbox"
 workers_dev = true
 
+[env.sandbox.observability]
+enabled = false
+
 [[env.sandbox.durable_objects.bindings]]
 name = "PUSH_REGISTRY"
 class_name = "PushRegistry"
 
+[[env.sandbox.durable_objects.bindings]]
+name = "PROVIDER_TOKEN"
+class_name = "ProviderToken"
+
+[[env.sandbox.analytics_engine_datasets]]
+binding = "RELAY_METRICS"
+dataset = "tron_push_relay_sandbox"
+
 [[env.sandbox.migrations]]
 tag = "v1"
 new_sqlite_classes = ["PushRegistry"]
+
+[[env.sandbox.migrations]]
+tag = "v2"
+new_sqlite_classes = ["ProviderToken"]
 
 # Secrets are configured manually and independently on each service:
 # - APNS_KEY_P8

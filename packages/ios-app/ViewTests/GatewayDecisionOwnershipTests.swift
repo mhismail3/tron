@@ -271,7 +271,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     }
 
     func testDisplayURLsAdmitTheGatewaysCanonicalHostsAndRefuseRawFormsItWouldBlock() {
-        for url in ["https://tron-mac.tail3b6e78.ts.net:8443/", "https://one.two.example.com/", "https://a.b.c.d/",
+        for url in ["https://tron-mac.example-tailnet.ts.net:8443/", "https://one.two.example.com/", "https://a.b.c.d/",
                     "https://8.8.8.8/", "https://1.2.0.3/", "https://[2606:4700::1111]/", "https://example.com./"] {
             XCTAssertTrue(DisplayRemoteURLPolicy.admits(url), url)
         }

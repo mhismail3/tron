@@ -149,22 +149,32 @@ quota counters are read together inside request admission, after asynchronous
 signature verification, so overlapping requests cannot use a retired token, spend
 the same final quota slot, or admit a grant revoked during authentication. Retries
 of an admitted request do not consume another quota unit.
-The cached APNs provider token is keyed by a cryptographic
-fingerprint of the team ID, key ID, and complete private-key contents. APNs
-`InvalidProviderToken` and `ExpiredProviderToken` responses clear that cache and
-remain retryable, so credential replacement and provider invalidation cannot
-reuse stale authority. Provider-token construction and APNs transport exceptions
+One `ProviderToken` Durable Object mints the APNs provider JWT and reissues it
+every 40 minutes, inside Apple's one-hour lifetime and above its 20-minute
+refresh floor; isolates fetch it and cache it until that expiry. The stored token
+is keyed by a cryptographic fingerprint of the team ID, key ID, and complete
+private-key contents, so a replaced key mints a new token on the next fetch. APNs
+`InvalidProviderToken` and `ExpiredProviderToken` responses clear both the
+isolate cache and the stored token and remain retryable, so credential
+replacement and provider invalidation cannot reuse stale authority. Provider-token construction and APNs transport exceptions
 use separate fixed retryable reasons without projecting credentials, provider
 responses, or exception text. The closed APNs request
 retains a 15-second abort bound and the platform-default redirect mode; forcing
 `redirect: "error"` makes deployed Workers reject APNs egress before a provider
-response. APNs invalid-token responses disable the installation and all of its
+response. APNs invalid-token responses (`BadDeviceToken`, `DeviceTokenNotForTopic`,
+`Unregistered`, `ExpiredToken`) disable the installation and all of its
 grants only while the rejected token remains current. If an enabled registration
 has replaced it, that explicit non-delivery instead records `retryable` with
 `apns_token_changed`; the Gateway keeps the grant and can retry the same request
 ID under its existing bounded schedule. Outcome persistence and conditional
 invalidation share one transaction. The Worker regressions exercise rotation at
 both admission and provider completion, including replay without double quota.
+
+Every dispatch that reaches a ledger outcome writes one Workers Analytics Engine
+point to `RELAY_METRICS` (dataset `tron_push_relay`, sandbox
+`tron_push_relay_sandbox`): blobs `status`, `reason` (empty when none), `route`,
+API version `v3`; double `1`. Points carry no IDs, tokens or hashes. Provider
+throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
 `accepted_by_apns` means only that APNs accepted the provider request. It is not
 proof of presentation or human receipt.
@@ -207,12 +217,18 @@ npx wrangler versions list --name tron-push-relay --json
 npx wrangler secret list --name tron-push-relay --format json
 ```
 
-Confirm the deployed migration tag, Durable Object binding,
+Confirm the deployed migration tag, Durable Object bindings,
 workers.dev/custom origin, and secret names. Production and sandbox are fresh
-services whose only SQLite class is `PushRegistry` at `v1`. The retired Worker,
+services whose SQLite classes are `PushRegistry` (`v1`) and `ProviderToken`
+(`v2`). In the dashboard (Workers → service → Settings → Observability) confirm
+Workers Logs and Traces are off on both services and that no retained logs
+exist; `wrangler.toml` sets `[observability] enabled = false` because Cloudflare
+enables logs for new Workers by default and invocation logs would record
+`DELETE /v3/grants/{grantId}` URLs. The retired Worker,
 its `RelayLedger` namespace, and `TRON_RELAY_SECRET` are not migration inputs and
 must not exist in the release account. Any other Durable Object class or
 migration state is a stop condition requiring deletion or Cloudflare review.
+Schema changes add new tables or classes, never alter existing ones.
 
 The named `sandbox` environment is a distinct service,
 `tron-push-relay-sandbox`, with its own SQLite Durable Object namespace and
@@ -237,6 +253,33 @@ After physical-device sandbox verification, an explicit production release
 review, and a rollback decision, a maintainer may manually run the production
 command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI.
 
+### Deploy runbook
+
+1. Run the inventory above and both dry-run builds.
+2. A release that adds a migration (such as `v2`) deploys with
+   `npx wrangler deploy --env sandbox`; Wrangler refuses
+   `versions upload` while a migration is pending. Otherwise upload with
+   `npx wrangler versions upload --env sandbox` and promote that version with
+   `npx wrangler versions deploy --env sandbox`.
+3. Prove delivery on a physical device against sandbox: register, receive an
+   alert, and check the outcome point in Analytics Engine.
+4. Repeat steps 2–3 for production with `--env=""`.
+5. Rollback is `npx wrangler rollback [version-id] --env <env>`. It restores
+   code only; Durable Object migrations and stored data stay. Roll back the relay
+   and the Tron release together, as one coordinated manual action.
+
+### APNs key rotation
+
+Apple allows two team-scoped keys per environment (Sandbox, Production).
+
+1. Create the second team-scoped APNs key for the environment.
+2. `npx wrangler secret put APNS_KEY_P8 --env sandbox` and
+   `npx wrangler secret put APNS_KEY_ID --env sandbox`. The new fingerprint
+   invalidates the stored and cached provider tokens.
+3. Prove delivery on a physical device against sandbox.
+4. Repeat steps 1–3 for production with `--env=""`.
+5. Revoke the old key in the Apple Developer portal last.
+
 There is intentionally no deployment script, CI deployment, install-time deployment, shared Mac
 relay secret, or user-configurable relay origin. The signed Mac/iOS release must
 be built with the manually verified public Worker origin.
@@ -245,8 +288,8 @@ be built with the manually verified public Worker origin.
 
 Do not add logging of request bodies, messages, APNs tokens, installation IDs,
 grant IDs/secrets, signatures, attestation objects, Apple receipts, certificate
-fields, or APNs response bodies. Metrics may use bounded correlation hashes and
-outcome classes. Cloudflare and Apple necessarily observe routing and alert
+fields, or APNs response bodies. Metrics carry outcome classes only, never IDs
+or hashes. Cloudflare and Apple necessarily observe routing and alert
 content.
 
 Recommended infrastructure controls outside this source package are a

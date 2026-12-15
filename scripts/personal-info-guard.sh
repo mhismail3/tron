@@ -15,6 +15,7 @@ PATTERNS=(
     "(^|[^[:alnum:]_])${DEV_USER}([^[:alnum:]_]|$)|plain developer username; use generic product/source wording"
     'mhismail3|personal GitHub handle; use a generic placeholder or configured repository URL'
     'mhismail\.com|personal domain; use configured feedback recipient'
+    'tail3b6e78|personal tailnet name; use a placeholder host'
     '"mh"[[:space:]]*\+[[:space:]]*"is"[[:space:]]*\+[[:space:]]*"mail"|split personal handle construction'
     '"mh"[[:space:]]*,[[:space:]]*"is"[[:space:]]*,[[:space:]]*"mail"|split personal handle regression needle outside allowlisted tests'
     '"tron@"[[:space:]]*\+[[:space:]]*"mh"|split personal feedback email construction'

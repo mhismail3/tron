@@ -1,12 +1,12 @@
 import type { ApnsEnvironment, Env, NotificationRequest, RelayResult } from "./contracts";
-import { base64Url, ownedBuffer, pemBytes, readBoundedStream, sha256, stableProviderId, utf8 } from "./crypto";
+import { readBoundedStream, stableProviderId, utf8 } from "./crypto";
+import { PROVIDER_TOKEN_NAME, type IssuedProviderToken } from "./provider-token";
 
 const MAX_APNS_PAYLOAD_BYTES = 4096;
 const MAX_APNS_RESPONSE_BYTES = 2048;
-const JWT_CACHE_SECONDS = 50 * 60;
 const TRON_NOTIFICATION_SOUND = "tron-notification.caf";
 
-let cachedProviderToken: { fingerprint: string; token: string; expiresAt: number } | undefined;
+let cachedProviderToken: IssuedProviderToken | undefined;
 
 export async function sendToApns(
   env: Env,
@@ -54,13 +54,14 @@ export async function sendToApns(
   const reason = await sanitizedApnsReason(response);
   if (response.status === 403 && (reason === "InvalidProviderToken" || reason === "ExpiredProviderToken")) {
     cachedProviderToken = undefined;
+    try { await env.PROVIDER_TOKEN.getByName(PROVIDER_TOKEN_NAME).invalidate(token); } catch {}
     return { status: "retryable", reason, retryAfterSeconds: 1 };
   }
   if (response.status === 429 || response.status >= 500) {
     const retryAfterSeconds = parseRetryAfter(response.headers.get("retry-after"));
     return { status: "retryable", reason, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
   }
-  if (reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic" || reason === "Unregistered") {
+  if (reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic" || reason === "Unregistered" || reason === "ExpiredToken") {
     return { status: "invalid_token", reason };
   }
   return { status: "permanent_failure", reason };
@@ -83,31 +84,9 @@ function buildApnsPayload(request: NotificationRequest): string {
 }
 
 async function providerToken(env: Env): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const fingerprint = base64Url(await sha256(utf8(JSON.stringify([
-    env.APNS_TEAM_ID,
-    env.APNS_KEY_ID,
-    env.APNS_KEY_P8,
-  ]))));
-  if (cachedProviderToken?.fingerprint === fingerprint && cachedProviderToken.expiresAt > now) return cachedProviderToken.token;
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    pemBytes(env.APNS_KEY_P8).buffer as ArrayBuffer,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
-  );
-  const header = base64Url(JSON.stringify({ alg: "ES256", kid: env.APNS_KEY_ID }));
-  const claims = base64Url(JSON.stringify({ iss: env.APNS_TEAM_ID, iat: now }));
-  const signingInput = `${header}.${claims}`;
-  const signature = new Uint8Array(await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key,
-    ownedBuffer(utf8(signingInput)),
-  ));
-  const token = `${signingInput}.${base64Url(signature)}`;
-  cachedProviderToken = { fingerprint, token, expiresAt: now + JWT_CACHE_SECONDS };
-  return token;
+  if (cachedProviderToken && cachedProviderToken.expiresAt > Date.now()) return cachedProviderToken.token;
+  cachedProviderToken = await env.PROVIDER_TOKEN.getByName(PROVIDER_TOKEN_NAME).current();
+  return cachedProviderToken.token;
 }
 
 async function sanitizedApnsReason(response: Response): Promise<string> {
