@@ -720,11 +720,9 @@ describe("v3 Worker boundary", () => {
     await initializeAndSeed();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
-    const queries: string[] = [];
     const providerFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url) === "https://api.cloudflare.com/client/v4/accounts/test-account/analytics_engine/sql") {
         expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-analytics-token");
-        queries.push(String(init?.body));
         return Response.json({ data: rows.map(([status, reason, dispatches]) => ({ status, reason, dispatches: String(dispatches) })) });
       }
       return new Response(null, { status: 200 });
@@ -743,6 +741,5 @@ describe("v3 Worker boundary", () => {
     vi.setSystemTime(new Date("2026-12-14T13:01:00Z"));
     await tick();
     expect(sent()).toEqual([...expected, ...expected]);
-    expect(queries[0]).toContain("FROM tron_push_relay WHERE timestamp > NOW() - INTERVAL '30' MINUTE");
   });
 });

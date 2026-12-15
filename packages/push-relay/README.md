@@ -180,7 +180,8 @@ throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
 A Cron Trigger (`*/10 * * * *`, both services) runs `scheduled()`. It queries the
 service's own dataset (`METRICS_DATASET`) through the Analytics Engine SQL API for
-the last 30 minutes of outcome points, weighted by `_sample_interval`. With at
+the last 30 minutes of outcome points, weighted by `_sample_interval`. Replays
+of a recorded outcome write a point too, so retried requests count each time. With at
 least 20 dispatches, each condition that holds sends one fixed alert, "Tron Push
 relay: delivery degraded (<condition>)", to the operator installation:
 
@@ -194,7 +195,8 @@ The cron calls the registry's internal `POST /internal/operator-alert` path,
 which the public `fetch` handler never forwards. The registry looks up the
 enabled installation named by `OPERATOR_INSTALLATION_ID`, admits at most one
 alert per condition per hour (a `service_limits` row
-`operator-alert:<condition>`), and sends through the relay's APNs sender on that
+`operator-alert:<condition>`, written only after APNs accepts the alert, so a
+failed send retries on the next run and fails that cron invocation), and sends through the relay's APNs sender on that
 installation's route. Operator alerts write no outcome point. The cron does
 nothing until `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN` and
 `OPERATOR_INSTALLATION_ID` are all set; a failed query fails that invocation,

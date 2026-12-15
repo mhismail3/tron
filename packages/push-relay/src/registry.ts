@@ -341,28 +341,26 @@ export class PushRegistry {
     if (!installation) return json({ error: "operator_not_registered" }, 404);
     const now = epochSeconds();
     const key = `operator-alert:${condition}`;
-    const admitted = await this.state.storage.transaction(async () => {
-      const last = this.state.storage.sql.exec<{ window_start: number }>(
-        "SELECT window_start FROM service_limits WHERE key = ?", key,
-      ).toArray()[0];
-      if (last && now - Number(last.window_start) < OPERATOR_ALERT_INTERVAL_SECONDS) return false;
-      this.state.storage.sql.exec(
-        `INSERT INTO service_limits (key, window_start, count) VALUES (?, ?, 1)
-         ON CONFLICT(key) DO UPDATE SET window_start = excluded.window_start`,
-        key, now,
-      );
-      return true;
-    });
-    if (!admitted) return json({ status: "suppressed" });
+    const last = this.state.storage.sql.exec<{ window_start: number }>(
+      "SELECT window_start FROM service_limits WHERE key = ?", key,
+    ).toArray()[0];
+    if (last && now - Number(last.window_start) < OPERATOR_ALERT_INTERVAL_SECONDS) return json({ status: "suppressed" });
     const route = ROUTES[installation.route];
-    return json(await sendToApns(this.env, {
+    const result = await sendToApns(this.env, {
       version: 1,
       kind: "agent_alert",
       notificationKind: "explicit",
       requestId: randomOpaqueId(),
       message: `Tron Push relay: delivery degraded (${condition})`,
       expiresAt: new Date((now + OPERATOR_ALERT_INTERVAL_SECONDS) * 1000).toISOString(),
-    }, { deviceToken: installation.apns_token, topic: route.topic, environment: route.apnsEnvironment }));
+    }, { deviceToken: installation.apns_token, topic: route.topic, environment: route.apnsEnvironment });
+    if (result.status !== "accepted_by_apns") return json(result, 502);
+    this.state.storage.sql.exec(
+      `INSERT INTO service_limits (key, window_start, count) VALUES (?, ?, 1)
+       ON CONFLICT(key) DO UPDATE SET window_start = excluded.window_start`,
+      key, now,
+    );
+    return json(result);
   }
 
   private recorded(route: PushRoute, result: RelayResult): RelayResult {

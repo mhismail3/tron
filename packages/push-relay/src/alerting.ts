@@ -15,9 +15,12 @@ interface OutcomeCount {
 export async function alertOnDegradedDelivery(_controller: ScheduledController, env: Env): Promise<void> {
   if (!env.ANALYTICS_ACCOUNT_ID || !env.ANALYTICS_READ_TOKEN || !env.OPERATOR_INSTALLATION_ID) return;
   const registry = env.PUSH_REGISTRY.get(env.PUSH_REGISTRY.idFromName(REGISTRY_NAME));
+  const failed: string[] = [];
   for (const condition of degradedConditions(await recentOutcomes(env))) {
-    await registry.fetch(`https://push.internal${OPERATOR_ALERT_PATH}`, { method: "POST", body: condition });
+    const response = await registry.fetch(`https://push.internal${OPERATOR_ALERT_PATH}`, { method: "POST", body: condition });
+    if (!response.ok) failed.push(`${condition}_${response.status}`);
   }
+  if (failed.length > 0) throw new Error(`operator_alert_failed ${failed.join(" ")}`);
 }
 
 async function recentOutcomes(env: Env): Promise<OutcomeCount[]> {
