@@ -87,6 +87,9 @@ struct DecisionCardFace: View {
     let onSelect: (DecisionOption) -> Void
     let onSubmit: () -> Void
     let onOpenCard: () -> Void
+    @FocusState private var noteFocused: Bool
+    private static let indicatorWidth: CGFloat = 22
+    private static let indicatorSpacing: CGFloat = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -118,14 +121,18 @@ struct DecisionCardFace: View {
                     ForEach(decision.options, id: \.id) { option in optionRow(option) }
                 }
                 if decision.state == .open {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Self.indicatorSpacing) {
                         Image(systemName: "pencil").foregroundStyle(Color.tronTextMuted)
+                            .frame(width: Self.indicatorWidth)
                         TextField("Add a note", text: $note, axis: .vertical)
                             .font(TronTypography.sans(size: TronTypography.sizeBody))
+                            .focused($noteFocused)
                             .accessibilityIdentifier("decision-note-\(decision.id)")
                     }
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronInnerFill))
+                    .contentShape(Rectangle())
+                    .onTapGesture { noteFocused = true }
                     if selection != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submit }
                 }
             }
@@ -201,12 +208,13 @@ struct DecisionCardFace: View {
         let recommended = option.id == decision.recommended
         let emphasis = DecisionPresentation.emphasis(option.id, in: decision, selection: selection, swipe: swipe)
         let enabled = decision.state == .open && !submitting
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: Self.indicatorSpacing) {
             ZStack {
                 Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronAccent).opacity(emphasis)
             }
             .font(TronTypography.sans(size: 20))
+            .frame(width: Self.indicatorWidth)
             VStack(alignment: .leading, spacing: 3) {
                 Text(option.label)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))

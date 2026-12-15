@@ -852,7 +852,7 @@ describe("context seed migration", () => {
     const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
     const migrated = await migrateContextSeed(home);
     expect(migrated).toMatchObject({ files: 0 });
-    for (const file of ["core.md", "workspace.md", "workspace-unavailable.md", "home/rules.md", "home/task.md", "APPROVALS.md", "skills/display-and-computer/SKILL.md"] as const) {
+    for (const file of ["core.md", "workspace.md", "workspace-unavailable.md", "home/rules.md", "home/task.md", "APPROVALS.md", "skills/display-and-computer/SKILL.md", "skills/first-run/SKILL.md"] as const) {
       expect(await readFile(join(home, "context", file), "utf8")).toBe(contextSeed[file]);
     }
     expect(await readFile(join(home, "agent/AGENTS.md"), "utf8")).toBe(contextGuidance["AGENTS.md"]);
@@ -860,7 +860,7 @@ describe("context seed migration", () => {
     for (const name of ["AGENTS.md", "skills", "prompts"]) expect(await readlink(join(home, "agent", name))).toBe(`../context/${name}`);
     expect(git("log", "--format=%s")).toBe("seed");
     expect(git("status", "--porcelain")).toBe("");
-    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", "APPROVALS.md", "core.md", "home/rules.md", "home/task.md", "skills/display-and-computer/SKILL.md", "workspace-unavailable.md", "workspace.md"]);
+    expect(git("ls-files").split("\n")).toEqual([".gitignore", "AGENTS.md", "APPROVALS.md", "core.md", "home/rules.md", "home/task.md", "skills/display-and-computer/SKILL.md", "skills/first-run/SKILL.md", "workspace-unavailable.md", "workspace.md"]);
     expect(await migrateContextSeed(home)).toBeUndefined();
     expect(await migrateContextCore(home)).toBeUndefined();
     expect(await migrateContextGuidance(home)).toBeUndefined();

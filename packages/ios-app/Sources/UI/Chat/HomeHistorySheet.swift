@@ -262,6 +262,7 @@ struct HomeHistoryBrowser: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home-history-text-\(event.id)")
             }
+            .tronSheetEndsWithText()
             .tronSheetContentInsets(top: 4)
         }
         .tronScrollEdgeChrome()
