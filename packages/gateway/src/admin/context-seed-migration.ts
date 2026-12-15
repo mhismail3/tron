@@ -72,7 +72,7 @@ export async function migrateContextSeed(tronHome: string): Promise<{ backup: st
     if (fresh) {
       await durableAtomicWriteText(join(staged, ".gitignore"), "node_modules/\n__pycache__/\n");
       await durableAtomicWriteText(join(staged, "AGENTS.md"), guidance["AGENTS.md"]);
-      for (const file of ["APPROVALS.md", "skills/display-and-computer/SKILL.md"] as const) await durableAtomicWriteText(join(staged, file), seed[file]);
+      for (const [file, text] of Object.entries(seed)) if (file === "APPROVALS.md" || file.startsWith("skills/")) await durableAtomicWriteText(join(staged, file), text);
       await mkdir(join(staged, "prompts"), { mode: 0o700 });
     }
     await git(staged, ["init", "-q"]);
