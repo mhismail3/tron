@@ -14,6 +14,7 @@ struct ToolViewBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .tronSheetEndsWithText(view.body.last?.isSelectableText ?? false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tool-view")
     }
@@ -36,6 +37,15 @@ struct ToolViewBody: View {
                 }
             }
             .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+extension ToolViewBlock {
+    var isSelectableText: Bool {
+        switch self {
+        case .markdown, .code, .diff, .terminal, .json: true
+        case .keyValue, .table, .list, .image, .link, .display, .messages: false
         }
     }
 }
@@ -383,7 +393,8 @@ struct ToolTechnicalDetails: View {
     var body: some View {
         TronTechnicalDetailsSheet(accent: accent) {
             TronTechnicalMetadataSection(title: metadataTitle, items: metadata, accent: accent)
-            ForEach(sections.filter { !$0.text.isEmpty }) { section in
+            let shown = sections.filter { !$0.text.isEmpty }
+            ForEach(shown) { section in
                 let preview = ToolTextPreview.make(section.text)
                 VStack(alignment: .leading, spacing: 8) {
                     TronSectionHeader(action: preview.isBounded ? TronSectionHeaderAction(
@@ -395,6 +406,7 @@ struct ToolTechnicalDetails: View {
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                     ToolViewFlatText(text: section.text)
                 }
+                .tronSheetEndsWithText(section.id == shown.last?.id)
                 .containerValue(\.tronSettingsSection, false)
             }
         }
