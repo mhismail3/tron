@@ -193,6 +193,15 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
         self.preparation = preparation
     }
 
+    fileprivate init(type: String, topic: String, sessionId: String?, admittedPayload payload: JSONValue) {
+        self.type = type
+        self.topic = topic
+        self.sessionId = sessionId
+        self.payload = payload
+        admittedBytes = 0
+        preparation = Self.prepare(topic: topic, adapter: AdmittedPayloadAdapter(payload: payload))
+    }
+
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         type = try container.decode(String.self, forKey: .type)
@@ -269,18 +278,35 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
     private protocol PayloadAdapter {
         func decode<T: Decodable>(_ type: T.Type) throws -> T
         func decodeWire<T>(_ decode: (WireJSON, String) throws -> T) throws -> T
+        func envelope() -> SessionEventEnvelope?
     }
 
     private struct DecoderPayloadAdapter: PayloadAdapter {
         let decoder: Decoder
         func decode<T: Decodable>(_ type: T.Type) throws -> T { try T(from: decoder) }
         func decodeWire<T>(_ decode: (WireJSON, String) throws -> T) throws -> T { try JSONValue(from: decoder).decodeWire(decode) }
+        func envelope() -> SessionEventEnvelope? { try? decode(SessionEventEnvelope.self) }
     }
 
     private struct JSONValuePayloadAdapter: PayloadAdapter {
         let payload: JSONValue
         func decode<T: Decodable>(_ type: T.Type) throws -> T { try payload.decode(type) }
         func decodeWire<T>(_ decode: (WireJSON, String) throws -> T) throws -> T { try payload.decodeWire(decode) }
+        func envelope() -> SessionEventEnvelope? { try? decode(SessionEventEnvelope.self) }
+    }
+
+    private struct AdmittedPayloadAdapter: PayloadAdapter {
+        let payload: JSONValue
+        func decode<T: Decodable>(_ type: T.Type) throws -> T { try payload.decode(type) }
+        func decodeWire<T>(_ decode: (WireJSON, String) throws -> T) throws -> T { try payload.decodeWire(decode) }
+        func envelope() -> SessionEventEnvelope? {
+            guard case .object(let members) = payload,
+                  case .string(let runtimeGeneration)? = members["runtimeGeneration"],
+                  let eventSequence = members["eventSequence"]?.intValue,
+                  let revision = members["revision"]?.intValue,
+                  let data = members["data"] else { return nil }
+            return SessionEventEnvelope(runtimeGeneration: runtimeGeneration, eventSequence: eventSequence, revision: revision, data: data)
+        }
     }
 
     private static func admitsSnapshot(_ snapshot: SessionSnapshot) -> Bool {
@@ -310,7 +336,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                   admitsSnapshot(payload.snapshot) else { return .none }
             return .sessionRebaseline(PreparedSessionRebaseline(snapshot: payload.snapshot, subscriptionToken: payload.subscriptionToken))
         case let topic where topic.hasPrefix("session.") && topic != "session.listChanged":
-            guard let envelope = try? adapter.decode(SessionEventEnvelope.self) else { return .none }
+            guard let envelope = adapter.envelope() else { return .none }
             let preparedData: PreparedSessionEventData
             switch topic {
             case "session.configuration":
@@ -382,6 +408,36 @@ package enum GatewayInboundFrame: Decodable, Sendable, Equatable {
         default: self = .unsupported
         }
     }
+
+    init?(admitted data: Data) {
+        guard case .object(let frame)? = JSONValue.admitted(data, limits: .gateway),
+              case .string(let type)? = frame["type"] else { return nil }
+        switch type {
+        case "event":
+            guard case .string(let topic)? = frame["topic"], let payload = frame["payload"],
+                  let sessionId = Self.optional(frame["sessionId"], \.stringValue) else { return nil }
+            self = .event(GatewayEvent(type: type, topic: topic, sessionId: sessionId, admittedPayload: payload))
+        case "response":
+            guard case .string(let id)? = frame["id"], case .bool(let ok)? = frame["ok"],
+                  let result = Self.optional(frame["result"], { $0 }),
+                  let error = Self.optional(frame["error"], Self.failure) else { return nil }
+            self = .response(GatewayResponse(type: type, id: id, ok: ok, result: result, error: error))
+        default: self = .unsupported
+        }
+    }
+
+    private static func failure(_ value: JSONValue) -> GatewayFailure? {
+        guard case .object(let members) = value,
+              case .string(let code)? = members["code"], case .string(let message)? = members["message"],
+              case .bool(let retryable)? = members["retryable"],
+              let details = optional(members["details"], { $0 }) else { return nil }
+        return GatewayFailure(code: code, message: message, retryable: retryable, details: details)
+    }
+
+    private static func optional<T>(_ value: JSONValue?, _ transform: (JSONValue) -> T?) -> T?? {
+        guard let value, value != .null else { return .some(nil) }
+        return transform(value).map { .some($0) }
+    }
 }
 
 package enum GatewayFramePolicy {
@@ -413,7 +469,7 @@ package struct GatewayFrameDecoder: Sendable {
 
     package static let gateway = GatewayFrameDecoder { data in
         try GatewayFramePolicy.validateInboundBytes(data)
-        return try JSONDecoder.gateway.decode(GatewayInboundFrame.self, from: data)
+        return try GatewayInboundFrame(admitted: data) ?? JSONDecoder.gateway.decode(GatewayInboundFrame.self, from: data)
     }
 }
 

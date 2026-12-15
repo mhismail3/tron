@@ -327,6 +327,192 @@ package enum JSONValue: Codable, Hashable, Sendable {
 }
 
 extension JSONValue {
+    static func admitted(_ data: Data, limits: JSONValueDecodingLimits) -> JSONValue? {
+        data.withUnsafeBytes { bytes in
+            var scanner = StrictJSONScanner(bytes: bytes, limits: limits)
+            guard let value = scanner.value(depth: 0) else { return nil }
+            scanner.skipSpace()
+            return scanner.index == bytes.count ? value : nil
+        }
+    }
+}
+
+private struct StrictJSONScanner {
+    let bytes: UnsafeRawBufferPointer
+    let limits: JSONValueDecodingLimits
+    var index = 0
+    private var nodes = 0
+    private var stringBytes = 0
+
+    init(bytes: UnsafeRawBufferPointer, limits: JSONValueDecodingLimits) {
+        self.bytes = bytes
+        self.limits = limits
+    }
+
+    mutating func skipSpace() {
+        while index < bytes.count {
+            switch bytes[index] {
+            case 0x20, 0x09, 0x0A, 0x0D: index += 1
+            default: return
+            }
+        }
+    }
+
+    mutating func value(depth: Int) -> JSONValue? {
+        nodes += 1
+        guard depth <= limits.maximumDepth, nodes <= limits.maximumNodes else { return nil }
+        skipSpace()
+        guard index < bytes.count else { return nil }
+        switch bytes[index] {
+        case UInt8(ascii: "{"): return object(depth: depth)
+        case UInt8(ascii: "["): return array(depth: depth)
+        case UInt8(ascii: "\""): return string().map(JSONValue.string)
+        case UInt8(ascii: "t"): return literal("true", .bool(true))
+        case UInt8(ascii: "f"): return literal("false", .bool(false))
+        case UInt8(ascii: "n"): return literal("null", .null)
+        default: return number().map(JSONValue.number)
+        }
+    }
+
+    private mutating func object(depth: Int) -> JSONValue? {
+        index += 1
+        var members: [String: JSONValue] = [:]
+        skipSpace()
+        if consume("}") { return .object(members) }
+        repeat {
+            skipSpace()
+            guard index < bytes.count, bytes[index] == UInt8(ascii: "\""), let key = string() else { return nil }
+            skipSpace()
+            guard consume(":"), let member = value(depth: depth + 1),
+                  members.updateValue(member, forKey: key) == nil,
+                  members.count <= limits.maximumCollectionMembers else { return nil }
+            skipSpace()
+        } while consume(",")
+        return consume("}") ? .object(members) : nil
+    }
+
+    private mutating func array(depth: Int) -> JSONValue? {
+        index += 1
+        var elements: [JSONValue] = []
+        skipSpace()
+        if consume("]") { return .array(elements) }
+        repeat {
+            guard let element = value(depth: depth + 1),
+                  elements.count < limits.maximumCollectionMembers else { return nil }
+            elements.append(element)
+            skipSpace()
+        } while consume(",")
+        return consume("]") ? .array(elements) : nil
+    }
+
+    private mutating func string() -> String? {
+        index += 1
+        let start = index
+        var unescaped: [UInt8]?
+        while index < bytes.count {
+            let byte = bytes[index]
+            switch byte {
+            case UInt8(ascii: "\""):
+                let value = unescaped.map { String(validating: $0, as: UTF8.self) }
+                    ?? String(validating: UnsafeRawBufferPointer(rebasing: bytes[start..<index]), as: UTF8.self)
+                index += 1
+                guard let value else { return nil }
+                let count = value.utf8.count
+                stringBytes += count
+                return count <= limits.maximumStringBytes && stringBytes <= limits.maximumTotalStringBytes ? value : nil
+            case UInt8(ascii: "\\"):
+                if unescaped == nil { unescaped = Array(bytes[start..<index]) }
+                index += 1
+                guard let scalar = escape() else { return nil }
+                UTF8.encode(scalar) { unescaped?.append($0) }
+            case 0..<0x20:
+                return nil
+            default:
+                unescaped?.append(byte)
+                index += 1
+            }
+        }
+        return nil
+    }
+
+    private mutating func escape() -> Unicode.Scalar? {
+        guard index < bytes.count else { return nil }
+        let byte = bytes[index]
+        index += 1
+        switch byte {
+        case UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "/"): return Unicode.Scalar(byte)
+        case UInt8(ascii: "b"): return "\u{08}"
+        case UInt8(ascii: "f"): return "\u{0C}"
+        case UInt8(ascii: "n"): return "\n"
+        case UInt8(ascii: "r"): return "\r"
+        case UInt8(ascii: "t"): return "\t"
+        case UInt8(ascii: "u"):
+            guard let unit = hex4() else { return nil }
+            guard (0xD800...0xDBFF).contains(unit) else { return Unicode.Scalar(unit) }
+            guard consume("\\"), consume("u"), let low = hex4(), (0xDC00...0xDFFF).contains(low) else { return nil }
+            return Unicode.Scalar(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00))
+        default: return nil
+        }
+    }
+
+    private mutating func hex4() -> UInt32? {
+        guard bytes.count - index >= 4 else { return nil }
+        var value: UInt32 = 0
+        for byte in bytes[index..<index + 4] {
+            guard let digit = Character(Unicode.Scalar(byte)).hexDigitValue else { return nil }
+            value = value << 4 | UInt32(digit)
+        }
+        index += 4
+        return value
+    }
+
+    private mutating func number() -> Double? {
+        let start = index
+        var significant = false
+        _ = consume("-")
+        let integer = index
+        digits(&significant)
+        guard index > integer, bytes[integer] != UInt8(ascii: "0") || index == integer + 1 else { return nil }
+        if consume(".") {
+            let fraction = index
+            digits(&significant)
+            guard index > fraction else { return nil }
+        }
+        let exponent = consume("e") || consume("E")
+        if exponent {
+            _ = consume("+") || consume("-")
+            let exponentDigits = index
+            var ignored = false
+            digits(&ignored)
+            guard index > exponentDigits else { return nil }
+        }
+        guard let value = Double(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<index]), as: UTF8.self)),
+              abs(value) < 4_503_599_627_370_496, value != 0 || !(significant || exponent) else { return nil }
+        return value
+    }
+
+    private mutating func digits(_ significant: inout Bool) {
+        while index < bytes.count, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(bytes[index]) {
+            significant = significant || bytes[index] != UInt8(ascii: "0")
+            index += 1
+        }
+    }
+
+    private mutating func literal(_ text: String, _ value: JSONValue) -> JSONValue? {
+        let end = index + text.utf8.count
+        guard end <= bytes.count, bytes[index..<end].elementsEqual(text.utf8) else { return nil }
+        index = end
+        return value
+    }
+
+    private mutating func consume(_ scalar: Unicode.Scalar) -> Bool {
+        guard index < bytes.count, bytes[index] == UInt8(ascii: scalar) else { return false }
+        index += 1
+        return true
+    }
+}
+
+extension JSONValue {
     package init(_ value: JsonValue) {
         switch value {
         case .null_: self = .null

@@ -40,7 +40,10 @@ its replacement. Application RPCs are definitely unsent until hello admission an
   64, 32,768 nodes, 8,192 members, 1 MiB per string and 4 MiB aggregate. The ordered event hub
   admits the Gateway's 1,024-event quarantine under a 2 MiB byte ceiling; overflow retires the epoch
   and rebaselines rather than dropping sequence.
-- **Decoding.** One discriminated `JSONDecoder` entry point per frame; typed views decode from the
+- **Decoding.** One entry point per frame (`GatewayFrameDecoder`): a strict single-pass scanner builds
+  the frame's `JSONValue` once and prepares typed views from it; any input it does not admit exactly
+  (duplicate keys, integers beyond 2^52, underflow, malformed JSON, a ceiling reached) falls back to the
+  discriminated `JSONDecoder`, which owns every refusal and limit violation. Typed views otherwise decode from the
   original container without reserialization, and large DTOs are prepared on the client actor so
   the MainActor installs `Sendable` values. Coders are fresh per operation. Typed decode failures
   become bounded `invalid_response` errors naming only method, category and coding path. Unknown
