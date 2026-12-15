@@ -243,6 +243,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   also takes the bottom safe area inside its own bottom edge: the selection handle clears the home-indicator
   gesture zone while the surface still ends one inset above the sheet and keeps its concentric corners. A
   scrolling sheet never fits, so every surface, the last included, keeps its own radius.
+  Sheets that end in bare text with no surface around it (readers, history and task text, the inbound
+  markdown fallback, annotations) keep `tronSheetEndsWithText`, which pads below the content instead.
   Row containers, cards and fields take no clearance: their row padding already clears it.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.

@@ -9,12 +9,12 @@ struct ToolViewBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            ForEach(Array(view.body.enumerated()), id: \.offset) { _, block in
+            ForEach(Array(view.body.enumerated()), id: \.offset) { index, block in
                 ToolViewBlockView(block: block, accent: accent)
+                    .tronSheetLastSurfaceHoldsText(index == view.body.count - 1 && block.isSelectableText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronSheetLastSurfaceHoldsText(view.body.last?.isSelectableText ?? false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tool-view")
     }
