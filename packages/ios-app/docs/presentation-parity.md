@@ -38,10 +38,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
   of glass cards invalidates SwiftUI's layout graph and can end a nested presenter's lifetime.
-- **Code insets.** `ToolDetailCodeBlock` uses a flat, lightly tinted inset, never Liquid Glass.
-  Tool argument/error sheets share it, so an entry card owns the only glass
-  container around its monospace content.
-  Inside a settings group, monospace content is a `TronSettingsCodeRow` (provider-error messages,
+- **Code insets.** Inside a settings group, monospace content is a `TronSettingsCodeRow` (provider-error messages,
   review exact values), so the group stays the only container.
 - **Long content.** Containers above `TronLongContentPolicy.flatSurfaceCharacterThreshold` use
   `tronScrollSurface`; shorter ones keep glass with identical padding and typography. Prompt text
@@ -239,9 +236,16 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   that inset; the floating card's own 8 pt margin plus the inset clears the home indicator. Because that
   concentric corner is wider than the card's own radius, tables apply
   `TronSheetLastSurfaceClearance`: on the iPhone stage, in a fitted sheet, a `TronMetadataTable`, tool-view
-  table, terminal, flat text block or annotation-sheet section whose bottom is the content's bottom adds
+  table, terminal, diff, flat text block, markdown card or annotation-sheet section whose bottom is the content's bottom adds
   `TronSheetStage.lastSurfaceClearance`, `(stage radius − inset − card radius)·(1 − 1/√2)`, below its last row, so dense table text clears the
-  corner. Row containers, cards and fields take no clearance: their row padding already clears it.
+  corner (a markdown card passes no radius: its padding already clears it). A tool view or technical
+  details whose last block is selectable text sets `tronSheetLastSurfaceHoldsText`, so that last surface
+  also takes the bottom safe area inside its own bottom edge: the selection handle clears the home-indicator
+  gesture zone while the surface still ends one inset above the sheet and keeps its concentric corners. A
+  scrolling sheet never fits, so every surface, the last included, keeps its own radius.
+  Sheets that end in bare text with no surface around it (readers, history and task text, the inbound
+  markdown fallback, annotations) keep `tronSheetEndsWithText`, which pads below the content instead.
+  Row containers, cards and fields take no clearance: their row padding already clears it.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and

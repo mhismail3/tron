@@ -9,12 +9,12 @@ struct ToolViewBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            ForEach(Array(view.body.enumerated()), id: \.offset) { _, block in
+            ForEach(Array(view.body.enumerated()), id: \.offset) { index, block in
                 ToolViewBlockView(block: block, accent: accent)
+                    .tronSheetLastSurfaceHoldsText(index == view.body.count - 1 && block.isSelectableText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronSheetEndsWithText(view.body.last?.isSelectableText ?? false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tool-view")
     }
@@ -66,6 +66,7 @@ struct ToolViewBlockView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
+                    .modifier(TronSheetLastSurfaceClearance())
             }
         case let .code(title, text):
             section(title) { ToolViewFlatText(text: text) }
@@ -282,6 +283,7 @@ struct ToolViewMessageRow: View {
     let highlight: String?
     let accent: Color
     let dimmed: Bool
+    @Environment(\.tronSheetFitsContent) private var fits
 
     private var date: Date? { item.at.flatMap(GatewayTimestamp.parse) }
     private var role: (text: String, tone: Color) {
@@ -327,7 +329,7 @@ struct ToolViewMessageRow: View {
         .tronGlassSurface()
         .overlay {
             if item.focus == true {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
+                TronSurfaceShape.resolve(cornerRadius: 12, inFittedSheet: fits).stroke(accent.opacity(0.5), lineWidth: 1)
             }
         }
         .opacity(dimmed ? 0.78 : 1)
@@ -406,7 +408,7 @@ struct ToolTechnicalDetails: View {
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                     ToolViewFlatText(text: section.text)
                 }
-                .tronSheetEndsWithText(section.id == shown.last?.id)
+                .tronSheetLastSurfaceHoldsText(section.id == shown.last?.id)
                 .containerValue(\.tronSettingsSection, false)
             }
         }
