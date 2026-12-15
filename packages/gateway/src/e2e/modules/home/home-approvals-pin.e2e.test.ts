@@ -1,4 +1,4 @@
-import { readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
@@ -157,4 +157,35 @@ it("keeps each context commit across restarts until that session explicitly re-p
   expect(adopted).not.toContain("Uncommitted rules.");
   expect(await loaded(restarted, peer)).toContain("Original rules.");
   expect(await loaded(await f.restart(), early)).toContain("Revised rules.");
+});
+
+it("adds context/tools/<tool>.md to the rules only for an active tool, at the session's pinned commit", async () => {
+  const f = await fixture();
+  const context = join(f.tronHome, "context");
+  const commit = async (message: string) => {
+    await runGit(context, ["add", "tools"]);
+    await runGit(context, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message]);
+  };
+  const loaded = async (sessionId: string) => {
+    const slot = await f.registry.acquire(sessionId);
+    f.faux.setResponses([fauxAssistantMessage("ok")]);
+    await slot.prompt("hi");
+    await waitFor(() => !slot.isBusy || undefined, "chat settled");
+    return String((await slot.context() as { systemPrompt: string }).systemPrompt);
+  };
+  await mkdir(join(context, "tools"));
+  await writeFile(join(context, "tools/settings.md"), "- First settings guidance.\n");
+  await writeFile(join(context, "tools/no_such_tool.md"), "Inactive tool guidance.\n");
+  await commit("tools");
+  const early = (await f.registry.create(f.cwd)).id;
+  const first = await loaded(early);
+  expect(first).toContain("\n- First settings guidance.\n");
+  expect(first).not.toContain("Inactive tool guidance.");
+
+  await writeFile(join(context, "tools/settings.md"), "Edited settings guidance.\n");
+  await commit("edit");
+  expect(await loaded(early)).not.toContain("Edited settings guidance.");
+  const late = await loaded((await f.registry.create(f.cwd)).id);
+  expect(late).toContain("\n- Edited settings guidance.\n");
+  expect(late).not.toContain("First settings guidance.");
 });

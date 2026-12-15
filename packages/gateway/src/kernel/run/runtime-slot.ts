@@ -208,6 +208,7 @@ interface RuntimeSlotHooks {
 export interface RuntimeSlotDependencies {
   checkouts: ContextCheckouts;
   pinContext(manager: SessionManager): Promise<string | undefined>;
+  toolGuidance(sha?: string): Promise<ReadonlyMap<string, readonly string[]>>;
   agentDir: string;
   homeTaskSettings: (sessionId: string, taskId: string, purpose: "resolve" | "change") => Promise<{
     taskId: string; sessionId: string; operationId: string | null; state: string; resolvedFrom?: string; slot: RuntimeSlot;
@@ -1208,6 +1209,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
             }) }] : []),
           ];
       const sha = contextPin(sessionManager.getEntries());
+      const guidance = await this.dependencies.toolGuidance(sha);
       const checkout = sha ? await this.dependencies.checkouts.acquire(sha) : undefined;
       const previous = this.contextCheckout;
       this.contextCheckout = checkout;
@@ -1224,7 +1226,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           ...profile.resources,
           extensionFactories,
           extensionsOverride: (base) => this.dependencies.modules.policy("extensionAdmission")!(base,
-            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration)),
+            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration), guidance),
         },
         resourceLoaderReloadOptions: this.resourceReloadOptions,
       });

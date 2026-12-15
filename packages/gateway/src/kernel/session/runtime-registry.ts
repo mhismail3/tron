@@ -65,7 +65,7 @@ import { ResourceFreshness, type ResourceFreshnessRecord } from "../run/resource
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
 import { ContextCheckouts } from "../resources/context-checkout.js";
-import { CONTEXT_PIN_ENTRY, contextHead } from "../resources/context-files.js";
+import { CONTEXT_PIN_ENTRY, ContextFiles, contextHead } from "../resources/context-files.js";
 import type { ModuleHost } from "../host/module-host.js";
 import { GatewayWorkRegistry } from "../run/gateway-work-registry.js";
 import { readCanonicalSession, readCanonicalSessionFile } from "./canonical-reader.js";
@@ -403,6 +403,7 @@ export class RuntimeRegistry implements SessionOperations {
   private slotAdmissionsInFlight = 0;
   readonly freshness: ResourceFreshness;
   private readonly checkouts: ContextCheckouts;
+  private readonly contextFiles: ContextFiles;
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
   private readonly workRegistry: GatewayWorkRegistry;
   private readonly abandonedDisposals = new Set<Promise<void>>();
@@ -450,6 +451,7 @@ export class RuntimeRegistry implements SessionOperations {
       manualCompactionAdopted?: RuntimeSlotDependencies["manualCompactionAdopted"];
       requestRecord?: RuntimeSlotDependencies["requestRecord"];
       resourceFreshnessDiagnostic?: (record: ResourceFreshnessRecord) => void;
+      contextUnreadable?: (file: string, reason: string) => void;
       capabilityDiagnostic?: RuntimeSlotDependencies["capabilityDiagnostic"];
       codemodeDiagnostic?: RuntimeSlotDependencies["codemodeDiagnostic"];
       catalogDiscoveryLimits?: Partial<typeof DEFAULT_CATALOG_DISCOVERY_LIMITS>;
@@ -466,6 +468,7 @@ export class RuntimeRegistry implements SessionOperations {
     },
   ) {
     this.checkouts = new ContextCheckouts(options.tronHome, options.agentDir);
+    this.contextFiles = new ContextFiles(options.tronHome, options.contextUnreadable);
     this.freshness = new ResourceFreshness({ agentDir: options.agentDir, diagnostic: options.resourceFreshnessDiagnostic });
     this.delegation = new DelegationOperations(this,
       (slot, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(), before));
@@ -1150,6 +1153,7 @@ export class RuntimeRegistry implements SessionOperations {
       agentDir: this.options.agentDir,
       checkouts: this.checkouts,
       pinContext: (manager: SessionManager) => this.pinContext(manager),
+      toolGuidance: (sha?: string) => this.contextFiles.toolGuidance(sha),
       ...(this.options.mcpAuth ? { mcpAuth: this.options.mcpAuth } : {}),
       createModelRuntime: this.options.createModelRuntime,
       trust: this.options.trust,

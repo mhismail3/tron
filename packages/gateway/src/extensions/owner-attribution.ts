@@ -106,12 +106,12 @@ function validateReservedCapabilities(base: LoadExtensionsResult, options?: { re
 }
 
 export function attributeExtensions(base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation,
-  options?: { requireTronAskUser?: boolean }): LoadExtensionsResult {
+  options?: { requireTronAskUser?: boolean; guidance?: ReadonlyMap<string, readonly string[]> | undefined }): LoadExtensionsResult {
   validateReservedCapabilities(base, options);
   const requireTronAskUser = options?.requireTronAskUser === true;
   for (const extension of base.extensions) installExtensionRegistration(extension,
     () => extensionOwnerFor(extension),
     name => assertAdmissibleToolName(extension, name, requireTronAskUser),
-    browserLiveView);
+    browserLiveView, options?.guidance);
   return base;
 }

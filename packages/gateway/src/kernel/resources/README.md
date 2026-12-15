@@ -52,6 +52,11 @@ reads the files on disk. Home resolves
 HEAD once per activation, reads `home/rules.md` at it and names it in its turn frame as `Context: <sha12>.`; its core text
 still reads from disk.
 
+`toolGuidance` reads `context/tools/<name>.md` at the session's pin (on disk without one) when a runtime is created. Each
+non-empty line, without a leading `- `, is appended to the `promptGuidelines` of the tool named `<name>`, or to the
+`instructions` of the tool namespace named `<name>`; guidance for a tool that is not active never reaches the prompt. An edit
+reaches sessions created after it is committed, or a session after its re-pin.
+
 The latest pin supplies the global `AGENTS.md`, skills and prompts linked into `agent/` by the guidance migration.
 `context-checkout.ts` extracts only those tracked resources (regular files) into a read-only
 `cache/context-pins/<sha>` shared by live runtimes. The last release removes it; first use sweeps crash leftovers.

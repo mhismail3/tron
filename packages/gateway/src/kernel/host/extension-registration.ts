@@ -5,7 +5,7 @@ import { adaptedExtensionEventHandler, adaptedToolDefinition, adaptMcpAuthComman
 import type { ExtensionOwner } from "../../protocol/types.js";
 import type { BrowserResultObservation } from "../projection/tool-result.js";
 
-export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation) => LoadExtensionsResult;
+export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation, guidance?: ReadonlyMap<string, readonly string[]>) => LoadExtensionsResult;
 
 type ExtensionHandlerList = Parameters<Extension["handlers"]["set"]>[1];
 type ExtensionShortcutKey = Parameters<Extension["shortcuts"]["set"]>[0];
@@ -45,6 +45,7 @@ interface RegistrationAdmission {
   owner: () => ExtensionOwner;
   assertToolName: (name: string) => void;
   browserLiveView?: BrowserResultObservation;
+  guidance?: ReadonlyMap<string, readonly string[]>;
 }
 
 class RegistrationMap<K, V> extends Map<K, V> {
@@ -63,7 +64,11 @@ class RegistrationMap<K, V> extends Map<K, V> {
 function admitTool(state: RegistrationAdmission, name: string, registered: RegisteredTool): RegisteredTool {
   if (admittedCallbackOwners.get(registered.definition.execute) === state.extension) return registered;
   state.assertToolName(name);
-  const definition = adaptedToolDefinition(state.extension, name, registered.definition);
+  const adapted = adaptedToolDefinition(state.extension, name, registered.definition);
+  const guidance = state.guidance?.get(name);
+  const namespace = adapted.namespace && state.guidance?.get(adapted.namespace.name);
+  const definition = { ...adapted, ...(guidance ? { promptGuidelines: (adapted.promptGuidelines ?? []).concat(guidance) } : {}),
+    ...(namespace ? { namespace: { ...adapted.namespace!, instructions: [adapted.namespace!.instructions ?? "", ...namespace].filter(Boolean).join("\n") } } : {}) };
   const execute = ownCallback(async (...args: Parameters<ToolDefinition["execute"]>) => {
     const result = await definition.execute(...args);
     if (!state.browserLiveView) return result;
@@ -124,8 +129,8 @@ function admitMarkdownTransformer(state: RegistrationAdmission, registration: Ma
 }
 
 export function installExtensionRegistration(extension: Extension, owner: () => ExtensionOwner,
-  assertToolName: (name: string) => void, browserLiveView?: BrowserResultObservation): void {
-  const state: RegistrationAdmission = { extension, owner, assertToolName, ...(browserLiveView ? { browserLiveView } : {}) };
+  assertToolName: (name: string) => void, browserLiveView?: BrowserResultObservation, guidance?: ReadonlyMap<string, readonly string[]>): void {
+  const state: RegistrationAdmission = { extension, owner, assertToolName, ...(browserLiveView ? { browserLiveView } : {}), ...(guidance ? { guidance } : {}) };
   extension.handlers = new RegistrationMap<string, ExtensionHandlerList>(
     (event, handlers) => admitHandlers(state, event, handlers), extension.handlers);
   extension.tools = new RegistrationMap<string, RegisteredTool>(
