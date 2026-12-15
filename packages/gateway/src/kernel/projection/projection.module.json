@@ -23,6 +23,7 @@
     "gateway/pi",
     "gateway/receipts",
     "gateway/resources",
-    "gateway/session-catalog"
+    "gateway/session-catalog",
+    "gateway/protocol"
   ]
 }

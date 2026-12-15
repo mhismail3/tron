@@ -9,7 +9,9 @@ codecs. Producers construct facts here; only the live Run authority persists the
 
 Strict receipt grammar, encoded bounds, duplicate/contradiction refusal, canonical
 entry bindings, legal lifecycle folding, captured owner classification and bounded
-history read projection. Persisted tags/versions and JSONL stay unchanged. The
+history read projection, and the `tron.inbound-event.v1` entry that keeps the typed
+`InboundEvent` of a prompt Tron delivered, keyed by its invocation (an entry an older reader
+does not know is ignored). Persisted tags/versions and JSONL stay unchanged. The
 invocation lifecycle fold is decided by proof block `receipts/invocation-lifecycle`
 ([`gateway/core`](../../core/receipts/invocation-lifecycle/facade.ts), generated from `packages/core`):
 `invocationProjection` states each receipt to it as a fact (numbers for the invocation and the canonical entry;

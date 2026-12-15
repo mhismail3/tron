@@ -533,7 +533,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     expect(JSON.stringify(asked[0]!.content)).toContain("[from: worker; kind: decision; authority: none]");
     expect((asked[0] as { details?: { inbound?: unknown } }).details?.inbound, "the typed ask the app draws").toEqual({ kind: "decision-ask",
       decisionId: expect.stringMatching(/^dc-/u), title: "Which branch?", question: "Land on main or on the release branch?", postedBy: run.taskId,
-      options: [{ id: "main", label: "Main" }, { id: "release", label: "Release" }], recommended: "release" });
+      options: [{ id: "main", label: "Main" }, { id: "release", label: "Release" }], recommended: "release", posterTitle: expect.any(String) });
     const worker = await f.registry.acquire(run.sessionId);
     const answers = (worker.canonicalSessionEntries() as Array<{ type: string; message?: { role: string; content?: unknown } }>)
       .filter(entry => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("answered by Home"));
@@ -582,7 +582,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const notes = home.filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("Schema v2 is done"));
     expect(notes).toHaveLength(1);
     expect(JSON.stringify(notes[0]!.content)).toContain("[from: worker; kind: message; authority: none]");
-    const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker", "Task message");
+    const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker", { kind: "message", taskId: "msg-sender", text: "too late" });
     expect(late).toBe(false);
   });
 

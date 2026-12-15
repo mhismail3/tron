@@ -163,6 +163,7 @@ export class GatewayAutomationExecutor implements AutomationExecutor {
             originalText: run.actionSnapshot.text,
             ...(signal ? { signal } : {}),
             origin: { kind: "gateway", ownerId: record.id, title: "Automation", confidence: "boundary" },
+            inbound: { kind: "automation", automationId: record.id, name: record.name },
             onAdmitted: (invocationId) => { admittedInvocationId = invocationId; },
             onTerminal,
           },

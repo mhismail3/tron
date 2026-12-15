@@ -215,8 +215,35 @@ describe("tool view projection", () => {
     const manager = SessionManager.inMemory();
     manager.appendCustomMessageEntry("tron.home-task-result.v1", "Home task: Fix chips", true, { eventId: "e", inbound: {
       kind: "task-result", taskId: "t", title: "Typed chip labels", outcome: "final", reported: true, durationMs: 5_412_000, excerpt: "Done." } });
-    const row = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.find(item => item.kind === "customMessage");
-    expect(row?.kind === "customMessage" ? row.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
+    manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: worker; kind: message; authority: none]\nMessage m1 from task t: Schema v2 is done. Next up.\nAnswer with task steer when it needs one; settle objective questions yourself.", true,
+      { eventId: "m", inbound: { kind: "message", taskId: "t", title: "Schema work", messageId: "m1", text: "Schema v2 is done. Next up." } });
+    manager.appendCustomMessageEntry("tron.home-trigger.v1", "[from: worker; kind: message; authority: none]\nMessage m0 from task old: hello", true, { eventId: "old" });
+    const [result, message, old] = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.filter(item => item.kind === "customMessage");
+    expect(result?.kind === "customMessage" ? result.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
+    expect(result?.semantic?.inbound).toMatchObject({ sender: { kind: "task", id: "t", title: "Typed chip labels" }, summary: "Task finished: Typed chip labels" });
+    expect(message?.semantic?.inbound).toMatchObject({ summary: "Schema work: Schema v2 is done.", refs: [{ label: "Message", value: "m1" }, { label: "Task", value: "t" }] });
+    expect(message?.kind === "customMessage" ? message.view?.body : undefined).toEqual([{ kind: "markdown", text: "Schema v2 is done. Next up." }]);
+    expect(old?.semantic?.inbound).toMatchObject({ summary: "Task message: hello" });
+    expect(old?.semantic?.inbound?.event).toBeUndefined();
+    expect(old?.kind === "customMessage" ? old.view?.body : undefined).toEqual([{ kind: "markdown", text: "Message m0 from task old: hello" }]);
+  });
+
+  it("gives a prompt Tron delivered its envelope from its inbound event entry, and an older one from its origin", () => {
+    const manager = SessionManager.inMemory();
+    const start = (id: string, title: string) => manager.appendCustomEntry("tron.chat-invocation.v1", { writer: "gateway", version: 1, receiptId: `start:${id}`, receiptKind: "start",
+      invocationId: id, operationId: `op-${id}`, sessionId: manager.getSessionId(), source: "plain", lifecycle: "staged", sequence: 1, createdAt: "2026-12-14T00:00:00.000Z",
+      origin: { kind: "gateway", ownerId: "task-1", title, confidence: "boundary" } });
+    const bind = (id: string, entryId: string) => manager.appendCustomEntry("tron.chat-invocation.v1", { writer: "gateway", version: 1, receiptId: `binding:${id}`,
+      receiptKind: "binding", invocationId: id, operationId: `op-${id}`, sessionId: manager.getSessionId(), source: "plain", canonicalEntryId: entryId, sequence: 2, createdAt: "2026-12-14T00:00:01.000Z" });
+    start("new", "You steered this task");
+    manager.appendCustomEntry("tron.inbound-event.v1", { writer: "gateway", version: 1, receiptId: "inbound:new", invocationId: "new", event: { kind: "steer", by: "maintainer" } });
+    bind("new", manager.appendMessage({ role: "user", content: "[from: maintainer; kind: steer; authority: task]\nKeep the diff small.", timestamp: 1 }));
+    start("old", "Home steering");
+    bind("old", manager.appendMessage({ role: "user", content: "[from: tron-home; kind: steer; authority: task]\nRebase first.", timestamp: 2 }));
+    const [steer, old] = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.filter(item => item.kind === "message");
+    expect(steer?.semantic?.inbound).toEqual({ sender: { kind: "maintainer" }, summary: "You steered this task", refs: [], event: { kind: "steer", by: "maintainer" } });
+    expect(steer?.kind === "message" ? steer.view : undefined).toMatchObject({ title: "Steering", summary: "From Maintainer", body: [{ kind: "markdown", text: "Keep the diff small." }] });
+    expect(old?.semantic?.inbound).toEqual({ sender: { kind: "home" }, summary: "Home steering", refs: [{ label: "Source", value: "task-1" }] });
   });
 
   it("turns a codemode call's nested displays into display blocks after its body", () => {

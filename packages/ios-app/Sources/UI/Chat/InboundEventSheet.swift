@@ -33,7 +33,7 @@ struct InboundEventSheet: View {
         .tronTopBlur(.toolDetail)
         .tronPresentation()
         .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.technical.\(item.id)") {
-            ToolTechnicalDetails(metadataTitle: "Event", metadata: technicalMetadata, sections: [
+            ToolTechnicalDetails(metadataTitle: "Message", metadata: technicalMetadata, sections: [
                 ToolTechnicalSection(title: "Raw text", text: item.text),
                 ToolTechnicalSection(title: "Details JSON", text: item.details.map { JSONValue($0).prettyPrinted } ?? ""),
             ], accent: accent)
@@ -41,13 +41,13 @@ struct InboundEventSheet: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let view = item.view {
-            ToolViewBody(view: view, accent: accent)
-        } else {
-            VStack(alignment: .leading, spacing: 18) {
-                if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
-                    ToolViewBlockView(block: .keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }), accent: accent)
-                }
+        VStack(alignment: .leading, spacing: 18) {
+            if let goal = InboundContextGoalPresentation.project(item.details.map(JSONValue.init)) {
+                ToolViewBlockView(block: .keyValue(title: "Goal", rows: goal.metadata.map { ToolViewRow(label: $0.title, value: $0.value) }), accent: accent)
+            }
+            if let view = item.view {
+                ToolViewBody(view: view, accent: accent)
+            } else {
                 TronMarkdownView(text: messageBody.isEmpty ? "No text content" : messageBody, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,15 +57,9 @@ struct InboundEventSheet: View {
     }
 
     private var technicalMetadata: [TronTechnicalMetadataItem] {
-        let ids: [(String, String?)] = switch presentation.event {
-        case let .decisionAnswered(decisionId, _, _, _, _, _, _)?, let .decisionExpired(decisionId, _, _)?, let .decisionAsk(decisionId, _, _, _, _, _)?:
-            [("Decision", decisionId)]
-        case let .taskResult(taskId, _, _, _, _, _, _)?, let .taskSilent(taskId, _, _, _)?: [("Task", taskId)]
-        case let .automation(automationId, _)?: [("Automation", automationId)]
-        default: []
-        }
-        return [("Entry", item.id, "number"), ("Type", item.customType, "tag"), ("Time", item.timestamp, "clock")].compactMap { title, value, icon in
+        let base = [("Entry", item.id, "number"), ("Type", item.customType, "tag"), ("Time", item.timestamp, "clock")].compactMap { title, value, icon in
             value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: icon) }
-        } + ids.compactMap { title, value in value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: "number") } }
+        }
+        return base + (presentation.envelope?.refs ?? []).map { TronTechnicalMetadataItem(title: $0.label, value: $0.value, icon: "number") }
     }
 }

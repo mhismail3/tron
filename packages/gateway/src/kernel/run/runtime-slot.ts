@@ -9,7 +9,8 @@ import { createSettingsManager } from "../settings/settings-sdk-manager.js";
 import { applyModelAdmission, compactionAdmission } from "../settings/settings-admission.js";
 import { managedProviderSettingsView } from "../pi/packages.js";
 import { createHash, randomUUID } from "node:crypto";
-import type { SessionConfigurationBlocker } from "../../protocol/types.js";
+import type { InboundEvent, SessionConfigurationBlocker } from "../../protocol/types.js";
+import { inboundSummary } from "../../protocol/inbound-envelope.js";
 import { boundedSummaryText } from "../../util/bounded-text.js";
 import { catalogActivityTimestamp } from "../../sessions/catalog-metadata-index.js";
 import { applySessionPlacementEntry, type SessionPlacementFacts } from "../../sessions/session-placement.js";
@@ -761,11 +762,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       ...notice.changes.map(change => `- ${change.label}: ${change.before === undefined ? "changed" : `${change.before} → ${change.after}`} (${when(change.effect)}; change ${change.changeId}).`),
       "The response in progress when this arrived kept its earlier settings. The same session, worktree and task continue; no reply is needed.",
     ].join("\n");
+    const inbound: InboundEvent = { kind: "settings", by: notice.actor.kind === "home" ? "home" : notice.actor.kind === "ui" ? "maintainer" : notice.actor.kind === "worker" ? "task" : "tron" };
     try {
       const control = { taskId, operationId: worker.identity.operationId };
       const { operationId } = await this.prompt(injectedText(text, "gateway", "settings", "none"), [], "steer", undefined, undefined, {
         operationId: randomUUID(), originalText: text, taskFence: control,
-        origin: { kind: "gateway", ownerId: taskId, title: "Settings changed", confidence: "boundary" }, onTerminal: () => {},
+        origin: { kind: "gateway", ownerId: taskId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: () => {},
       });
       return { status: "queued", taskId, operationId, appliesFrom: "next-request" };
     } catch (error) {

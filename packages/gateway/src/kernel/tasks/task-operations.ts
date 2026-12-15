@@ -7,7 +7,7 @@ import type { FileEntry } from "../pi/coding-agent.js";
 import type { GatewayWorkHandle } from "../run/gateway-work-registry.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "../delegation/owned-operation-terminal.js";
-import { steeringTitle, type OwnedOperationDeadline } from "../delegation/delegation-operations.js";
+import type { OwnedOperationDeadline } from "../delegation/delegation-operations.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
 import { GatewayError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
@@ -23,7 +23,8 @@ import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
 import type { FixedSetting, TaskModelQueues } from "../settings/tool-contract.js";
-import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, HomeTaskSummary, HomeTaskWaitFor } from "../../protocol/types.js";
+import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, HomeTaskSummary, HomeTaskWaitFor, InboundEvent } from "../../protocol/types.js";
+import { inboundSummary } from "../../protocol/inbound-envelope.js";
 import { basename } from "node:path";
 import { TRON_ASK_USER_INTERRUPTED } from "../../extensions/tron-ask-user-contract.js";
 import { abortableRead } from "../../util/abortable-read.js";
@@ -557,7 +558,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       }, async text => {
         const live = this.live.get(task.taskId);
         if (!live) return true;
-        try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway", "Wait released"); return true; }
+        try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway", { kind: "wait-released" }); return true; }
         catch { return false; }
       }, decisionId => this.decisionWaitChanged(decisionId));
       admissionReport = reports;
@@ -619,8 +620,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const bounded = dispatch.enforceDeadline({ operationId, completion: terminal, cancel: cancellation }, deadline);
       work.transition("foreground-agent-operation", slot.id);
       const originalText = task.intent.text;
+      const inbound: InboundEvent = { kind: "brief", by: child ? "parent" : "home", resumed: task.resumes !== undefined };
       const admitted = slot.prompt(injectedText(originalText, child ? "worker" : "tron-home", "brief", "task"), launch.resume?.images ?? [], undefined, undefined, undefined,
-        { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: child ? "Child task" : "Home task", confidence: "boundary" }, onTerminal: resolve });
+        { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: resolve });
       void admitted.catch(async () => {
         await cancellation("admission-refused").catch(() => {});
         if (slot.snapshot().operation?.id !== operationId) resolve({ lifecycle: "outcomeUnknown", operationId, invocationId: "admission-unknown", errorCode: "admission-refused" });
@@ -915,10 +917,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     return waiters;
   }
 
-  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string): Promise<boolean> {
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent): Promise<boolean> {
     const live = this.live.get(taskId);
     if (!live || !this.running.has(taskId)) return false;
-    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from, title); return true; }
+    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from, inbound); return true; }
     catch { return false; }
   }
 
@@ -927,8 +929,8 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const task = await this.activeControl(control);
       if (!this.running.has(task.taskId)) throw new GatewayError("conflict", "Task has no live worker; stop settles it");
       if (typeof control.text !== "string" || !control.text.trim() || Buffer.byteLength(control.text) > 65536) throw new GatewayError("invalid_request", "Invalid task steering text");
-      await (from === "parent" ? this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, "worker", "Parent steering", "task")
-        : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, steeringTitle(from)));
+      await (from === "parent" ? this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, "worker", { kind: "steer", by: "parent" }, "task")
+        : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, { kind: "steer", by: from === "maintainer" ? "maintainer" : "home" }));
     });
   }
 
@@ -1123,6 +1125,11 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     await this.assertAvailable();
     return readTaskHistory(this.store, this.sessions, input, signal,
       summary => this.diagnostic?.({ event: "home.task.history-summary", ...summary }));
+  }
+
+  async taskTitle(taskId: string): Promise<string | undefined> {
+    const task = await this.store.read(taskId).catch(() => undefined);
+    return task ? (await this.display(task)).title : undefined;
   }
 
   async display(task: TaskRecord<P>): Promise<HomeTaskDisplay> {

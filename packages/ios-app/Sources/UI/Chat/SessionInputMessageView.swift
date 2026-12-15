@@ -15,13 +15,6 @@ enum InboundProducerPresentationPolicy {
         }
     }
 
-    static func compactTitle(for origin: ChatOrigin?) -> String {
-        guard let origin, origin.kind != .unknown else {
-            return ChatSemanticPillRole.context.label
-        }
-        return "\(title(for: origin)) · \(ChatSemanticPillRole.context.label)"
-    }
-
     static func tone(for origin: ChatOriginKind?) -> ChatNotificationTone {
         switch origin {
         case .process: return .information
@@ -108,28 +101,26 @@ struct InboundContextGoalPresentation: Equatable {
 }
 
 struct InboundEventPresentation: Equatable {
-    let event: InboundEvent?
+    let envelope: InboundEnvelope?
     let title: String
-    let detail: String?
     let icon: String
     let tone: ChatNotificationTone
     let sheetTitle: String
     let durationMilliseconds: Int?
 
+    var event: InboundEvent? { envelope?.event }
+
     var capsTitle: Bool {
         switch event {
-        case .taskResult?, .taskSilent?: true
+        case .taskResult?, .taskSilent?, .childResult?: true
         default: false
         }
     }
 
-    static func event(_ item: TranscriptItem) -> InboundEvent? {
-        guard let inbound = item.details.map(JSONValue.init)?.objectValue?["inbound"] else { return nil }
-        return try? inbound.decodeWire(InboundEvent.decode)
-    }
+    static func event(_ item: TranscriptItem) -> InboundEvent? { item.semantic?.inbound?.event }
 
     static func isGatewayPrompt(_ item: TranscriptItem) -> Bool {
-        item.kind == .message && item.role == .user && item.semantic?.origin.kind == .gateway && item.semantic?.origin.confidence == .boundary
+        item.kind == .message && item.role == .user && item.semantic?.inbound != nil
     }
 
     static func body(_ text: String) -> String {
@@ -138,57 +129,32 @@ struct InboundEventPresentation: Equatable {
         return String(text[text.index(after: newline)...])
     }
 
-    static func revision(_ sha: String) -> String { String(sha.prefix(10)) }
-
-    static func outcome(_ outcome: HomeTaskOutcome, reported: Bool) -> String {
-        guard reported else { return "No report" }
-        return switch outcome {
-        case .final: "Final report"
-        case .needsInput: "Needs input"
-        case .progress: "Progress"
-        case .limited: "Limited"
-        case .interrupted: "Interrupted"
-        case .unknown: "Reported"
-        }
-    }
-
     init(item: TranscriptItem) {
-        let event = Self.event(item)
-        self.event = event
+        let envelope = item.semantic?.inbound
+        self.envelope = envelope
+        title = envelope?.summary ?? InboundProducerPresentationPolicy.title(for: item.semantic?.origin)
         var duration: Int?
-        switch event {
-        case let .decisionAnswered(_, title, _, _, choice, _, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("Decision · \(title)", choice?.label ?? "Answered", "checkmark.seal.fill", .accent, "Decision answered")
-        case let .decisionExpired(_, title, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("Decision · \(title)", "Expired", "clock.badge.xmark", .neutral, "Decision expired")
-        case let .decisionAsk(_, title, _, _, _, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("Decision for Home · \(title)", "Asked", "questionmark.bubble.fill", .accent, "Decision for Home")
-        case let .taskResult(_, title, outcome, reported, _, durationMs, _)?:
+        switch envelope?.event {
+        case .decisionAnswered?: (icon, tone, sheetTitle) = ("checkmark.seal.fill", .accent, "Decision answered")
+        case .decisionExpired?: (icon, tone, sheetTitle) = ("clock.badge.xmark", .neutral, "Decision expired")
+        case .decisionAsk?: (icon, tone, sheetTitle) = ("questionmark.bubble.fill", .accent, "Decision for Home")
+        case let .taskResult(_, _, _, _, _, durationMs, _)?:
             duration = durationMs
-            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.worker.label) · \(title)", Self.outcome(outcome, reported: reported),
-                                                            "arrow.down.message.fill", .worker, "Worker result")
-        case let .taskSilent(_, title, _, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.worker.label) · \(title)", "Silent", "hourglass", .warning, "Worker silent")
-        case let .pendingResults(count)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("\(count) more task \(count == 1 ? "result" : "results") pending", nil, "tray.full", .neutral, "Pending results")
-        case let .tronUpdated(from, to, rolledBack, _, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = (rolledBack ? "Tron update rolled back" : "Tron updated",
-                                                            "\(Self.revision(from)) → \(Self.revision(to))", "arrow.triangle.2.circlepath",
-                                                            rolledBack ? .error : .success, rolledBack ? "Update rolled back" : "Tron updated")
-        case let .device(name, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("iPhone · \(name)", "Event", "iphone", .information, "iPhone event")
-        case let .automation(_, name)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.automation.label) · \(name)", "Message", "clock.arrow.circlepath",
-                                                            .automation, "Automation message")
-        case .waitReleased?:
-            (self.title, detail, icon, tone, sheetTitle) = ("Wait released", "Resumed", "play.circle.fill", .worker, "Wait released")
-        case let .modelsExhausted(role, _)?:
-            (self.title, detail, icon, tone, sheetTitle) = ("Models unavailable", ComposerResourceNameFormatter.friendly(role), "exclamationmark.triangle.fill",
-                                                            .error, "Models unavailable")
-        case nil:
-            (self.title, detail, icon, tone, sheetTitle) = (InboundProducerPresentationPolicy.compactTitle(for: item.semantic?.origin), nil,
-                                                            "arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind),
-                                                            "Context details")
+            (icon, tone, sheetTitle) = ("arrow.down.message.fill", .worker, "Task result")
+        case .taskSilent?: (icon, tone, sheetTitle) = ("hourglass", .warning, "Task quiet")
+        case .childResult?: (icon, tone, sheetTitle) = ("arrow.down.message.fill", .subagent, "Child task result")
+        case .message?: (icon, tone, sheetTitle) = ("bubble.left.and.text.bubble.right.fill", .worker, "Message")
+        case .steer?: (icon, tone, sheetTitle) = ("arrow.triangle.turn.up.right.circle.fill", .accent, "Steering")
+        case .brief?: (icon, tone, sheetTitle) = ("doc.text.fill", .accent, "Task brief")
+        case .settings?: (icon, tone, sheetTitle) = ("slider.horizontal.3", .information, "Settings changed")
+        case .pendingResults?: (icon, tone, sheetTitle) = ("tray.full", .neutral, "Pending results")
+        case let .tronUpdated(_, _, rolledBack, _, _)?:
+            (icon, tone, sheetTitle) = ("arrow.triangle.2.circlepath", rolledBack ? .error : .success, rolledBack ? "Update rolled back" : "Tron updated")
+        case .device?: (icon, tone, sheetTitle) = ("iphone", .information, "iPhone event")
+        case .automation?: (icon, tone, sheetTitle) = ("clock.arrow.circlepath", .automation, "Automation")
+        case .waitReleased?: (icon, tone, sheetTitle) = ("play.circle.fill", .worker, "Wait released")
+        case .modelsExhausted?: (icon, tone, sheetTitle) = ("exclamationmark.triangle.fill", .error, "Models unavailable")
+        case nil: (icon, tone, sheetTitle) = ("arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind), "Message")
         }
         durationMilliseconds = duration
     }
@@ -205,8 +171,8 @@ struct InboundProducerMessageView: View {
             if case .pendingResults? = presentation.event { footnote } else { pill }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint("Shows the event and its raw text")
+        .accessibilityLabel(presentation.title)
+        .accessibilityHint("Shows the message")
         .accessibilityIdentifier("inbound-event-\(item.id)")
         .tronManagedSheet(isPresented: $showingDetails, identity: "chat.inbound-context.\(item.id)") {
             InboundEventSheet(item: item)
@@ -223,7 +189,7 @@ struct InboundProducerMessageView: View {
     private var pill: some View {
         let tone = presentation.tone
         return ChatCompactPillSurface(tone: tone, material: .glass, interactive: true, cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius) {
-            ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, detail: presentation.detail, tone: tone,
+            ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, tone: tone,
                                  iconSize: ChatCompactPillLayoutPolicy.toolIconSize, titleWeight: .bold) {
                 if let duration = presentation.durationMilliseconds {
                     Text(ToolTiming.format(milliseconds: duration))

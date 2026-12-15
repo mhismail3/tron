@@ -370,7 +370,7 @@ describe("gateway/home scenario lock", () => {
       "custom tron.context-delivery.v4", "message assistant", "custom tron.chat-invocation.v1"]);
     expect(workerSessionJsonl.map(kind), "the worker's entries").toEqual(["session", "custom tron.context-pin.v1", "model_change", "thinking_level_change", "custom tron.context-window.v1",
       "custom tron.settings.v1", "custom tron.settings.v1", "session_info", "custom tron.settings.v1", "model_change", "custom tron.settings.v1", "custom tron.settings.v1",
-      "custom tron-home-task", "custom tron.chat-invocation.v1", "custom tron.chat-invocation.v1", "message system", "message user", "custom tron.chat-invocation.v1",
+      "custom tron-home-task", "custom tron.chat-invocation.v1", "custom tron.inbound-event.v1", "custom tron.chat-invocation.v1", "message system", "message user", "custom tron.chat-invocation.v1",
       "message assistant", "custom tron-home-task-report", "message toolResult", "custom tron.chat-invocation.v1"]);
     expect(homeSessionJsonl[0], "Home's chapter runs in Home's workspace").toMatchObject({ type: "session", cwd: "<tmp>/tron/state/home/workspace" });
     expect(workerSessionJsonl[0], "the worker runs in the task's target").toMatchObject({ type: "session", cwd: "<tmp>/workspace" });
@@ -381,7 +381,7 @@ describe("gateway/home scenario lock", () => {
       "start staged plain user", "transition accepted plain ", "binding  plain ", "terminal completed plain user",
       "start staged homeWake gateway:home/Home", "transition accepted homeWake ", "binding  homeWake ", "terminal completed homeWake gateway:home/Home"]);
     expect(workerSessionJsonl.flatMap(receipt), "the worker's invocation receipts, owned by the task").toEqual([
-      "start staged plain gateway:lock-task/Home task", "transition accepted plain ", "binding  plain ", "terminal completed plain gateway:lock-task/Home task"]);
+      "start staged plain gateway:lock-task/Task brief from Home", "transition accepted plain ", "binding  plain ", "terminal completed plain gateway:lock-task/Task brief from Home"]);
     const message = (entry: any) => {
       if (entry.type !== "message" || entry.message.role === "system") return [];
       const { timestamp: _timestamp, usage: _usage, api: _api, durationMs: _durationMs, ...rest } = entry.message;

@@ -33,6 +33,7 @@ import { sessionImportModule } from "../modules/session-import/session-import-mo
 import { createDecisionsModule } from "../modules/decisions/module.js";
 import type { DecisionDelivery } from "../modules/decisions/decision-delivery.js";
 import { GatewayError } from "../errors.js";
+import { inboundSummary } from "../protocol/inbound-envelope.js";
 import { ChildTasks } from "../kernel/tasks/child-tasks.js";
 import { childTaskModule } from "../kernel/tasks/child-tool.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
@@ -103,8 +104,9 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         homeSession: () => { const route = home.owner().triggerRoute(); return route?.enabled ? route.sessionId : undefined; },
         isHome: sessionId => home.owner().isHomeChapter(sessionId),
         workerTask: sessionId => home.owner().workerTask(sessionId),
-        deliverToTask: (taskId, text, from, title) => home.owner().deliverToTask(taskId, text, from, title),
-        prompt: async (sessionId, decisionId, text) => {
+        taskTitle: taskId => home.owner().taskTitle(taskId),
+        deliverToTask: (taskId, text, from, inbound) => home.owner().deliverToTask(taskId, text, from, inbound),
+        prompt: async (sessionId, decisionId, text, inbound) => {
           const gone = (error: unknown) => { if (error instanceof GatewayError && (error.code === "not_found" || error.code === "conflict")) return undefined; throw error; };
           const slot = await registry().acquire(sessionId).catch(gone);
           if (!slot) return "gone";
@@ -115,7 +117,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
           const release = () => { if (!released) { released = true; lease.release(); } };
           try {
             await lease.slot.prompt(text, [], undefined, undefined, undefined, { operationId: `decision:${decisionId}:${randomUUID()}`,
-              origin: { kind: "gateway", ownerId: decisionId, title: "Decision", confidence: "boundary" }, onTerminal: release });
+              origin: { kind: "gateway", ownerId: decisionId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: release });
             return "sent";
           } catch { release(); return "busy"; }
         },

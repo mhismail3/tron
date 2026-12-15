@@ -1,11 +1,8 @@
 import type { HomeTaskReportOwner } from "./task-report.js";
 import type { OwnedTurnOwner } from "./owned-turn-owner.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
+import type { InboundEvent } from "../../protocol/types.js";
 import { interruptTaskWorker, stopTaskWorker, taskWorkerSteeringInput } from "./worker-control.js";
-
-export function steeringTitle(from: "tron-home" | "maintainer"): string {
-  return from === "maintainer" ? "Maintainer steering" : "Home steering";
-}
 
 export const OWNED_OPERATION_DEADLINE_MS = 24 * 60 * 60 * 1_000;
 
@@ -44,16 +41,16 @@ export class DelegationOperations<Session extends OwnedSession> {
   constructor(private readonly sessions: OwnedSessions<Session>,
     private readonly interruptTools: InterruptWorkerTools<Session>) {}
 
-  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string, authority?: "task"): Promise<void> {
+  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent, authority?: "task"): Promise<void> {
     const slot = await this.sessions.acquire(sessionId);
-    await slot.prompt(...taskWorkerSteeringInput(control, text, from, title, authority));
+    await slot.prompt(...taskWorkerSteeringInput(control, text, from, inbound, authority));
   }
 
   async interruptWorker(sessionId: string, control: TaskWorkerControl, text?: string): Promise<string[]> {
     const slot = await this.sessions.acquire(sessionId);
     return await interruptTaskWorker(slot.ownedTurns.worker, control,
       () => this.interruptTools(slot,
-        text === undefined ? undefined : async () => { await slot.prompt(...taskWorkerSteeringInput(control, text, "tron-home", steeringTitle("tron-home"))); }));
+        text === undefined ? undefined : async () => { await slot.prompt(...taskWorkerSteeringInput(control, text, "tron-home", { kind: "steer", by: "home" })); }));
   }
 
   async stopWorker(sessionId: string, control: TaskWorkerControl): Promise<void> {

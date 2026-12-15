@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { injectedText } from "../host/injected-text.js";
 import type { ImageContent } from "../pi/ai.js";
+import type { InboundEvent } from "../../protocol/types.js";
+import { inboundSummary } from "../../protocol/inbound-envelope.js";
 import { GatewayError } from "../../errors.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
 import type { HomeTaskReportOwner } from "./task-report.js";
 
-export function taskWorkerSteeringInput(control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string,
+export function taskWorkerSteeringInput(control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent,
   authority: "none" | "task" = from === "gateway" || from === "worker" ? "none" : "task") {
   const images: ImageContent[] = [];
   return [injectedText(text, from, "steer", authority), images, "steer", undefined, undefined, {
     operationId: randomUUID(), originalText: text, taskFence: structuredClone(control),
-    origin: { kind: "gateway", ownerId: control.taskId, title, confidence: "boundary" }, onTerminal: () => {},
+    origin: { kind: "gateway", ownerId: control.taskId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: () => {},
   }] as const;
 }
 

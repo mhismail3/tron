@@ -76,9 +76,9 @@ describe("gateway/automations owned-run lock", () => {
     const receipt = "tron.chat-invocation.v1";
     const types = async (session: string) => (await entries(gateway, session)).map((entry) => entry.type === "custom" ? entry.customType : entry.type);
     const preamble = ["session", "tron.context-pin.v1", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1"];
-    expect(await types(sessionId)).toEqual([...preamble, receipt, receipt, "message", "message", receipt, "message", receipt, receipt, receipt,
+    expect(await types(sessionId)).toEqual([...preamble, receipt, receipt, "message", "message", receipt, "message", receipt, receipt, "tron.inbound-event.v1", receipt,
       "message", receipt, "message", "message", "message", receipt]);
-    expect(await types(workspace.executionSessionId)).toEqual([...preamble, receipt, receipt, "message", "message", receipt, "message", "message", "message", receipt]);
+    expect(await types(workspace.executionSessionId)).toEqual([...preamble, receipt, "tron.inbound-event.v1", receipt, "message", "message", receipt, "message", "message", "message", receipt]);
 
     const [transcript] = results("session.transcript") as Array<{ end: number; total: number; items: Array<Record<string, any>> }>;
     expect(transcript).toMatchObject({ end: 8, total: 8 });

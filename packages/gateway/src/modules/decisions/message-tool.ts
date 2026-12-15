@@ -16,7 +16,7 @@ export function messageTool(delivery: () => DecisionDelivery, taskId: string): T
     }, { additionalProperties: false }),
     execute: async (_id, raw) => {
       const { to, text } = raw as { to: string; text: string };
-      const reply = to === "home" ? `Queued for Home as message ${delivery().messageHome(taskId, text)}; keep working.`
+      const reply = to === "home" ? `Queued for Home as message ${await delivery().messageHome(taskId, text)}; keep working.`
         : (await delivery().messageTask(taskId, to, text), `Delivered to task ${to}; keep working.`);
       return { content: [{ type: "text", text: reply }], details: { to } };
     },

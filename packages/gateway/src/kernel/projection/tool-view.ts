@@ -55,6 +55,7 @@ const FILTERS = {
     } catch { return text; }
   },
   yes: (text: string) => text === "true" ? "Yes" : "",
+  short: (text: string) => text.slice(0, 7),
   plus: (text: string) => text === "true" ? "+" : "",
   humanize: (text: string) => {
     const spaced = text.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/[_-]+/gu, " ").trim().toLowerCase();

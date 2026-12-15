@@ -2,7 +2,7 @@ import XCTest
 
 final class InboundEventCardsUITests: XCTestCase {
     private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "automation", "device", "updated", "pending", "silent", "noreport", "result",
-                         "ask", "expired", "answered", "generic"]
+                         "ask", "expired", "answered", "message", "generic"]
 
     @MainActor
     func testEveryInboundKindOpensItsTypedSheet() {
@@ -41,7 +41,9 @@ final class InboundEventCardsUITests: XCTestCase {
                                   "The answer comes from the typed event: \(app.debugDescription)")
                 }
                 keep(app, "sheet-\(kind)-\(suffix)")
-                if kind == "answered" || kind == "generic" {
+                XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Answer with task steer'")).firstMatch.exists,
+                               "\(kind): model instructions stay in Technical details")
+                if kind == "answered" || kind == "message" || kind == "generic" {
                     info.tap()
                     XCTAssertTrue(app.staticTexts["Technical details"].waitForExistence(timeout: 5), app.debugDescription)
                     XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.waitForExistence(timeout: 5),

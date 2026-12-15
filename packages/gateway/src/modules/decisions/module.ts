@@ -37,7 +37,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
       const ports = () => owners().delivery;
       const delivery = new DecisionDelivery(store, {
         entries: sessionId => ports().entries(sessionId), homeSession: () => ports().homeSession(), isHome: sessionId => ports().isHome(sessionId),
-        workerTask: sessionId => ports().workerTask(sessionId), deliverToTask: (...args) => ports().deliverToTask(...args),
+        workerTask: sessionId => ports().workerTask(sessionId), taskTitle: taskId => ports().taskTitle(taskId), deliverToTask: (...args) => ports().deliverToTask(...args),
         prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
       const push = new DecisionPush(store, { quietHours: () => owners().push.quietHours(), push: (sourceId, message) => owners().push.push(sourceId, message),
