@@ -248,48 +248,38 @@ private struct ChatAnnotationQuoteReveal: ViewModifier {
 struct ChatAnnotationBubbleHost: View {
     let presenter: ChatAnnotationPresenter
     let composer: ChatComposerResponder
+    let reduceMotion: Bool
     @State private var comment = ""
-    @State private var bubbleHeight: CGFloat = 0
-    @State private var region: CGRect = .zero
-    @State private var capturedRegionMaxY: CGFloat?
     @State private var selection: TextSelection?
     @State private var lineBreakComment: String?
     @State private var refocusAfterLineBreak = false
     @FocusState private var focused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let margin: CGFloat = 12
     private static var returnSaves: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
-        GeometryReader { proxy in
+        Group {
             if let request = presenter.pending {
-                let frame = proxy.frame(in: .global)
-                let width = min(proxy.size.width - Self.margin * 2, 360)
-                let shift = (capturedRegionMaxY ?? frame.maxY) - frame.maxY
-                let anchorTop = request.selectionRect.minY - shift - frame.minY
-                let y = ChatAnnotationBubbleLayout.top(
-                    anchorTop: anchorTop,
-                    bubbleHeight: bubbleHeight,
-                    containerHeight: proxy.size.height,
-                    margin: Self.margin
-                )
                 bubble(request)
-                    .frame(width: width)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bubbleHeight = $0 }
-                    .offset(x: (proxy.size.width - width) / 2, y: y)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
+                    .frame(maxWidth: 360)
+                    .padding(.horizontal, Self.margin)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
                     .id(request.id)
             }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { region = $0 }
-        .animation(ChatMotion.composerSurfaceResize(reduceMotion: reduceMotion), value: presenter.pending?.id)
+        .animation(
+            presenter.animatesBubbleTransition
+                ? ChatMotion.composerSurfaceResize(reduceMotion: reduceMotion)
+                : nil,
+            value: presenter.pending?.id
+        )
         .onChange(of: presenter.pending?.id) { _, id in
             comment = ""
             selection = nil
             refocusAfterLineBreak = false
-            capturedRegionMaxY = id == nil ? nil : region.maxY
             if id != nil { focused = true }
         }
     }
@@ -304,6 +294,7 @@ struct ChatAnnotationBubbleHost: View {
                     .lineLimit(2)
                     .truncationMode(.tail)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("chat.annotation.bubble.quote")
             HStack(alignment: .bottom, spacing: 4) {
@@ -359,6 +350,7 @@ struct ChatAnnotationBubbleHost: View {
                 .accessibilityLabel("Save annotation")
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 6)
@@ -423,10 +415,66 @@ private extension UIResponder {
     @objc func tronReportFirstResponder() { ChatTextInputFocus.reported = self }
 }
 
-enum ChatAnnotationBubbleLayout {
-    static func top(anchorTop: CGFloat, bubbleHeight: CGFloat, containerHeight: CGFloat, margin: CGFloat) -> CGFloat {
-        let preferred = anchorTop - bubbleHeight - margin
-        let maximum = max(margin, containerHeight - bubbleHeight - margin)
-        return min(max(preferred, margin), maximum)
+struct ChatAnnotationScrollBridge: UIViewRepresentable {
+    let presenter: ChatAnnotationPresenter
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.presenter = presenter
+        view.reconcile()
+    }
+
+    static func dismantleUIView(_ view: Probe, coordinator: ()) {
+        view.detach()
+    }
+
+    final class Probe: UIView {
+        weak var presenter: ChatAnnotationPresenter?
+        private weak var attachedScrollView: UIScrollView?
+        private var contentSizeObservation: NSKeyValueObservation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            reconcile()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            reconcile()
+        }
+
+        func reconcile() {
+            guard window != nil else { detach(); return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let scroll = ancestor as? UIScrollView else { detach(); return }
+            guard attachedScrollView !== scroll else { return }
+            detach()
+            attachedScrollView = scroll
+            contentSizeObservation = scroll.observe(\.contentSize, options: [.old, .new]) { [weak self] scrollView, change in
+                guard let oldHeight = change.oldValue?.height,
+                      let newHeight = change.newValue?.height,
+                      abs(newHeight - oldHeight) > 0.5,
+                      Thread.isMainThread else { return }
+                MainActor.assumeIsolated {
+                    self?.presenter?.scrollViewContentSizeChanged(
+                        scrollView,
+                        oldHeight: oldHeight,
+                        newHeight: newHeight
+                    )
+                }
+            }
+            presenter?.attachScrollView(scroll)
+        }
+
+        func detach() {
+            contentSizeObservation?.invalidate()
+            contentSizeObservation = nil
+            if let attachedScrollView {
+                presenter?.detachScrollView(attachedScrollView)
+            }
+            attachedScrollView = nil
+        }
     }
 }
