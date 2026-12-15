@@ -8,14 +8,14 @@ enum FontCategory: String, CaseIterable, Sendable {
 
 enum FontFamily: String, CaseIterable, Identifiable, Sendable {
     case recursive, alanSans, comme
-    case donegalOne, ibmPlexSerif, libreBaskerville, sourceSerif4, lora
+    case donegalOne, ibmPlexSerif, libreBaskerville, sourceSerif4, lora, crimsonPro
     case jetBrainsMono, ibmPlexMono, geistMono
 
     var id: String { rawValue }
     var category: FontCategory {
         switch self {
         case .recursive, .alanSans, .comme: .sans
-        case .donegalOne, .ibmPlexSerif, .libreBaskerville, .sourceSerif4, .lora: .serif
+        case .donegalOne, .ibmPlexSerif, .libreBaskerville, .sourceSerif4, .lora, .crimsonPro: .serif
         case .jetBrainsMono, .ibmPlexMono, .geistMono: .mono
         }
     }
@@ -29,6 +29,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
         case .libreBaskerville: "Libre Baskerville"
         case .sourceSerif4: "Source Serif 4"
         case .lora: "Lora"
+        case .crimsonPro: "Crimson Pro"
         case .jetBrainsMono: "JetBrains Mono"
         case .ibmPlexMono: "IBM Plex Mono"
         case .geistMono: "Geist Mono"
@@ -44,6 +45,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
         case .libreBaskerville: "Classic transitional serif"
         case .sourceSerif4: "Contemporary text serif"
         case .lora: "Calligraphic transitional serif"
+        case .crimsonPro: "Garamond-style book serif"
         case .jetBrainsMono: "Tall x-height code font"
         case .ibmPlexMono: "Contemporary code font"
         case .geistMono: "Modern geometric mono"
@@ -60,6 +62,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
         case .libreBaskerville: "LibreBaskerville-Regular"
         case .sourceSerif4: "SourceSerif4Variable-Roman"
         case .lora: "Lora-Regular"
+        case .crimsonPro: "CrimsonPro-Regular"
         case .jetBrainsMono: "JetBrainsMono-Regular"
         case .ibmPlexMono: "IBMPlexMono"
         case .geistMono: "GeistMono-Regular"
@@ -67,7 +70,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
     }
     var isVariable: Bool {
         switch self {
-        case .recursive, .alanSans, .comme, .libreBaskerville, .sourceSerif4, .lora, .jetBrainsMono, .geistMono: true
+        case .recursive, .alanSans, .comme, .libreBaskerville, .sourceSerif4, .lora, .crimsonPro, .jetBrainsMono, .geistMono: true
         case .donegalOne, .ibmPlexSerif, .ibmPlexMono: false
         }
     }
@@ -75,7 +78,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .recursive: [.weight, .casual]
         case .sourceSerif4: [.weight, .opticalSize]
-        case .alanSans, .comme, .libreBaskerville, .lora, .jetBrainsMono, .geistMono: [.weight]
+        case .alanSans, .comme, .libreBaskerville, .lora, .crimsonPro, .jetBrainsMono, .geistMono: [.weight]
         case .donegalOne, .ibmPlexSerif, .ibmPlexMono: []
         }
     }
@@ -89,6 +92,7 @@ enum FontFamily: String, CaseIterable, Identifiable, Sendable {
         case .libreBaskerville: 400...700
         case .sourceSerif4: 200...900
         case .lora: 400...700
+        case .crimsonPro: 200...900
         case .jetBrainsMono: 100...800
         case .ibmPlexMono: 300...700
         case .geistMono: 100...900
