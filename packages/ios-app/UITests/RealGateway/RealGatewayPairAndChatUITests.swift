@@ -876,7 +876,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
                                beforeCreate: (() -> Void)? = nil) {
         let menu = app.buttons["dashboard.menu"]
         XCTAssertTrue(waitForEnabled(menu, timeout: 90), "the dashboard menu never became usable: \(app.debugDescription)")
-        menu.tap()
+        menu.press(forDuration: 0.4)
         let newSession = app.buttons["New Session"]
         XCTAssertTrue(newSession.waitForExistence(timeout: 30), app.debugDescription)
         newSession.tap()
