@@ -150,8 +150,9 @@ struct ToolViewBlockView: View {
             }
         case let .link(title, url, detail):
             card(title) {
+                let session = ToolViewSessionLink.sessionID(url)
                 VStack(alignment: .leading, spacing: 2) {
-                    if let sessionID = ToolViewSessionLink.sessionID(url) {
+                    if let sessionID = session {
                         ToolViewSessionLink(sessionID: sessionID, label: detail ?? "Open session", accent: accent)
                     } else if let destination = NativeExtensionText.safeURL(url) {
                         Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
@@ -159,7 +160,7 @@ struct ToolViewBlockView: View {
                     } else {
                         Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
                     }
-                    if let detail, ToolViewSessionLink.sessionID(url) == nil { Text(detail).foregroundStyle(Color.tronPrimary) }
+                    if let detail, session == nil { Text(detail).foregroundStyle(Color.tronPrimary) }
                 }
                 .font(TronTypography.body)
                 .padding(14)
