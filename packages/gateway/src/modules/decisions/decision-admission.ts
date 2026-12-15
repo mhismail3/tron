@@ -1,6 +1,7 @@
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { GatewayError } from "../../errors.js";
+import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { containedWithin } from "../../machine/path-containment.js";
 import { decodeDecision, type Decision, type DecisionAudience, type DecisionBlocks, type DecisionCategory, type DecisionOption, type DecisionSource, type DecisionStep } from "../../protocol/types.js";
 
@@ -36,26 +37,36 @@ const chars = (value: string) => [...value].length;
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 export const ONE_OFF = "one-off";
-export const PATTERNS: Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>> = {
+export type DecisionPatterns = Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>>;
+export interface PatternSnapshot { patterns: DecisionPatterns; problem?: string }
+export const PATTERNS: DecisionPatterns = {
   land: { category: "land", meaning: "land a reviewed, green change that needs the maintainer's go-ahead" },
-  "phone-test-and-merge": { category: "device-test", meaning: "an iOS screen change: they check the shared build on their phone, then it merges" },
-  "device-install": { category: "device-test", meaning: "install or rebuild a build and confirm it works; nothing merges" },
-  "mac-rebuild": { category: "delivery", meaning: "rebuild, replace or restart live Tron on the Mac" },
-  "improvement-landed": { category: "land", meaning: "FYI with proceeding: objective improvements already landed in a build; they may revert" },
-  "review-after-rejections": { category: "scope", meaning: "allow another review round after three REJECTs" },
-  "extend-timebox": { category: "scope", meaning: "give a worker more time past its timebox" },
-  automation: { category: "scope", meaning: "create or change a scheduled automation" },
-  "instruction-change": { category: "rule", meaning: "change AGENTS.md, a skill or Home rules" },
   [ONE_OFF]: { category: null, meaning: "a question that will not recur, in any category; it never earns a rule" },
 };
+export const PATTERNS_FILE = "decisions/patterns.json";
 
-export function patternProblem(pattern: string, category: string): string | undefined {
-  const bound = Object.hasOwn(PATTERNS, pattern) ? PATTERNS[pattern] : undefined;
-  if (!bound) return `pattern ${pattern || "(none)"} is not one of ${Object.keys(PATTERNS).join(", ")}`;
+export async function decisionPatterns(tronHome: string): Promise<PatternSnapshot> {
+  const path = tronHomePath(tronHome, "context", PATTERNS_FILE);
+  let raw: unknown;
+  try { raw = JSON.parse(await readFile(path, "utf8")); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { patterns: PATTERNS };
+    return { patterns: PATTERNS, problem: `${path} is unreadable (${error instanceof Error ? error.message : String(error)})` };
+  }
+  const entries = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? Object.entries(raw) : undefined;
+  const bad = entries ? entries.filter(([name, value]) => !ID.test(name) || Object.hasOwn(PATTERNS, name) || typeof value !== "object" || value === null
+    || !(value.category === null || (CATEGORIES as readonly unknown[]).includes(value.category)) || typeof value.meaning !== "string" || !value.meaning.trim() || chars(value.meaning) > 200).map(([name]) => name) : [];
+  if (!entries || bad.length) return { patterns: PATTERNS, problem: `${path} must map new lowercase pattern names to { category: one of the categories or null, meaning: 1–200 characters }${bad.length ? `; fix ${bad.join(", ")}` : ""}` };
+  return { patterns: { land: PATTERNS.land!, ...Object.fromEntries(entries) as DecisionPatterns, [ONE_OFF]: PATTERNS[ONE_OFF]! } };
+}
+
+function patternProblem(pattern: string, category: string, { patterns, problem }: PatternSnapshot): string | undefined {
+  const bound = Object.hasOwn(patterns, pattern) ? patterns[pattern] : undefined;
+  if (!bound) return `pattern ${pattern || "(none)"} is not one of ${Object.keys(patterns).join(", ")}${problem ? `; ${problem}` : ""}`;
   return bound.category && bound.category !== category ? `pattern ${pattern} belongs to category ${bound.category}, not ${category}` : undefined;
 }
 
-export function admitPost(input: DecisionPostInput, now: number): string[] {
+export function admitPost(input: DecisionPostInput, now: number, patterns: PatternSnapshot): string[] {
   const problems: string[] = [];
   const budget = (value: string, field: string, limit: number) => {
     if (!value.trim()) problems.push(`${field} is required`);
@@ -64,7 +75,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   if (input.kind !== "choice" && input.kind !== "action") problems.push("kind is choice or action");
   if (!(CATEGORIES as readonly string[]).includes(input.category)) problems.push(input.category ? `category ${input.category} is not one of ${CATEGORIES.join(", ")}` : "category is required");
   if (!input.key || chars(input.key) > 200 || input.key.includes("\0")) problems.push("key is required (1–200 characters)");
-  const pattern = input.pattern ? patternProblem(input.pattern, input.category) : "pattern is required";
+  const pattern = input.pattern ? patternProblem(input.pattern, input.category, patterns) : "pattern is required";
   if (pattern) problems.push(pattern);
   budget(input.title, "title", DECISION_BUDGET.title);
   budget(input.question, "question", DECISION_BUDGET.question);
@@ -194,8 +205,6 @@ export function refuseProblems(found: readonly string[]): void {
 
 export function admitRecord(record: Decision): Decision {
   const decoded = decodeDecision(JSON.parse(JSON.stringify(record)));
-  const pattern = decoded.kind === "choice" || decoded.kind === "action" ? patternProblem(decoded.pattern, decoded.category) : undefined;
-  if (pattern) throw new GatewayError("invalid_request", `decision ${decoded.id}: ${pattern}`);
   const bytes = Buffer.byteLength(JSON.stringify(decoded));
   if (bytes > DECISION_BUDGET.recordBytes) throw new GatewayError("invalid_request", `decision: the item is ${bytes} bytes; at most ${DECISION_BUDGET.recordBytes}`);
   return decoded;

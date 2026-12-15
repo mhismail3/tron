@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,7 +14,9 @@ import { DecisionStore, VIDEO_CHUNK_BYTES } from "./decision-store.js";
 import { DecisionPush } from "./decision-push.js";
 import { DecisionDelivery } from "./decision-delivery.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
-import type { DecisionPostInput } from "./decision-admission.js";
+import { decisionPatterns, PATTERNS, type DecisionPostInput } from "./decision-admission.js";
+
+const CODE = { patterns: PATTERNS };
 
 const preload = fileURLToPath(new URL("../../../test-support/source-ts-resolver-preload.mjs", import.meta.url));
 const storeModule = fileURLToPath(new URL("./decision-store.ts", import.meta.url));
@@ -33,12 +35,34 @@ async function home(): Promise<string> {
   return root;
 }
 
+it("admits land and one-off on a fresh home, the patterns in context/decisions/patterns.json once written, refuses a malformed file by name and keeps loading every stored record", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  await expect(store.post(poster, post("rebuild", { category: "delivery", pattern: "mac-rebuild" }), [], await decisionPatterns(root))).rejects.toThrow("pattern mac-rebuild is not one of land, one-off");
+  const kept = (await store.post(poster, post("kept", { category: "land", pattern: "land" }), [], await decisionPatterns(root))).decision;
+  await mkdir(join(root, "context/decisions"), { recursive: true });
+  await writeFile(join(root, "context/decisions/patterns.json"), JSON.stringify({ "mac-rebuild": { category: "delivery", meaning: "rebuild live Tron" } }));
+  expect((await store.post(poster, post("rebuild", { category: "delivery", pattern: "mac-rebuild" }), [], await decisionPatterns(root))).decision.pattern).toBe("mac-rebuild");
+  await expect(store.post(poster, post("wrong", { category: "scope", pattern: "mac-rebuild" }), [], await decisionPatterns(root))).rejects.toThrow("belongs to category delivery");
+  await writeFile(join(root, "context/decisions/patterns.json"), JSON.stringify({ land: { category: "scope", meaning: "x" } }));
+  await expect(store.post(poster, post("again", { category: "delivery", pattern: "mac-rebuild" }), [], await decisionPatterns(root))).rejects.toThrow("patterns.json must map new lowercase pattern names");
+  await writeFile(join(root, "context/decisions/patterns.json"), "{");
+  await expect(store.post(poster, post("again", { category: "delivery", pattern: "mac-rebuild" }), [], await decisionPatterns(root))).rejects.toThrow("patterns.json is unreadable");
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.list({ state: "open", limit: 50 }).items.map(item => item.pattern).sort()).toEqual(["land", "mac-rebuild"]);
+  expect(reopened.get(kept.id).pattern).toBe("land");
+});
+
 it("two answers racing on one revision: exactly one wins, the loser is refused and a retried command id replays its receipt", async () => {
   const root = await home();
   const store = new DecisionStore(root);
   await store.initialize();
   onTestFinished(() => store.dispose());
-  const { decision } = await store.post(poster, post("race"), []);
+  const { decision } = await store.post(poster, post("race"), [], CODE);
   const answers = await Promise.allSettled([
     store.answer({ by: "maintainer", deviceId: "phone", commandId: "command-a" }, decision.id, 1, "alone", undefined),
     store.answer({ by: "maintainer", deviceId: "mac", commandId: "command-b" }, decision.id, 1, "together", undefined),
@@ -62,8 +86,8 @@ it("an answer or expiry that reaches Home carries the typed decision event the a
   await store.initialize();
   onTestFinished(() => store.dispose());
   const orphan = { sessionId: "decisions-v1", toolCallId: "call-1", home: false };
-  const answered = (await store.post(orphan, post("answered"), [])).decision;
-  const expiring = (await store.post(orphan, post("expiring", { expiresAt: new Date(Date.now() + 1_500).toISOString() }), [])).decision;
+  const answered = (await store.post(orphan, post("answered"), [], CODE)).decision;
+  const expiring = (await store.post(orphan, post("expiring", { expiresAt: new Date(Date.now() + 1_500).toISOString() }), [], CODE)).decision;
   await store.answer({ by: "maintainer", deviceId: "phone", commandId: "answer" }, answered.id, 1, "together", "Keep one landing.");
   await waitFor(() => store.get(expiring.id).state === "expired", "the item expires");
   const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", workerTask: () => undefined,
@@ -89,11 +113,11 @@ it("an action card is refused without numbered steps, and its steps with exact c
   await store.initialize();
   onTestFinished(() => store.dispose());
   const action = { kind: "action" as const, category: "hands-on" as const, options: [{ id: "done", label: "Done", consequence: "The runner restarts" }, { id: "later", label: "Not now", consequence: "It stays down" }], recommended: "done" };
-  await expect(store.post(poster, post("no-steps", action), [])).rejects.toThrow(/steps is required/u);
+  await expect(store.post(poster, post("no-steps", action), [], CODE)).rejects.toThrow(/steps is required/u);
   const command = "sudo launchctl kickstart -k system/com.example.runner\nsudo launchctl print system/com.example.runner | head";
-  await expect(store.post(poster, post("blank-command", { ...action, steps: [{ text: "Restart it", command: " " }] }), [])).rejects.toThrow(/steps\[0\]\.command/u);
+  await expect(store.post(poster, post("blank-command", { ...action, steps: [{ text: "Restart it", command: " " }] }), [], CODE)).rejects.toThrow(/steps\[0\]\.command/u);
   const steps = [{ text: "Restart the runner", command }, { text: "Check it reads running" }];
-  const { decision } = await store.post(poster, post("with-steps", { ...action, steps }), []);
+  const { decision } = await store.post(poster, post("with-steps", { ...action, steps }), [], CODE);
   const reopened = new DecisionStore(root);
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
@@ -105,12 +129,12 @@ it("posting an open key again with new content replaces the poster session's car
   const store = new DecisionStore(root);
   await store.initialize();
   onTestFinished(() => store.dispose());
-  const first = (await store.post(poster, post("work"), [])).decision;
-  expect(await store.post({ ...poster, toolCallId: "call-again" }, post("work"), [])).toMatchObject({ existing: true, decision: { id: first.id } });
+  const first = (await store.post(poster, post("work"), [], CODE)).decision;
+  expect(await store.post({ ...poster, toolCallId: "call-again" }, post("work"), [], CODE)).toMatchObject({ existing: true, decision: { id: first.id } });
   const resumed = { ...poster, taskId: "task-1.resume-1", toolCallId: "call-2" };
-  const second = await store.post(resumed, post("work", { title: "Split the slice now?" }), []);
+  const second = await store.post(resumed, post("work", { title: "Split the slice now?" }), [], CODE);
   expect(second).toMatchObject({ existing: false, replaced: first.id, decision: { supersedes: first.id, title: "Split the slice now?", state: "open" } });
-  await expect(store.post({ sessionId: "worker-2", taskId: "task-1", toolCallId: "call-3", home: false }, post("work", { title: "Mine now?" }), []))
+  await expect(store.post({ sessionId: "worker-2", taskId: "task-1", toolCallId: "call-3", home: false }, post("work", { title: "Mine now?" }), [], CODE))
     .rejects.toThrow(/another poster's open decision/u);
   const reopened = new DecisionStore(root);
   await reopened.initialize();
@@ -140,14 +164,14 @@ it("video evidence: a wrong codec, a non-movie and an oversize file are refused;
   await writeFile(path("big.mov"), "");
   await truncate(path("big.mov"), 16 * 1024 * 1024 + 1);
   for (const [name, refusal] of [["mpeg4.mp4", /no H\.264 or HEVC video track \(mp4v\)/u], ["notes.mov", /could not be read as a movie/u], ["big.mov", /at most 16 MB/u], ["ok.webm", /must be \.mp4 or \.mov/u]] as const) {
-    await expect(store.post(poster, post(`bad-${name}`, { evidence: [{ kind: "video", path: path(name) }] }), [source])).rejects.toThrow(refusal);
+    await expect(store.post(poster, post(`bad-${name}`, { evidence: [{ kind: "video", path: path(name) }] }), [source], CODE)).rejects.toThrow(refusal);
   }
   const three = [path("ok.mp4"), path("ok.mp4"), path("ok.mp4")].map(file => ({ kind: "video" as const, path: file }));
-  await expect(store.post(poster, post("three", { evidence: three }), [source])).rejects.toThrow(/2 videos/u);
-  const { decision } = await store.post(poster, post("video", { evidence: [{ kind: "video", path: path("ok.mp4") }] }), [source]);
+  await expect(store.post(poster, post("three", { evidence: three }), [source], CODE)).rejects.toThrow(/2 videos/u);
+  const { decision } = await store.post(poster, post("video", { evidence: [{ kind: "video", path: path("ok.mp4") }] }), [source], CODE);
   await rm(path("ok.mp4"));
   expect(decision.evidence).toEqual([{ kind: "video", name: "1.mp4", mimeType: "video/mp4", bytes: movie("avc1").length }]);
-  const next = await store.supersede(poster, decision.id, post("video", { title: "Split it now?", evidence: [{ kind: "stored", from: decision.id, name: "1.mp4" }] }), [source]);
+  const next = await store.supersede(poster, decision.id, post("video", { title: "Split it now?", evidence: [{ kind: "stored", from: decision.id, name: "1.mp4" }] }), [source], CODE);
   const reopened = new DecisionStore(root);
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
@@ -164,8 +188,8 @@ it("an id prefix resolves only among the caller's own decisions and never names 
   await store.initialize();
   onTestFinished(() => store.dispose());
   const other = { sessionId: "worker-2", toolCallId: "call-2", home: false };
-  const mine = (await store.post(poster, post("mine"), [])).decision.id;
-  const theirs = [(await store.post(other, post("theirs-1"), [])).decision.id, (await store.post(other, post("theirs-2"), [])).decision.id];
+  const mine = (await store.post(poster, post("mine"), [], CODE)).decision.id;
+  const theirs = [(await store.post(other, post("theirs-1"), [], CODE)).decision.id, (await store.post(other, post("theirs-2"), [], CODE)).decision.id];
   expect(store.resolveId(poster, "dc-")).toBe(mine);
   const refusals = [() => store.resolveId(other, "dc-"), () => store.resolveId(poster, theirs[0]!.slice(0, 12))].map(attempt => {
     try { return attempt(); } catch (error) { return (error as Error).message; }
@@ -187,8 +211,8 @@ it("two posts racing the first push send exactly one push, naming the first item
   const pushes: string[] = [];
   const push = new DecisionPush(store, { quietHours: () => settings, push: async sourceId => { pushes.push(sourceId); }, log: () => {} });
   onTestFinished(() => push.dispose());
-  const { decision } = await store.post(poster, post("first"), []);
-  await store.post(poster, post("second"), []);
+  const { decision } = await store.post(poster, post("first"), [], CODE);
+  await store.post(poster, post("second"), [], CODE);
   release();
   await settings;
   await new Promise(resolve => setImmediate(resolve));
@@ -220,18 +244,18 @@ const input = ${JSON.stringify(post("crash"))};
 const store = new DecisionStore(home);
 await store.initialize();
 const caller = { sessionId: 'worker-1', taskId: 'task-1', toolCallId: 'call-1', home: false };
-const { decision } = await store.post(caller, input, []);
+const { decision } = await store.post(caller, input, [], ${JSON.stringify(CODE)});
 process.stdout.write(JSON.stringify({ id: decision.id }) + '\\n');
 armed = true;
 if (cut === 'uncertain') {
-  const first = await store.post(caller, { ...input, key: 'second' }, []).then(() => 'posted', error => error.message);
+  const first = await store.post(caller, { ...input, key: 'second' }, [], ${JSON.stringify(CODE)}).then(() => 'posted', error => error.message);
   armed = false;
-  const retry = await store.post(caller, { ...input, key: 'second' }, []).then(() => 'posted', error => error.message);
+  const retry = await store.post(caller, { ...input, key: 'second' }, [], ${JSON.stringify(CODE)}).then(() => 'posted', error => error.message);
   process.stdout.write(JSON.stringify({ first, retry }) + '\\nparked\\n'); park();
 }
 else if (cut === 'answer-staged') await store.answer({ by: 'maintainer', deviceId: 'phone', commandId: 'command-a' }, decision.id, 1, 'alone', undefined);
 else {
-  const failed = await store.supersede({ ...caller, toolCallId: 'call-2' }, decision.id, { ...input, title: 'Split the slice now?' }, []).then(() => false, () => true);
+  const failed = await store.supersede({ ...caller, toolCallId: 'call-2' }, decision.id, { ...input, title: 'Split the slice now?' }, [], ${JSON.stringify(CODE)}).then(() => false, () => true);
   if (cut === 'supersede-fails') { process.stdout.write(JSON.stringify({ failed, open: store.list({ state: 'open', limit: 50 }).items.map(item => item.id) }) + '\\nparked\\n'); park(); }
 }
 `);
