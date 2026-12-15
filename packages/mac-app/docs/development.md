@@ -296,14 +296,54 @@ Stable and never changes Stable's selection or restarts it.
 
 ## Release
 
-Manual. Archive with the Developer ID identity; `packages/mac-app/scripts/package-dmg.sh`
-(needs `create-dmg`) verifies deep strict signatures, the payload fingerprint, both Node
-architectures and JIT entitlements, runtime execution (host-native only; the foreign runtime
-is checked statically), the production tree, the Login Item and
-`scripts/validate-native-host.py`, before imaging and from the mounted DMG. Release code signatures
-carry a secure timestamp and no `get-task-allow` entitlement (Debug keeps `--timestamp=none`). With `--notary-profile NAME` (a
-`notarytool store-credentials` profile in the login keychain) it also requires a Developer ID
-Application signature, submits the app with `notarytool submit --wait` and staples it, images it,
-signs the DMG, submits and staples the DMG, then runs the mounted-image checks; a rejection prints
-the notary log. Without the flag the DMG is unsigned and unnotarized. Publish deliberately; never
-add an automated release or deployment.
+The public flavor: a notarized DMG on this repository's GitHub Releases and the iPhone build in the
+external TestFlight group. It is separate from the maintainer's own install, share builds and
+Replace, which this section never changes. Only the maintainer publishes; never automate it.
+
+1. **Build** from a clean worktree at the release commit, on the Mac holding the Developer ID
+   identity. Public flavor flag: _placeholder, set the build flag that hides device install, Mac
+   Replace and source update once it lands_.
+
+   ```bash
+   scripts/tron mac generate
+   (cd packages/mac-app && ../../scripts/tron-xcodebuild build -project TronMac.xcodeproj \
+     -scheme TronMac -configuration Release -destination 'platform=macOS,arch=arm64' \
+     -derivedDataPath build/DerivedData-Release \
+     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application")
+   ```
+
+2. **Package and notarize** (needs `create-dmg`; about 10 minutes):
+
+   ```bash
+   packages/mac-app/scripts/package-dmg.sh \
+     --app packages/mac-app/build/DerivedData-Release/Build/Products/Release/Tron.app \
+     --output packages/mac-app/build/Tron-<MARKETING_VERSION>.dmg --volume-name Tron --layout release --notary-profile tron-notary
+   spctl -a -vv -t open --context context:primary-signature packages/mac-app/build/Tron-<MARKETING_VERSION>.dmg  # source=Notarized Developer ID
+   ```
+
+   It verifies the bundle (signatures, payload fingerprint, Node runtimes and entitlements, native
+   host, protocol contract), notarizes and staples the app, images and signs the DMG, notarizes and
+   staples it, then re-verifies from the mounted image; a rejection prints the notary log. Release
+   signatures carry a secure timestamp and no `get-task-allow`. Without `--notary-profile` the DMG
+   is unsigned (local use only).
+
+3. **Publish** (maintainer): a GitHub Release tagged `mac-v<MARKETING_VERSION>` with the asset
+   `Tron-<MARKETING_VERSION>.dmg` and these notes:
+
+   ```markdown
+   Tron <version> for Mac. Apple Silicon only (M1 or later).
+   Protocol <protocolVersion>: use the TestFlight build released with it.
+   Install: open the DMG and drag Tron to Applications.
+   Update: quit Tron, replace Tron.app in Applications with the new one and open it; it restarts its agent.
+   Changes: <summary>
+   ```
+
+4. **Pair with iOS.** The protocol match is exact, so the external TestFlight group gets only the
+   iOS build whose `config/GatewayProtocol.json` equals the published DMG's (read it from
+   `Tron.app/Contents/Resources/Gateway/manifest.json`); a newer one cuts off every tester on
+   auto-update. The internal group keeps every build.
+5. **Cadence.** TestFlight builds expire after 90 days: cut a paired DMG and iOS release at least
+   that often.
+
+Downloaded apps have no source root, so Gateway update and Replace do not apply: updating means
+replacing the app.
