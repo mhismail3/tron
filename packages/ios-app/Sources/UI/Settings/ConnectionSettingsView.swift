@@ -87,7 +87,7 @@ struct ConnectionsSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
-                if let selected = model.profiles.selected, model.connectionState == .connected {
+                if !AppModel.isPublicDistribution, let selected = model.profiles.selected, model.connectionState == .connected {
                     QuickRebuildGroup(
                         profile: selected,
                         thisDevice: authorizedDevices.first {
@@ -887,6 +887,7 @@ struct GatewayConnectionDetailView: View {
             acceptedOperationLabel = nil
             return
         }
+        guard !AppModel.isPublicDistribution else { return }
         updateConfig = await model.loadGatewayUpdateConfig(for: currentProfile)
         guard admitsInfoLoad(generation) else { return }
         guard activeUpdateCommandID == nil else { return }

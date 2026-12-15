@@ -108,6 +108,11 @@ targets:
           rm -rf "$DST" "$GATEWAY_DST" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronNativeHost.app"
           mkdir -p "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources" "$DST/Native"
           ditto "$SRC" "$DST"
+          case "${TRON_DISTRIBUTION:-}" in
+            "") ;;
+            public) /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:TRON_DISTRIBUTION string public" "$DST/LaunchAgents/com.tron.server.plist" ;;
+            *) echo "TRON_DISTRIBUTION must be unset or public" >&2; exit 1 ;;
+          esac
           ditto "$NATIVE_SRC" "$NATIVE_DST"
           install -m 0644 "$DERIVED_FILE_DIR/tron-native-capture.node" "$DST/Native/tron-native-capture.node"
           install -m 0644 "$DERIVED_FILE_DIR/tron-native-capture.inputs.json" "$DST/Native/tron-native-capture.inputs.json"

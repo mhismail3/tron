@@ -69,10 +69,12 @@ struct PairedDeviceDetailView: View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
                 deviceGroup
-                if usesServer {
-                    installationGroup
-                } else {
-                    serverSelectionGroup
+                if !AppModel.isPublicDistribution {
+                    if usesServer {
+                        installationGroup
+                    } else {
+                        serverSelectionGroup
+                    }
                 }
                 revokeAction
             }
@@ -355,7 +357,7 @@ struct PairedDeviceDetailView: View {
     }
 
     private func reload() async {
-        guard admitsReadResult else { return }
+        guard admitsReadResult, !AppModel.isPublicDistribution else { return }
         loadGeneration &+= 1
         let generation = loadGeneration
         guard serverConnected else {

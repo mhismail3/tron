@@ -28,6 +28,8 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>TRONCanonicalVersion</key>
     <string>$(TRON_CANONICAL_VERSION)</string>
+    <key>TRONDistribution</key>
+    <string>$(TRON_DISTRIBUTION)</string>
     <key>TRONGatewayProtocolVersion</key>
     <string>$(TRON_GATEWAY_PROTOCOL_VERSION)</string>
     <key>TRONGatewayMinProtocolVersion</key>

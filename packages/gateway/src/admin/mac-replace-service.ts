@@ -35,9 +35,12 @@ export class MacReplaceService {
 
   private get store(): string { return join(dirname(this.dependencies.tronHome), ".tron-maintenance", "replace"); }
 
+  private get environment(): NodeJS.ProcessEnv { return this.dependencies.environment ?? process.env; }
+
+  get available(): boolean { return this.dependencies.channel === "stable" && this.environment.TRON_DISTRIBUTION !== "public"; }
+
   get startable(): boolean {
-    const environment = this.dependencies.environment ?? process.env;
-    return environment.TRON_GATEWAY_SUPERVISED === "1" && this.dependencies.channel === "stable"
+    return this.available && this.environment.TRON_GATEWAY_SUPERVISED === "1"
       && this.dependencies.tronHome === join(homedir(), ".tron");
   }
 

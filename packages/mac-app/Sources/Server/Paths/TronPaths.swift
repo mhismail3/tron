@@ -11,6 +11,8 @@ enum TronPaths {
     static let gatewaySupervisionEnv = "TRON_GATEWAY_SUPERVISED"
     static let gatewaySupervisionValue = "1"
     static let gatewayChannelEnv = "TRON_GATEWAY_CHANNEL"
+    static let distributionEnv = "TRON_DISTRIBUTION"
+    static let isPublicDistribution = Bundle.main.object(forInfoDictionaryKey: "TRONDistribution") as? String == "public"
 
     static let homeDirectory: URL = {
         FileManager.default.homeDirectoryForCurrentUser
@@ -105,6 +107,7 @@ enum TronPaths {
     static func launchAgentEnvironmentVariables(profile: TronGatewayProfile) -> [String: String] {
         var values = [gatewaySupervisionEnv: gatewaySupervisionValue, gatewayChannelEnv: profile.channel]
         if profile == .stable {
+            if isPublicDistribution { values[distributionEnv] = "public" }
             if let explicit = ProcessInfo.processInfo.environment[piCodingAgentDirEnv], !explicit.isEmpty {
                 precondition(explicit.hasPrefix("/"), "\(piCodingAgentDirEnv) must be an absolute path")
                 values[piCodingAgentDirEnv] = explicit

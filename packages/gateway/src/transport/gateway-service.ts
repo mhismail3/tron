@@ -464,7 +464,7 @@ export class GatewayService {
         PROVIDER_USAGE_CAPABILITY,
         ...(this.dependencies.sessions.moduleHost?.capabilities() ?? []),
         ...(this.updateService.isUsable ? ["gateway-update.v1"] : []),
-        ...(this.updateService.channel === "stable" ? [MAC_REPLACE_CAPABILITY] : []),
+        ...(this.macReplace.available ? [MAC_REPLACE_CAPABILITY] : []),
         ...(this.iosDeviceInstallService.isUsable ? [IOS_DEVICE_INSTALL_CAPABILITY] : []),
         ...(this.dependencies.notifications ? ["push-notifications.v1", "notification-inbox.v1"] : []),
         ...(this.dependencies.automations?.status().ready ? [AUTOMATIONS_CAPABILITY] : []),
