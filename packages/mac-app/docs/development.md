@@ -301,8 +301,8 @@ external TestFlight group. It is separate from the maintainer's own install, sha
 Replace, which this section never changes. Only the maintainer publishes; never automate it.
 
 1. **Build** from a clean worktree at the release commit, on the Mac holding the Developer ID
-   identity. Public flavor flag: _placeholder, set the build flag that hides device install, Mac
-   Replace and source update once it lands_.
+   identity. Developer controls (device install, Mac Replace, source update) are not yet hidden
+   in this build; set the public-flavor build flag here once it exists.
 
    ```bash
    scripts/tron mac generate
@@ -339,9 +339,9 @@ Replace, which this section never changes. Only the maintainer publishes; never 
    ```
 
 4. **Pair with iOS.** The protocol match is exact, so the external TestFlight group gets only the
-   iOS build whose `config/GatewayProtocol.json` equals the published DMG's (read it from
-   `Tron.app/Contents/Resources/Gateway/manifest.json`); a newer one cuts off every tester on
-   auto-update. The internal group keeps every build.
+   iOS build whose `config/GatewayProtocol.json` `protocolVersion` equals the DMG's
+   `Tron.app/Contents/Resources/Gateway/manifest.json` `protocolVersion`; a newer one cuts off
+   every tester on auto-update. The internal group keeps every build.
 5. **Cadence.** TestFlight builds expire after 90 days: cut a paired DMG and iOS release at least
    that often.
 
