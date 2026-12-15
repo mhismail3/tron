@@ -1,11 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { GatewayError } from "../../errors.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { runGit } from "../../util/git-inspection.js";
 
 export const CONTEXT_FILE_MAX_BYTES = 32 * 1024;
 export const CONTEXT_PIN_ENTRY = "tron.context-pin.v1";
-export type ContextFile = "core.md" | "workspace.md" | "workspace-unavailable.md" | "home/rules.md" | "home/task.md";
+export type ContextFile = "core.md" | "workspace.md" | "workspace-unavailable.md" | "home/rules.md" | "home/task.md" | `tools/${string}.md`;
 
 export async function contextHead(tronHome: string): Promise<string | undefined> {
   try { return (await runGit(tronHomePath(tronHome, "context"), ["rev-parse", "--verify", "HEAD"])).stdout.toString("utf8").trim(); }
@@ -40,5 +40,14 @@ export class ContextFiles {
     const last = this.good.get(`${sha ?? "disk"}:${file}`);
     if (last === undefined) throw new GatewayError("conflict", `context/${file} is unreadable (${reason}); fix it, or revert its last commit in ${tronHomePath(this.tronHome, "context")}`);
     return last;
+  }
+
+  async toolGuidance(sha?: string): Promise<Map<string, string[]>> {
+    const context = tronHomePath(this.tronHome, "context");
+    const names = sha ? (await runGit(context, ["ls-tree", "-z", "--name-only", sha, "tools/"])).stdout.toString("utf8").split("\0")
+      : (await readdir(tronHomePath(this.tronHome, "context", "tools")).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return []; throw error; })).map(name => `tools/${name}`);
+    const files = names.filter((name): name is `tools/${string}.md` => /^tools\/[A-Za-z0-9_-]+\.md$/u.test(name));
+    return new Map(await Promise.all(files.map(async file => [file.slice(6, -3),
+      (await this.read(file, sha)).split("\n").map(line => line.replace(/^- /u, "").trim()).filter(Boolean)] as const)));
   }
 }

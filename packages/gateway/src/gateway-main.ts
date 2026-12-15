@@ -373,6 +373,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
       event: "sessions.archive.auto-unarchived", source: "sessions", outcome: diagnostic.outcome, reason: diagnostic.trigger,
     }),
   sessionAutomationReserved: (sessionId) => automationSchedulerForArchive?.hasSessionRun(sessionId) ?? false,
+  contextUnreadable: (file, reason) => logger.log("warning", "Tron context file is unreadable", { event: "context.unreadable", source: "session", code: file, reason }),
   resourceFreshnessDiagnostic: record => logger.log(record.reason === "failed" || record.reason === "watch-failed" ? "warning" : "info",
     `Session resource refresh ${record.reason}`, { event: "session.resources-reload", source: "sessions", ...record }),
   runtimeLifecycleRecord: (record) => logger.log("info",
