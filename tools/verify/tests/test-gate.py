@@ -236,6 +236,19 @@ class ContextLintTests(unittest.TestCase):
         for expected in ('over its budget', 'under its budget', 'with no budget'):
             self.assertIn(expected, found)
 
+    def test_prose_in_code_and_personal_markers_refuse(self) -> None:
+        root = self.tree('Read the host-resources skill before heavy work starts on this machine.', 'Opens a card so his phone shows it later.')
+        (root / 'packages/gateway/src/modules/x/guided.ts').write_text('const t = { promptGuidelines: ["Brief", "Do the thing first."], instructions: [`Mind\\n\n  the gap.`] };\n'
+                                                                      'const ok = { promptGuidelines: definition.promptGuidelines, instructions: [base, ...extra] };\n'
+                                                                      'interface I { instructions: string; }\nconst later = "A sentence with spaces.";\n'
+                                                                      'const c = { instructions: "Do" + " the thing.", n: 1 };\nconst u = { promptGuidelines: ["Do\\\\u0020it."] };\n')
+        (root / 'packages/gateway/src/admin/context-seed.json').write_text('{"skills/host-resources/SKILL.md": "", "core.md": "See #2476 and dc-0123abcd."}')
+        with redirect_stdout(io.StringIO()):
+            found = context_lint.problems(root)
+        self.assertEqual(sorted(problem.split(': ', 1)[1][:28] for problem in found if 'budget' not in problem),
+                         ['"#2476" in model-visible tex', '"dc-0123abcd" in model-visib', '"his" in model-visible text;',
+                          'instructions holds literal p', 'instructions holds literal p', 'promptGuidelines holds liter', 'promptGuidelines holds liter'])
+
     def test_a_nested_template_literal_counts_in_full(self) -> None:
         sentence = 'A long model-visible sentence that the lint should count here.'
         self.assertEqual(context_lint.size(Path('tool.ts'), f'export const f = (x: boolean) => `${{x ? `{sentence}` : ""}}`;\n'), len(sentence))
