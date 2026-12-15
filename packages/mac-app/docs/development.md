@@ -300,5 +300,10 @@ Manual. Archive with the Developer ID identity; `packages/mac-app/scripts/packag
 (needs `create-dmg`) verifies deep strict signatures, the payload fingerprint, both Node
 architectures and JIT entitlements, runtime execution (host-native only; the foreign runtime
 is checked statically), the production tree, the Login Item and
-`scripts/validate-native-host.py`, before imaging and from the mounted DMG. Notarize and staple
-the app and DMG and publish deliberately. Never add an automated release or deployment.
+`scripts/validate-native-host.py`, before imaging and from the mounted DMG. Release code signatures
+carry a secure timestamp and no `get-task-allow` entitlement (Debug keeps `--timestamp=none`). With `--notary-profile NAME` (a
+`notarytool store-credentials` profile in the login keychain) it also requires a Developer ID
+Application signature, submits the app with `notarytool submit --wait` and staples it, images it,
+signs the DMG, submits and staples the DMG, then runs the mounted-image checks; a rejection prints
+the notary log. Without the flag the DMG is unsigned and unnotarized. Publish deliberately; never
+add an automated release or deployment.

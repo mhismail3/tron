@@ -120,24 +120,26 @@ targets:
           chmod -R u+w "$GATEWAY_DST"
           if [ -d "$DST/LoginItems" ] && [ "${CODE_SIGNING_ALLOWED:-YES}" != "NO" ]; then
             SIGN_IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:-${CODE_SIGN_IDENTITY:--}}"
+            TIMESTAMP=--timestamp=none
+            [ "$CONFIGURATION" != Release ] || TIMESTAMP=--timestamp
             NODE_ENTITLEMENTS="$SRCROOT/TronNode.entitlements"
             test -f "$NODE_ENTITLEMENTS" || { echo "Missing Node runtime entitlements at $NODE_ENTITLEMENTS" >&2; exit 1; }
             /usr/bin/find "$GATEWAY_DST" -type f \( -perm -111 -o -name '*.node' \) | while IFS= read -r NATIVE; do
               if file "$NATIVE" | grep -q 'Mach-O'; then
                 if [ "$NATIVE" = "$GATEWAY_DST/runtime/node-arm64" ] \
                   || [ "$NATIVE" = "$GATEWAY_DST/runtime/node-x64" ]; then
-                  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none \
+                  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" \
                     --entitlements "$NODE_ENTITLEMENTS" "$NATIVE"
                 else
-                  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$NATIVE"
+                  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$NATIVE"
                 fi
               fi
             done
             for HELPER in "$DST"/LoginItems/*.app; do
               [ -d "$HELPER" ] || continue
-              codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$HELPER"
+              codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$HELPER"
             done
-            codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$NATIVE_DST"
+            codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$NATIVE_DST"
             if [ "$CONFIGURATION" = Release ]; then
               LOCKED_USE="$DERIVED_FILE_DIR/locked-use"
               rm -rf "$LOCKED_USE"
@@ -147,7 +149,7 @@ targets:
               mkdir -p "$DST/Privileged"
               ditto "$LOCKED_USE" "$DST/Privileged/LockedUse.bundle"
             fi
-            codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$DST/Native/tron-native-capture.node"
+            codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$DST/Native/tron-native-capture.node"
             PAYLOAD_HASHER="$DST/LoginItems/Tron Agent.app/Contents/MacOS/tron"
             PAYLOAD_FINGERPRINT="$("$PAYLOAD_HASHER" --fingerprint "$GATEWAY_DST")"
             "$SRCROOT/scripts/update-payload-fingerprint.sh" "$GATEWAY_DST/manifest.json" "$PAYLOAD_FINGERPRINT"
@@ -157,7 +159,7 @@ targets:
               && [ ! -d "$CODESIGNING_FOLDER_PATH/Contents/PlugIns" ]; then
               for DEBUG_DYLIB in "${EXECUTABLE_DEBUG_DYLIB_PATH:-}" "${EXECUTABLE_BLANK_INJECTION_DYLIB_PATH:-}"; do
                 if [ -n "$DEBUG_DYLIB" ] && [ -f "$TARGET_BUILD_DIR/$DEBUG_DYLIB" ]; then
-                  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$TARGET_BUILD_DIR/$DEBUG_DYLIB"
+                  codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$TARGET_BUILD_DIR/$DEBUG_DYLIB"
                 fi
               done
               ENTITLEMENTS_PATH=""
@@ -167,9 +169,9 @@ targets:
                 ENTITLEMENTS_PATH="$SRCROOT/$CODE_SIGN_ENTITLEMENTS"
               fi
               if [ -n "$ENTITLEMENTS_PATH" ]; then
-                codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none --entitlements "$ENTITLEMENTS_PATH" "$CODESIGNING_FOLDER_PATH"
+                codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" --entitlements "$ENTITLEMENTS_PATH" "$CODESIGNING_FOLDER_PATH"
               else
-                codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$CODESIGNING_FOLDER_PATH"
+                codesign --force --sign "$SIGN_IDENTITY" --options runtime "$TIMESTAMP" "$CODESIGNING_FOLDER_PATH"
               fi
             fi
           else

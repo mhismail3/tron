@@ -4,7 +4,7 @@
   "version": "0.45.0",
   "artifact": {
     "path": "third_party/agent-browser/agent-browser-0.45.0-tron.1.tgz",
-    "integrity": "sha512-YRcX/YXvyiDaB9JRgFRGI7U7A0xsbO9nJdIqTgxt+bS8IKosBwf+IjOZvVUOGkczM7/JLZgC711GawlUh36z1g=="
+    "integrity": "sha512-38yNj7m7UaByeZltuZLI8ZAlnyK2F0VG5XYuQ2qyS8kKXeyfKiqtvTiJ5pzKg6gxb5QbsflOd2qy2Ra5YON3oA=="
   },
   "patch": {
     "path": "third_party/agent-browser/tron.patch",

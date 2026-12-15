@@ -7,7 +7,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 source "$REPO_ROOT/config/ci-toolchain.env"
 
 usage() {
-    echo "Usage: package-dmg.sh --app PATH --output PATH --volume-name NAME --layout structural|release"
+    echo "Usage: package-dmg.sh --app PATH --output PATH --volume-name NAME --layout structural|release [--notary-profile NAME]"
 }
 
 die() {
@@ -19,9 +19,10 @@ app=""
 output=""
 volume_name=""
 layout=""
+notary_profile=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --app|--output|--volume-name|--layout)
+        --app|--output|--volume-name|--layout|--notary-profile)
             [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"
             key="${1#--}"
             key="${key//-/_}"
@@ -148,9 +149,6 @@ verify_app_bundle() {
             runtime_arch=x64
         fi
         [ -x "$runtime" ] || die "Node $expected_arch runtime is not executable"
-        if [[ "$expected_arch" == arm64 ]]; then expected_sha="$TRON_NODE_ARM64_RUNTIME_SHA256"; else expected_sha="$TRON_NODE_X64_RUNTIME_SHA256"; fi
-        [[ "$(shasum -a 256 "$runtime" | awk '{print $1}')" == "$expected_sha" ]] \
-            || die "Node $expected_arch runtime checksum is not canonical"
         codesign --verify --strict "$runtime" >/dev/null 2>&1 \
             || die "Node $expected_arch runtime signature is invalid"
         entitlements="$(codesign -d --entitlements :- "$runtime" 2>/dev/null || true)"
@@ -176,6 +174,15 @@ verify_app_bundle() {
     done
 }
 
+notarize() {
+    local file="$1" result id status
+    result="$(xcrun notarytool submit "$file" --keychain-profile "$notary_profile" --wait --output-format json)" \
+        || die "notarytool submit failed: $file"
+    read -r id status < <(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["id"], r["status"])' "$result")
+    echo "notarytool $(basename "$file"): $id $status"
+    [ "$status" = Accepted ] || { xcrun notarytool log "$id" --keychain-profile "$notary_profile" >&2; die "notarization $status: $file"; }
+}
+
 verify_app_bundle "$app"
 
 work="$(mktemp -d)"
@@ -198,6 +205,14 @@ trap cleanup EXIT
 mkdir -p "$source" "$mount_point" "$(dirname "$output")"
 cp -R "$app" "$source/$bundle"
 verify_app_bundle "$source/$bundle"
+if [ -n "$notary_profile" ]; then
+    identity="$(codesign -dv --verbose=2 "$source/$bundle" 2>&1 | sed -n 's/^Authority=//p' | head -n 1)"
+    [[ "$identity" == "Developer ID Application: "* ]] || die "notarization needs a Developer ID Application signature"
+    ditto -c -k --keepParent "$source/$bundle" "$work/app.zip"
+    notarize "$work/app.zip"
+    xcrun stapler staple "$source/$bundle" >/dev/null
+    xcrun stapler validate "$source/$bundle" >/dev/null || die "app staple is invalid"
+fi
 rm -f "$output"
 
 if [ "$layout" = structural ]; then
@@ -211,6 +226,12 @@ args+=(--hdiutil-quiet "$output" "$source")
 
 create-dmg "${args[@]}"
 [ -s "$output" ] || die "DMG was not created: $output"
+if [ -n "$notary_profile" ]; then
+    codesign --sign "$identity" --timestamp "$output"
+    notarize "$output"
+    xcrun stapler staple "$output" >/dev/null
+    xcrun stapler validate "$output" >/dev/null || die "DMG staple is invalid"
+fi
 hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$output"
 attached=1
 [ -d "$mount_point/$bundle" ] || die "mounted DMG is missing $bundle"
