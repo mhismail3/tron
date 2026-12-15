@@ -15,6 +15,7 @@ import UIKit
 @MainActor
 final class RetainedNativeSheetHost {
     private(set) var content: AnyView?
+    private var environment: EnvironmentValues?
     private weak var canvas: NativeSheetCanvas?
     private var onSourceRemoval: (@MainActor () -> Void)?
     private var retired = false
@@ -34,9 +35,16 @@ final class RetainedNativeSheetHost {
         if content == nil { HostedPresentationProbe.record?("anchor-create", "\(id)") }
         #endif
         content = AnyView(source.content.environment(\.self, source.environment))
+        environment = source.environment
         onSourceRemoval = source.onRemoval
         self.canvas = canvas
         canvas.include(self)
+    }
+
+    func redraw(_ view: AnyView) {
+        guard !retired, let environment else { return }
+        content = AnyView(view.environment(\.self, environment))
+        canvas?.publish()
     }
 
     func sourceWasRemoved() {
@@ -160,7 +168,7 @@ final class NativeSheetCanvas: PresentationScopedResource {
         })
     }
 
-    private func publish() {
+    func publish() {
         hostingController?.rootView = renderedContent
     }
 
