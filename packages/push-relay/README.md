@@ -76,6 +76,37 @@ Its source-file SHA-256 at import was
 `c778d09ac341f7fd9f8f3b19e2b815af6aed4ad4490e1e92c05cb355212a5013`.
 Review Apple PKI announcements before changing it.
 
+## v4 registration contract
+
+v4 keeps one `InstallationRegistry` Durable Object per installation instead of
+the single v3 `PushRegistry`. The v3 routes above are unchanged until their
+removal (#2962); v4 dispatch and revocation are not served yet.
+
+`POST /v4/attestation/challenge` takes
+`{"version":1,"keyId":"...","route":"beta"}` and stores nothing. `keyId` is the
+canonical unpadded base64url of the 32-byte App Attest credential ID (43
+characters). The response has the v3 shape, `version`, `challengeId`,
+`challenge` and `expiresAt` (five minutes), where `challenge` is the base64url
+of a 4-byte big-endian expiry in Unix seconds followed by
+`HMAC-SHA256(CHALLENGE_SECRET, "tron-challenge-v4\n<challengeId>\n<route>\n<keyId>\n<expiry>")`.
+
+`POST /v4/installations` takes the v3 registration body, and the client signs
+the same canonical JSON. Before it touches any object the Worker refuses a
+non-canonical `keyId` (400) and a challenge whose HMAC, expiry, `challengeId`,
+`route` or `keyId` does not match (401 `invalid_attestation`). It then routes to
+the object named by `installationId` = base64url(SHA-256(`tron-installation-v1`
+‖ `keyId`)). That object creates no storage until the attestation or assertion
+verifies, then in one transaction records the `challengeId` as consumed
+(until its expiry), so a challenge registers at most once. A reused challenge
+returns 401; a challenge or counter overtaken by a concurrent registration
+returns 409 `registration_conflict`.
+
+A new `grantId` is `installationId` (43 characters) followed by base64url of 32
+random bytes (43 characters): 86 characters, split at 43 to find the object.
+One installation holds at most eight grants. v4 has no global installation,
+grant or challenge caps; App Attest bounds new keys. Changing
+`CHALLENGE_SECRET` invalidates only outstanding challenges.
+
 ## Dispatch authentication
 
 The Gateway sends these headers:
@@ -246,8 +277,8 @@ npx wrangler secret list --name tron-push-relay --format json
 
 Confirm the deployed migration tag, Durable Object bindings,
 workers.dev/custom origin, and secret names. Production and sandbox are fresh
-services whose SQLite classes are `PushRegistry` (`v1`) and `ProviderToken`
-(`v2`). In the dashboard (Workers → service → Settings → Observability) confirm
+services whose SQLite classes are `PushRegistry` (`v1`), `ProviderToken`
+(`v2`) and, after Deploy B on sandbox, `InstallationRegistry` (`v3`). In the dashboard (Workers → service → Settings → Observability) confirm
 Workers Logs and Traces are off on both services and that no retained logs
 exist; `wrangler.toml` sets `[observability] enabled = false` because Cloudflare
 enables logs for new Workers by default and invocation logs would record
@@ -274,6 +305,7 @@ APNS_KEY_P8
 APNS_KEY_ID
 APNS_TEAM_ID
 APPLE_TEAM_ID
+CHALLENGE_SECRET
 ANALYTICS_ACCOUNT_ID
 ANALYTICS_READ_TOKEN
 OPERATOR_INSTALLATION_ID
@@ -281,6 +313,8 @@ OPERATOR_INSTALLATION_ID
 
 `ANALYTICS_ACCOUNT_ID` is the Cloudflare account ID. `ANALYTICS_READ_TOKEN` is
 an API token with only the Account Analytics Read permission on that account.
+`CHALLENGE_SECRET` is at least 32 random bytes, for example from
+`openssl rand -base64 32`, set independently per service and never reused.
 `OPERATOR_INSTALLATION_ID` is the maintainer's relay installation ID on that
 service. The paired Gateway holds it in its notification state; this prints
 installation IDs only, one per paired device:
@@ -303,7 +337,12 @@ command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI
    Deploy A (S1 + S2) also needs `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN`
    and `OPERATOR_INSTALLATION_ID` set on the target service with
    `npx wrangler secret put <NAME> --env <env>` before step 2.
-2. A release that adds a migration (such as `v2`) deploys with
+   Deploy B (S3–S5, sandbox only) also needs `CHALLENGE_SECRET` set on sandbox
+   with `npx wrangler secret put CHALLENGE_SECRET --env sandbox`; it adds the
+   `v3` migration (`InstallationRegistry`), so its first deploy is step 2's
+   `npx wrangler deploy --env sandbox`. Production stays on Deploy A until
+   Deploy C.
+2. A release that adds a migration (such as `v2` or `v3`) deploys with
    `npx wrangler deploy --env sandbox`; Wrangler refuses
    `versions upload` while a migration is pending. Otherwise upload with
    `npx wrangler versions upload --env sandbox` and promote that version with

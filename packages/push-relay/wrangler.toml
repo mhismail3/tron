@@ -19,6 +19,10 @@ class_name = "PushRegistry"
 name = "PROVIDER_TOKEN"
 class_name = "ProviderToken"
 
+[[durable_objects.bindings]]
+name = "INSTALLATION_REGISTRY"
+class_name = "InstallationRegistry"
+
 [[analytics_engine_datasets]]
 binding = "RELAY_METRICS"
 dataset = "tron_push_relay"
@@ -31,6 +35,10 @@ new_sqlite_classes = ["PushRegistry"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["ProviderToken"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["InstallationRegistry"]
 
 # Isolated physical-device validation target. Named-environment bindings and
 # migrations are intentionally independent from the historical production
@@ -53,6 +61,10 @@ class_name = "PushRegistry"
 name = "PROVIDER_TOKEN"
 class_name = "ProviderToken"
 
+[[env.sandbox.durable_objects.bindings]]
+name = "INSTALLATION_REGISTRY"
+class_name = "InstallationRegistry"
+
 [[env.sandbox.analytics_engine_datasets]]
 binding = "RELAY_METRICS"
 dataset = "tron_push_relay_sandbox"
@@ -65,11 +77,16 @@ new_sqlite_classes = ["PushRegistry"]
 tag = "v2"
 new_sqlite_classes = ["ProviderToken"]
 
+[[env.sandbox.migrations]]
+tag = "v3"
+new_sqlite_classes = ["InstallationRegistry"]
+
 # Secrets are configured manually and independently on each service:
 # - APNS_KEY_P8
 # - APNS_KEY_ID
 # - APNS_TEAM_ID
 # - APPLE_TEAM_ID
+# - CHALLENGE_SECRET
 # - ANALYTICS_ACCOUNT_ID
 # - ANALYTICS_READ_TOKEN
 # - OPERATOR_INSTALLATION_ID

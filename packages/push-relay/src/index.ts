@@ -5,12 +5,16 @@ import {
   MAX_BODY_BYTES,
   NOTIFICATIONS_PATH,
   REGISTRY_NAME,
+  V4_CHALLENGE_PATH,
+  V4_INSTALLATIONS_PATH,
   type Env,
 } from "./contracts";
 import { alertOnDegradedDelivery } from "./alerting";
 import { ownedBuffer, readBoundedStream } from "./crypto";
 import { json } from "./response";
+import { issueChallenge, registerInstallation } from "./v4";
 
+export { InstallationRegistry } from "./installation-registry";
 export { ProviderToken } from "./provider-token";
 export { PushRegistry } from "./registry";
 
@@ -22,10 +26,13 @@ export default {
       (request.method === "POST" && url.pathname === CHALLENGE_PATH) ||
       (request.method === "POST" && url.pathname === INSTALLATIONS_PATH) ||
       (request.method === "POST" && url.pathname === NOTIFICATIONS_PATH) ||
+      (request.method === "POST" && url.pathname === V4_CHALLENGE_PATH) ||
+      (request.method === "POST" && url.pathname === V4_INSTALLATIONS_PATH) ||
       (request.method === "DELETE" && exactGrantPath(url.pathname));
     if (!admitted) {
       const knownPath = url.pathname === CHALLENGE_PATH || url.pathname === INSTALLATIONS_PATH ||
-        url.pathname === NOTIFICATIONS_PATH || url.pathname.startsWith(GRANT_PATH_PREFIX);
+        url.pathname === NOTIFICATIONS_PATH || url.pathname.startsWith(GRANT_PATH_PREFIX) ||
+        url.pathname === V4_CHALLENGE_PATH || url.pathname === V4_INSTALLATIONS_PATH;
       return json({ error: knownPath ? "method_not_allowed" : "not_found" }, knownPath ? 405 : 404);
     }
     if (!env.PUSH_REGISTRY) return json({ error: "service_not_configured" }, 503);
@@ -38,6 +45,8 @@ export default {
     }
     if (expectsBody && body.byteLength === 0) return json({ error: "invalid_body_size" }, 413);
     if (!expectsBody && body.byteLength !== 0) return json({ error: "unexpected_body" }, 400);
+    if (url.pathname === V4_CHALLENGE_PATH) return issueChallenge(env, body);
+    if (url.pathname === V4_INSTALLATIONS_PATH) return registerInstallation(env, body);
 
     const id = env.PUSH_REGISTRY.idFromName(REGISTRY_NAME);
     const headers = new Headers();
