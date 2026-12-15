@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse model-visible rule text that names a missing skill, says one rule in two context layers or outgrows its byte budget; --profile lists Profile notes that state agent rules (tools/verify/README.md)."""
+"""Refuse model-visible rule text that names a missing skill, says one rule in two context layers or outgrows its byte budget, prose given as a literal promptGuidelines or instructions value in Gateway code (it belongs in context/tools/<tool>.md), or a he/his/him, #<issue> or dc-<id> marker in Gateway strings and seeds; --profile lists Profile notes that state agent rules (tools/verify/README.md)."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,9 @@ from pathlib import Path
 SKILL = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
 STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|`')
 SIMILAR = 0.7
+SPACE = re.compile(r"[ \t]|\\(?:t|x20|u0020|u\{20\})", re.I)
+PROSE = re.compile(r"\b(promptGuidelines|instructions):\s*")
+MARKER = re.compile(r"\b(?:he|his|him)\b|#\d{3,}|\bdc-[0-9a-f]{8}\b", re.I)
 AGENT_RULE = re.compile(r"\b(?:Home|Tron|[Ww]orkers?|[Ss]ubagents?|[Aa]gents?)\b")
 
 
@@ -156,7 +159,46 @@ def problems(root: Path, base: str | None = None) -> list[str]:
                     found.append(f"one rule in two layers: {path.relative_to(root)} ({layer}) \"{sentence[:100]}\" and "
                                  f"{other_path.relative_to(root)} ({other}) \"{other_sentence[:100]}\"")
     found += [f"context-lint-baseline.json lists a pair that no longer occurs; delete it: {pair[:120]}" for pair in sorted(known_pairs - pairs)]
+    found += marker_problems(root, every)
     return found
+
+
+def literals(text: str, index: int) -> list[str]:
+    found, depth = [], 0
+    while index < len(text):
+        char = text[index]
+        if char == "`":
+            body, index = template(text, index + 1)
+            if index < 0:
+                break
+            found.append(body)
+        elif char in "\"'" and (quoted := re.compile(rf"{char}((?:[^{char}\\\n]|\\.)*){char}").match(text, index)):
+            found.append(quoted.group(1))
+            index = quoted.end() - 1
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        if depth < 0 or (depth == 0 and char in ",;"):
+            break
+        index += 1
+    return found
+
+
+def marker_problems(root: Path, every: dict[str, dict[Path, str]]) -> list[str]:
+    found = []
+    for path in sorted((root / "packages/gateway/src").rglob("*.ts")):
+        if not path.name.endswith(".test.ts"):
+            text = path.read_text()
+            found += [f"{path.relative_to(root)}: {match.group(1)} holds literal prose; move it to a seeded context/tools/<tool>.md"
+                      for match in PROSE.finditer(text) if any(SPACE.search(body) for body in literals(text, match.end()))]
+    texts = [(path, body) for files in every.values() for path, text in files.items() if path.suffix == ".ts" for body in strings(IMPORT.sub("", text))]
+    for name in ("context-seed.json", "context-guidance.json"):
+        seed = root / "packages/gateway/src/admin" / name
+        if seed.is_file():
+            texts += [(seed, value) for values in json.loads(seed.read_text()).values() for value in (values if isinstance(values, list) else [values])]
+    return found + [f"{path.relative_to(root)}: \"{match.group()}\" in model-visible text; say \"the maintainer\" or \"they\", and drop issue and decision ids"
+                    for path, body in texts for match in MARKER.finditer(body)]
 
 
 def profile_rules(path: Path) -> list[str]:
