@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reproduce Tron's patched agent-browser engine tarball from its pinned upstream commit, patch, registry package and toolchain.
+// Reproduce Tron's patched agent-browser engine tarball from its pinned upstream commit, patch, registry package and toolchain; --write --sign IDENTITY rewrites it with notarizable signatures.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -19,6 +19,8 @@ function run(command, args, options = {}) {
 }
 
 const write = process.argv.includes("--write");
+const identity = process.argv[process.argv.indexOf("--sign") + 1];
+if (write !== process.argv.includes("--sign") || (write && !identity)) throw new Error("--write requires --sign <Developer ID Application identity>");
 const pin = JSON.parse(readFileSync(join(gatewayDir, PIN_FILE), "utf8"));
 if (pin.schemaVersion !== 1 || pin.package !== "agent-browser" || !/^[a-f0-9]{40}$/.test(pin.upstream.tagCommit)
   || pin.upstream.tag !== `v${pin.version}` || !pin.artifact.path.startsWith("third_party/agent-browser/")
@@ -68,22 +70,40 @@ try {
   if (!optionalDependencies || !manifest.files.includes("bin/agent-browser.js")) throw new Error("registry manifest shape changed");
   manifest.files.push(...Object.values(BINARIES).map((name) => `bin/${name}`));
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  const output = join(work, "patched");
-  mkdirSync(output);
-  run("npm", ["pack", "--ignore-scripts", "--pack-destination", output], { cwd: packageDir, capture: true });
-  const built = join(output, readdirSync(output)[0]);
-  const integrity = sha512Integrity(built);
-  const report = { tagCommit: pin.upstream.tagCommit, patchSha256: sha256File(patchPath), integrity, expected: pin.artifact.integrity };
-  if (write) {
-    copyFileSync(built, join(gatewayDir, pin.artifact.path));
-    writeFileSync(join(gatewayDir, PIN_FILE), `${JSON.stringify({ ...pin, artifact: { ...pin.artifact, integrity }, patch: { ...pin.patch, sha256: report.patchSha256 } }, null, 2)}\n`);
-    console.log(JSON.stringify({ ...report, wrote: pin.artifact.path }, null, 2));
-  } else {
-    console.log(JSON.stringify(report, null, 2));
-    if (integrity !== pin.artifact.integrity || sha512Integrity(join(gatewayDir, pin.artifact.path)) !== pin.artifact.integrity) {
-      throw new Error("rebuilt agent-browser does not reproduce the committed artifact");
+  if (!write) {
+    const committed = join(work, "committed");
+    mkdirSync(committed);
+    run("tar", ["-xzf", join(gatewayDir, pin.artifact.path), "-C", committed]);
+    if (sha512Integrity(join(gatewayDir, pin.artifact.path)) !== pin.artifact.integrity) throw new Error("committed artifact differs from its pin");
+    const files = (root) => run("find", [".", "-type", "f"], { cwd: root, capture: true }).split("\n").sort();
+    const expected = files(packageDir);
+    if (JSON.stringify(files(join(committed, "package"))) !== JSON.stringify(expected)) throw new Error("committed artifact file list differs from the rebuild");
+    const unsigned = new Set(Object.values(BINARIES).map((name) => `./bin/${name}`));
+    for (const path of expected) {
+      const ours = join(packageDir, path);
+      const theirs = join(committed, "package", path);
+      if (unsigned.has(path)) {
+        run("codesign", ["--verify", "--strict", theirs]);
+        for (const binary of [ours, theirs]) {
+          run("codesign", ["--remove-signature", binary]);
+          run("codesign", ["--sign", "-", binary], { capture: true });
+        }
+      }
+      if (sha256File(ours) !== sha256File(theirs)) throw new Error(`committed artifact differs from the rebuild: ${path}`);
     }
-    console.log(`reproduced ${pin.artifact.path}`);
+    console.log(`reproduced ${pin.artifact.path} up to its code signatures`);
+  } else {
+    for (const name of Object.values(BINARIES)) {
+      run("codesign", ["--force", "--sign", identity, "--options", "runtime", "--timestamp", join(packageDir, "bin", name)]);
+    }
+    const output = join(work, "patched");
+    mkdirSync(output);
+    run("npm", ["pack", "--ignore-scripts", "--pack-destination", output], { cwd: packageDir, capture: true });
+    const built = join(output, readdirSync(output)[0]);
+    const integrity = sha512Integrity(built);
+    copyFileSync(built, join(gatewayDir, pin.artifact.path));
+    writeFileSync(join(gatewayDir, PIN_FILE), `${JSON.stringify({ ...pin, artifact: { ...pin.artifact, integrity }, patch: { ...pin.patch, sha256: sha256File(patchPath) } }, null, 2)}\n`);
+    console.log(JSON.stringify({ tagCommit: pin.upstream.tagCommit, integrity, wrote: pin.artifact.path }, null, 2));
   }
 } finally {
   rmSync(work, { recursive: true, force: true });

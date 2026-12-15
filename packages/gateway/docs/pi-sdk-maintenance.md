@@ -159,9 +159,13 @@ Mac payload staging carries the patch pins and their confined artifacts. The eng
 Tron's patched `agent-browser` (`agent-browser-patch.json`): a direct `file:` dependency (the native
 package declares none), passed to the managed package as its executable, never PATH. Its tarball is
 the registry package with darwin binaries rebuilt from the pinned tag plus
-`third_party/agent-browser/tron.patch`; reproduce or rewrite it with
-`scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs [--write]`
-(needs the pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
+`third_party/agent-browser/tron.patch`, each signed once with Developer ID, hardened runtime and a
+secure timestamp so the Mac app notarizes. Timestamped signatures are not reproducible: the committed
+tarball is the signed one, and
+`scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs` verifies it
+against a rebuild up to its code signatures and never re-signs it. Only an intentional pin update runs
+`--write --sign <Developer ID Application identity>` on the Mac holding that identity (both need the
+pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
 refuses to load when either artifact or its lock entry differs from its pin; the engine's installed
 version check only catches a different release, since stock and patched report the same version.
 
