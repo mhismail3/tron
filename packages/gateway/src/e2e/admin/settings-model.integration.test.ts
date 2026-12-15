@@ -44,7 +44,7 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
-import { contextCoreBackup, contextGuidanceBackup, contextSeedBackup, contextToolsBackup, migrateContextCore, migrateContextGuidance, migrateContextSeed, migrateContextTools } from "../../admin/context-seed-migration.js";
+import { contextCoreBackup, contextGuidanceBackup, contextSeedBackup, contextToolsBackup, migrateContextCore, migrateContextGuidance, migrateContextSeed, migrateContextTools, migrateDecisionPatternsContext, decisionPatternsContextBackup } from "../../admin/context-seed-migration.js";
 import contextSeed from "../../admin/context-seed.json" with { type: "json" };
 import contextGuidance from "../../admin/context-guidance.json" with { type: "json" };
 import { createHash } from "node:crypto";
@@ -54,6 +54,7 @@ import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/dec
 import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
 import { browserDeclarationBackup, migrateBrowserDeclaration } from "../../admin/browser-declaration-migration.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
+import { decisionPatterns } from "../../modules/decisions/decision-admission.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
 const RENDERER_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-renderer.integration.json");
@@ -669,7 +670,6 @@ describe("decision-patterns migration", () => {
     for (const item of records) await writeFile(join(home, "state/decisions", `${item.decision.id}.json`), `${JSON.stringify(item, null, 2)}\n`);
     const path = (index: number) => join(home, "state/decisions", `${records[index]!.decision.id}.json`);
     const before = await Promise.all(records.map((_, index) => readFile(path(index))));
-    await expect(new DecisionStore(home).initialize()).rejects.toThrow("is not one of");
 
     publication.failBefore = path(3);
     await expect(migrateDecisionPatterns(home)).rejects.toThrow("injected write failure");
@@ -957,6 +957,36 @@ describe("context seed migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     expect(git("ls-files", "tools")).toBe("tools/settings.md");
     expect(git("diff", head, "--stat")).toBe("");
+  });
+
+  it("writes the maintainer's decision patterns into a migrated home once, keeps an existing file and restores", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-decision-patterns-context-"));
+    roots.push(home);
+    await mkdir(join(home, "agent/prompts"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), "-c", "user.name=T", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
+    await migrateContextSeed(home);
+    await expect(readFile(join(home, "context/decisions/patterns.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    const migrated = await migrateDecisionPatternsContext(home);
+    expect(migrated).toMatchObject({ backup: decisionPatternsContextBackup(home), files: 1 });
+    expect(Object.keys(JSON.parse(await readFile(join(home, "context/decisions/patterns.json"), "utf8"))).sort()).toEqual(["automation", "device-install", "extend-timebox",
+      "improvement-landed", "instruction-change", "mac-rebuild", "phone-test-and-merge", "review-after-rejections"]);
+    expect(git("log", "-1", "--format=%s")).toBe("decision patterns");
+    expect(git("status", "--porcelain")).toBe("");
+    const store = new DecisionStore(home);
+    await store.initialize();
+    await store.post({ sessionId: "s", toolCallId: "c", home: false }, { key: "k", kind: "choice", audience: "maintainer", category: "delivery", pattern: "mac-rebuild",
+      title: "Replace?", question: "Replace now?", context: "Green main", evidence: [], options: [{ id: "a", label: "A", consequence: "A" }, { id: "b", label: "B", consequence: "B" }],
+      recommended: "a", why: "Because", blocks: { text: "Work" }, sources: [] }, [], await decisionPatterns(home));
+    store.dispose();
+    expect(await migrateDecisionPatternsContext(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(git("ls-files", "decisions")).toBe("");
+
+    await rm(decisionPatternsContextBackup(home), { recursive: true });
+    await mkdir(join(home, "context/decisions"), { recursive: true });
+    await writeFile(join(home, "context/decisions/patterns.json"), "{}\n");
+    expect(await migrateDecisionPatternsContext(home)).toBeUndefined();
+    expect(await readFile(join(home, "context/decisions/patterns.json"), "utf8")).toBe("{}\n");
   });
 
   it("moves global guidance and the Approvals list into context once, pins the moved list, restores byte-exact and rolls back a failed write", async () => {

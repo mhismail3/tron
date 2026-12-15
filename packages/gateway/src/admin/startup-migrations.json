@@ -8,5 +8,6 @@
   {"id": "context-seed"},
   {"id": "context-core"},
   {"id": "context-guidance"},
-  {"id": "context-tools"}
+  {"id": "context-tools"},
+  {"id": "decision-patterns-context"}
 ]

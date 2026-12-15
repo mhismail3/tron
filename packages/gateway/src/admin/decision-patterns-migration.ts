@@ -2,7 +2,6 @@ import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promise
 import { dirname, join, relative } from "node:path";
 import { durableAtomicWriteJson, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
-import { patternProblem } from "../modules/decisions/decision-admission.js";
 
 type Document = Record<string, unknown>;
 interface Change { path: string; bytes: Buffer; after: Document }
@@ -13,6 +12,9 @@ async function syncPath(path: string): Promise<void> {
   const handle = await open(path, "r");
   try { await syncDurably(handle); } finally { await handle.close(); }
 }
+
+const CLOSED: Readonly<Record<string, string | null>> = { land: "land", "phone-test-and-merge": "device-test", "device-install": "device-test", "mac-rebuild": "delivery",
+  "improvement-landed": "land", "review-after-rejections": "scope", "extend-timebox": "scope", automation: "scope", "instruction-change": "rule", "one-off": null };
 
 export function closedPattern(category: string, pattern: string, title: string, options: readonly string[]): { category: string; pattern: string } {
   if (category === "device-test") return { category, pattern: options.includes("merge") || /^phone check/iu.test(title) ? "phone-test-and-merge" : "device-install" };
@@ -37,7 +39,7 @@ async function plan(tronHome: string): Promise<Change[]> {
     if (!object(envelope) || !object(envelope.decision)) throw new Error(`${path} is not a decision record`);
     const decision = envelope.decision;
     if ((decision.kind !== "choice" && decision.kind !== "action") || typeof decision.category !== "string" || typeof decision.pattern !== "string") continue;
-    if (!patternProblem(decision.pattern, decision.category)) continue;
+    if (Object.hasOwn(CLOSED, decision.pattern) && (CLOSED[decision.pattern] === null || CLOSED[decision.pattern] === decision.category)) continue;
     const options = Array.isArray(decision.options) ? decision.options.flatMap(option => object(option) && typeof option.id === "string" ? [option.id] : []) : [];
     changes.push({ path, bytes, after: { ...envelope, decision: { ...decision, ...closedPattern(decision.category, decision.pattern, String(decision.title), options) } } });
   }

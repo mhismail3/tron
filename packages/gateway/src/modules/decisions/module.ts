@@ -7,7 +7,7 @@ import { decisionContext, type DecisionReaders } from "./decision-context.js";
 import { DecisionDelivery, type DecisionDeliveryPorts } from "./decision-delivery.js";
 import { DecisionPush, type DecisionPushPorts } from "./decision-push.js";
 import { DecisionStore } from "./decision-store.js";
-import { CATEGORIES } from "./decision-admission.js";
+import { CATEGORIES, decisionPatterns } from "./decision-admission.js";
 import { decisionTool } from "./decision-tool.js";
 import { messageTool } from "./message-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
@@ -108,11 +108,12 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
               optionalString(params.optionId, "optionId", 32), params.text as string | undefined));
           } },
         },
-        extension: session => pi => {
+        extension: session => async pi => {
+          const patterns = await decisionPatterns(host.tronHome);
           pi.registerTool(decisionTool(() => store, sessionId => ports().workerTask(sessionId) !== undefined, toolCallId => ({
             sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
             ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
-          }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")]));
+          }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")], patterns));
           const taskId = session.workerTaskId();
           if (taskId) pi.registerTool(messageTool(() => delivery, taskId));
         },

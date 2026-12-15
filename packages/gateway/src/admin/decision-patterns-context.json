@@ -1,0 +1,34 @@
+{
+  "phone-test-and-merge": {
+    "category": "device-test",
+    "meaning": "an iOS screen change: they check the shared build on their phone, then it merges"
+  },
+  "device-install": {
+    "category": "device-test",
+    "meaning": "install or rebuild a build and confirm it works; nothing merges"
+  },
+  "mac-rebuild": {
+    "category": "delivery",
+    "meaning": "rebuild, replace or restart live Tron on the Mac"
+  },
+  "improvement-landed": {
+    "category": "land",
+    "meaning": "FYI with proceeding: objective improvements already landed in a build; they may revert"
+  },
+  "review-after-rejections": {
+    "category": "scope",
+    "meaning": "allow another review round after three REJECTs"
+  },
+  "extend-timebox": {
+    "category": "scope",
+    "meaning": "give a worker more time past its timebox"
+  },
+  "automation": {
+    "category": "scope",
+    "meaning": "create or change a scheduled automation"
+  },
+  "instruction-change": {
+    "category": "rule",
+    "meaning": "change AGENTS.md, a skill or Home rules"
+  }
+}

@@ -10,7 +10,7 @@ import { core, type Answerer, type Event } from "../../core/home/decisions/facad
 import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -161,8 +161,8 @@ export class DecisionStore {
     }
   }
 
-  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[]): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
-    const prepared = await this.prepare(caller, input, roots);
+  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[], patterns: PatternSnapshot): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
+    const prepared = await this.prepare(caller, input, roots, patterns);
     return this.settle(prepared, () => this.locked(async () => {
       const same = this.openKey(input.key);
       if (same) {
@@ -176,9 +176,9 @@ export class DecisionStore {
     }));
   }
 
-  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[]): Promise<Decision> {
+  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[], patterns: PatternSnapshot): Promise<Decision> {
     this.decide(this.record(id), { $: "Supersede", byPoster: byPoster(caller, this.record(id)) });
-    const prepared = await this.prepare(caller, input, roots, id);
+    const prepared = await this.prepare(caller, input, roots, patterns, id);
     return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
       const other = this.openKey(input.key);
@@ -276,9 +276,9 @@ export class DecisionStore {
     });
   }
 
-  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], replaces?: string): Promise<Prepared> {
+  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], patterns: PatternSnapshot, replaces?: string): Promise<Prepared> {
     const input = redactInput(raw);
-    const found = admitPost(input, Date.now());
+    const found = admitPost(input, Date.now(), patterns);
     input.sources = await admitSources(input.sources, roots, found);
     const files: string[] = [];
     for (const item of input.evidence) {

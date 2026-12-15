@@ -2,7 +2,7 @@ import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
-import { CATEGORIES, DECISION_BUDGET as B, PATTERNS, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
+import { CATEGORIES, DECISION_BUDGET as B, type DecisionEvidenceInput, type DecisionPatterns, type DecisionPostInput, type PatternSnapshot } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import { visibleTo, type DecisionCaller, type DecisionStore } from "./decision-store.js";
@@ -20,17 +20,17 @@ const SOURCES = [
     fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "Inclusive" }), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
 ];
-const PARAMETERS = Type.Object({
+const parameters = (patterns: DecisionPatterns) => Type.Object({
   action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics"] as const),
   id: Type.Optional(text(64, "withdraw, supersede, answer: the decision id, or a prefix unique among your decisions.")),
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw: why it became moot.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
-  key: Type.Optional(text(200, "One key per piece of work (e.g. phone-test-and-merge:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
+  key: Type.Optional(text(200, "One key per piece of work (e.g. land:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): they pick an option; action: they must do something." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
   category: Type.Optional(StringEnum(CATEGORIES)),
-  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters their answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
+  pattern: Type.Optional(StringEnum(Object.keys(patterns) as [string, ...string[]], { description: `The repeat question this is, which clusters their answers for rule learning; a named pattern needs its category. ${Object.entries(patterns).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
   title: Type.Optional(text(B.title)), question: Type.Optional(text(B.question)),
   context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact they need to answer.")),
   evidence: Type.Optional(Type.Array(Type.Union([
@@ -110,12 +110,12 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
     ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "Their last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
-export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[]): ToolDefinition {
+export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
     promptSnippet: "Post what waits on the maintainer as a decision and keep working; never ask in prose.",
-    parameters: PARAMETERS,
+    parameters: parameters(patterns.patterns),
     execute: async (toolCallId, raw) => {
       const request = raw as Request;
       const who = caller(toolCallId);
@@ -124,13 +124,13 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
       let result: unknown;
       switch (request.action) {
         case "post": {
-          const { decision, existing, replaced } = await owner.post(who, postInput(request, who), roots());
+          const { decision, existing, replaced } = await owner.post(who, postInput(request, who), roots(), patterns);
           result = postReply(owner, decision, existing, who.home, replaced);
           break;
         }
         case "supersede": {
           const id = target();
-          result = postReply(owner, await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots()), false, who.home);
+          result = postReply(owner, await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots(), patterns), false, who.home);
           break;
         }
         case "withdraw":

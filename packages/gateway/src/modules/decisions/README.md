@@ -23,7 +23,10 @@ iPhone, and whose answers wake whoever waits.
   folders are removed at start.
 - `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
   source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
-  2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
+  2–4 options with a recommended one, a `pattern` from the closed vocabulary: `land` and `one-off` in code (`PATTERNS`) plus the patterns in
+  `context/decisions/patterns.json` (`{ name: { category, meaning } }`, read once when a runtime registers the
+  tool, and that one snapshot both renders its schema and admits its posts, so an edit applies from the next runtime; a malformed file is named in the refusal and only the code patterns apply; stored records load whatever
+  their pattern) (each named
   pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (`DECISION_BUDGET.images` images, `.videos` .mp4/.mov videos of at most `.videoBytes`, and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
   sources, `log`, `commit`, image and video paths resolved against the poster's working directory and
   admitted only under it or the internal workspace `files/`, an expiry and log range bounded by `DECISION_BUDGET`, 64 KiB per
