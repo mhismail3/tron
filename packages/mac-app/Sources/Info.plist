@@ -34,6 +34,10 @@
     <string>$(TRON_GATEWAY_PROTOCOL_VERSION)</string>
     <key>TRONGatewayMinProtocolVersion</key>
     <string>$(TRON_GATEWAY_MIN_PROTOCOL_VERSION)</string>
+    <key>TRONFeedbackURL</key>
+    <string>$(TRON_FEEDBACK_URL)</string>
+    <key>TRONTestFlightURL</key>
+    <string>$(TRON_TESTFLIGHT_URL)</string>
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <!--

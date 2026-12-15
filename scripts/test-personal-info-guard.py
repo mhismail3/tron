@@ -69,6 +69,19 @@ class PersonalInfoGuardTests(unittest.TestCase):
                     path.write_text("generic")
                     self.run_git("add", "--", relative)
 
+    def test_only_the_distribution_links_file_is_excluded(self):
+        self.put("config/Distribution.xcconfig", NEEDLE, staged=True)
+        self.check_guard(0)
+        self.check_guard(0, staged=True)
+        for relative in ("config/Distribution.xcconfig.bak", "packages/config/Distribution.xcconfig"):
+            with self.subTest(path=relative):
+                path = self.put(relative, NEEDLE, staged=True)
+                try:
+                    self.check_guard(1)
+                finally:
+                    path.unlink()
+                    self.run_git("rm", "--cached", "--quiet", "--", relative)
+
     def test_untracked_input_is_scanned_before_commit(self):
         for relative in ("packages/gateway/untracked.ts", ".agents/untracked.md", "future-root/new.txt"):
             with self.subTest(path=relative):

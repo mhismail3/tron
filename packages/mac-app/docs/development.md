@@ -19,6 +19,11 @@ packages/mac-app/scripts/bundle-gateway.sh --clean
 node scripts/gateway-install-inputs.mjs check packages/gateway full
 ```
 
+`config/Distribution.xcconfig` holds the public product links both apps read from their
+Info.plists (download page, feedback URL, TestFlight link; an empty TestFlight link shows the
+wizard's unavailable fallback); `scripts/distribution/validate-distribution-config.sh` refuses an empty
+download/feedback link or any non-HTTPS link in Release, and it is the one file
+`scripts/personal-info-guard.sh` skips.
 `config/PushService.xcconfig` is the maintainer-owned public push origin shared with iOS;
 `--allow-unconfigured-push` stages a dev payload without push. A Stable source update keeps
 its validated base's configuration; when a newer contract invalidates the selection, repair

@@ -44,6 +44,8 @@
 	<string>$(TRON_PRIVATE_BLUR_ENABLED)</string>
 	<key>TRONDistribution</key>
 	<string>$(TRON_DISTRIBUTION)</string>
+	<key>TRONDownloadURL</key>
+	<string>$(TRON_DOWNLOAD_URL)</string>
 	<key>TRONPushServiceOrigin</key>
 	<string>$(TRON_PUSH_SERVICE_ORIGIN)</string>
 	<key>LSRequiresIPhoneOS</key>

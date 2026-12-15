@@ -305,6 +305,7 @@ struct HomeTextReader: View {
                         TronMarkdownView(document: document, streaming: false)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .tronSheetEndsWithText()
                             .tronSheetContentInsets()
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("home-reading-text")

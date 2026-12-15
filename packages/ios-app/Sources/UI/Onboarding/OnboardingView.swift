@@ -236,15 +236,20 @@ struct OnboardingView: View {
         }
     }
 
+    private static let downloadURL = (Bundle.main.object(forInfoDictionaryKey: "TRONDownloadURL") as? String)
+        .flatMap(URL.init(string:))
+
     private var macPage: some View {
         OnboardingPage(subtitle: "Install Tron on the Mac, then open Show Pairing Info in the Mac app.") {
             OnboardingCard {
                 OnboardingInfoRow(icon: "macbook.and.iphone", title: "Mac installer", subtitle: "The app installs and supervises the always-on Tron Gateway")
             }
-            Link(destination: URL(string: "https://github.com/earendil-works/tron/releases")!) {
-                Label("Open Releases page", systemImage: "safari")
+            if let downloadURL = Self.downloadURL {
+                Link(destination: downloadURL) {
+                    Label("Open Releases page", systemImage: "safari")
+                }
+                .buttonStyle(TronActionButtonStyle())
             }
-            .buttonStyle(TronActionButtonStyle())
         }
     }
 

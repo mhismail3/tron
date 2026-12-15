@@ -407,6 +407,7 @@ struct TaskTextSheet: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .tronSheetEndsWithText(store.hasPage && !text.isEmpty && store.error == nil && next == nil)
                 .tronSheetContentInsets()
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("\(owner.idPrefix)-task-\(kind.rawValue)-text")

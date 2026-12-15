@@ -5,6 +5,12 @@ compatibility_date = "2026-07-24"
 [observability]
 enabled = false
 
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+METRICS_DATASET = "tron_push_relay"
+
 [[durable_objects.bindings]]
 name = "PUSH_REGISTRY"
 class_name = "PushRegistry"
@@ -36,6 +42,9 @@ workers_dev = true
 [env.sandbox.observability]
 enabled = false
 
+[env.sandbox.vars]
+METRICS_DATASET = "tron_push_relay_sandbox"
+
 [[env.sandbox.durable_objects.bindings]]
 name = "PUSH_REGISTRY"
 class_name = "PushRegistry"
@@ -61,3 +70,6 @@ new_sqlite_classes = ["ProviderToken"]
 # - APNS_KEY_ID
 # - APNS_TEAM_ID
 # - APPLE_TEAM_ID
+# - ANALYTICS_ACCOUNT_ID
+# - ANALYTICS_READ_TOKEN
+# - OPERATOR_INSTALLATION_ID

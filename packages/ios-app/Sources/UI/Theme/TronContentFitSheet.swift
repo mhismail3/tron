@@ -13,6 +13,11 @@ private struct TronSheetFitKey: PreferenceKey {
     }
 }
 
+private struct TronSheetEndsWithTextKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 extension EnvironmentValues {
     @Entry var tronSheetFitsContent = false
     @Entry var tronSheetMeasuresContent = false
@@ -265,6 +270,7 @@ private struct TronSheetWindowMetrics {
 struct TronSheetFitScrollModifier: ViewModifier {
     @State private var needed: CGFloat?
     @State private var delivery = TronSheetFitDelivery()
+    @State private var endsWithText = false
     @Environment(\.tronSheetMeasuresContent) private var measures
     @Environment(\.tronSheetFitsContent) private var fits
     @Environment(\.tronSheetKeyboardLifts) private var lifts
@@ -274,7 +280,8 @@ struct TronSheetFitScrollModifier: ViewModifier {
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, fits || lifts && TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
+                .onPreferenceChange(TronSheetEndsWithTextKey.self) { endsWithText = $0 }
+                .contentMargins(.bottom, fits || endsWithText || lifts && TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -322,6 +329,11 @@ extension View {
     func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset) -> some View {
         coordinateSpace(.named(TronSheetLayout.contentSpace))
             .padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
+    }
+
+    func tronSheetEndsWithText(_ endsWithText: Bool = true) -> some View {
+        padding(.bottom, endsWithText ? TronSheetStage.bottomSafeArea : 0)
+            .preference(key: TronSheetEndsWithTextKey.self, value: endsWithText)
     }
 
     func tronContentFitSheet() -> some View {
