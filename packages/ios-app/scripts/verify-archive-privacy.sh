@@ -1,13 +1,15 @@
 #!/bin/bash
-# Checks a Release .xcarchive's app and extension privacy manifests before upload (manual release step).
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-archive_path="${1:?usage: verify-archive-privacy.sh <path-to-xcarchive>}"
-applications="$archive_path/Products/Applications"
+ipa="${1:?usage: verify-archive-privacy.sh <exported App Store .ipa>}"
+payload="$(mktemp -d "${TMPDIR:-/tmp}/tron-ipa.XXXXXX")"
+trap 'rm -rf "$payload"' EXIT
+ditto -x -k "$ipa" "$payload"
+applications="$payload/Payload"
 app_count="$(find "$applications" -maxdepth 1 -type d -name '*.app' -print | wc -l | tr -d ' ')"
 if [[ "$app_count" != "1" ]]; then
-  echo "expected exactly one app in archive, found $app_count" >&2
+  echo "expected exactly one app in the .ipa, found $app_count" >&2
   exit 1
 fi
 

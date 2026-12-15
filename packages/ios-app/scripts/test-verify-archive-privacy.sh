@@ -20,7 +20,7 @@ if [[ "$*" == *"--verify"* ]]; then
 fi
 if [[ "$*" == *"-dvv"* ]]; then
   if [[ "$path" == *Broadcast*.appex ]]; then
-    echo 'Identifier=com.tron.mobile.core.BroadcastUpload' >&2
+    echo 'Identifier=com.tron.mobile.BroadcastUpload' >&2
   elif [[ "$path" == *.appex ]]; then
     echo 'Identifier=com.tron.mobile.ShareExtension' >&2
   else
@@ -30,15 +30,15 @@ if [[ "$*" == *"-dvv"* ]]; then
 fi
 if [[ "$path" == *Broadcast*.appex ]]; then
   cat >&2 <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
 PLIST
 elif [[ "$path" == *.appex ]]; then
   cat >&2 <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
 PLIST
 else
-  cat >&2 <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>aps-environment</key><string>production</string><key>com.apple.developer.devicecheck.appattest-environment</key><string>production</string><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
+  cat >&2 <<PLIST
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>aps-environment</key><string>${FIXTURE_APS:-production}</string><key>com.apple.developer.devicecheck.appattest-environment</key><string>production</string><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
 PLIST
 fi
 SH
@@ -50,15 +50,15 @@ set -euo pipefail
 path="${@: -1}"
 if [[ "$path" == *Broadcast*.appex/* ]]; then
   cat <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
 PLIST
 elif [[ "$path" == *.appex/* ]]; then
   cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
 PLIST
 else
-  cat <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>aps-environment</key><string>production</string><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>aps-environment</key><string>${FIXTURE_APS:-production}</string><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
 PLIST
 fi
 SH
@@ -67,8 +67,8 @@ export PATH="$fakebin:$PATH"
 
 fixture() {
   local name="$1"
-  local archive="$root/$name.xcarchive"
-  local app="$archive/Products/Applications/TronMobile.app"
+  local applications="$root/$name/Payload"
+  local app="$applications/TronMobile.app"
   local extension="$app/PlugIns/TronShareExtension.appex"
   local broadcast="$app/PlugIns/TronBroadcastExtension.appex"
   mkdir -p "$app/_CodeSignature" "$extension/_CodeSignature" "$broadcast/_CodeSignature"
@@ -76,7 +76,7 @@ fixture() {
   touch "$broadcast/_CodeSignature/CodeResources" "$broadcast/embedded.mobileprovision"
   cat >"$broadcast/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.tron.mobile.core.BroadcastUpload</string>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.BroadcastUpload</string>
 </dict></plist>
 PLIST
   cp "$manifest" "$app/PrivacyInfo.xcprivacy"
@@ -101,7 +101,9 @@ PLIST
 <key>CFBundleIdentifier</key><string>com.tron.mobile.ShareExtension</string>
 </dict></plist>
 PLIST
-  printf '%s\n' "$archive"
+  "${@:2}"
+  ditto -c -k --keepParent "$applications" "$root/$name.ipa"
+  printf '%s\n' "$root/$name.ipa"
 }
 
 expect_failure() {
@@ -118,25 +120,13 @@ expect_failure() {
   fi
 }
 
+app=Payload/TronMobile.app
 valid="$(fixture valid)"
 "$verifier" "$valid" >/dev/null
+FIXTURE_APS=development expect_failure "aps-environment='development', expected 'production'" "$valid"
+expect_failure "missing privacy manifest" "$(fixture missing-app rm "$root/missing-app/$app/PrivacyInfo.xcprivacy")"
+expect_failure "expected exactly one app" "$(fixture duplicate-app cp -R "$root/duplicate-app/$app" "$root/duplicate-app/Payload/Other.app")"
+expect_failure "unexpected embedded extension" "$(fixture duplicate-extension cp -R "$root/duplicate-extension/$app/PlugIns/TronShareExtension.appex" "$root/duplicate-extension/$app/PlugIns/Other.appex")"
+expect_failure "PrivacyInfo.xcprivacy:" "$(fixture malformed cp /dev/null "$root/malformed/$app/PlugIns/TronShareExtension.appex/PrivacyInfo.xcprivacy")"
 
-missing_app="$(fixture missing-app)"
-rm "$missing_app/Products/Applications/TronMobile.app/PrivacyInfo.xcprivacy"
-expect_failure "missing privacy manifest" "$missing_app"
-
-duplicate_app="$(fixture duplicate-app)"
-cp -R "$duplicate_app/Products/Applications/TronMobile.app" \
-  "$duplicate_app/Products/Applications/Other.app"
-expect_failure "expected exactly one app" "$duplicate_app"
-
-duplicate_extension="$(fixture duplicate-extension)"
-cp -R "$duplicate_extension/Products/Applications/TronMobile.app/PlugIns/TronShareExtension.appex" \
-  "$duplicate_extension/Products/Applications/TronMobile.app/PlugIns/Other.appex"
-expect_failure "unexpected embedded extension" "$duplicate_extension"
-
-malformed="$(fixture malformed)"
-printf 'not a plist\n' > "$malformed/Products/Applications/TronMobile.app/PlugIns/TronShareExtension.appex/PrivacyInfo.xcprivacy"
-expect_failure "PrivacyInfo.xcprivacy:" "$malformed"
-
-echo "archive privacy and signing verifier fixtures passed"
+echo "App Store .ipa privacy and signing verifier fixtures passed"

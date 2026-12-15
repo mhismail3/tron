@@ -23,8 +23,7 @@ BROADCAST_KEYCHAIN = "com.tron.shared"
 
 
 def extensions(bundle: str) -> dict[str, str]:
-    broadcast = "com.tron.mobile.core.BroadcastUpload" if bundle == "com.tron.mobile" else f"{bundle}.BroadcastUpload"
-    return {f"{bundle}.ShareExtension": "share", broadcast: "broadcast"}
+    return {f"{bundle}.ShareExtension": "share", f"{bundle}.BroadcastUpload": "broadcast"}
 
 CANONICAL_TEAM_ID = "MYGKXH6TY4"
 

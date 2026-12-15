@@ -213,7 +213,7 @@ targets:
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.core.BroadcastUpload
+        PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.BroadcastUpload
         SWIFT_PACKAGE_NAME: TronIOSApp
         INFOPLIST_FILE: BroadcastExtension/Info.plist
         CODE_SIGN_ENTITLEMENTS: BroadcastExtension/BroadcastExtension.entitlements

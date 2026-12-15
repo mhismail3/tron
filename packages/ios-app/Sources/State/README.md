@@ -50,7 +50,7 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   on the device otherwise). While it is on, the app keeps a broadcast pass (selected profile and its
   token, `ScreenBroadcastPassStore`, keychain group `com.tron.shared`, keyed by the containing app's
   bundle identifier so one build's pass never serves another's extension) and deletes it when it goes off;
-  the ReplayKit extension (`BroadcastExtension/`, `com.tron.mobile.core.BroadcastUpload`) the user
+  the ReplayKit extension (`BroadcastExtension/`, `com.tron.mobile.BroadcastUpload`) the user
   starts from Control Center reads that pass, opens its own connection, hosts only `screen.broadcast`
   (`ScreenBroadcastHost`), refuses once the pass is gone and ends the broadcast within 3 s of it, answers with a JPEG of the latest frame and
   shows a 3 s "Tron looked" notification each time. The app never runs or answers after its deadline or twice, and holds an
