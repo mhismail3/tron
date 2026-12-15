@@ -8,6 +8,7 @@ import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { Decision, DecisionContext, DecisionPatternAnswer, DecisionResolvedSource, DecisionSource, HomeTaskCheckin } from "../../protocol/types.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
 import { DECISION_BUDGET, ONE_OFF } from "./decision-admission.js";
+import { took } from "./decision-metrics.js";
 
 const EXCERPT_BYTES = 600;
 const LOG_SCAN_BYTES = 8 * 1024 * 1024;
@@ -113,7 +114,7 @@ export function patternAnswers(all: readonly Decision[], pattern: string, except
   return all.filter(item => item.pattern === pattern && pattern !== ONE_OFF && item.id !== except && item.state === "answered" && item.answer && (item.kind === "choice" || item.kind === "action"))
     .sort((a, b) => b.answer!.at.localeCompare(a.answer!.at)).slice(0, limit).map(item => {
       const label = item.options.find(option => option.id === item.answer!.optionId)?.label;
-      return { id: item.id, title: item.title, ...(label ? { optionLabel: label } : {}), tookRecommended: item.answer!.optionId === item.recommended && !item.answer!.text,
+      return { id: item.id, title: item.title, ...(label ? { optionLabel: label } : {}), tookRecommended: took(item),
         ...(item.answer!.text ? { text: excerpt(item.answer!.text) } : {}), at: item.answer!.at };
     });
 }

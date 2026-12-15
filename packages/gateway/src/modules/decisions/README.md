@@ -34,7 +34,7 @@ iPhone, and whose answers wake whoever waits.
   <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and
   a path's resolved form and the allowed roots.
 
-- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
+- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics, reverse) in ordinary,
   worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
   which fields post requires; the schema refuses a value over its bound first, then a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind
@@ -42,7 +42,10 @@ iPhone, and whose answers wake whoever waits.
   replaces it in place (an atomic supersede; the reply names `replaced`); another poster's open key is
   refused. Ownership is the poster session: a resumed task keeps its worker session, so its earlier items stay its own.
   `withdraw` is the poster's, and Home's for a `maintainer` item whose poster session is not a running task's worker
-  (a running worker withdraws its own). `supersede` takes the replaced
+  (a running worker withdraws its own). `reverse` is Home's: it records on an answered item that the answer
+  was later undone (`reversed {at, reason, sources}`, sources admitted as a post's); the item stays answered,
+  a second reverse returns it unchanged and any other state is refused. Its Home-only check is the store's, outside the
+  proven block, because no state changes. `supersede` takes the replaced
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
   with a count, never other ids.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
@@ -93,9 +96,9 @@ iPhone, and whose answers wake whoever waits.
 - `decision-metrics.ts`: the read-only learning projection (the `decision.metrics` RPC, and the
   tool's metrics action for Home): per category, pattern and UTC day over queue items posted in the window, the
   posted/answered/expired/withdrawn counts, recommended-accept (the recommended option, no free
-  text), overrides, free text, median and p90 time to answer and blocked time (task posters, until
+  text, not reversed), reversed answers, escalated (home items the maintainer answered), overrides, free text, median and p90 time to answer and blocked time (task posters, until
   delivery). `ruleCandidates` names the patterns that earn a rule proposal: at least 5 answers in
-  30 days, at least 90% took the recommendation, the last 5 all did, not an Approvals-list category
+  30 days, at least 90% took the recommendation, the last 5 all did (a reversed answer did not), not an Approvals-list category
   (taste, spend, publish, delete, delivery, access, personal) nor `rule` (exact text needs his
   approval each time), and no `rule`-category answer other than the recommendation in 90 days on its
   pattern (a declined standing-decision card) or on the candidate's `key` (`rule:<pattern>`, the key

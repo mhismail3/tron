@@ -7,7 +7,7 @@ import { GatewayError } from "../../errors.js";
 import { durableAtomicWriteJson, durableRemove, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { core, type Answerer, type Event } from "../../core/home/decisions/facade.js";
-import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
+import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster, DecisionSource } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
 import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
@@ -25,6 +25,7 @@ export type DecisionAnswerActor =
 type Log = (message: string, metadata: Record<string, unknown>) => void;
 
 const refuse = (code: "invalid_request" | "not_found" | "conflict", message: string): never => { throw new GatewayError(code, `decision: ${message}`); };
+const needReason = (reason: string) => { if (!reason.trim() || [...reason].length > 280) refuse("invalid_request", "reason is required (at most 280 characters)"); };
 const queueItem = (decision: Decision) => decision.kind === "choice" || decision.kind === "action";
 const order = (a: Decision, b: Decision) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 const closedOrder = (a: Decision, b: Decision) => (b.closedAt ?? b.createdAt).localeCompare(a.closedAt ?? a.createdAt) || b.id.localeCompare(a.id);
@@ -195,7 +196,7 @@ export class DecisionStore {
   }
 
   async withdraw(caller: DecisionCaller, id: string, reason: string, posterWorking: (sessionId: string) => boolean): Promise<Decision> {
-    if (!reason.trim() || [...reason].length > 280) refuse("invalid_request", "reason is required (at most 280 characters)");
+    needReason(reason);
     return this.locked(async () => {
       const item = this.record(id);
       const actor: Answerer = byPoster(caller, item) ? "poster" : caller.home ? "homeAgent" : "other";
@@ -220,6 +221,20 @@ export class DecisionStore {
         ...(optionId === undefined ? {} : { optionId }), ...(text?.trim() ? { text } : {}), by: actor.by === "maintainer" ? "maintainer" : "home",
         at, commandId: actor.commandId, ...(actor.by === "maintainer" ? { deviceId: actor.deviceId } : {}) } }]);
       return { state: written!.state, revision: written!.revision };
+    });
+  }
+
+  async reverse(caller: DecisionCaller, id: string, reason: string, sources: readonly DecisionSource[], roots: readonly string[]): Promise<Decision> {
+    if (!caller.home) refuse("invalid_request", "reverse is for Home");
+    needReason(reason);
+    const found: string[] = [];
+    const admitted = await admitSources(sources.map(source => ({ ...source, label: redactCredentials(source.label) })), roots, found);
+    refuseProblems(found);
+    return this.locked(async () => {
+      const item = this.record(id);
+      if (item.state !== "answered") refuse("conflict", `decision ${id} is ${item.state}; only an answered decision is reversed`);
+      if (item.reversed) return structuredClone(item);
+      return (await this.write([{ ...item, reversed: { at: new Date().toISOString(), reason: redactCredentials(reason), sources: admitted } }]))[0]!;
     });
   }
 

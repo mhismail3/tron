@@ -5,7 +5,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal", "rule"]);
 
 const queue = (item: Decision) => item.kind === "choice" || item.kind === "action";
-const took = (item: Decision) => item.state === "answered" && item.answer?.optionId === item.recommended && !item.answer.text;
+export const took = (item: Decision) => item.state === "answered" && item.answer?.optionId === item.recommended && !item.answer.text && !item.reversed;
 const percentile = (sorted: number[], p: number) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]! : null;
 
 function row(key: string, items: readonly Decision[]): DecisionMetricsRow {
@@ -19,6 +19,7 @@ function row(key: string, items: readonly Decision[]): DecisionMetricsRow {
     freeText: answered.filter(item => !!item.answer!.text).length,
     medianAnswerMs: percentile(times, 0.5), p90AnswerMs: percentile(times, 0.9),
     blockedMs: items.reduce((sum, item) => sum + (item.poster.taskId && item.delivery?.at ? Math.max(0, Date.parse(item.delivery.at) - Date.parse(item.createdAt)) : 0), 0),
+    reversed: answered.filter(item => item.reversed).length, escalated: answered.filter(item => item.audience === "home" && item.answer!.by === "maintainer").length,
   };
 }
 
