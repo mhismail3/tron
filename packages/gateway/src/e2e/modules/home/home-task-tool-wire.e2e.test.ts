@@ -19,7 +19,18 @@ const MODEL_ID = "home-wire";
 const REPORT = "test-results/home-task-tool-wire.json";
 const evidence: Array<Record<string, unknown>> = [];
 const servers: Server[] = [];
+let pidFile: string | undefined;
+let simulatorPidFile: string | undefined;
+async function killStandIn(file: string, name: string): Promise<void> {
+  let pid: number;
+  try { pid = Number(await readFile(file, "utf8")); } catch { return; }
+  if (!Number.isInteger(pid) || pid <= 0 || !argsOf(pid).includes(name)) return;
+  try { process.kill(pid, "SIGKILL"); } catch { }
+}
 afterEach(async () => {
+  if (pidFile) await killStandIn(pidFile, "xcodebuild");
+  if (simulatorPidFile) await killStandIn(simulatorPidFile, "launchd_sim");
+  pidFile = simulatorPidFile = undefined;
   await disposeFixtures();
   for (const server of servers.splice(0)) await new Promise<void>(resolve => server.close(() => resolve()));
 });
@@ -151,8 +162,8 @@ describe("Home's task tool on the wire (#961)", () => {
     for (const [field, property] of Object.entries(settingsSchema.properties)) expect(property.description, field).toBeTruthy();
     evidence.push({ definition, settingsDefinition });
 
-    const pidFile = join(f.cwd, "stuck.pid");
-    const simulatorPidFile = join(f.cwd, "simulator.pid");
+    const stuckFile = pidFile = join(f.cwd, "stuck.pid");
+    const simFile = simulatorPidFile = join(f.cwd, "simulator.pid");
     const firstTurn = gate(), resumedTurn = gate();
     const seen: string[] = [];
     let turns = 0;
@@ -164,7 +175,7 @@ describe("Home's task tool on the wire (#961)", () => {
       if (lastMessage?.role === "toolResult") return fauxAssistantMessage("command finished");
       if (text.includes("STEER-TWO")) return fauxAssistantMessage([reportCall("tool-journey", "Resumed and steered")], { stopReason: "toolUse" });
       if (text.includes("STEER-ONE")) {
-        return fauxAssistantMessage([fauxToolCall("bash", { command: `bash -c 'ln -s /bin/sleep "$TMPDIR/launchd_sim"; "$TMPDIR/launchd_sim" 600 & echo $! > ${simulatorPidFile}; echo $$ > ${pidFile}; trap "" TERM; exec -a /usr/bin/xcodebuild sleep 600'` }, { id: "stuck" })], { stopReason: "toolUse" });
+        return fauxAssistantMessage([fauxToolCall("bash", { command: `bash -c 'ln -s /bin/sleep "$TMPDIR/launchd_sim"; "$TMPDIR/launchd_sim" 600 & echo $! > ${simFile}; echo $$ > ${stuckFile}; trap "" TERM; exec -a /usr/bin/xcodebuild sleep 600'` }, { id: "stuck" })], { stopReason: "toolUse" });
       }
       if (text.includes("Continue Home task")) { await resumedTurn.wait(options?.signal); return fauxAssistantMessage("resumed, waiting"); }
       await firstTurn.wait(options?.signal);
@@ -225,9 +236,9 @@ describe("Home's task tool on the wire (#961)", () => {
     expect(steered.isError, steered.text).toBe(false);
     expect(steered.json()).toMatchObject({ accepted: true, taskId: "wire-worker", operationId: row.operationId });
     firstTurn.open();
-    await waitFor(async () => { try { return alive(Number(await readFile(pidFile, "utf8"))); } catch { return false; } }, "the stuck command running");
-    const stuckPid = Number(await readFile(pidFile, "utf8"));
-    const simulatorPid = Number(await readFile(simulatorPidFile, "utf8"));
+    await waitFor(async () => { try { return alive(Number(await readFile(stuckFile, "utf8"))); } catch { return false; } }, "the stuck command running");
+    const stuckPid = Number(await readFile(stuckFile, "utf8"));
+    const simulatorPid = Number(await readFile(simFile, "utf8"));
     await waitFor(() => argsOf(stuckPid).startsWith("/usr/bin/xcodebuild ") && argsOf(simulatorPid).endsWith("/launchd_sim 600"), "the stuck command's heavy process and simulator stand-in");
     await sweep.sweep();
     const reading = (await homeCalls("task", { action: "status" })).json().host;
