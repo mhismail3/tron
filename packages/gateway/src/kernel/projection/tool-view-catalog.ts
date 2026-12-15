@@ -61,6 +61,49 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     ] },
     { kind: "markdown", title: "Brief", text: "{args.intent}" },
   ] },
+  "child.start": { title: "Started {args.taskId}", summary: "{args.title}", body: [
+    { kind: "keyValue", rows: [
+      { label: "Requested model", value: "{args.model}" }, { label: "Ran on", value: "{details.model}" }, { label: "Outcome", value: "{details.outcome|humanize}" },
+      { label: "Reason", value: "{details.reason|humanize}" }, { label: "Duration", value: "{details.durationMs|duration}" },
+      { label: "Tools", value: "{args.tools|humanize}" }, { label: "Folder", value: "{args.folder}" },
+      { label: "Result arrives as a message", value: "{args.wake|yes}" },
+    ] },
+    { kind: "link", title: "Transcript", url: "tron://session/{details.sessionId}", detail: "Open the child's session" },
+    { kind: "markdown", title: "Result", text: "{output}" },
+    { kind: "markdown", title: "Brief", text: "{args.intent}" },
+  ] },
+  "child.resume": { title: "Resumed {args.taskId}", summary: "{details.taskId}", body: [
+    { kind: "markdown", title: "Answer", text: "{args.text}" },
+    { kind: "keyValue", rows: [
+      { label: "Ran on", value: "{details.model}" }, { label: "Outcome", value: "{details.outcome|humanize}" },
+      { label: "Reason", value: "{details.reason|humanize}" }, { label: "Duration", value: "{details.durationMs|duration}" },
+      { label: "Result arrives as a message", value: "{args.wake|yes}" },
+    ] },
+    { kind: "link", title: "Transcript", url: "tron://session/{details.sessionId}", detail: "Open the child's session" },
+    { kind: "markdown", title: "Result", text: "{output}" },
+  ] },
+  "child.wait": { title: "Waiting on {args.taskIds|join}", body: [
+    { kind: "list", title: "Children", items: "details.tasks", item: {
+      title: "{item.taskId}", detail: "{item.outcome|humanize} · {item.model} · {item.durationMs|duration}", url: "tron://session/{item.sessionId}",
+    } },
+    { kind: "markdown", title: "Results", text: "{output}" },
+    { kind: "keyValue", rows: [{ label: "Requested", value: "{args.taskIds|join}" }] },
+  ] },
+  "child.status": { title: "Status of {args.taskId}", body: [
+    { kind: "keyValue", rows: [
+      { label: "State", value: "{details.lifecycle|humanize}" }, { label: "Outcome", value: "{details.outcome|humanize}" },
+      { label: "Reason", value: "{details.reason|humanize}" }, { label: "Unread result", value: "{details.unread|yes}" },
+    ] },
+    { kind: "link", title: "Transcript", url: "tron://session/{details.sessionId}", detail: "Open the child's session" },
+  ] },
+  "child.list": { title: "Children", body: [
+    { kind: "list", items: "details.tasks", item: {
+      title: "{item.taskId}", detail: "{item.lifecycle|humanize} · {item.outcome|humanize}", url: "tron://session/{item.sessionId}",
+    } },
+    { kind: "markdown", text: "{output}" },
+  ] },
+  "child.steer": { title: "Steered {args.taskId}", body: [{ kind: "markdown", title: "Message", text: "{args.text}" }] },
+  "child.stop": { title: "Stopped {args.taskId}", body: [{ kind: "markdown", text: "{output}" }] },
   "task.list": { title: "Tasks", summary: "{details.counts.active} running · {details.counts.finished} finished", body: [
     { kind: "list", items: "details.tasks", item: { title: "{item.title}", detail: "{item.state|humanize} · {item.checkins[-1].step}" } },
   ] },

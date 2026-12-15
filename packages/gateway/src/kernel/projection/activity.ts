@@ -1,4 +1,6 @@
 import type { ExtensionRunActivity, ExtensionRunVisibility, ToolExecutionState } from "../../protocol/types.js";
+import { resolveToolView } from "./tool-view.js";
+import { toolViewResolvers } from "./tool-view-catalog.js";
 
 export interface ExtensionActivityVisibilityReader {
   visibility(activity: ExtensionRunActivity): { visibility: ExtensionRunVisibility; remainingMs?: number };
@@ -27,9 +29,12 @@ export function toolProgressWire(source: ActivitySource, state: ToolExecutionSta
         ),
       }
     : state;
-  return sampled.extensionActivity
-    ? { ...sampled, liveActivityRevision: source.liveActivityRevision, extensionActivityAsOf: source.extensionActivityAsOf }
+  const viewed = sampled.status === "running" && sampled.toolName === "child"
+    ? { ...sampled, view: resolveToolView({ toolName: "child", args: sampled.arguments, output: "", isError: false, images: [], displays: [] }, toolViewResolvers()) }
     : sampled;
+  return viewed.extensionActivity
+    ? { ...viewed, liveActivityRevision: source.liveActivityRevision, extensionActivityAsOf: source.extensionActivityAsOf }
+    : viewed;
 }
 
 export function extensionActivityWire(source: ActivitySource, activity: ExtensionRunActivity): ExtensionRunActivity {

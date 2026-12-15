@@ -38,7 +38,7 @@ function required<K extends keyof Request>(request: Request, key: K): NonNullabl
 
 type Result = { task: TaskRecord<SessionParent>; text: string; model: string | null };
 const settled = ({ task, text, model }: Result) => `Child ${task.taskId} ended ${childEnded(task, model)}${text ? `\n\n${text}` : ""}`;
-const ran = (result: Result) => ({ ...row(result.task), model: result.model });
+const ran = (result: Result) => ({ ...row(result.task), model: result.model, durationMs: result.task.updatedAt - result.task.createdAt });
 const row = (task: TaskRecord<SessionParent>) => ({ taskId: task.taskId, lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null,
   reason: task.terminalEvidence?.reason ?? null, sessionId: task.sessionId, unread: task.wake?.state === "pending" || task.wake?.state === "claimed" });
 

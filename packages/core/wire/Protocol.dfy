@@ -829,7 +829,9 @@ module Protocol {
       extensionActivity: Option<ExtensionRunActivity>,
       /// Activity projection facts carried with live frames for stale-frame admission.
       liveActivityRevision: Option<int>,
-      extensionActivityAsOf: Option<string>
+      extensionActivityAsOf: Option<string>,
+      /// The running call's sheet, from the same template as its result; set only for `child`.
+      view: Option<ToolView>
     )
 
   // @wire enum

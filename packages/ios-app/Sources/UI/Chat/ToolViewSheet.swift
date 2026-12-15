@@ -127,7 +127,9 @@ struct ToolViewBlockView: View {
                                 .font(TronTypography.body)
                                 .foregroundStyle(Color.tronPrimary)
                         }
-                        if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
+                        if let url = item.url, let sessionID = ToolViewSessionLink.sessionID(url) {
+                            ToolViewSessionLink(sessionID: sessionID, label: "Open transcript", accent: accent)
+                        } else if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
                             Link(destination: destination) {
                                 Text(destination.host() ?? url).lineLimit(1).truncationMode(.middle)
                             }
@@ -149,13 +151,15 @@ struct ToolViewBlockView: View {
         case let .link(title, url, detail):
             card(title) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let destination = NativeExtensionText.safeURL(url) {
+                    if let sessionID = ToolViewSessionLink.sessionID(url) {
+                        ToolViewSessionLink(sessionID: sessionID, label: detail ?? "Open session", accent: accent)
+                    } else if let destination = NativeExtensionText.safeURL(url) {
                         Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
                             .foregroundStyle(accent)
                     } else {
                         Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
                     }
-                    if let detail { Text(detail).foregroundStyle(Color.tronPrimary) }
+                    if let detail, ToolViewSessionLink.sessionID(url) == nil { Text(detail).foregroundStyle(Color.tronPrimary) }
                 }
                 .font(TronTypography.body)
                 .padding(14)
@@ -212,6 +216,32 @@ struct ToolViewDisplayLink: View {
         } else {
             label.foregroundStyle(Color.tronPrimary)
         }
+    }
+}
+
+struct ToolViewSessionLink: View {
+    let sessionID: String
+    let label: String
+    let accent: Color
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.dismiss) private var dismiss
+
+    static func sessionID(_ raw: String) -> String? {
+        guard let url = URL(string: raw), url.scheme == "tron", url.host == "session",
+              let id = url.pathComponents.dropFirst().first, !id.isEmpty else { return nil }
+        return id
+    }
+
+    var body: some View {
+        Button {
+            guard let model else { return }
+            dismiss()
+            model.requestPushNavigation(PushNotificationTap(sessionID: sessionID, machineID: model.gatewayInfo?.machineId))
+        } label: {
+            Label(label, systemImage: "bubble.left.and.text.bubble.right").font(TronTypography.bodySM).foregroundStyle(accent)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tool-view-session-\(sessionID)")
     }
 }
 

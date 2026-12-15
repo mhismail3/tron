@@ -51,7 +51,8 @@ enum ToolExecutionStatePolicy {
             groupFinalized: candidate.groupFinalized ?? current.groupFinalized,
             extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
             liveActivityRevision: candidate.liveActivityRevision ?? current.liveActivityRevision,
-            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf
+            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf,
+            view: candidate.status == .running ? candidate.view ?? current.view : nil
         )
     }
 
