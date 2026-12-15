@@ -73,8 +73,8 @@ struct DecisionCard: View {
                     },
                     onSubmit: { Task { await answer() } },
                     onOpenCard: { if let session = decision.tap?.sessionId { onOpenSession(session) } })
-                if let line = DecisionPresentation.answerLine(decision), decision.state != .open {
-                    Text("Answered: \(line)").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundStyle(Color.tronPrimary)
+                if decision.state != .open, let text = decision.answer?.text {
+                    Text("“\(text)”").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                 }
                 if let failure { Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError) }
             }
