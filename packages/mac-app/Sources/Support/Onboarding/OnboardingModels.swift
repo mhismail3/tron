@@ -14,7 +14,7 @@ enum WizardStep: String, CaseIterable, Identifiable, Codable, Sendable {
     var displayTitle: String {
         switch self {
         case .welcome: return "Tron Installer"
-        case .tailscale: return "Tailscale"
+        case .tailscale: return "Before you install"
         case .permissions: return "Permissions"
         case .iosBeta: return "Install iOS Beta"
         case .install: return "Install Tron"
@@ -26,7 +26,7 @@ enum WizardStep: String, CaseIterable, Identifiable, Codable, Sendable {
     var headerIcon: HeaderIcon {
         switch self {
         case .welcome: return .asset("TronLogo")
-        case .tailscale: return .symbol("network")
+        case .tailscale: return .symbol("checklist")
         case .permissions: return .symbol("lock.shield.fill")
         case .iosBeta: return .symbol("iphone")
         case .install: return .symbol("arrow.down.circle.fill")

@@ -13,7 +13,7 @@ and [payload staging and selection](scripts/README.md).
 ## Owners
 
 - `Sources/App/`: startup modes, lifecycle, single instance, coordinated Quit.
-- `Sources/Wizard/`: location, installation, permissions, Tailscale, pairing, finish.
+- `Sources/Wizard/`: location, prerequisites, installation, permissions, pairing, finish.
 - `Sources/MenuBar/`: status monitor, controls, pairing window, Gateway logs, feedback.
 - `Sources/Server/`: `LaunchAgent/` (SMAppService), `Health/` (authenticated health,
   restart and stop clients, one response-envelope decoder), `Paths/` (identities, paths).
@@ -36,8 +36,9 @@ preserve it and `state/workspace-state`
 
 `MacStartupMode.resolve` is the single startup authority: test host first, Xcode Debug
 → read-only observation, installed Release → wizard or onboarded lifecycle, misplaced Release →
-a visible error. Test-host detection accepts known XCTest and Swift Testing environment markers;
-Debug never creates a LaunchAgent.
+a Move to Applications screen (Show in Finder, Quit), never the companion. Test-host detection
+accepts known XCTest and Swift Testing environment markers; Debug never creates a LaunchAgent. An
+ad-hoc signed helper tells Release users to download Tron again; Debug keeps the signing instruction.
 
 | Variant | Login Item | Label | Home | Port |
 |---|---|---|---|---|
@@ -111,9 +112,12 @@ Mac App uses the same owner through a private `~/.tron-maintenance/replace/quit/
 
 ## Wizard, pairing and feedback
 
-`WizardState` owns one Install/Retry task (duplicates share it; navigation never cancels it) and
-publishes progress atomically (`wizard.progress-write`); malformed or newer records stop at
-Welcome. Completion counts only once `.onboarded` is written. Pairing reads
+Before you install gates Continue on Tailscale signed in and Apple's Command Line Tools
+(`xcode-select -p` and a working `git --version`, `TRON_GIT_PATH` or `/usr/bin/git`); Install
+re-checks the tools before it registers the Login Item, because the Gateway's startup git calls
+fail without them. `WizardState` owns one Install/Retry task (duplicates share it; navigation
+never cancels it) and publishes progress atomically (`wizard.progress-write`); malformed or newer
+records stop at Welcome. Completion counts only once `.onboarded` is written. Pairing reads
 `state/enrollment.json` (0600, 10 minutes, one-time code) after an authenticated `system.info`
 admission, re-checked before reading; refreshes carry a latest-request fence. The QR is
 `tron://pair?host=<tailscale>&port=<port>&code=<one-time>&label=<mac>`; tokens never enter it.
