@@ -9,7 +9,7 @@ struct TellTronFailure: Error, CustomLocalizedStringResourceConvertible {
 
 struct TellTronIntent: AppIntent {
     static let title: LocalizedStringResource = "Tell Tron"
-    static let description = IntentDescription("Send an event and its details to Tron Home on your Mac. Use it as the action of a Shortcuts automation, for example When I get a notification.")
+    static let description = IntentDescription("Send an event and its details to Tron Home. Use it as the action of a Shortcuts automation, for example When I get a notification.")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Event", description: "What happened, for example the app whose notification arrived.")

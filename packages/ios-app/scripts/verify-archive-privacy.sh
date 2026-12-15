@@ -28,6 +28,20 @@ for manifest in "${manifests[@]}"; do
   plutil -lint "$manifest" >/dev/null
 done
 
+find "$app" -path '*/Metadata.appintents/*.actionsdata' -print0 | xargs -0 -r python3 -c '
+import json, re, sys
+reserved = re.compile(r"(?i)\b(mac|macos|iphone|ipad|siri|apple)\b")
+def strings(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == "key" and isinstance(item, str): yield item
+            else: yield from strings(item)
+    elif isinstance(value, list):
+        for item in value: yield from strings(item)
+found = [f"{path}: {text}" for path in sys.argv[1:] for text in strings(json.load(open(path))) if reserved.search(text)]
+if found: sys.exit("App Intent text names an Apple-reserved term (App Store Connect ITMS-90626):\n" + "\n".join(found))
+'
+
 python3 "$repo_root/scripts/validate-ios-artifact.py" "$app" --configuration Release --require-profile
 
 echo "privacy and signed Release metadata verified for app and extensions"
