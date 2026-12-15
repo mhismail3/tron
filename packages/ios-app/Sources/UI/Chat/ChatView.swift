@@ -3360,7 +3360,9 @@ struct ChatView: View {
 
     private func importCameraImage(_ image: UIImage) async {
         guard let target = presentationTarget else { return }
-        guard let data = image.jpegData(compressionQuality: 0.92) else {
+        guard let data = await Task.detached(priority: .userInitiated, operation: {
+            image.jpegData(compressionQuality: 0.92)
+        }).value else {
             model.presentComposerActionError(
                 "The captured photo could not be prepared.",
                 target: target
@@ -3416,11 +3418,11 @@ struct ChatView: View {
         }
     }
 
-    private static func providerAcceptedPhoto(_ data: Data, type: UTType?) -> (Data, String)? {
+    private static func providerAcceptedPhoto(_ data: Data, type: UTType?) async -> (Data, String)? {
         if let type, ProviderImageFormat.isAccepted(type), let mimeType = type.preferredMIMEType {
             return (data, mimeType)
         }
-        return ProviderImageFormat.jpeg(from: data).map { ($0, "image/jpeg") }
+        return await ProviderImageFormat.jpeg(from: data).map { ($0, "image/jpeg") }
     }
 
     private func importPhotos(_ values: [PhotosPickerItem], target: SessionPresentationIdentity) async {
@@ -3432,7 +3434,7 @@ struct ChatView: View {
             guard !Task.isCancelled, presentationTarget == target else { return }
             do {
                 guard let loaded = try await item.loadTransferable(type: Data.self),
-                      let (data, mimeType) = Self.providerAcceptedPhoto(
+                      let (data, mimeType) = await Self.providerAcceptedPhoto(
                           loaded, type: item.supportedContentTypes.first
                       ) else {
                     model.presentComposerActionError(
