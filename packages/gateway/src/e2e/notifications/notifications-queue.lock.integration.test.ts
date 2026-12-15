@@ -305,7 +305,7 @@ describe("gateway/notifications delivery locks", () => {
       if ([key.sealKey.publicKey, rotated.sealKey.publicKey].some((publicKey) => text.includes(publicKey))) holders.push(file);
     }
     expect(holders, "no file but the grant store holds a seal key: not logs, receipts or JSONL").toEqual([]);
-  }, 60_000);
+  });
 
   it("notifications-envelope-cap: maximum-size relay envelopes round-trip through the store and one byte more is refused", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-notifications-cap-"));
