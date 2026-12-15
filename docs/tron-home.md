@@ -88,7 +88,7 @@ unregistered-path credential copies rather than silently excluding or redacting 
   Paths outside the selection may change during the offline window.
 
 Below `workspace/{tmp,files,state,artifacts,reports}` the registry declares only the
-opaque container; agent conventions for their contents live in `context/workspace.md`.
+owned subtree and its class; agent conventions for their contents live in `context/workspace.md`.
 The private iPhone-install feed remains conservatively keep until its owner enforces
 newest-three-per-app retention.
 
