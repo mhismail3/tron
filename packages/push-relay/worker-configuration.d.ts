@@ -1,3 +1,4 @@
+import type { ProviderToken } from "./src/provider-token";
 import type { PushRegistry } from "./src/registry";
 
 declare global {
@@ -8,6 +9,8 @@ declare global {
       APNS_TEAM_ID: string;
       APPLE_TEAM_ID: string;
       PUSH_REGISTRY: DurableObjectNamespace<PushRegistry>;
+      PROVIDER_TOKEN: DurableObjectNamespace<ProviderToken>;
+      RELAY_METRICS: AnalyticsEngineDataset;
     }
   }
 }

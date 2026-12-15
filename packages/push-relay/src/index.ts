@@ -10,6 +10,7 @@ import {
 import { ownedBuffer, readBoundedStream } from "./crypto";
 import { json } from "./response";
 
+export { ProviderToken } from "./provider-token";
 export { PushRegistry } from "./registry";
 
 export default {

@@ -12,6 +12,7 @@ import {
   type LedgerRow,
   type RegistrationResult,
   type NotificationRequest,
+  type PushRoute,
   type RelayResult,
   type StoredGrant,
   type StoredInstallation,
@@ -30,6 +31,9 @@ import { isOpaqueId, validateNotification, validateRegistration } from "./valida
 
 class RegistrationConflict extends Error {}
 class RegistrationCapacity extends Error {}
+class SettledDispatch {
+  constructor(readonly route: PushRoute, readonly result: RelayResult) {}
+}
 
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const MAX_ACTIVE_CHALLENGES = 4096;
@@ -309,6 +313,7 @@ export class PushRegistry {
     const bodyHash = authentication.bodyHash;
     const installation = await this.beginDispatch(requestId, grant.grant_id, bodyHash, notification);
     if (installation instanceof Response) return installation;
+    if (installation instanceof SettledDispatch) return json(this.recorded(installation.route, installation.result));
 
     const route = ROUTES[installation.route];
     let result: RelayResult;
@@ -321,7 +326,12 @@ export class PushRegistry {
     } catch {
       result = { status: "retryable", reason: "relay_transport_error", retryAfterSeconds: 30 };
     }
-    return json(await this.finishDispatch(requestId, installation, result));
+    return json(this.recorded(installation.route, await this.finishDispatch(requestId, installation, result)));
+  }
+
+  private recorded(route: PushRoute, result: RelayResult): RelayResult {
+    this.env.RELAY_METRICS.writeDataPoint({ blobs: [result.status, result.reason ?? "", route, "v3"], doubles: [1] });
+    return result;
   }
 
   private async revoke(request: Request, path: string): Promise<Response> {
@@ -371,7 +381,7 @@ export class PushRegistry {
     });
   }
 
-  private async beginDispatch(requestId: string, grantId: string, bodyHash: string, notification: NotificationRequest): Promise<Response | StoredInstallation> {
+  private async beginDispatch(requestId: string, grantId: string, bodyHash: string, notification: NotificationRequest): Promise<Response | StoredInstallation | SettledDispatch> {
     return this.state.storage.transaction(async () => {
       const grant = this.grant(grantId);
       if (!grant || grant.enabled !== 1) return json({ error: "invalid_signature" }, 401);
@@ -386,18 +396,18 @@ export class PushRegistry {
       ).toArray()[0];
       if (existing) {
         if (existing.grant_id !== grant.grant_id || existing.body_hash !== bodyHash) {
-          return json({ status: "permanent_failure", reason: "request_id_conflict" } satisfies RelayResult);
+          return new SettledDispatch(installation.route, { status: "permanent_failure", reason: "request_id_conflict" });
         }
         if (existing.state === "in_progress") {
           const updatedAt = Number(existing.updated_at);
           const age = Number.isFinite(updatedAt) ? Math.max(0, now - updatedAt) : Number.POSITIVE_INFINITY;
-          return json(age <= ACTIVE_PROVIDER_ATTEMPT_SECONDS
-            ? { status: "in_progress", reason: "provider_request_in_progress" } satisfies RelayResult
-            : { status: "ambiguous", reason: "provider_outcome_unknown" } satisfies RelayResult);
+          return new SettledDispatch(installation.route, age <= ACTIVE_PROVIDER_ATTEMPT_SECONDS
+            ? { status: "in_progress", reason: "provider_request_in_progress" }
+            : { status: "ambiguous", reason: "provider_outcome_unknown" });
         }
         if (existing.state === "terminal" && existing.response_json) {
-          try { return json(JSON.parse(existing.response_json) as RelayResult); }
-          catch { return json({ status: "ambiguous", reason: "ledger_result_invalid" } satisfies RelayResult); }
+          try { return new SettledDispatch(installation.route, JSON.parse(existing.response_json) as RelayResult); }
+          catch { return new SettledDispatch(installation.route, { status: "ambiguous", reason: "ledger_result_invalid" }); }
         }
         this.state.storage.sql.exec("UPDATE relay_requests SET state = 'in_progress', response_json = NULL, updated_at = ? WHERE request_id = ?", epochSeconds(), requestId);
         return installation;
@@ -426,7 +436,7 @@ export class PushRegistry {
           "INSERT INTO relay_requests (request_id, grant_id, body_hash, state, response_json, quota_charged, updated_at) VALUES (?, ?, ?, 'terminal', ?, 0, ?)",
           requestId, grant.grant_id, bodyHash, JSON.stringify(result), now,
         );
-        return json(result);
+        return new SettledDispatch(installation.route, result);
       }
       this.state.storage.sql.exec(
         "UPDATE grants SET hourly_window = ?, hourly_count = ?, daily_window = ?, daily_count = ?, updated_at = ? WHERE grant_id = ?",
