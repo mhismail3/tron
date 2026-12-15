@@ -293,6 +293,7 @@ struct ChatSelectableInlineText: UIViewRepresentable {
         let sizeCategory: ContentSizeCategory
         let colorScheme: ColorScheme
         let fontRevision: String
+        let themeColor: ThemeColor
     }
 
     @MainActor
@@ -343,7 +344,6 @@ struct ChatSelectableInlineText: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = false
         view.dataDetectorTypes = []
-        view.linkTextAttributes = [.foregroundColor: UIColor(Color.tronPrimary)]
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.accessibilityIdentifier = Self.accessibilityIdentifier
@@ -392,12 +392,14 @@ struct ChatSelectableInlineText: UIViewRepresentable {
             detectsLinks: detectsLinks,
             sizeCategory: sizeCategory,
             colorScheme: colorScheme,
-            fontRevision: "\(family.rawValue):\(fontSettings.axisValue(for: family, axis: .weight)):\(fontSettings.axisValue(for: family, axis: .casual)):\(fontSettings.selectedMonoFamily.rawValue)"
+            fontRevision: "\(family.rawValue):\(fontSettings.axisValue(for: family, axis: .weight)):\(fontSettings.axisValue(for: family, axis: .casual)):\(fontSettings.selectedMonoFamily.rawValue)",
+            themeColor: AppearanceSettings.shared.themeColor
         )
         guard coordinator.key != key else { return }
         coordinator.key = key
         view.endKeyboardSelection()
         view.clearRevealedSource()
+        view.linkTextAttributes = [.foregroundColor: UIColor(Color.tronAccent)]
         view.dataDetectorTypes = detectsLinks ? [.link] : []
         let traits = UITraitCollection(traitsFrom: [
             view.traitCollection,
