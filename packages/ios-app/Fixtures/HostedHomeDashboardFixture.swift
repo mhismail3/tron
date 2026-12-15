@@ -427,7 +427,7 @@ private actor HostedHomeShellGateway {
     func lastOpenedSession() -> String { openedSessions.last ?? "none" }
     func capabilities() -> [String] { foreground.capabilities((sheetState == "dashboard-workers" ? [ProviderUsageCapability.name] : []) + ["sessions.v1", "context-window.v1", "skill-prompt.v1"]
         + (HostedHomeDashboardWorkers.archived.isEmpty ? [] : [SessionArchiveCapability.name])
-        + (HostedDecisionFixture.enabled ? ["decisions.v1"] : [])) }
+        + (HostedDecisionFixture.enabled || HostedInboundEventFixture.enabled ? ["decisions.v1"] : [])) }
     private var decisions = HostedDecisionFixture()
 
     private var homeReads: [String: Int] = [:]
@@ -755,7 +755,7 @@ private actor HostedHomeShellGateway {
             dashboardReadSessions.insert(sessionID)
             dashboardRevision += 1
             return (.object(["completionRevision": .number(1), "attentionRevision": .number(2), "isUnread": .bool(false)]), nil)
-        case let method where method.hasPrefix("decision.") && HostedDecisionFixture.enabled:
+        case let method where method.hasPrefix("decision.") && (HostedDecisionFixture.enabled || HostedInboundEventFixture.enabled):
             return decisions.handle(method, params)
         default: return (nil, .object(["code": .string("not_found"), "message": .string("Not part of this fixture: \(method)"), "retryable": .bool(false)]))
         }

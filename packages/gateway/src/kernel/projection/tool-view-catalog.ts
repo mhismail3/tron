@@ -196,8 +196,8 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
   "inbound.pending-results": { title: "{args.count} more task results waiting", body: [{ kind: "markdown", text: "They arrive with Home's next turn." }] },
   "inbound.tron-updated": { title: "Tron updated", summary: "{args.from|short} → {args.to|short}", body: [
     { kind: "keyValue", rows: [{ label: "Rolled back", value: "{args.rolledBack|yes}" }] },
-    { kind: "list", title: "Migrations", items: "args.migrations", item: { title: "{item}" } },
-    { kind: "list", title: "Released workers", items: "args.released", item: { title: "{item}" } },
+    { kind: "list", title: "Migrations", items: "args.migrations", item: { title: "{item}" }, empty: "None" },
+    { kind: "list", title: "Released workers", items: "args.released", item: { title: "{item}" }, empty: "None" },
   ] },
   "inbound.device": { title: "{args.event}", summary: "iPhone", body: [{ kind: "markdown", title: "Payload", text: "{args.payload}" }] },
   "inbound.automation": { title: "{args.name}", summary: "Automation", body: [{ kind: "markdown", title: "Message", text: "{output}" }] },

@@ -127,6 +127,15 @@ struct HostedDecisionFixture {
             poster: DecisionPoster(sessionId: "w", taskId: "chrome", toolCallId: "c"), state: .answered, createdAt: "2026-12-02T10:00:00Z",
             answer: DecisionAnswer(optionId: "land", by: .maintainer, at: "2026-12-02T10:38:00Z", commandId: "x"),
             delivery: DecisionDelivery(state: .delivered, at: "2026-12-02T10:38:01Z"), closedAt: "2026-12-02T10:38:00Z"),
+        Decision(id: "dc-3a6c1627", revision: 2, key: "taste:typed-event-cards", kind: .choice, audience: .maintainer, category: .taste,
+            pattern: "one-off", title: "Typed event cards", question: "Replace the generic event pills and raw sheets with typed ones?",
+            context: "Every inbound kind gets its own icon, tone and formatted sheet.", evidence: [],
+            options: [DecisionOption(id: "build", label: "Build, show simulator previews first", consequence: "Light and dark previews of every kind before merge."),
+                      DecisionOption(id: "skip", label: "Keep the generic pills", consequence: "Nothing changes.")],
+            recommended: "build", why: "Typed sheets read faster than raw text", blocks: DecisionBlocks(text: "The typed event cards task"), sources: [],
+            poster: DecisionPoster(sessionId: "home-session", toolCallId: "home-typed-cards"), state: .answered, createdAt: "2026-12-05T04:50:00Z",
+            answer: DecisionAnswer(optionId: "build", text: "Light and dark, every kind.", by: .maintainer, at: "2026-12-05T05:01:00Z", commandId: "typed-cards"),
+            delivery: DecisionDelivery(state: .delivered, at: "2026-12-05T05:01:01Z"), closedAt: "2026-12-05T05:01:00Z"),
     ]
 
     static var inlineTranscript: [TranscriptItem] {

@@ -112,8 +112,7 @@ struct CanonicalResourceChip: View, Equatable {
             tone: tone,
             material: .glass,
             interactive: detailEntry != nil,
-            accentOverride: CanonicalResourceChipPresentation.accent(for: resource),
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            accentOverride: CanonicalResourceChipPresentation.accent(for: resource)
         ) {
             ChatCompactPillLabel(
                 icon: CanonicalResourceChipPresentation.icon(for: resource),

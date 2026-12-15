@@ -179,7 +179,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `Protocol.dfy`; `InboundEventPresentation`), never from its text: the pill is the Gateway's
   one-line `summary`, its icon and tone come from the typed event, and the pending count is a
   footnote. `InboundEventSheet` names the sender and draws the row's Gateway view through
-  `ToolViewBody`. The exact text (attribution line and model instructions), details JSON and the
+  `ToolViewBody`; a decision-answered row instead shows the Decision Center's `DecisionCard` for that
+  decision (answered, so read-only with the chosen option marked) once `decision.get` loads it, and
+  keeps the Gateway view when it cannot. Every pill and chip draws in `TronPillShape`
+  (corner radius min(height/2, 18)): one line stays a capsule, a wrapped pill becomes a rounded
+  rectangle. The exact text (attribution line and model instructions), details JSON and the
   envelope's ids stay behind its top-leading info button, in the shared **Technical details** sheet
   tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed

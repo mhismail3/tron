@@ -251,7 +251,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Actions: View, Results: 
                             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                             .foregroundStyle(accent)
                             .padding(.horizontal, 12).frame(minHeight: 32)
-                            .glassEffect(.regular.tint(accent.opacity(selected ? 0.22 : 0)).interactive(), in: Capsule())
+                            .glassEffect(.regular.tint(accent.opacity(selected ? 0.22 : 0)).interactive(), in: TronPillShape())
                     }
                     .buttonStyle(.plain)
                     .frame(minHeight: M.control)

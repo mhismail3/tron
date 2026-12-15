@@ -101,12 +101,12 @@ struct WorkspaceBrowser: View {
                                         .foregroundStyle(theme?.accent ?? .tronAccentText)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 7)
-                                        .contentShape(Capsule())
+                                        .contentShape(TronPillShape())
                                     }
                                     .buttonStyle(.plain)
                                     .glassEffect(
                                         .regular.interactive(),
-                                        in: Capsule()
+                                        in: TronPillShape()
                                     )
                                 }
                             }
@@ -207,7 +207,7 @@ struct WorkspaceBrowser: View {
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: TronPillShape())
     }
 
     private var newFolderRow: some View {

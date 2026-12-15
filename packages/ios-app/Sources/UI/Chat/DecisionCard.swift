@@ -85,7 +85,7 @@ struct DecisionCard: View {
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(Color.tronPurple))
+                    .background(TronPillShape().fill(Color.tronPurple))
                     .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                     .opacity(Double(min(swipe.offset.wrappedValue / 40, 1)))
                     .allowsHitTesting(false)

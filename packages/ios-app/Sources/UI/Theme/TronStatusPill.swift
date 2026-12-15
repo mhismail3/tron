@@ -1,5 +1,19 @@
 import SwiftUI
 
+struct TronPillShape: InsettableShape {
+    static let maximumCornerRadius: CGFloat = 18
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let rect = rect.insetBy(dx: inset, dy: inset)
+        return RoundedRectangle(cornerRadius: min(rect.height / 2, Self.maximumCornerRadius), style: .continuous).path(in: rect)
+    }
+
+    func inset(by amount: CGFloat) -> TronPillShape {
+        TronPillShape(inset: inset + amount)
+    }
+}
+
 struct TronStatusPill: View {
     let text: String
     let accent: Color
@@ -11,7 +25,7 @@ struct TronStatusPill: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(accent.opacity(0.16)))
+            .background(TronPillShape().fill(accent.opacity(0.16)))
             .accessibilityLabel(text)
     }
 }

@@ -178,7 +178,7 @@ struct DecisionCardFace: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Color.tronPurple.opacity(0.14)))
+            .background(TronPillShape().fill(Color.tronPurple.opacity(0.14)))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Your call")
             .accessibilityHint("A taste decision: pick an option and submit. Swiping right does not answer it.")
@@ -249,24 +249,17 @@ struct DecisionWaitingBadge: View {
 
     var body: some View {
         if let text = DecisionPresentation.waiting(decision) {
-            ViewThatFits(in: .horizontal) {
-                pill(text, lines: 1, shape: Capsule())
-                pill(text, lines: 2, shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            HStack(spacing: 6) {
+                Image(systemName: "hourglass").accessibilityHidden(true)
+                Text(text).lineLimit(2)
             }
+            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+            .foregroundStyle(Color.tronAmber)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(TronPillShape().fill(Color.tronAmber.opacity(0.14)))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("decision-waiting-\(decision.id)")
         }
-    }
-
-    private func pill(_ text: String, lines: Int, shape: some Shape) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "hourglass").accessibilityHidden(true)
-            Text(text).lineLimit(lines).fixedSize(horizontal: lines == 1, vertical: false)
-        }
-        .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-        .foregroundStyle(Color.tronAmber)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(shape.fill(Color.tronAmber.opacity(0.14)))
     }
 }
 

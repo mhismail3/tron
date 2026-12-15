@@ -211,8 +211,8 @@ struct TronListStatusPill: View {
         }
         .foregroundStyle(status.tone)
         .padding(.horizontal, 9).padding(.vertical, 3)
-        .background(Capsule().fill(status.tone.opacity(0.15)))
-        .overlay(Capsule().strokeBorder(status.tone.opacity(0.3), lineWidth: 0.5))
+        .background(TronPillShape().fill(status.tone.opacity(0.15)))
+        .overlay(TronPillShape().strokeBorder(status.tone.opacity(0.3), lineWidth: 0.5))
         .fixedSize()
     }
 }
@@ -265,7 +265,7 @@ struct TronTagPill: View {
         .foregroundStyle(accent)
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .glassEffect(.regular, in: Capsule())
+        .glassEffect(.regular, in: TronPillShape())
     }
 }
 

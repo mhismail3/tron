@@ -98,8 +98,7 @@ struct ChatNotificationView: View {
         ChatCompactPillSurface(
             tone: presentation.tone,
             material: presentation.material,
-            interactive: showsDetailAction,
-            cornerRadiusOverride: presentation.errorRun == nil ? nil : ChatToolChipShapePolicy.cornerRadius
+            interactive: showsDetailAction
         ) {
             ChatCompactPillLabel(
                 icon: presentation.icon,

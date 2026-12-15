@@ -157,8 +157,7 @@ struct DisplayToolView: View {
         ChatCompactPillSurface(
             tone: tone,
             material: .glass,
-            interactive: true,
-            cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
+            interactive: true
         ) {
             ChatCompactPillLabel(
                 icon: icon,
@@ -173,7 +172,7 @@ struct DisplayToolView: View {
                 }
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: ChatToolChipShapePolicy.cornerRadius, style: .continuous))
+        .contentShape(TronPillShape())
         .fixedSize(horizontal: false, vertical: true)
         .chatCompactPillInteraction(
             accessibilityLabel: accessibilityLabel,

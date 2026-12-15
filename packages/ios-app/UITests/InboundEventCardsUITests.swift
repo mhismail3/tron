@@ -1,7 +1,7 @@
 import XCTest
 
 final class InboundEventCardsUITests: XCTestCase {
-    private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "automation", "device", "updated", "pending", "silent", "noreport", "result",
+    private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "automation", "device", "updated-live", "updated", "pending", "silent", "noreport", "result",
                          "ask", "expired", "answered", "message", "generic"]
 
     @MainActor
@@ -37,6 +37,9 @@ final class InboundEventCardsUITests: XCTestCase {
                 XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.exists,
                                "\(kind): the attribution line stays in Technical details")
                 if kind == "answered" {
+                    XCTAssertTrue(app.otherElements["decision-card-dc-3a6c1627"].waitForExistence(timeout: 10), "The answered decision shows its card: \(app.debugDescription)")
+                    XCTAssertTrue(app.descendants(matching: .any)["decision-option-dc-3a6c1627-build"].isSelected, "The chosen option is marked")
+                    XCTAssertFalse(app.buttons["decision-submit-dc-3a6c1627"].exists, "An answered card has no submit")
                     XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Build, show simulator previews first'")).firstMatch.exists,
                                   "The answer comes from the typed event: \(app.debugDescription)")
                 }
