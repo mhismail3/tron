@@ -138,12 +138,18 @@ struct ChatAnnotationSheet: View {
 
     private var accent: Color { ChatAnnotationPresentation.accent }
 
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+            Text(title).tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Comment").tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
+                    section("Comment") {
                         Group {
                             if editing != nil {
                                 TextField("Add a comment", text: $comment, axis: .vertical)
@@ -161,8 +167,7 @@ struct ChatAnnotationSheet: View {
                         }
                         .padding(.horizontal, TronListMetrics.horizontalPadding)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Quote").tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
+                    section("Quote") {
                         ChatQuoteBlock(rule: accent) {
                             Text(annotation.quote)
                                 .font(TronTypography.body)

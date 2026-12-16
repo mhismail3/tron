@@ -458,7 +458,7 @@ struct AutomationFormView: View {
                     if targetMode == .home && actionKind == .sessionPrompt {
                         TronValueRow(icon: "house", title: "Home", value: homeTargetStatus?.phase.rawValue.capitalized ?? "Checking availability")
                         TronCaption("Every firing stays separate. Busy, paused, disabled or cooling messages wait and batch into one wake. Cooldown: 60 seconds per automation. Messages cannot approve settings, grants, trust or profile changes.")
-                            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                            .padding(.horizontal, TronListMetrics.horizontalPadding)
                             .padding(.bottom, TronListMetrics.verticalPadding)
                     } else if targetMode == .existingSession || actionKind == .notification {
                         existingSessionTarget
@@ -581,7 +581,7 @@ struct AutomationFormView: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.bottom, 14)
         }
     }
@@ -685,7 +685,7 @@ struct AutomationFormView: View {
             .padding(14)
             TronTextSettingRow(icon: "at", title: resourceSource == .skill ? "Skill name" : "Prompt name", value: $resourceName)
             TronCaption("Use the exact installed resource name. Shell, webhooks, extension commands, and attachments are not supported.")
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.bottom, 14)
         }
     }
@@ -954,7 +954,7 @@ struct AutomationFormView: View {
                     .foregroundStyle(count > limit ? Color.tronError : Color.tronPrimary)
             }
             field()
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.bottom, 14)
         }
     }

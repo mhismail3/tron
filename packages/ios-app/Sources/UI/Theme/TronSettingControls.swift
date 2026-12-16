@@ -222,7 +222,7 @@ struct TronNumberSettingRow: View {
                 Text(Self.invalidInputMessage)
                     .font(TronTypography.secondaryDescription)
                     .foregroundStyle(Color.tronPrimary)
-                    .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                    .padding(.horizontal, TronListMetrics.horizontalPadding)
                     .padding(.bottom, 12)
             }
         }
@@ -291,7 +291,7 @@ struct TronSettingsCodeRow: View {
             .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, TronSpacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -26,7 +26,7 @@ struct ChangeReviewSheet: View {
                     ForEach(Array(presentation.items.enumerated()), id: \.offset) { _, item in
                         TronSettingsGroup(item.label) {
                             value("Before", item.before)
-                            TronSettingsDivider(leadingPadding: TronSettingsLayoutPolicy.rowHorizontalPadding)
+                            TronSettingsDivider(leadingPadding: TronListMetrics.horizontalPadding)
                             value("After", item.after)
                         }
                         .tronSettingsCaption(item.note)
@@ -40,7 +40,7 @@ struct ChangeReviewSheet: View {
                                     SecureField("Paste API key", text: secret)
                                         .textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled()
                                         .tronTextEntryDone()
-                                        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                                        .padding(.horizontal, TronListMetrics.horizontalPadding)
                                         .frame(maxHeight: .infinity)
                                         .contentShape(Rectangle())
                                         .accessibilityIdentifier("change-review-secret")
@@ -166,7 +166,7 @@ struct ChangeReviewSheet: View {
 private struct ReviewRowInsets: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, TronSpacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

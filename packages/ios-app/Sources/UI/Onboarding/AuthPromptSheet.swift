@@ -170,7 +170,7 @@ private struct RecoveredAuthControls: View {
         TronGlassCard {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 Text("Login already in progress")
-                    .font(TronTypography.sheetSectionHeader)
+                    .tronSectionHeading(inset: 0)
                     .foregroundStyle(Color.tronPrimary)
                     .accessibilityAddTraits(.isHeader)
                 TronCaption("Continue below, or restart to get a new login link. Restarting makes the previous authorization link invalid.")

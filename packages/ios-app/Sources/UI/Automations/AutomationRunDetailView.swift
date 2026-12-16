@@ -90,7 +90,7 @@ struct AutomationRunDetailView: View {
                 : run.state == .outcomeUnknown
                     ? "Tron cannot prove that the new session became available."
                     : "The execution session will be available when this run starts.")
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.vertical, TronSpacing.xl)
         }
     }

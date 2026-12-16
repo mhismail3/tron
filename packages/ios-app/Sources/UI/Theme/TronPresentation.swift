@@ -70,7 +70,6 @@ enum TronSettingsLayoutPolicy {
     static let metadataSizeAdjustment: CGFloat = 0.5
     static let iconSize: CGFloat = 22
     static let rowMinimumHeight: CGFloat = 48
-    static let rowHorizontalPadding = TronListMetrics.horizontalPadding
     static let dividerLeadingPadding: CGFloat = 52
     static let compactPillHeight: CGFloat = 28
     static let compactPillTargetHeight: CGFloat = 44
@@ -1431,7 +1430,7 @@ struct TronSettingsRow<Trailing: View>: View {
             rowLabels
             HStack(spacing: TronSpacing.md) { trailing }
         }
-        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, labelsOwnInsets ? 0 : feedTrailing == nil ? TronSpacing.xl : TronSpacing.md)
         .frame(maxWidth: .infinity, minHeight: TronSettingsLayoutPolicy.rowMinimumHeight, alignment: .leading)
         .contentShape(Rectangle())

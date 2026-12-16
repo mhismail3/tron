@@ -70,7 +70,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   inside the card). Align loose labels and bare text beside cards to those edges too. Grouped feeds
   use `TronListSectionHeader`: include the row’s leading slot for icon lists such as Artifacts;
   counts stay at the trailing inset. Compact dashboard rows supply their own metrics. Never pad
-  a heading twice.
+  a heading twice. A heading after an info card keeps the same section gap as one after a row;
+  only a heading at the very start of a list omits it. An in-card heading uses zero extra inset.
 - **Explanations.** Introductions, section details and footers use `TronSheetInfoCard`, including
   History’s optional budget header. It uses `TronFeedCard`, the row’s 14 × 10 pt insets,
   `TronTypography.settingsRowSubtext` and the same fitted corners. Use `TronCaption` inside
