@@ -118,7 +118,9 @@ order on the K3 host; native frames do not select product modules or keep anothe
   are unchanged; this policy does not enable cache warming. For Anthropic the pipeline moves the system
   cache mark to the end of the sections every project of a role shares (core through user-scope
   skills) by splitting the marked system block there, so another project's first request
-  reads that prefix; the mark count is unchanged.
+  reads that prefix; the mark count is unchanged. Before each provider request it awaits the one guard
+  a module may register through `SessionContext.requestGuard`; a refusal ends that request with an error
+  message before anything is sent.
 - `turn-frame.ts`: the one `<turn-frame>` per agent-turn request (none while Pi compacts or summarizes a
   branch), appended as a request-only user block after the newest user input or tool results and never
   written to JSONL: the Gateway host's local date and timezone, model and thinking, activation (`user`,

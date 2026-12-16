@@ -105,6 +105,12 @@ and before worker controls, reading canonical fixed settings and the worker fact
   the reading kind (`balance` or `extra`), the last USD reading in cents and the cents spent today
 (a drop that straddles midnight counts toward the new day). Rows are replaced on a new local day;
   a malformed or oversized file skips metered providers until fixed, never resets.
+  The brake runs at admission and, for a task worker, before every request (`spendBrake` through
+  `SessionContext.requestGuard`, reusing the 5 s fresh-reading rule): a braked request is never sent,
+  and the worker queue moves the run to its next available model or reports the queue exhausted.
+  Mid-run the brake fails closed exactly as at admission: an unreadable balance or spend record
+  refuses the request, since unknown billing never authorizes spend. Pi routes a virtual model
+  before the stream, so the guard always sees the physical provider.
 - **Background call ledger.** `ModelQueueOwner.complete` is the sole observation seam;
   every `runtime.completeSimple` call settles to one row, including queue fallbacks,
   returned errors/aborts and thrown failures. `model-usage-ledger.ts` alone stores these

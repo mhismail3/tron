@@ -41,6 +41,8 @@ export const TASK_VIRTUAL_MODEL_ID = "tron-task-router";
 export interface FixtureOptions {
   projectOptions?: Parameters<typeof createTestRegistry>[0]["projectOptions"];
   providerUsage?: Pick<ProviderUsageOwner, "read">;
+  dailySpendCents?: () => Promise<Readonly<Record<string, number>>>;
+  providers?: readonly Parameters<ModelRuntime["registerNativeProvider"]>[0][];
   knowledge?: () => ProfileStore | undefined;
   settingsNow?: Parameters<typeof settingsDependencies>[0]["now"];
   homeDiagnostic?: import("../src/modules/home/home-diagnostic.js").HomeDiagnostic;
@@ -65,6 +67,7 @@ export async function fixture(codemode = false, contextWindow?: number, models?:
   const model = faux.getModel();
   const gateway = await ModelRuntime.create({ modelsPath: join(agentDir, "models.json"), refreshOnCreate: false });
   gateway.registerNativeProvider(faux.provider);
+  for (const provider of options.providers ?? []) gateway.registerNativeProvider(provider);
   gateway.registerVirtualModel({ provider: model.provider, id: TASK_VIRTUAL_MODEL_ID, name: "Fixture router",
     route: () => ({ model: gateway.getModel(model.provider, model.id)!, thinkingLevel: "off" }) });
   await gateway.refresh({ allowNetwork: false });
@@ -96,6 +99,7 @@ export async function fixture(codemode = false, contextWindow?: number, models?:
     modelRuntimeFactory: async () => {
       const runtime = await ModelRuntime.create({ modelsPath: join(agentDir, "models.json"), refreshOnCreate: false });
       runtime.registerNativeProvider(faux.provider);
+      for (const provider of options.providers ?? []) runtime.registerNativeProvider(provider);
       await runtime.refresh({ allowNetwork: false });
       return runtime;
     },
@@ -114,6 +118,7 @@ export async function fixture(codemode = false, contextWindow?: number, models?:
       return { message: "schedule read", details: { status: "ok" } };
     } },
     ...(options.providerUsage ? { providerUsage: options.providerUsage } : {}),
+    ...(options.dailySpendCents ? { dailySpendCents: options.dailySpendCents } : {}),
     ...(options.delivery ? { delivery: options.delivery } : {}),
   });
   const registry = await createRegistry();

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentSession, ModelRuntime, SettingsManager } from "../pi/coding-agent.js";
 import type { StreamFn } from "../pi/agent-core.js";
 import { installAgentPipeline, wrapModelRuntimeStream, type AgentPipelineStages } from "../pi/adapters.js";
-import { getSystemMessageText, lazyStream, type AssistantMessageEvent, type AssistantMessageEventStream, type Context } from "../pi/ai.js";
+import { getSystemMessageText, lazyStream, type Api, type AssistantMessageEvent, type Model, type AssistantMessageEventStream, type Context } from "../pi/ai.js";
 import { recordingStream, type RequestOutcome } from "./request-record.js";
 import { projectInjectedMessages } from "../host/injected-text.js";
 import { turnFrameStream, unmarkTurnFrame, type TurnFrameSource } from "./turn-frame.js";
@@ -82,6 +82,7 @@ interface RunRequestPipelineOptions {
   settingsApplied(): void;
   compactionStream(stream: StreamFn): StreamFn;
   policyStream?: (stream: StreamFn) => StreamFn;
+  refusal?: (model: Model<Api>, signal?: AbortSignal) => Promise<string | undefined>;
   frame: TurnFrameSource;
   record?: (outcome: RequestOutcome) => void;
   outer?: AgentPipelineStages["outer"];
@@ -131,7 +132,13 @@ export class RunRequestPipeline {
             ...(settings.transport === undefined ? {} : { transport: settings.transport }),
           }));
         };
-        const framed = turnFrameStream(options.frame, baseStream);
+        const turn = turnFrameStream(options.frame, baseStream);
+        const refusal = options.refusal;
+        const framed: StreamFn = refusal ? (model, context, streamOptions) => lazyStream(model, async () => {
+          const refused = await refusal(model, streamOptions?.signal);
+          if (refused) throw new Error(refused);
+          return turn(model, context, streamOptions);
+        }, undefined, streamOptions?.signal) : turn;
         const sent = abortAwareStream(options.policyStream ? options.policyStream(framed) : framed);
         return options.compactionStream(anthropicMarksStream(options.record ? recordingStream(sent, options.record) : sent));
       },

@@ -13,6 +13,7 @@ export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, 
   };
   const source = queue.source(selection);
   const worker = session.workerTaskId() !== undefined;
+  if (worker) session.requestGuard((model, signal) => queue.spendBrake(model.provider, signal));
   if (worker) session.turnFacts(async () => {
     const fixed = session.fixedSettings();
     const model = fixed["model.ref[role=chat]"], thinking = fixed["model.thinking[role=chat]"];

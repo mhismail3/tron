@@ -1153,6 +1153,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       };
       this.explicitProfile = undefined;
       const turnFacts: Array<() => Promise<string | undefined>> = [];
+      let requestGuard: Parameters<SessionContext["requestGuard"]>[0] | undefined;
       const sessionContext: SessionContext = {
         sessionId: () => this.id,
         cwd: () => this.cwd,
@@ -1161,6 +1162,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
         turnFacts: provider => { turnFacts.push(provider); },
+        requestGuard: refusal => {
+          if (requestGuard) throw new Error("A session request guard is already registered");
+          requestGuard = refusal;
+        },
         title: () => this.notificationTitle(),
         presence: purpose => this.dependencies.sessionPresence(this.id, purpose),
         contextPolicy: () => contextPolicy,
@@ -1310,6 +1315,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           }
         },
         compactionStream: compactionPolicy.wrap.bind(compactionPolicy),
+        ...(requestGuard ? { refusal: requestGuard } : {}),
         frame: {
           turn: () => !created.session.isCompacting,
           activation: () => {

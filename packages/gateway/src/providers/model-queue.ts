@@ -7,7 +7,7 @@ import { providerUsageBilling, type ProviderUsageOwner } from "./provider-usage.
 import { isVirtualModel } from "./virtual-model.js";
 import { isUsageLimitError } from "../util/upstream-error.js";
 import {
-  exhaustedText, isUsageLimitReason, usageLimitReason, usageLimitSkip,
+  SPEND_BRAKE, exhaustedText, isUsageLimitReason, usageLimitReason, usageLimitSkip,
   type ModelQueueRole, type ModelQueueSource, type QueueModelState,
 } from "./model-queue-extension.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
@@ -145,6 +145,12 @@ export class ModelQueueOwner {
     if (!first) throw new ModelQueueExhausted(role, availability.models);
     const ref = splitModelRef(first.model)!;
     return { model: this.options.runtime.getModel(ref.provider, ref.id)!, availability };
+  }
+
+  async spendBrake(provider: string, signal?: AbortSignal): Promise<string | undefined> {
+    if (providerUsageBilling(provider) === undefined) return undefined;
+    const reason = (await this.usageSkip(provider, this.now(), signal))?.reason;
+    return reason?.includes("metered: ") ? `${SPEND_BRAKE}${reason}` : undefined;
   }
 
   recordUsageLimit(role: ModelQueueRole, model: string, error: string): void {

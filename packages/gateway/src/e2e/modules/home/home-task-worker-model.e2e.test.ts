@@ -400,6 +400,34 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
       .toEqual([expect.stringContaining(`All worker models are unavailable: ${explicit} — usage-limit error: 429`)]);
   });
 
+  it("brakes a running worker before its next request once metered spend reaches the daily limit, then moves it down the queue (#2916)", async () => {
+    let balance = 50;
+    const paid = fauxProvider({ provider: "moonshotai", models: [{ id: "paid" }] });
+    const f = await fixture(false, undefined, undefined, { providers: [paid.provider], dailySpendCents: async () => ({ moonshotai: 200 }),
+      providerUsage: { read: async (_, provider) => ({ providers: [{
+        providerId: provider!, status: "available", source: "fixture", scope: "account", updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
+        windows: [], balances: provider === "moonshotai" ? [{ id: "balance", label: "Balance", amount: balance, currency: "USD" }] : [],
+      }] }) } });
+    const metered = "moonshotai/paid", fallback = `${f.model.provider}/${f.model.id}`;
+    await setModelQueue(queueOwners(f), "worker", [metered, fallback]);
+    await writeFile(join(f.cwd, "note.txt"), "note");
+    let paidRequests = 0, fallbackRequests = 0;
+    paid.setResponses(Array.from({ length: 4 }, () => () => {
+      paidRequests += 1;
+      balance -= 2;
+      return fauxAssistantMessage([paidRequests < 3 ? fauxToolCall("read", { path: join(f.cwd, "note.txt") }, { id: `read-${paidRequests}` }) : reportCall("overspent")], { stopReason: "toolUse" });
+    }));
+    f.faux.setResponses(Array.from({ length: 4 }, () => () => { fallbackRequests += 1; return fauxAssistantMessage([reportCall("braked")], { stopReason: "toolUse" }); }));
+    const run = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "spend-brake", intent: "Finite work", target: f.cwd, model: { provider: "moonshotai", id: "paid" } });
+    const result = await run.completion;
+    expect(result.terminalEvidence?.outcome).toBe("final");
+    expect(paidRequests, "no request reaches the metered provider after the limit").toBe(1);
+    expect(fallbackRequests).toBe(1);
+    const entries = await f.registry.readTaskEvidence(run.sessionId);
+    expect(entries.filter(entry => entry.type === "custom" && entry.customType === "tron.model-queue").map(entry => entry.type === "custom" ? entry.data : undefined))
+      .toEqual([{ role: "worker", skipped: metered, reason: "metered: $2.00 of $2.00 today", next: fallback }]);
+  });
+
   it("waits once after a provider error Pi gave up on, then moves the worker down the queue in the same task (#2697)", async () => {
     const f = await fixture();
     const settings = installSettings(f);
