@@ -177,6 +177,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   through `ToolViewBody`; provider errors use `ChatDetailSheet` for navigation, Done, top chrome,
   insets and sizing. The header is the title, then the summary and status as `TronTagPill` glass
   chips in one wrapping chip row; markdown, list, table, link and key/value blocks are glass cards.
+  The title and pills align with the container's leading edge, not the row text inset.
   Key/value rows (`TronMetadataTable`, shared with Technical details) keep label and value on one
   line when they fit and otherwise stack the value full-width and left-aligned; a token value (no
   spaces, with a digit or one of `/_.:-@#`) is monospaced, a hash, UUID or long path shows short,

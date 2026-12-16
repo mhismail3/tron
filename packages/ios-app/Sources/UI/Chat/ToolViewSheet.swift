@@ -35,7 +35,6 @@ struct ToolViewBody: View {
                     }
                 }
             }
-            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .accessibilityElement(children: .combine)
         }
     }
