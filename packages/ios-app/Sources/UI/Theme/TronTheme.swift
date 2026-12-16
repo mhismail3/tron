@@ -8,7 +8,6 @@ extension ThemeColor {
 extension Color {
     static let tronPrimary = Color(uiColor: .label)
     @MainActor static var tronAccent: Color { AppearanceSettings.shared.themeColor.ink }
-    @MainActor static var tronContainerFill: Color { tronSurfaceElevated.opacity(AppearanceSettings.shared.containerOpacity) }
     @MainActor static var tronInnerFill: Color { tronSurfaceElevated.opacity(AppearanceSettings.shared.containerOpacity * 0.32 / 0.45) }
 }
 

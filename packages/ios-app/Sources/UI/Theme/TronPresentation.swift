@@ -202,16 +202,22 @@ private struct TronGlassSurfaceModifier: ViewModifier {
 private struct TronScrollSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.tronSheetFitsContent) private var fits
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
+        let dark = scheme == .dark
+        let opacity = AppearanceSettings.shared.containerOpacity
         content
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
-            .background { shape.fill(Color.tronContainerFill) }
-            .overlay { shape.stroke(Color.tronPrimary.opacity(0.12), lineWidth: 0.5) }
+            .background { shape.fill(.white.opacity(dark ? opacity * 0.22 : min(1, opacity * 1.8))).shadow(color: .black.opacity(dark ? 0.28 : 0.07), radius: 6, y: 2) }
+            .overlay {
+                shape.stroke(LinearGradient(colors: dark ? [.white.opacity(0.22), .white.opacity(0.04)] : [.white, .black.opacity(0.06)],
+                                            startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+            }
     }
 }
 
