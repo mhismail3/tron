@@ -571,7 +571,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       if (resume && child) await this.stage("configure-worker", taskId, signal, async () => {
         const recorded = slot.settingsSessionLayer().fixed!["tools.active"]!;
         reports.childTools = recorded.value as string[];
-        await slot.setTools([...reports.childTools], undefined, recorded);
+        await slot.setTools([...reports.childTools], resume.exceptWorkToken, recorded);
       });
       if (!resume) await this.stage("configure-worker", taskId, signal, async () => {
       if (title) await slot.rename(title);

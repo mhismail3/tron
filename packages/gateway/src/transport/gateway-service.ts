@@ -1,4 +1,5 @@
 import type { MacTerminalService } from "../security/mac-terminal-service.js";
+import { HOME_TASK_MARKER } from "../kernel/delegation/task-report.js";
 import { abortableRead } from "../util/abortable-read.js";
 import { offLoop, stage } from "../util/request-span.js";
 import type { AuthType } from "../kernel/pi/ai.js";
@@ -1940,8 +1941,12 @@ export class GatewayService {
         throw new GatewayError("invalid_request", "A stopped Home worker continues from a message, not a command");
       }
       const attachments = await this.dependencies.uploads.materialize(uploadIds, slot.id);
-      const resumed = await this.requireHome().resumeWorkerSession(slot.id,
-        [text, attachments.envelope].filter(Boolean).join("\n\n"), workToken, attachments.images, string(params.commandId, "commandId", { min: 8, max: 160 }));
+      const message = [text, attachments.envelope].filter(Boolean).join("\n\n");
+      const parentSessionId = slot.canonicalTaskEvidence().map(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER
+        ? (entry.data as { parentSessionId?: unknown } | null)?.parentSessionId : undefined).find((value): value is string => typeof value === "string");
+      const resumed = parentSessionId
+        ? await this.requireTasks().resumeChildSession(parentSessionId, slot.id, message, workToken, attachments.images)
+        : await this.requireHome().resumeWorkerSession(slot.id, message, workToken, attachments.images, string(params.commandId, "commandId", { min: 8, max: 160 }));
       return { operationId: resumed.operationId };
     }
     const attachments = await this.dependencies.uploads.materialize(uploadIds, slot.id);

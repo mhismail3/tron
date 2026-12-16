@@ -8,7 +8,7 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { abortableRead } from "../../util/abortable-read.js";
 import { injectedText } from "../host/injected-text.js";
-import type { ModelThinkingLevel } from "../pi/ai.js";
+import type { ImageContent, ModelThinkingLevel } from "../pi/ai.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { HOME_TASK_MARKER } from "../delegation/task-report.js";
@@ -26,7 +26,7 @@ const SUBAGENT_QUEUE = "model.queue[role=subagent]";
 
 interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string; model?: ModelRef }
 type ModelRef = { provider: string; id: string };
-interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string }
+interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string; images?: ImageContent[]; exceptWorkToken?: string }
 interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string; model: string | null }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
@@ -89,7 +89,9 @@ export class ChildTasks {
       const wake = request.wake === true;
       return this.follow(owner, admission, request.taskId, wake, signal, async () => {
         const handle = await owner.tasks.resume({ parent: { sessionId: parentSessionId } },
-          { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) }, wake || !signal ? {} : { signal });
+          { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) },
+          { ...(wake || !signal ? {} : { signal }), ...(request.images ? { images: request.images } : {}),
+            ...(request.exceptWorkToken ? { exceptWorkToken: request.exceptWorkToken } : {}) });
         await acknowledge(owner.tasks.store, request.taskId, parentSessionId, "").catch(() => {});
         return handle;
       });

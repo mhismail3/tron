@@ -1,4 +1,5 @@
 import { GatewayError } from "../../errors.js";
+import type { ImageContent } from "../pi/ai.js";
 import { encodeTaskStatusResult, type HomeTaskPage, type TaskSpendTotal, type TaskStarted, type TaskStatusResult, type TaskTextPage, type TaskWaitResult } from "../../protocol/types.js";
 import type { TaskWorkerControl } from "../delegation/worker-contract.js";
 import { utf8Page } from "../host/utf8-page.js";
@@ -80,6 +81,24 @@ export class TaskOwners {
     if (owner === "home") return this.options.home().resume(control);
     await this.required(owner);
     const { taskId, sessionId, operationId } = await this.options.children().resume(parentOf(owner), { ...control, wake: true });
+    return { taskId, sessionId, operationId };
+  }
+
+  async resumeChildSession(parentSessionId: string, sessionId: string, text: string, workToken: string | undefined, images: ImageContent[]): Promise<TaskStarted> {
+    const parent = await this.options.sessions.acquire(parentSessionId).catch((error: unknown) => {
+      if (error instanceof GatewayError && error.code === "not_found") return undefined;
+      throw error;
+    });
+    if (!parent || parent.homeTaskWorkerState === "settled") {
+      throw new GatewayError("conflict", `This child task belongs to session ${parentSessionId}, which has ended and can't receive its result; continue that session instead`);
+    }
+    const task = await refusing(async () => (await this.required(`session:${parentSessionId}`)).latestTaskForSession(sessionId));
+    if (!task) throw new GatewayError("conflict", "This session runs no child task");
+    if (task.lifecycle !== "terminal" || !task.operationId) {
+      throw new GatewayError("busy", "The child task is still settling; send the message again in a moment", true);
+    }
+    const { taskId, operationId } = await this.options.children().resume(parentSessionId,
+      { taskId: task.taskId, operationId: task.operationId, text, images, ...(workToken ? { exceptWorkToken: workToken } : {}), wake: true });
     return { taskId, sessionId, operationId };
   }
 
