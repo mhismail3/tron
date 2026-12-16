@@ -35,8 +35,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   rows, Manage Session content and ordinary settings groups use clear Liquid Glass.
   High-cardinality or very tall collections use the shared static scroll surface: a lifted white
   fill (Container Opacity scales it; stronger in light, faint in dark), a top-lit hairline and a
-  soft shadow, with the same geometry and hit regions and no live backdrop filter per row. Long settings screens use
-  lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
+  soft shadow, with the same geometry and hit regions and no live backdrop filter per row. Long
+  settings screens use lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
   of glass cards invalidates SwiftUI's layout graph and can end a nested presenter's lifetime.
 - **Code insets.** Inside a settings group, monospace content is a `TronSettingsCodeRow` (provider-error messages,
