@@ -26,9 +26,27 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("decision-center-history")
             try await app.until("History opens") { app.element("decision-history-dc-aaaaaaaa-0000-0000-0000-000000000004") != nil && app.sheets.count == 2 }
             try await assertFitted(app, "decision-history")
-            try await app.activate("decision-history-dc-aaaaaaaa-0000-0000-0000-000000000004")
-            try await app.until("details load") { app.element("decision-details-option-land") != nil && app.sheets.count == 3 }
+            try await app.activate("decision-history-dc-3a6c1627")
+            try await app.until("details load") { app.element("decision-details-option-build") != nil && app.sheets.count == 3 }
             try await assertFitted(app, "decision-details")
+            try await app.activate("decision-details-done")
+            try await app.until("details close") { app.sheets.count == 2 }
+            try await app.activate("decision-history-dc-aaaaaaaa-0000-0000-0000-000000000004")
+            try await app.until("reversed details load") { app.element(containing: "Revert commit 9d1c2e7f40") != nil && app.sheets.count == 3 }
+            try await settle(app, "decision-details-reversed")
+            try assertFitDecision(app, "decision-details-reversed")
+            let scroll = try XCTUnwrap(mainScroll(app))
+            scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height), animated: false)
+            @MainActor func lastCard() -> CGRect? {
+                MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0)?.hasPrefix("tron-sheet-surface") == true }
+                    .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
+            }
+            _ = try await app.still("reversed details scrolled to its end") { lastCard().map { [Double($0.maxY), Double(scroll.contentOffset.y)] } }
+            capture(app, "decision-details-reversed-end")
+            let card = try XCTUnwrap(lastCard(), "reversed details has a last card")
+            let visible = scroll.convert(scroll.bounds, to: nil).inset(by: scroll.adjustedContentInset)
+            XCTAssertTrue(visible.insetBy(dx: -0.5, dy: -0.5).contains(card),
+                          "decision-details-reversed: scrolled to its end, the last card is fully visible, never clipped; card \(card) visible \(visible)")
         }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
