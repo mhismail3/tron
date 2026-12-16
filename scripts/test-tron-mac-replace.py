@@ -31,7 +31,7 @@ Snapshot only: --snapshot-only (writes test-results/mac-replace-snapshot-e2e.jso
 clones a fixture home: what the Tron-home registry backs up and every unknown path, nothing else).
 Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
 behind a recording sudo: one `sudo -S` run for every stale helper, absent ones untouched, a refused password
-leaves them pending without failing, the password never in argv or a log, and `mac helpers` / `mac verify` report the result).
+leaves them pending without failing, a timeout stops the hung root installer, the password never in argv or a log, and `mac helpers` / `mac verify` report the result).
 LockedUse only: --locked-use-only (writes test-results/mac-replace-locked-use-e2e.json; builds the real helper
 with an Apple Development identity from separate checkout paths and runs its installer `check` against a fixture
 install: unchanged source is current, changed, re-signed, modified or extended code is stale).
@@ -1437,7 +1437,8 @@ HELPER_INSTALLER = """#!/bin/bash
 state="$FIXTURE_HELPERS/$(basename "$(cd "$(dirname "$0")/../.." && pwd)" .bundle)"
 case "$1" in
   check) [ -e "$state" ] || { echo absent; exit 3; }; [ "$(cat "$state")" = new ] && { echo current; exit 0; }; echo stale; exit 1 ;;
-  install) [ "$(id -u)" = "$FIXTURE_ROOT_UID" ] && echo new > "$state" ;;
+  install) [ -e "$FIXTURE_HELPERS/hang" ] && { echo "$$ $(cd "$(dirname "$0")/../../.." && pwd)" > "$FIXTURE_HELPERS/hung"; exec /bin/sleep 300; }
+    [ "$(id -u)" = "$FIXTURE_ROOT_UID" ] && echo new > "$state" ;;
   *) exit 64 ;;
 esac
 """
@@ -1526,6 +1527,19 @@ def helpers_journey():
             check(platform.helper_states() == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
                   'check reports stale and absent helpers without root', evidence)
 
+            (state / 'hang').write_text('')
+            platform.helper_timeout = 2
+            try:
+                platform.run_helpers(['Alpha'], 'install', root / 'hung.log')
+                check(False, 'a hung installer times out', evidence)
+            except Failure as error:
+                pid, copy = (state / 'hung').read_text().split(maxsplit=1)
+                alive = subprocess.run(['/bin/kill', '-0', pid], capture_output=True).returncode == 0
+                check('timed out after 2s' in str(error) and not alive and not Path(copy.strip()).exists(),
+                      f'a sudo timeout stops the hung installer and removes its private copy: {error}', evidence)
+            (state / 'hang').unlink()
+            platform.helper_timeout = MacPlatform.helper_timeout
+            (state / 'sudo-runs').unlink()
             (state / 'cancel').write_text('')
             states = platform.update_helpers(root / 'cancelled.log')
             check(len(sudo_runs()) == 1 and states == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},

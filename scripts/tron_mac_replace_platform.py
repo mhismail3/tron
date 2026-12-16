@@ -16,6 +16,7 @@ import plistlib
 import pwd
 import re
 import shlex
+import signal
 import subprocess
 import stat
 import tempfile
@@ -50,17 +51,31 @@ def run(argv, log=None, timeout=600, env=None, cwd=None, check=True, input=None)
         stream.write(f'$ {" ".join(argv)}\n')
         stream.flush()
         start = stream.tell()
+        process = subprocess.Popen(argv, stdout=stream, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if input is not None else None,
+                                   env=env, cwd=cwd, start_new_session=True, pass_fds=(lease,) if lease is not None else ())
         try:
-            result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT, input=input,
-                                    timeout=timeout, env=env, cwd=cwd, start_new_session=True,
-                                    pass_fds=(lease,) if lease is not None else ())
+            process.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise Failure(f'{command} timed out after {timeout}s') from None
-        if check and result.returncode != 0:
+            stop_group(process)
+            raise Failure(f'{command} timed out after {timeout}s; its process group was stopped') from None
+        if check and process.returncode != 0:
             stream.seek(start)
             tail = '\n'.join(line for line in stream.read().splitlines() if line.strip())[-600:]
-            raise Failure(f'{command} exited {result.returncode}' + (f':\n{tail}' if tail else ''))
-    return result.returncode
+            raise Failure(f'{command} exited {process.returncode}' + (f':\n{tail}' if tail else ''))
+    return process.returncode
+
+
+def stop_group(process):
+    """SIGTERM the command's process group (sudo relays it to its root child), then SIGKILL what is left."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except OSError:
+            pass
+        try:
+            process.wait(10)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def capture(argv, timeout=60, env=None, cwd=None):
@@ -92,6 +107,7 @@ class MacPlatform:
     bundle_id = 'com.tron.mac'
     gateway_label = 'com.tron.server'
     helper_label = 'com.tron.mac.native-host'
+    helper_timeout = 600
     port = 9847
     sudo = '/usr/bin/sudo'
     quit_timeout = 45 * 60
@@ -521,12 +537,14 @@ class MacPlatform:
             copy = f'"$d"/{shlex.quote(name)}.bundle'
             steps.append(f'/usr/bin/ditto {shlex.quote(str(bundles[name]))} {copy} && /usr/bin/codesign --verify --deep --strict '
                          f'-R {shlex.quote(requirement)} {copy} && {copy}/Contents/Resources/install.sh {action}')
-        script = 'exec </dev/null; d="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" && (' + ' && '.join(steps) + '); r=$?; /bin/rm -rf "$d"; exit $r'
+        script = ('exec </dev/null; d="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" || exit 1; set -m; (' + ' && '.join(steps)
+                  + ') & p=$!; trap \'/bin/kill -KILL -$p 2>/dev/null\' TERM; wait $p; r=$?; /bin/rm -rf "$d"; exit $r')
         password = self.admin_password()
         try:
-            return run([self.sudo, '-S', '-k', '-p', '', '/bin/sh', '-c', script], log, check=False, input=password) == 0
+            return run([self.sudo, '-S', '-k', '-p', '', '/bin/sh', '-c', script], log, timeout=self.helper_timeout, check=False, input=password) == 0
         except Failure:
-            return False
+            raise Failure(f'helper {action} of {", ".join(names)} timed out after {self.helper_timeout}s; '
+                          'the root installer and its private copy were stopped') from None
         finally:
             capture([self.sudo, '-k'])
 
