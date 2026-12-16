@@ -13,6 +13,8 @@ struct TronMetadataTableRow: Identifiable {
     let title: String
     let value: String
     var icon: String?
+    var tint: Color?
+    var action: (() -> Void)?
 }
 
 struct TronMetadataValue {
@@ -68,7 +70,12 @@ private struct TronMetadataRow: View {
 
     var body: some View {
         let value = TronMetadataValue(row.value)
-        if value.copies {
+        if let action = row.action {
+            Button(action: action) { layout(value) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(row.title), \(row.value)")
+        } else if value.copies {
             Button {
                 UIPasteboard.general.string = value.full
                 TronHaptics.shared.play(.copied)
@@ -137,7 +144,7 @@ private struct TronMetadataRow: View {
             if let icon = row.icon {
                 Image(systemName: icon)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(row.tint ?? accent)
                     .frame(width: Self.iconWidth)
             }
             Text(row.title)

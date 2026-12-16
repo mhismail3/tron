@@ -170,10 +170,19 @@ struct AutomationDetailView: View {
         )
         .accessibilityIdentifier("automation-detail-summary")
         let sections = AutomationFactSection.detail(record: record, server: server, targetLabel: targetLabel(record.target))
-        ForEach(sections.prefix(2)) { AutomationFactsGroup($0) }
+        AutomationFactsGroup(sections[0])
         controls(record)
+        table(sections[1])
         recentRuns
-        ForEach(sections.dropFirst(2)) { AutomationFactsGroup($0) }
+        table(sections[2])
+    }
+
+    private func table(_ section: AutomationFactSection) -> some View {
+        TronSettingsGroup(section.title, surfaceStyle: .uncontained) {
+            TronMetadataTable(accent: .tronAccent, rows: section.facts.map {
+                TronMetadataTableRow(id: $0.id, title: $0.title, value: $0.value)
+            })
+        }
     }
 
     private func controls(_ record: GatewayAutomationRecord) -> some View {
@@ -232,36 +241,22 @@ struct AutomationDetailView: View {
     private var recentRuns: some View {
         let sessions = Dictionary(model.visibleSessions.filter { $0.gatewayProfileID == nil || $0.gatewayProfileID == selection.profileID }
             .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return TronSettingsGroup("Recent Runs") {
-            VStack(spacing: 0) {
-                if runs.isEmpty {
-                    TronSettingsRow(icon: "clock.arrow.circlepath", title: "No runs yet",
-                                    subtitle: "Scheduled and manual runs will appear here.")
-                }
-                ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
-                    if index > 0 { TronSettingsDivider() }
-                    let session = run.executionSessionId.flatMap { sessions[$0] }
-                    let date = GatewayTimestamp.parse(run.scheduledFor)
-                    Button { openRun(run) } label: {
-                        TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state),
-                                        title: date.map { "\(TronDateSections.day($0)) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Undated",
-                                        titleFont: TronTypography.sans(size: TronTypography.sizeBody, weight: .regular)) {
-                            Text(run.state.label)
-                                .font(TronTypography.subheadline)
-                                .foregroundStyle(Color.tronTextMuted)
-                                .lineLimit(1)
-                            if session?.background == false {
-                                Image(systemName: "bubble.left.and.bubble.right")
-                                    .font(TronTypography.subheadline)
-                                    .foregroundStyle(Color.tronTextMuted)
-                                    .accessibilityLabel("continued in chat")
-                            }
-                        }
-                        .tronSettingsVisualTheme(accent: AutomationStatusPresentation.color(.enabled, run: run.state))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+        let rows = runs.map { run in
+            let date = GatewayTimestamp.parse(run.scheduledFor)
+            let inChat = run.executionSessionId.flatMap { sessions[$0] }?.background == false
+            return TronMetadataTableRow(
+                id: run.id,
+                title: date.map { "\(TronDateSections.day($0)) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Undated",
+                value: inChat ? "\(run.state.label) · in chat" : run.state.label,
+                icon: AutomationStatusPresentation.icon(run.state),
+                tint: AutomationStatusPresentation.color(.enabled, run: run.state),
+                action: { openRun(run) }
+            )
+        }
+        return TronSettingsGroup("Recent Runs", surfaceStyle: .uncontained) {
+            TronMetadataTable(accent: .tronAccent, rows: rows.isEmpty
+                ? [TronMetadataTableRow(id: "none", title: "No runs yet", value: "Scheduled and manual runs will appear here.")]
+                : rows)
         }
     }
 
