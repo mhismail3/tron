@@ -411,11 +411,12 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const sessionId = previous.sessionId;
     const carried: string[] = [];
     let taskId = successorTaskId(previous.taskId);
+    const resumed = () => new GatewayError("conflict", `Task was already resumed as ${taskId}`);
     for (;;) {
       const existing = await this.stage("lookup", taskId, signal, () => this.store.read(taskId));
       if (!existing) break;
       if (existing.lifecycle !== "terminal" || existing.operationId !== null || existing.resumes?.taskId !== previous.taskId) {
-        throw new GatewayError("conflict", `Task was already resumed as ${taskId}`);
+        throw resumed();
       }
       if (existing.resumes.instruction) carried.push(existing.resumes.instruction);
       taskId = successorTaskId(taskId);
@@ -431,7 +432,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
     } as TaskWrite<P>).catch(error => {
-      if (error instanceof TaskStoreError && error.code === "revision-conflict") throw new GatewayError("conflict", `Task was already resumed as ${taskId}`);
+      if (error instanceof TaskStoreError && error.code === "revision-conflict") throw resumed();
       throw error;
     });
     this.transition(task, "created");
