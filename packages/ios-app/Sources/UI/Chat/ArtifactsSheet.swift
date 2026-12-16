@@ -239,7 +239,7 @@ struct ArtifactsSheet: View {
     private var placeholder: some View {
         TronLoadingPlaceholder(label: "Loading artifacts") {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronListSectionHeader(title: "Tools", count: 0, leadingSlot: TronListMetrics.leadingSlot)
+                TronListSectionHeader(title: "Tools", count: 0, leadingSlot: TronListMetrics.leadingSlot, startsList: true)
                 ForEach(0..<2, id: \.self) { _ in
                     TronFeedCard { TronListRow(TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: "Artifact title", timestamp: "Today")) }
                 }

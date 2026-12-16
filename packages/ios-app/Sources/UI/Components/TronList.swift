@@ -285,6 +285,7 @@ struct TronListSectionHeader: View {
         }
         .padding(.leading, leadingSlot)
         .tronSectionHeading(inset: inset)
+        .environment(\.tronSettingsSectionCount, nil)
         .padding(.top, startsList ? 0 : TronListMetrics.sectionGap - TronListMetrics.feedGap)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
