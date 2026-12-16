@@ -401,7 +401,7 @@ selected primary theme; semantic statuses keep their colors.
   A row with only a title and time keeps both on one line
   (the time below at accessibility sizes). The Artifacts sheet is such a feed: a Tools section by
   last update, then Reports grouped by day, narrowed by a top-leading `TronFilterMenu` (Tools, Reports) and a title search, each headed by the shared `TronListSectionHeader`. Actions are in the detail's top-leading ⋯ menu and a matching long-press menu.
-  Instructions subsheet entries are `TronSettingsRow`s without an icon; a footnote names an entry's source only when it differs from the section's. Chapters
+  Instructions subsheet entries (Tools, Rules, Skills, Files) are one `TronFeedCard` per entry, `feedGap` apart, each a `TronSettingsRow` without an icon; a footnote names an entry's source only when it differs from the section's. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
   reload an open feed. A reconnect or foreground re-reads a one-page feed's page in place; a feed with more
