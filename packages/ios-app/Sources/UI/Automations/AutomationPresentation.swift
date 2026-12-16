@@ -4,7 +4,6 @@ import TronMobileCore
 struct AutomationSummaryPresentation {
     let name: String
     let actionKind: AutomationActionKind?
-    var icon: String { actionKind?.icon ?? "clock" }
     let activation: AutomationActivation
     let currentState: AutomationRunState?
     let cadence: String
@@ -38,7 +37,6 @@ struct AutomationSummaryPresentation {
 
     @MainActor func listContent(now: Date) -> TronListRowContent {
         TronListRowContent(
-            leading: .icon(icon, needsAttention ? .tronError : .tronAccent),
             title: name,
             status: TronListStatus(text: status, tone: statusColor, live: currentState?.isInFlight == true),
             subtext: cadence,
