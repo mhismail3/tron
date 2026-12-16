@@ -17,6 +17,7 @@ import { ModelUsageLedger, ModelUsageLedgerError, type ModelUsageCaller, type Mo
 const MODEL_QUEUE_SKIP_PERCENT = 95;
 const METERED_READING_MS = 5_000;
 const SPEND_BYTES = 64 * 1024;
+const UNGUARDED_APIS: ReadonlySet<string> = new Set(["antigravity-acp"]);
 
 type Spend = { day: string; kind: "balance" | "extra"; last: number; spent: number };
 type Skip = { reason: string; until?: number };
@@ -133,6 +134,7 @@ export class ModelQueueOwner {
       const registered = ref ? this.options.runtime.getModel(ref.provider, ref.id) : undefined;
       const skip = !ref || !registered ? { reason: "not registered" }
         : isVirtualModel(registered) ? { reason: "virtual model" }
+          : UNGUARDED_APIS.has(registered.api) ? { reason: "runs its own tools outside Tron's guards" }
           : !await this.hasAuth(ref.provider) ? { reason: "no credentials" }
             : this.recordFor(model, at) ?? await usageSkip(ref.provider);
       return skip ? { model, available: false, ...skip } : { model, available: true };

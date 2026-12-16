@@ -99,6 +99,12 @@ and before worker controls, reading canonical fixed settings and the worker fact
   Its `contextPolicy` factory constructs the concrete session policy after SDK creation;
   the runtime keeps only the neutral `ContextPolicy` port and exact-session binding.
   The provider policy remains the sole owner of budgets and canonical overrides.
+- **Unguarded execution.** A model whose API runs its own tools and shell outside Tron's guards
+  (`UNGUARDED_APIS` in `model-queue.ts`: `antigravity-acp`) is never available to a queue: worker and
+  subagent queues, background completions, explicit and inherited delegation, resume, explicit child
+  and fallback all read the same availability, which skips it with that reason. A chat the
+  maintainer points at such a model directly is unaffected. Pi's model catalog carries no
+  execution attribute, so the API list is the classification until a provider declares it.
 - **Metered spend brake.** Each usage adapter declares its `billing` (`metered` or `overage`);
   `BILLED_USAGE_PROVIDERS` derives the setting's provider options from it. `ModelQueueOwner` alone reads `run.spend.dailyCents` and owns
   `<tronHome>/state/model-spend.json` (version 1, 0600): per metered provider, the local day,
