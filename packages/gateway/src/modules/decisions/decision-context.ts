@@ -115,7 +115,7 @@ export function patternAnswers(all: readonly Decision[], pattern: string, except
     .sort((a, b) => b.answer!.at.localeCompare(a.answer!.at)).slice(0, limit).map(item => {
       const label = item.options.find(option => option.id === item.answer!.optionId)?.label;
       return { id: item.id, title: item.title, ...(label ? { optionLabel: label } : {}), tookRecommended: took(item),
-        ...(item.answer!.text ? { text: excerpt(item.answer!.text) } : {}), at: item.answer!.at };
+        ...(item.answer!.text ? { text: excerpt(item.answer!.text) } : {}), at: item.answer!.at, reversed: Boolean(item.reversed) };
     });
 }
 
@@ -124,5 +124,6 @@ export async function decisionContext(decision: Decision, all: readonly Decision
     id: decision.id, ...(decision.summary ? { summary: decision.summary } : {}), options: decision.options,
     sources: await Promise.all(decision.sources.map(source => resolve(source, readers, decisions))),
     history: patternAnswers(all, decision.pattern, decision.id),
+    reversalSources: await Promise.all((decision.reversed?.sources ?? []).map(source => resolve(source, readers, decisions))),
   };
 }

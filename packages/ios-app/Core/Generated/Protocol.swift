@@ -8513,13 +8513,15 @@ package struct DecisionPatternAnswer: Hashable, Sendable {
   package var tookRecommended: Bool
   package var text: String?
   package var at: String
-  package init(id: String, title: String, optionLabel: String? = nil, tookRecommended: Bool, text: String? = nil, at: String) {
+  package var reversed: Bool
+  package init(id: String, title: String, optionLabel: String? = nil, tookRecommended: Bool, text: String? = nil, at: String, reversed: Bool = false) {
     self.id = id
     self.title = title
     self.optionLabel = optionLabel
     self.tookRecommended = tookRecommended
     self.text = text
     self.at = at
+    self.reversed = reversed
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionPatternAnswer {
     let o = try wObj(v, p)
@@ -8529,7 +8531,8 @@ package struct DecisionPatternAnswer: Hashable, Sendable {
     let f_tookRecommended: Bool = wAbsent(o.value("tookRecommended")) ? false : try wBool(o.value("tookRecommended")!, p + ".tookRecommended")
     let f_text: String? = wAbsent(o.value("text")) ? nil : try wStr(o.value("text")!, p + ".text")
     let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
-    return DecisionPatternAnswer(id: f_id, title: f_title, optionLabel: f_optionLabel, tookRecommended: f_tookRecommended, text: f_text, at: f_at)
+    let f_reversed: Bool = wAbsent(o.value("reversed")) ? false : try wBool(o.value("reversed")!, p + ".reversed")
+    return DecisionPatternAnswer(id: f_id, title: f_title, optionLabel: f_optionLabel, tookRecommended: f_tookRecommended, text: f_text, at: f_at, reversed: f_reversed)
   }
   package func encode() -> String {
     var s = ""
@@ -8539,6 +8542,7 @@ package struct DecisionPatternAnswer: Hashable, Sendable {
     s += ",\"tookRecommended\":" + (self.tookRecommended ? "true" : "false")
     s += (self.text == nil ? "" : ",\"text\":" + wEscape(self.text!))
     s += ",\"at\":" + wEscape(self.at)
+    s += ",\"reversed\":" + (self.reversed ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -8548,12 +8552,14 @@ package struct DecisionContext: Hashable, Sendable {
   package var options: [DecisionOption]
   package var sources: [DecisionResolvedSource]
   package var history: [DecisionPatternAnswer]
-  package init(id: String, summary: String? = nil, options: [DecisionOption], sources: [DecisionResolvedSource], history: [DecisionPatternAnswer]) {
+  package var reversalSources: [DecisionResolvedSource]
+  package init(id: String, summary: String? = nil, options: [DecisionOption], sources: [DecisionResolvedSource], history: [DecisionPatternAnswer], reversalSources: [DecisionResolvedSource]) {
     self.id = id
     self.summary = summary
     self.options = options
     self.sources = sources
     self.history = history
+    self.reversalSources = reversalSources
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionContext {
     let o = try wObj(v, p)
@@ -8562,7 +8568,8 @@ package struct DecisionContext: Hashable, Sendable {
     let f_options: [DecisionOption] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try DecisionOption.decode(x, q) }
     let f_sources: [DecisionResolvedSource] = wAbsent(o.value("sources")) ? [] : try wSeq(o.value("sources")!, p + ".sources") { x, q in try DecisionResolvedSource.decode(x, q) }
     let f_history: [DecisionPatternAnswer] = wAbsent(o.value("history")) ? [] : try wSeq(o.value("history")!, p + ".history") { x, q in try DecisionPatternAnswer.decode(x, q) }
-    return DecisionContext(id: f_id, summary: f_summary, options: f_options, sources: f_sources, history: f_history)
+    let f_reversalSources: [DecisionResolvedSource] = wAbsent(o.value("reversalSources")) ? [] : try wSeq(o.value("reversalSources")!, p + ".reversalSources") { x, q in try DecisionResolvedSource.decode(x, q) }
+    return DecisionContext(id: f_id, summary: f_summary, options: f_options, sources: f_sources, history: f_history, reversalSources: f_reversalSources)
   }
   package func encode() -> String {
     var s = ""
@@ -8571,6 +8578,7 @@ package struct DecisionContext: Hashable, Sendable {
     s += ",\"options\":" + "[" + self.options.map { $0.encode() }.joined(separator: ",") + "]"
     s += ",\"sources\":" + "[" + self.sources.map { $0.encode() }.joined(separator: ",") + "]"
     s += ",\"history\":" + "[" + self.history.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"reversalSources\":" + "[" + self.reversalSources.map { $0.encode() }.joined(separator: ",") + "]"
     return "{" + String(s.dropFirst()) + "}"
   }
 }

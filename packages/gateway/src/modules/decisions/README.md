@@ -65,7 +65,8 @@ iPhone, and whose answers wake whoever waits.
 - `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
   entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most
   `DECISION_BUDGET.logLines` lines, another decision); every excerpt is capped at `EXCERPT_BYTES` and passes `redactCredentials`;
-  a missing source is `unavailable` with its reason.
+  a missing source is `unavailable` with its reason. A reversed answer's sources resolve the same way
+  (`reversalSources`), and each earlier answer of the pattern carries `reversed`.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
   `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,

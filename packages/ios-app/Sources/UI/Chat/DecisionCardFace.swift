@@ -70,6 +70,10 @@ enum DecisionPresentation {
 
     static func submitID(_ id: String) -> String { "decision-submit-\(id)" }
 
+    static func answerTag(reversed: Bool, recommended: Bool) -> String {
+        reversed ? "Reversed" : recommended ? "Recommended" : "Override"
+    }
+
     static func answerLine(_ decision: Decision) -> String? {
         guard let answer = decision.answer else { return nil }
         let label = decision.options.first { $0.id == answer.optionId }?.label

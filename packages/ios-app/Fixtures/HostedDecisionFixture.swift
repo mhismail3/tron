@@ -25,8 +25,10 @@ struct HostedDecisionFixture {
                 DecisionResolvedSource(label: "Commit 600b0e95e5", kind: "commit", excerpt: "600b0e9 fix(ios): toggle UIKit text interaction on any hit", openTarget: "https://github.com/example/tron/commit/600b0e95e5"),
                 DecisionResolvedSource(label: "ChatSelectionViewTests", kind: "log", unavailable: "the log was cleaned up"),
             ]
-            let history = item.pattern != "highlight-style" ? [] : [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]
-            return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: resolved, history: history).encode()), nil)
+            let history = item.pattern == "highlight-style" ? [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]
+                : item.pattern == "land-reviewed" ? [DecisionPatternAnswer(id: "dc-aaaaaaaa-0000-0000-0000-000000000004", title: "Land chrome MV3 operator (#2722)", optionLabel: "Land it", tookRecommended: false, at: "2026-12-02T10:38:00Z", reversed: true)].filter { $0.id != item.id } : []
+            let reversal = item.reversed == nil ? [] : [DecisionResolvedSource(label: "Revert commit 9d1c2e7f40", kind: "commit", excerpt: "9d1c2e7 Revert \"Land chrome MV3 operator\"", openTarget: "https://github.com/example/tron/commit/9d1c2e7f40")]
+            return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: resolved, history: history, reversalSources: reversal).encode()), nil)
         case "decision.evidence":
             guard let item = items.first(where: { $0.id == params["id"]?.stringValue }), item.id != Self.oversizedEvidenceID else {
                 return (nil, .object(["code": .string("response_too_large"), "message": .string("This response is too large for the mobile connection."), "retryable": .bool(false)]))
@@ -41,7 +43,7 @@ struct HostedDecisionFixture {
             return (Self.wire(DecisionEvidenceFile(name: name, mimeType: "image/png", data: Self.evidencePNG(name)).encode()), nil)
         case "decision.metrics":
             let row = DecisionMetricsRow(key: "land", posted: 123, answered: 110, expired: 2, withdrawn: 3, tookRecommended: 83, overridden: 20, freeText: 9,
-                medianAnswerMs: .nonNull(2_820_000), p90AnswerMs: .nonNull(9_000_000), blockedMs: 24_480_000)
+                medianAnswerMs: .nonNull(2_820_000), p90AnswerMs: .nonNull(9_000_000), blockedMs: 24_480_000, reversed: 2, missed: 1)
             return (Self.wire(DecisionMetrics(from: "2026-11-03T00:00:00Z", to: "2026-12-03T00:00:00Z", categories: [row], patterns: [row], days: [row]).encode()), nil)
         case "decision.answer":
             guard let index = items.firstIndex(where: { $0.id == params["id"]?.stringValue }), items[index].state == .open,
@@ -126,7 +128,8 @@ struct HostedDecisionFixture {
             recommended: "land", why: "Green", blocks: DecisionBlocks(text: "Nothing"), sources: [],
             poster: DecisionPoster(sessionId: "w", taskId: "chrome", toolCallId: "c"), state: .answered, createdAt: "2026-12-02T10:00:00Z",
             answer: DecisionAnswer(optionId: "land", by: .maintainer, at: "2026-12-02T10:38:00Z", commandId: "x"),
-            delivery: DecisionDelivery(state: .delivered, at: "2026-12-02T10:38:01Z"), closedAt: "2026-12-02T10:38:00Z"),
+            delivery: DecisionDelivery(state: .delivered, at: "2026-12-02T10:38:01Z"), closedAt: "2026-12-02T10:38:00Z",
+            reversed: DecisionReversal(at: "2026-12-03T09:12:00Z", reason: "The maintainer reverted it after the phone check failed.", sources: [.commit(repo: "/w", sha: "9d1c2e7f40", label: "Revert commit 9d1c2e7f40")])),
         Decision(id: "dc-3a6c1627", revision: 2, key: "taste:typed-event-cards", kind: .choice, audience: .maintainer, category: .taste,
             pattern: "one-off", title: "Typed event cards", question: "Replace the generic event pills and raw sheets with typed ones?",
             context: "Every inbound kind gets its own icon, tone and formatted sheet.", evidence: [],

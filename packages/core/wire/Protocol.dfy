@@ -2358,7 +2358,7 @@ module Protocol {
       unavailable: Option<string>
     )
 
-  /// An earlier answered item with the same pattern.
+  /// An earlier answered item with the same pattern; `reversed` when Home recorded the answer undone.
   // @wire
   datatype DecisionPatternAnswer = DecisionPatternAnswer(
       id: string,
@@ -2366,17 +2366,19 @@ module Protocol {
       optionLabel: Option<string>,
       tookRecommended: bool,
       text: Option<string>,
-      at: string
+      at: string,
+      reversed: bool := false
     )
 
-  /// `decision.context`: the details sheet.
+  /// `decision.context`: the details sheet; `reversalSources` resolves a reversed answer's sources.
   // @wire
   datatype DecisionContext = DecisionContext(
       id: string,
       summary: Option<string>,
       options: seq<DecisionOption>,
       sources: seq<DecisionResolvedSource>,
-      history: seq<DecisionPatternAnswer>
+      history: seq<DecisionPatternAnswer>,
+      reversalSources: seq<DecisionResolvedSource>
     )
 
   /// `decision.evidence`: one evidence image, or one chunk of a video from the requested offset, base64.

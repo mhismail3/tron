@@ -18,6 +18,22 @@ struct DecisionDetailsSheet: View {
                     if let note = decision.answer?.text {
                         TronSettingsGroup("Answer note") { paragraph(note).padding(14) }
                     }
+                    if let reversal = decision.reversed {
+                        TronSettingsGroup("Reversed") {
+                            VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    paragraph(reversal.reason)
+                                    fact("Reversed", GatewayTimestamp.parse(reversal.at).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? reversal.at)
+                                }
+                                .padding(14)
+                                ForEach(Array((context?.reversalSources ?? []).enumerated()), id: \.offset) { index, item in
+                                    Divider().overlay(Color.tronAccent.opacity(0.18))
+                                    source(item, "reversal-\(index)")
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("decision-details-reversed")
+                    }
                     TronSettingsGroup("Recommended because") { paragraph(decision.why).padding(14) }
                     if let summary = context?.summary ?? decision.summary {
                         TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
@@ -69,7 +85,7 @@ struct DecisionDetailsSheet: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(sources.indices, id: \.self) { index in
                                     if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
-                                    source(sources[index], index)
+                                    source(sources[index], "\(index)")
                                 }
                             }
                         }
@@ -81,7 +97,7 @@ struct DecisionDetailsSheet: View {
                                     if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(answer.title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                                        Text([answer.optionLabel ?? "No option", answer.tookRecommended ? "Recommended" : "Override", answer.text.map { "“\($0)”" }]
+                                        Text([answer.optionLabel ?? "No option", DecisionPresentation.answerTag(reversed: answer.reversed, recommended: answer.tookRecommended), answer.text.map { "“\($0)”" }]
                                             .compactMap { $0 }.joined(separator: " · "))
                                             .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                                     }
@@ -201,7 +217,7 @@ struct DecisionDetailsSheet: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func source(_ source: DecisionResolvedSource, _ index: Int) -> some View {
+    private func source(_ source: DecisionResolvedSource, _ index: String) -> some View {
         let action = open(source)
         return Button { action?() } label: {
             HStack(alignment: .center, spacing: 10) {
