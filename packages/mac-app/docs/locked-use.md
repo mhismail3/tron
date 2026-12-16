@@ -2,7 +2,7 @@
 
 Locked use lets Tron's Cua-driven tools (`computer`, and `chrome` for its Cua input) work while the Mac is locked, inside the maintainer's own
 logged-in session, apps and accounts. The maintainer grants standing authority once by installing it
-(admin password). After that, the Gateway mints a grant for each unlock, with no per-turn tap.
+(admin password, which the replacement reads from the Agents vault). After that, the Gateway mints a grant for each unlock, with no per-turn tap.
 It is inert until installed: without the broker socket, the Gateway keeps the `mac_locked` refusal
 ([computer control](computer-control.md#qualification-and-maintenance)).
 
@@ -17,7 +17,7 @@ authorization plug-in answers only allow or deny, the same way ChatGPT "Locked u
 | Grant check, single use, unlock, cover, relock triggers | broker `tron-locked-use` (`locked-use/Sources`), a LaunchAgent in the console Aqua session | user |
 | Unlock decision on the lock screen | `TronLockedUse.bundle` SecurityAgent mechanism `TronLockedUse:allow` | `SecurityAgentHelper` (OS-defined) |
 | Relock if the broker dies | `tron-locked-use watchdog`, a separate session leader the broker spawns | user |
-| Install, uninstall, disable | `locked-use/install/install.sh`, bundled in the app, run by `scripts/tron mac helpers` | root, through one administrator dialog |
+| Install, uninstall, disable | `locked-use/install/install.sh`, bundled in the app, run by `scripts/tron mac helpers` | root, through one `sudo -S` run with the vault admin password |
 
 The pure logic lives in `LockedUseCore`: `GrantLedger` (grant validity and replay) and `LeaseMachine`
 (every lease transition, emitted as effects). The broker only runs those effects. Cua remains the
@@ -121,14 +121,14 @@ capture or input sent. The once-per-episode iPhone notification is unchanged.
 The Release app build runs `locked-use/build.sh` with the app's own signing identity and team and
 embeds the result in `Tron.app/Contents/Library/Privileged/LockedUse.bundle` (signed `com.tron.helper.LockedUse`, team-pinned), so the client requirement
 always matches the bundled `node-arm64`. Installing is an explicit opt-in, once:
-`scripts/tron mac helpers install LockedUse` (one administrator dialog). After that, every full
+`scripts/tron mac helpers install LockedUse` (one `sudo -S` run). After that, every full
 `scripts/tron mac replace` (and `mac reinstall --verify`) upgrades it when the bundled copy differs,
-in the same single dialog as any other privileged helper ([Mac runbook](development.md)). `build.sh`
+in the same single sudo run as any other privileged helper ([Mac runbook](development.md)). `build.sh`
 builds from a fixed-length temporary copy without debug info, so unchanged source yields the same
 unsigned code from any checkout. `check` compares code, not signature bytes: the installed broker and
 plug-in must strictly verify against the bundled copy's cdhash, team and designated requirement;
 config and launchd plists compare byte for byte.
-`scripts/tron mac helpers uninstall|disable|enable LockedUse` use the same dialog;
+`scripts/tron mac helpers uninstall|disable|enable LockedUse` use the same sudo path;
 `install.sh check` (no root) reports `current`, `stale` or `absent`, and `scripts/tron mac verify`
 fails a stale install.
 

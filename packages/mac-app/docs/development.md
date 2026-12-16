@@ -256,9 +256,11 @@ scripts/tron mac replace --status --follow
   git and builds run with Homebrew's bin on `PATH` for git-lfs.
 - **Helpers.** After verify, every privileged helper the new app bundles
   (`Contents/Library/Privileged/<name>.bundle`, today [Locked use](locked-use.md)) whose installed copy
-  is stale is upgraded in **one** macOS administrator dialog (password or Touch ID at the Mac).
+  is stale is upgraded in **one** `sudo -S` run, fed the admin password from the Agents vault
+  (`op read` with the Keychain service-account token) on stdin, never argv or a log, then `sudo -k`;
+  no dialog. The preflight refuses before anything stops when that password is unreadable.
   Absent helpers are never installed implicitly: `scripts/tron mac helpers install <name>` is the
-  opt-in. A dismissed dialog never rolls back the app; the finish step names the pending helpers
+  opt-in. A refused install never rolls back the app; the finish step names the pending helpers
   and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper; the
   replacement's own `verify --require-bundled` leaves helpers to this step, so a pending helper never
   rolls back the app.
