@@ -31,8 +31,7 @@ PRIVILEGED = 'Contents/Library/Privileged'
 TEAM = 'MYGKXH6TY4'
 HELPER_STATES = {0: 'current', 1: 'stale', 3: 'absent'}
 HELPER_ACTIONS = ('install', 'uninstall', 'enable', 'disable')
-ADMIN_SCRIPT = ['-e', 'on run argv', '-e', 'do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges',
-                '-e', 'end run']
+ADMIN_PASSWORD = 'op://so6umpywrn7oyvaw2kqhosodwu/lurzidtashboy43aihdcz7kmfy/password'
 BUILD_PATH = '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin'
 
 
@@ -40,7 +39,7 @@ class Failure(Exception):
     """A step failure with its exact, user-facing message."""
 
 
-def run(argv, log=None, timeout=600, env=None, cwd=None, check=True):
+def run(argv, log=None, timeout=600, env=None, cwd=None, check=True, input=None):
     """Run one owned command; full output goes to the step log, never stdout.
 
     A failure names the whole command and the tail of its output (stderr included)."""
@@ -52,7 +51,7 @@ def run(argv, log=None, timeout=600, env=None, cwd=None, check=True):
         stream.flush()
         start = stream.tell()
         try:
-            result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT,
+            result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT, input=input,
                                     timeout=timeout, env=env, cwd=cwd, start_new_session=True,
                                     pass_fds=(lease,) if lease is not None else ())
         except subprocess.TimeoutExpired:
@@ -94,8 +93,7 @@ class MacPlatform:
     gateway_label = 'com.tron.server'
     helper_label = 'com.tron.mac.native-host'
     port = 9847
-    osascript = '/usr/bin/osascript'
-    admin_timeout = 10 * 60
+    sudo = '/usr/bin/sudo'
     quit_timeout = 45 * 60
     drain_settle_timeout = 5 * 60
     start_timeout = 5 * 60
@@ -494,11 +492,22 @@ class MacPlatform:
             raise Failure(f'{self.installed} is not signed by Tron\'s team {TEAM}; refusing to run its privileged helpers as root')
         return f'identifier "com.tron.helper.{name}" and anchor apple generic and certificate leaf[subject.OU] = "{TEAM}"'
 
+    def admin_password(self):
+        """The admin password from the Agents vault, for `sudo -S` stdin only; a named Failure when unreadable."""
+        code, token, _ = capture(['/usr/bin/security', 'find-generic-password', '-a', 'tron', '-s', 'op-service-account-token', '-w'])
+        if code or not token.strip():
+            raise Failure('admin credential unreadable: no op-service-account-token for account tron in the login keychain')
+        code, password, err = capture(['/opt/homebrew/bin/op', 'read', '--no-newline', ADMIN_PASSWORD],
+                                      env=dict(os.environ, OP_SERVICE_ACCOUNT_TOKEN=token.strip()))
+        if code or not password:
+            raise Failure(f'admin credential unreadable: op read {ADMIN_PASSWORD} exited {code}: {err.strip()[-300:]}')
+        return password.encode() + b'\n'
+
     def run_helpers(self, names, action, log):
-        """Run each named bundled installer as root in one administrator authentication; False when it was not given.
+        """Run each named bundled installer as root through `sudo -S` with the vault admin password; False when it failed.
 
         Root copies each bundle into its own private directory, verifies that copy against the team-pinned
-        requirement, and runs only the verified copy."""
+        requirement, and runs only the verified copy. The password reaches sudo only on stdin."""
         bundles = self.helper_bundles()
         if action not in HELPER_ACTIONS or not names:
             raise Failure(f'helper action must be one of {", ".join(HELPER_ACTIONS)} for at least one helper')
@@ -512,15 +521,17 @@ class MacPlatform:
             copy = f'"$d"/{shlex.quote(name)}.bundle'
             steps.append(f'/usr/bin/ditto {shlex.quote(str(bundles[name]))} {copy} && /usr/bin/codesign --verify --deep --strict '
                          f'-R {shlex.quote(requirement)} {copy} && {copy}/Contents/Resources/install.sh {action}')
-        script = 'd="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" && (' + ' && '.join(steps) + '); r=$?; /bin/rm -rf "$d"; exit $r'
-        prompt = f'Tron needs an administrator to {action} {", ".join(names)}.'
+        script = 'exec </dev/null; d="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" && (' + ' && '.join(steps) + '); r=$?; /bin/rm -rf "$d"; exit $r'
+        password = self.admin_password()
         try:
-            return run([self.osascript, *ADMIN_SCRIPT, script, prompt], log, timeout=self.admin_timeout, check=False) == 0
+            return run([self.sudo, '-S', '-k', '-p', '', '/bin/sh', '-c', script], log, check=False, input=password) == 0
         except Failure:
             return False
+        finally:
+            capture([self.sudo, '-k'])
 
     def update_helpers(self, log):
-        """Upgrade every stale bundled helper in one prompt; an absent helper stays an explicit opt-in."""
+        """Upgrade every stale bundled helper in one sudo run; an absent helper stays an explicit opt-in."""
         stale = [name for name, state in self.helper_states().items() if state == 'stale']
         if stale:
             self.run_helpers(stale, 'install', log)

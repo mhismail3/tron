@@ -7,7 +7,7 @@
     scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]
 
 The full path also upgrades every installed privileged helper the new app bundles
-(signed `Contents/Library/Privileged/<name>.bundle`) in one administrator dialog.
+(signed `Contents/Library/Privileged/<name>.bundle`) in one `sudo -S` run with the vault admin password.
 
 The runner is a launchd job of its own, so it survives the Gateway and app it
 replaces. It picks one path: a quick Gateway source rebuild when the active
@@ -266,6 +266,8 @@ class Runner:
             if identities == 0:
                 raise Failure('no valid code-signing identity in the login keychain')
             checks.append(f'{identities} signing identities')
+            platform.admin_password()
+            checks.append('admin credential readable')
             if not platform.app_running() and not self.offline_retry:
                 raise Failure('Tron.app is not running; launch it first so Quit can retire its helper')
         elif 'gateway-update.v1' not in info.get('capabilities', []):
@@ -495,7 +497,7 @@ class Runner:
         return f'{self.revision[:9]} on protocol {protocol}' + (f', cdhash {result["cdhash"][:12]}' if 'cdhash' in result else '')
 
     def step_helpers(self):
-        """Never rolls the app back: a dismissed dialog leaves the helpers pending for `scripts/tron mac helpers update`."""
+        """Never rolls the app back: a failed install leaves the helpers pending for `scripts/tron mac helpers update`."""
         try:
             states = self.platform.update_helpers(self.log('helpers'))
         except (Failure, OSError, subprocess.TimeoutExpired) as error:
@@ -912,7 +914,7 @@ def follow(platform, as_json):
 
 
 def helpers(platform, words):
-    """`scripts/tron mac helpers`: status, `update` (stale ones), or one action on named helpers, in one admin dialog."""
+    """`scripts/tron mac helpers`: status, `update` (stale ones), or one action on named helpers, in one sudo run."""
     log = Path(tempfile.mkdtemp(prefix='tron-mac-helpers-')) / 'helpers.log'
     try:
         states = helper_command(platform, words, log)
@@ -933,7 +935,7 @@ def helper_command(platform, words, log):
             raise Failure('usage: scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]')
         if not platform.run_helpers(words[1:], words[0], log):
             tail = log.read_text()[-600:] if log.exists() else ''
-            raise Failure(f'the administrator dialog was cancelled or the installer failed:\n{tail}')
+            raise Failure(f'sudo refused the vault admin password or the installer failed:\n{tail}')
     return platform.helper_states()
 
 

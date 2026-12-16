@@ -22,9 +22,10 @@ Privileged helpers ship in the app as signed `Contents/Library/Privileged/<name>
 (identifier `com.tron.helper.<name>`, installer `Contents/Resources/install.sh`
 `check` without root: exit 0 current, 1 stale, 3 absent). Root copies each bundle to a
 private directory, verifies the copy against the app's team, and runs only that copy. The full replacement's `helpers`
-step and `mac reinstall --verify` install every stale one in one administrator dialog; an
-absent helper is installed only by `mac helpers install <name>`. A dismissed dialog never rolls
-back the app: the journal records the helpers as pending and `mac helpers update` retries.
+step and `mac reinstall --verify` install every stale one in one `sudo -S` run fed the admin password
+from the Agents vault on stdin (never argv or a log; `sudo -k` after); the full replacement's preflight
+refuses before anything stops when that password is unreadable. An absent helper is installed only by
+`mac helpers install <name>`. A refused install never rolls back the app: the journal records the helpers as pending and `mac helpers update` retries.
 `mac verify` fails a stale helper; `--require-bundled` (the replacement's own verify) skips it.
 Replacement builds fetched main, pins the exact-app Quit request and retains rollback
 material. Manual reinstall requires successful Quit and writer quiescence before
@@ -58,8 +59,8 @@ ignores temporary directories) and checks the kept copy is unlaunchable. The ful
 also builds a private Gateway and swaps a fixture app under its own launchd jobs;
 that heavier lane is distinct from the offline preparation lock.
 
-`--helpers-only` runs bundled fixture installers behind a recording administrator dialog: one
-dialog for every stale helper, absent ones untouched, a dismissed dialog pending, and the
+`--helpers-only` runs bundled fixture installers behind a recording sudo: one run for every stale
+helper, absent ones untouched, a refused password pending, the password never in argv or a log, and the
 `mac verify` helper check. `--locked-use-only` builds the real Locked use helper twice from
 different checkout paths with an Apple Development identity and runs its `check` against a fixture
 install: an unchanged rebuild is current; changed, re-signed, modified or extended code is stale.

@@ -30,8 +30,8 @@ replacement keeps only its operation and installed build, through real git and r
 Snapshot only: --snapshot-only (writes test-results/mac-replace-snapshot-e2e.json; the staged runner
 clones a fixture home: what the Tron-home registry backs up and every unknown path, nothing else).
 Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
-behind a recording administrator dialog: one dialog for every stale helper, absent ones untouched, a dismissed
-dialog leaves them pending without failing, and `mac helpers` / `mac verify` report the result).
+behind a recording sudo: one `sudo -S` run for every stale helper, absent ones untouched, a refused password
+leaves them pending without failing, the password never in argv or a log, and `mac helpers` / `mac verify` report the result).
 LockedUse only: --locked-use-only (writes test-results/mac-replace-locked-use-e2e.json; builds the real helper
 with an Apple Development identity from separate checkout paths and runs its installer `check` against a fixture
 install: unchanged source is current, changed, re-signed, modified or extended code is stale).
@@ -80,6 +80,9 @@ class FixturePlatform(MacPlatform):
 
     def admit(self):
         pass
+
+    def admin_password(self):
+        return b'fixture\n'
 
     def runner_files(self):
         return ('test-tron-mac-replace.py',)
@@ -1439,15 +1442,18 @@ case "$1" in
 esac
 """
 
-ADMIN_DIALOG = """#!/bin/bash
-echo "$@" >> "$FIXTURE_HELPERS/dialogs"
-[ -e "$FIXTURE_HELPERS/cancel" ] && { echo 'execution error: User canceled. (-128)' >&2; exit 1; }
-exec /bin/bash -c "$7"
+FIXTURE_PASSWORD = 'fixture-admin-password'
+SUDO = """#!/bin/bash
+[ "$*" = -k ] && exit 0
+echo "$@" >> "$FIXTURE_HELPERS/sudo-runs"
+IFS= read -r password
+[ "$password" = fixture-admin-password ] && [ ! -e "$FIXTURE_HELPERS/cancel" ] || { echo 'Sorry, try again.' >&2; exit 1; }
+exec "${@:5}"
 """
 
 
 def helpers_journey():
-    """The full path's `helpers` step and `mac helpers`: every stale bundled helper in one administrator dialog."""
+    """The full path's `helpers` step and `mac helpers`: every stale bundled helper in one `sudo -S` run."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-helpers-e2e.json'
     try:
@@ -1470,19 +1476,19 @@ def helpers_journey():
             (app / 'Contents/MacOS/Tron').chmod(0o755)
             (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.tron.mac.helpers-e2e', 'CFBundleExecutable': 'Tron'}))
             run(['/usr/bin/codesign', '-s', '-', '--force', app])
-            dialog = root / 'osascript'
-            dialog.write_text(ADMIN_DIALOG)
-            dialog.chmod(0o755)
-            dialogs = lambda: (state / 'dialogs').read_text().splitlines() if (state / 'dialogs').exists() else []
+            sudo = root / 'sudo'
+            sudo.write_text(SUDO)
+            sudo.chmod(0o755)
+            sudo_runs = lambda: (state / 'sudo-runs').read_text().splitlines() if (state / 'sudo-runs').exists() else []
             unsigned = MacPlatform(root)
-            unsigned.installed, unsigned.osascript = app, str(dialog)
+            unsigned.installed, unsigned.sudo = app, str(sudo)
             (state / 'Alpha').write_text('old')
             try:
                 unsigned.run_helpers(['Alpha'], 'install', root / 'unsigned.log')
                 check(False, 'an app without a team signature is refused', evidence)
             except Failure as error:
-                check("not signed by Tron's team" in str(error) and not dialogs(),
-                      f'an app without a team signature never reaches the administrator dialog: {error}', evidence)
+                check("not signed by Tron's team" in str(error) and not sudo_runs(),
+                      f'an app without a team signature never reaches sudo: {error}', evidence)
 
             from tron_mac_replace_platform import TEAM
             check(re.search(r'^\s*DEVELOPMENT_TEAM: (\w+)$', (REPO / 'packages/mac-app/project.yml').read_text(), re.M)[1] == TEAM,
@@ -1492,8 +1498,8 @@ def helpers_journey():
                 unsigned.run_helpers(['Bad"'], 'install', root / 'quoted.log')
                 check(False, 'a helper name that is not a plain word is refused', evidence)
             except Failure as error:
-                check('no bundled privileged helper named Bad"' in str(error) and not dialogs(),
-                      'a helper name with a quote never reaches a code requirement or dialog', evidence)
+                check('no bundled privileged helper named Bad"' in str(error) and not sudo_runs(),
+                      'a helper name with a quote never reaches a code requirement or sudo', evidence)
             shutil.rmtree(app / 'Contents/Library/Privileged/Bad".bundle')
             run(['/usr/bin/codesign', '-s', '-', '--force', app])
 
@@ -1501,8 +1507,11 @@ def helpers_journey():
                 def helper_requirement(self, name):
                     return f'identifier "com.tron.helper.{name}"'
 
+                def admin_password(self):
+                    return FIXTURE_PASSWORD.encode() + b'\n'
+
             platform = TeamPlatform(root)
-            platform.installed, platform.osascript = app, str(dialog)
+            platform.installed, platform.sudo = app, str(sudo)
             tampered = app / 'Contents/Library/Privileged/Alpha.bundle/Contents/Resources/install.sh'
             original = tampered.read_text()
             tampered.write_text(original + 'echo injected\n')
@@ -1510,8 +1519,8 @@ def helpers_journey():
                 platform.run_helpers(['Alpha'], 'install', root / 'tampered.log')
                 check(False, 'a modified helper bundle is refused', evidence)
             except Failure:
-                check(not dialogs() and (state / 'Alpha').read_text() == 'old',
-                      'a helper modified after signing is refused before any dialog', evidence)
+                check(not sudo_runs() and (state / 'Alpha').read_text() == 'old',
+                      'a helper modified after signing is refused before sudo', evidence)
             tampered.write_text(original)
             (state / 'Beta').write_text('old')
             check(platform.helper_states() == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
@@ -1519,8 +1528,8 @@ def helpers_journey():
 
             (state / 'cancel').write_text('')
             states = platform.update_helpers(root / 'cancelled.log')
-            check(len(dialogs()) == 1 and states == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
-                  f'a dismissed dialog leaves the helpers stale and does not raise: {states}', evidence)
+            check(len(sudo_runs()) == 1 and states == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
+                  f'a refused sudo leaves the helpers stale and does not raise: {states}', evidence)
             runner = replace.Runner.__new__(replace.Runner)
             runner.platform, runner.data = platform, {}
             runner.log = lambda step: root / f'{step}.log'
@@ -1529,24 +1538,27 @@ def helpers_journey():
                   f'the replacement step records the pending helpers and names the retry: {detail}', evidence)
             (state / 'cancel').unlink()
 
-            before = len(dialogs())
+            before = len(sudo_runs())
             detail = runner.step_helpers()
-            check(len(dialogs()) == before + 1, 'every stale helper is installed in exactly one administrator dialog', evidence)
-            check(dialogs()[-1].count('install.sh install') == 2 and dialogs()[-1].count('codesign --verify') == 2
-                  and 'Gamma' not in dialogs()[-1] and '/tmp/tron-helper.' in dialogs()[-1],
-                  f'one dialog verifies and runs private copies of Alpha and Beta, never the absent Gamma: {dialogs()[-1]}', evidence)
+            check(len(sudo_runs()) == before + 1, 'every stale helper is installed in exactly one sudo run', evidence)
+            check(sudo_runs()[-1].count('install.sh install') == 2 and sudo_runs()[-1].count('codesign --verify') == 2
+                  and 'Gamma' not in sudo_runs()[-1] and '/tmp/tron-helper.' in sudo_runs()[-1],
+                  f'one sudo run verifies and runs private copies of Alpha and Beta, never the absent Gamma: {sudo_runs()[-1]}', evidence)
             check(runner.data['helpersPending'] == [] and platform.helper_states()['Gamma'] == 'absent',
                   f'both upgraded, Gamma stays an opt-in: {detail}', evidence)
-            before = len(dialogs())
+            before = len(sudo_runs())
             platform.update_helpers(root / 'noop.log')
-            check(len(dialogs()) == before, 'nothing stale asks for no authentication', evidence)
+            check(len(sudo_runs()) == before, 'nothing stale runs no sudo', evidence)
+            logs = ''.join(path.read_text() for path in root.glob('*.log'))
+            check(FIXTURE_PASSWORD not in logs and all(FIXTURE_PASSWORD not in line for line in sudo_runs()),
+                  'the admin password reaches sudo only on stdin, never its argv or a step log', evidence)
 
             with tempfile.TemporaryDirectory() as unused:
                 try:
                     platform.run_helpers(['Delta'], 'install', Path(unused) / 'x.log')
                     check(False, 'an unknown helper is refused', evidence)
                 except Failure as error:
-                    check('no bundled privileged helper named Delta' in str(error), 'an unknown helper is refused before any dialog', evidence)
+                    check('no bundled privileged helper named Delta' in str(error), 'an unknown helper is refused before sudo', evidence)
             (state / 'Alpha').write_text('old')
             verify = subprocess.run(['/bin/bash', '-c', 'source /dev/stdin', 'verify'], input=(
                 'APP=' + shlex_quote(str(app)) + '\nREQUIRE_BUNDLED=false\nfailures=0\npass() { echo "PASS  $1"; }\nfail() { echo "FAIL  $1"; failures=$((failures+1)); }\n'
@@ -1627,7 +1639,7 @@ def locked_use_journey():
             install(installed)
             check(state(installed) == 'current', 'the installed build is current against itself', evidence)
             rebuilt = build('rebuilt-from-a-longer-checkout-path')
-            check(state(rebuilt) == 'current', 'an unchanged helper rebuilt from another checkout path is current: no dialog', evidence)
+            check(state(rebuilt) == 'current', 'an unchanged helper rebuilt from another checkout path is current: no sudo run', evidence)
 
             def edit(source):
                 main = source / 'Sources/tron-locked-use/main.swift'
@@ -1635,7 +1647,7 @@ def locked_use_journey():
                 assert text.count('launchd job;') == 1
                 main.write_text(text.replace('launchd job;', 'launchd job only;'))
 
-            check(state(build('changed', edit)) == 'stale', 'a genuinely changed helper is stale: one dialog installs it', evidence)
+            check(state(build('changed', edit)) == 'stale', 'a genuinely changed helper is stale: one sudo run installs it', evidence)
             run(['/usr/bin/codesign', '-f', '-s', '-', '-o', 'runtime', '-i', 'com.tron.locked-use.broker', broker])
             check(state(rebuilt) == 'stale', 'the same broker code signed by anyone else is stale', evidence)
             install(installed)
