@@ -22,7 +22,6 @@ extension EnvironmentValues {
     @Entry var tronSheetFitsContent = false
     @Entry var tronSheetMeasuresContent = false
     @Entry var tronSheetKeyboardLifts = true
-    @Entry var tronSheetLastSurfaceHoldsText = false
 }
 
 private struct TronContentFitSheetModifier: ViewModifier {
@@ -307,18 +306,13 @@ enum TronSurfaceShape {
 }
 
 struct TronSheetLastSurfaceClearance: ViewModifier {
-    var radius: CGFloat?
+    let radius: CGFloat
     @Environment(\.tronSheetFitsContent) private var fits
-    @Environment(\.tronSheetLastSurfaceHoldsText) private var holdsText
     @State private var last = false
-
-    private var clearance: CGFloat {
-        (radius.map(TronSheetStage.lastSurfaceClearance) ?? 0) + (holdsText ? TronSheetStage.bottomSafeArea : 0)
-    }
 
     func body(content: Content) -> some View {
         content
-            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? clearance : 0)
+            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? TronSheetStage.lastSurfaceClearance(cardRadius: radius) : 0)
             .onGeometryChange(for: Bool.self) { proxy in
                 guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
                 return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) < 1
@@ -340,10 +334,6 @@ extension View {
     func tronSheetEndsWithText(_ endsWithText: Bool = true) -> some View {
         padding(.bottom, endsWithText ? TronSheetStage.bottomSafeArea : 0)
             .preference(key: TronSheetEndsWithTextKey.self, value: endsWithText)
-    }
-
-    func tronSheetLastSurfaceHoldsText(_ holdsText: Bool) -> some View {
-        environment(\.tronSheetLastSurfaceHoldsText, holdsText)
     }
 
     func tronContentFitSheet() -> some View {
