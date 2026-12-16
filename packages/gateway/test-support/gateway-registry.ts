@@ -79,8 +79,8 @@ export function homeOwnerOf(registry: RuntimeRegistry): HomeOwner {
   return home();
 }
 
-export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "history" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; history?: () => HistoryStore | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
-  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
+export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "history" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; dailySpendCents?: ModelQueueOptions["dailySpendCents"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; history?: () => HistoryStore | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
+  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, dailySpendCents, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
   const usage = providerUsage ?? new ProviderUsageOwner();
   const modelQueue = gatewayModelRuntime ? new ModelQueueOwner({
     tronHome: options.tronHome,
@@ -88,6 +88,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     usage,
     queue: role => registry.modelQueueOf(role),
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
+    ...(dailySpendCents ? { dailySpendCents } : {}),
   }) : undefined;
   await modelQueue?.initialize();
   await migrateContextSeed(options.tronHome);

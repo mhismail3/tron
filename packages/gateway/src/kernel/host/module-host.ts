@@ -2,7 +2,7 @@ import type { ExtensionAdmission } from "./extension-registration.js";
 import type { SessionLineagePolicy } from "./session-lineage.js";
 import type { ResourceRoot, TronWorkspaceDescriptor } from "../resources/resource-root.js";
 import type { KernelLifecycleObserver, TaskLedgerPolicy } from "./kernel-lifecycle.js";
-import type { Model } from "../pi/ai.js";
+import type { Api, Model } from "../pi/ai.js";
 import type { AgentSession, ExtensionFactory, ModelRuntime, SessionEntry, SettingsManager, SessionBeforeCompactEvent } from "../pi/coding-agent.js";
 import type { FixedSetting, SettingsToolAccess } from "../settings/tool-contract.js";
 import type { ContextWindowPolicy, ExtensionInteraction, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
@@ -84,6 +84,7 @@ export interface SessionContext {
   workerTaskId(): string | undefined;
   taskStopSignal(): AbortSignal | undefined;
   turnFacts(provider: () => Promise<string | undefined>): void;
+  requestGuard(refusal: (model: Model<Api>, signal?: AbortSignal) => Promise<string | undefined>): void;
 
   profile(): SessionProfile;
   title(): string;

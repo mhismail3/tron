@@ -21,6 +21,7 @@ import { isUsageLimitError, upstreamErrorInfo, upstreamLimit } from "../util/ups
 import { isContextOverflow } from "../kernel/pi/ai.js";
 
 const PROVIDER_ERROR_WAIT_MS = 60_000;
+export const SPEND_BRAKE = "Spend brake stopped this request before sending: ";
 
 export interface QueueModelState { model: string; available: boolean; reason?: string }
 
@@ -115,14 +116,15 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
       const failed = branch.findLast(entry => entry.type === "message" && entry.message.role === "assistant");
       if (failed?.type !== "message" || failed.message.role !== "assistant" || failed.message.stopReason !== "error") return undefined;
       const error = failed.message.errorMessage ?? "";
-      const limited = isUsageLimitError(error);
-      if (!limited && (role !== "worker" || isContextOverflow(failed.message))) return undefined;
+      const braked = error.startsWith(SPEND_BRAKE);
+      const limited = !braked && isUsageLimitError(error);
+      if (!limited && !braked && (role !== "worker" || isContextOverflow(failed.message))) return undefined;
       const virtual = isQueueModel(ctx.model);
       if (role === "subagent" && !virtual) return undefined;
       const failedModel = `${failed.message.provider}/${failed.message.model}`;
-      const reason = limited ? usageLimitReason(error) : `provider error (${upstreamErrorInfo(error, failed.message.provider).category}): ${brief(error)}`;
+      const reason = braked ? error.slice(SPEND_BRAKE.length) : limited ? usageLimitReason(error) : `provider error (${upstreamErrorInfo(error, failed.message.provider).category}): ${brief(error)}`;
       const retry = { type: "context_edit" as const, targetId: failed.id, replacement: null };
-      if (!limited && !waited) {
+      if (!limited && !braked && !waited) {
         waited = true;
         if (!await pause(PROVIDER_ERROR_WAIT_MS, options.stopSignal?.())) return undefined;
         return { entries: [{ type: "custom" as const, customType: MODEL_QUEUE_ENTRY, data: { role, waitedMs: PROVIDER_ERROR_WAIT_MS, reason, next: failedModel } }, retry], continue: true };
