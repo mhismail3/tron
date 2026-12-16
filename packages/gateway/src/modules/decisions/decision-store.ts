@@ -7,10 +7,10 @@ import { GatewayError } from "../../errors.js";
 import { durableAtomicWriteJson, durableRemove, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { core, type Answerer, type Event } from "../../core/home/decisions/facade.js";
-import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster, DecisionSource } from "../../protocol/types.js";
+import { decodeDecisionMiss, type ChangeReview, type Decision, type DecisionAnswerReceipt, type DecisionCategory, type DecisionEvidence, type DecisionListPage, type DecisionMiss, type DecisionPoster, type DecisionSource } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, ONE_OFF, patternProblem, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -76,6 +76,7 @@ export class DecisionStore {
   private readonly directory: string;
   private readonly mutex = new AsyncMutex();
   private readonly records = new Map<string, Envelope>();
+  private readonly missed = new Map<string, DecisionMiss>();
   private readonly listeners = new Set<(change: { revision: number; openCount: number; ids: string[] }) => void>();
   private storeRevision = 0;
   private timer: NodeJS.Timeout | undefined;
@@ -114,6 +115,15 @@ export class DecisionStore {
         this.records.set(envelope.decision.id, envelope);
         this.storeRevision = Math.max(this.storeRevision, envelope.storeRevision);
       }
+      await mkdir(join(this.directory, "misses"), { recursive: true, mode: 0o700 });
+      for (const name of await readdir(join(this.directory, "misses"))) {
+        const path = join(this.directory, "misses", name);
+        if (name.endsWith(".tmp")) { await rm(path, { force: true }); continue; }
+        if (!name.endsWith(".json")) continue;
+        const miss = decodeDecisionMiss(JSON.parse(await readFile(path, "utf8")));
+        if (`${miss.id}.json` !== name) throw new Error(`Decision miss ${name} is invalid`);
+        this.missed.set(miss.id, miss);
+      }
       for (const name of await readdir(join(this.directory, "evidence"))) {
         if (!this.records.has(name)) await rm(join(this.directory, "evidence", name), { recursive: true, force: true });
       }
@@ -130,6 +140,7 @@ export class DecisionStore {
 
   get(id: string): Decision { return structuredClone(this.record(id)); }
   all(): Decision[] { return structuredClone(this.values()); }
+  misses(): DecisionMiss[] { return structuredClone([...this.missed.values()]); }
 
   list(input: { state: "open" | "history"; category?: DecisionCategory; cursor?: string; limit: number }): DecisionListPage {
     if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 50) refuse("invalid_request", "limit must be 1–50");
@@ -224,17 +235,49 @@ export class DecisionStore {
     });
   }
 
-  async reverse(caller: DecisionCaller, id: string, reason: string, sources: readonly DecisionSource[], roots: readonly string[]): Promise<Decision> {
-    if (!caller.home) refuse("invalid_request", "reverse is for Home");
+  homeOnly(caller: DecisionCaller, action: string): void { if (!caller.home) refuse("invalid_request", `${action} is for Home`); }
+
+  private async homeNote(caller: DecisionCaller, action: string, reason: string, sources: readonly DecisionSource[], roots: readonly string[]): Promise<DecisionSource[]> {
+    this.homeOnly(caller, action);
     needReason(reason);
     const found: string[] = [];
     const admitted = await admitSources(sources.map(source => ({ ...source, label: redactCredentials(source.label) })), roots, found);
     refuseProblems(found);
+    return admitted;
+  }
+
+  async reverse(caller: DecisionCaller, id: string, reason: string, sources: readonly DecisionSource[], roots: readonly string[]): Promise<Decision> {
+    const admitted = await this.homeNote(caller, "reverse", reason, sources, roots);
     return this.locked(async () => {
       const item = this.record(id);
       if (item.state !== "answered") refuse("conflict", `decision ${id} is ${item.state}; only an answered decision is reversed`);
       if (item.reversed) return structuredClone(item);
       return (await this.write([{ ...item, reversed: { at: new Date().toISOString(), reason: redactCredentials(reason), sources: admitted } }]))[0]!;
+    });
+  }
+
+  async miss(caller: DecisionCaller, input: { reason: string; category?: DecisionCategory | undefined; pattern?: string | undefined; decisionId?: string | undefined; sources: readonly DecisionSource[] },
+    roots: readonly string[], patterns: PatternSnapshot): Promise<DecisionMiss> {
+    const sources = await this.homeNote(caller, "miss", input.reason, input.sources, roots);
+    return this.locked(async () => {
+      const id = `ms-${randomUUID()}`;
+      const base = input.decisionId === undefined ? undefined : this.record(input.decisionId);
+      const pattern = input.pattern ?? base?.pattern ?? ONE_OFF;
+      const category = input.category ?? (Object.hasOwn(patterns.patterns, pattern) ? patterns.patterns[pattern]!.category : null) ?? base?.category
+        ?? refuse("invalid_request", `a miss in pattern ${pattern} needs its category`);
+      const problem = patternProblem(pattern, category, patterns);
+      if (problem) refuse("invalid_request", problem);
+      const miss = decodeDecisionMiss({ id, at: new Date().toISOString(), reason: redactCredentials(input.reason), category, pattern, ...(base ? { decisionId: base.id } : {}), sources });
+      await durableAtomicWriteJson(join(this.directory, "misses", `${id}.json`), miss).catch((error: unknown) => {
+        if (isDurablePublicationUncertain(error)) this.uncertain = true;
+        throw error;
+      });
+      this.missed.set(id, miss);
+      for (const old of [...this.missed.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(0, Math.max(0, this.missed.size - RETAINED))) {
+        await rm(join(this.directory, "misses", `${old.id}.json`), { force: true })
+          .then(() => this.missed.delete(old.id), error => this.log("Decision miss prune failed", { event: "decision.prune-failed", error: error instanceof Error ? error.message : String(error) }));
+      }
+      return structuredClone(miss);
     });
   }
 

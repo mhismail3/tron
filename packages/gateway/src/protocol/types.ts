@@ -3608,6 +3608,24 @@ export function decodeDecisionReversal(v: unknown, p = "$"): DecisionReversal {
 export function encodeDecisionReversal(v: DecisionReversal): string {
   return "{" + (',"at":' + JSON.stringify(v.at) + ',"reason":' + JSON.stringify(v.reason) + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionSource(x)).join(",") + "]").slice(1) + "}";
 }
+/** Home's record of a correction the maintainer made outside any card (`state/decisions/misses/<id>.json`). */
+export interface DecisionMiss {
+  id: string;
+  at: string;
+  reason: string;
+  category: DecisionCategory;
+  pattern: string;
+  decisionId?: string;
+  sources: DecisionSource[];
+}
+export function decodeDecisionMiss(v: unknown, p = "$"): DecisionMiss {
+  const o = obj(v, p);
+  only(o, p, ["id","at","reason","category","pattern","decisionId","sources"]);
+  return { id: str(own(o, "id"), p + ".id"), at: str(own(o, "at"), p + ".at"), reason: str(own(o, "reason"), p + ".reason"), category: decodeDecisionCategory(own(o, "category"), p + ".category"), pattern: str(own(o, "pattern"), p + ".pattern"), ...(own(o, "decisionId") === undefined ? {} : { decisionId: str(own(o, "decisionId"), p + ".decisionId") }), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeDecisionSource(x, q)) };
+}
+export function encodeDecisionMiss(v: DecisionMiss): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"at":' + JSON.stringify(v.at) + ',"reason":' + JSON.stringify(v.reason) + ',"category":' + encodeDecisionCategory(v.category) + ',"pattern":' + JSON.stringify(v.pattern) + (v.decisionId === undefined ? "" : ',"decisionId":' + JSON.stringify(v.decisionId)) + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionSource(x)).join(",") + "]").slice(1) + "}";
+}
 /**
  * A Home task worker parked on this item right now (`checkin waitFor {decision}`); derived on each read,
  * never stored.
@@ -3773,7 +3791,8 @@ export function encodeDecisionChanged(v: DecisionChanged): string {
 /**
  * One row of `decision.metrics`: counts over the items posted in the window under `key` (a category, a
  * pattern or a UTC day). Answer times are milliseconds; `blockedMs` sums the time workers were parked on them.
- * `tookRecommended` excludes `reversed` answers; `escalated` counts home items the maintainer answered.
+ * `tookRecommended` excludes `reversed` answers; `escalated` counts home items the maintainer answered;
+ * `missed` counts Home's recorded misses, by the day they were recorded.
  */
 export interface DecisionMetricsRow {
   key: string;
@@ -3789,16 +3808,17 @@ export interface DecisionMetricsRow {
   blockedMs: number;
   reversed: number;
   escalated: number;
+  missed: number;
 }
 export function decodeDecisionMetricsRow(v: unknown, p = "$"): DecisionMetricsRow {
   const o = obj(v, p);
-  only(o, p, ["key","posted","answered","expired","withdrawn","tookRecommended","overridden","freeText","medianAnswerMs","p90AnswerMs","blockedMs","reversed","escalated"]);
-  return { key: str(own(o, "key"), p + ".key"), posted: int(own(o, "posted"), p + ".posted"), answered: int(own(o, "answered"), p + ".answered"), expired: int(own(o, "expired"), p + ".expired"), withdrawn: int(own(o, "withdrawn"), p + ".withdrawn"), tookRecommended: int(own(o, "tookRecommended"), p + ".tookRecommended"), overridden: int(own(o, "overridden"), p + ".overridden"), freeText: int(own(o, "freeText"), p + ".freeText"), medianAnswerMs: (own(o, "medianAnswerMs") === null ? null : int(own(o, "medianAnswerMs"), p + ".medianAnswerMs")), p90AnswerMs: (own(o, "p90AnswerMs") === null ? null : int(own(o, "p90AnswerMs"), p + ".p90AnswerMs")), blockedMs: int(own(o, "blockedMs"), p + ".blockedMs"), reversed: int(own(o, "reversed"), p + ".reversed"), escalated: int(own(o, "escalated"), p + ".escalated") };
+  only(o, p, ["key","posted","answered","expired","withdrawn","tookRecommended","overridden","freeText","medianAnswerMs","p90AnswerMs","blockedMs","reversed","escalated","missed"]);
+  return { key: str(own(o, "key"), p + ".key"), posted: int(own(o, "posted"), p + ".posted"), answered: int(own(o, "answered"), p + ".answered"), expired: int(own(o, "expired"), p + ".expired"), withdrawn: int(own(o, "withdrawn"), p + ".withdrawn"), tookRecommended: int(own(o, "tookRecommended"), p + ".tookRecommended"), overridden: int(own(o, "overridden"), p + ".overridden"), freeText: int(own(o, "freeText"), p + ".freeText"), medianAnswerMs: (own(o, "medianAnswerMs") === null ? null : int(own(o, "medianAnswerMs"), p + ".medianAnswerMs")), p90AnswerMs: (own(o, "p90AnswerMs") === null ? null : int(own(o, "p90AnswerMs"), p + ".p90AnswerMs")), blockedMs: int(own(o, "blockedMs"), p + ".blockedMs"), reversed: int(own(o, "reversed"), p + ".reversed"), escalated: int(own(o, "escalated"), p + ".escalated"), missed: int(own(o, "missed"), p + ".missed") };
 }
 export function encodeDecisionMetricsRow(v: DecisionMetricsRow): string {
-  return "{" + (',"key":' + JSON.stringify(v.key) + ',"posted":' + encNum(v.posted) + ',"answered":' + encNum(v.answered) + ',"expired":' + encNum(v.expired) + ',"withdrawn":' + encNum(v.withdrawn) + ',"tookRecommended":' + encNum(v.tookRecommended) + ',"overridden":' + encNum(v.overridden) + ',"freeText":' + encNum(v.freeText) + ',"medianAnswerMs":' + (v.medianAnswerMs === null ? "null" : encNum(v.medianAnswerMs)) + ',"p90AnswerMs":' + (v.p90AnswerMs === null ? "null" : encNum(v.p90AnswerMs)) + ',"blockedMs":' + encNum(v.blockedMs) + ',"reversed":' + encNum(v.reversed) + ',"escalated":' + encNum(v.escalated)).slice(1) + "}";
+  return "{" + (',"key":' + JSON.stringify(v.key) + ',"posted":' + encNum(v.posted) + ',"answered":' + encNum(v.answered) + ',"expired":' + encNum(v.expired) + ',"withdrawn":' + encNum(v.withdrawn) + ',"tookRecommended":' + encNum(v.tookRecommended) + ',"overridden":' + encNum(v.overridden) + ',"freeText":' + encNum(v.freeText) + ',"medianAnswerMs":' + (v.medianAnswerMs === null ? "null" : encNum(v.medianAnswerMs)) + ',"p90AnswerMs":' + (v.p90AnswerMs === null ? "null" : encNum(v.p90AnswerMs)) + ',"blockedMs":' + encNum(v.blockedMs) + ',"reversed":' + encNum(v.reversed) + ',"escalated":' + encNum(v.escalated) + ',"missed":' + encNum(v.missed)).slice(1) + "}";
 }
-/** `decision.metrics`: a read-only projection over the stored items posted in [from_, to). */
+/** `decision.metrics`: a read-only projection over the stored items posted, and misses recorded, in [from_, to). */
 export interface DecisionMetrics {
   from: string;
   to: string;

@@ -21,10 +21,10 @@ const SOURCES = [
   Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
 ];
 const parameters = (patterns: DecisionPatterns) => Type.Object({
-  action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics", "reverse"] as const),
+  action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics", "reverse", "miss"] as const),
   id: Type.Optional(text(64, "The decision id, or a prefix unique among your decisions.")),
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
-  reason: Type.Optional(text(280, "withdraw, reverse: why.")),
+  reason: Type.Optional(text(280, "withdraw, reverse, miss: why.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
   key: Type.Optional(text(200, "One key per piece of work (e.g. land:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): they pick an option; action: they must do something." })),
@@ -53,9 +53,9 @@ const parameters = (patterns: DecisionPatterns) => Type.Object({
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
   expiresAt: Type.Optional(text(64, "ISO expiry time.")),
 }, { additionalProperties: false });
-type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" };
+type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" | "miss" };
 
-const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so they can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
+const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so they can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -145,10 +145,14 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
         case "reverse":
           result = row(await owner.reverse(who, target(), required(request, "reason"), labelled(request) ?? [], roots()));
           break;
+        case "miss":
+          result = await owner.miss(who, { reason: required(request, "reason"), category: request.category as Decision["category"] | undefined, pattern: request.pattern as string | undefined,
+            decisionId: request.id === undefined ? undefined : target(), sources: labelled(request) ?? [] }, roots(), patterns);
+          break;
         case "metrics": {
-          if (!who.home) throw new GatewayError("invalid_request", "decision metrics is for Home");
+          owner.homeOnly(who, "metrics");
           const now = Date.now();
-          result = { ...decisionMetrics(owner.all(), now - 30 * 24 * 60 * 60 * 1000, now), ruleCandidates: ruleCandidates(owner.all(), now) };
+          result = { ...decisionMetrics(owner.all(), owner.misses(), now - 30 * 24 * 60 * 60 * 1000, now), ruleCandidates: ruleCandidates(owner.all(), owner.misses(), now) };
           break;
         }
         case "list": {
