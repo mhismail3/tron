@@ -217,7 +217,7 @@ struct DecisionHistorySheet: View {
     private static func rowContent(_ decision: Decision) -> TronListRowContent {
         var tags = [TronListTag(text: DecisionPresentation.state(decision))]
         if let optionId = decision.answer?.optionId {
-            tags.append(TronListTag(text: optionId == decision.recommended ? "Recommended" : "Override"))
+            tags.append(TronListTag(text: DecisionPresentation.answerTag(reversed: decision.reversed != nil, recommended: optionId == decision.recommended)))
         }
         return TronListRowContent(
             title: decision.title,
@@ -232,13 +232,22 @@ struct DecisionHistorySheet: View {
         let answered = metrics.categories.reduce(0) { $0 + $1.answered }
         let took = metrics.categories.reduce(0) { $0 + $1.tookRecommended }
         let posted = metrics.categories.reduce(0) { $0 + $1.posted }
+        let reversed = metrics.categories.reduce(0) { $0 + $1.reversed }
+        let missed = metrics.categories.reduce(0) { $0 + $1.missed }
         let medians = metrics.categories.compactMap(\.medianAnswerMs.value).sorted()
-        return HStack(alignment: .top, spacing: 8) {
-            tile(String(format: "%.1f", Double(posted) / 30), "decisions a day")
-            tile(answered == 0 ? "–" : "\(took * 100 / answered)%", "took the recommended option")
-            tile(medians.isEmpty ? "–" : duration(medians[medians.count / 2]), "median answer")
+        return VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                tile(String(format: "%.1f", Double(posted) / 30), "decisions a day")
+                tile(answered == 0 ? "–" : "\(took * 100 / answered)%", "took the recommended option")
+                tile(medians.isEmpty ? "–" : duration(medians[medians.count / 2]), "median answer")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                tile("\(reversed)", "answers reversed")
+                tile("\(missed)", "missed off a card")
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-metrics")
     }

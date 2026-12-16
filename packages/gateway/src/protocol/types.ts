@@ -3722,7 +3722,7 @@ export function decodeDecisionResolvedSource(v: unknown, p = "$"): DecisionResol
 export function encodeDecisionResolvedSource(v: DecisionResolvedSource): string {
   return "{" + (',"label":' + JSON.stringify(v.label) + ',"kind":' + JSON.stringify(v.kind) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + (v.openTarget === undefined ? "" : ',"openTarget":' + JSON.stringify(v.openTarget)) + (v.unavailable === undefined ? "" : ',"unavailable":' + JSON.stringify(v.unavailable))).slice(1) + "}";
 }
-/** An earlier answered item with the same pattern. */
+/** An earlier answered item with the same pattern; `reversed` when Home recorded the answer undone. */
 export interface DecisionPatternAnswer {
   id: string;
   title: string;
@@ -3730,30 +3730,32 @@ export interface DecisionPatternAnswer {
   tookRecommended: boolean;
   text?: string;
   at: string;
+  reversed: boolean;
 }
 export function decodeDecisionPatternAnswer(v: unknown, p = "$"): DecisionPatternAnswer {
   const o = obj(v, p);
-  only(o, p, ["id","title","optionLabel","tookRecommended","text","at"]);
-  return { id: str(own(o, "id"), p + ".id"), title: str(own(o, "title"), p + ".title"), ...(own(o, "optionLabel") === undefined ? {} : { optionLabel: str(own(o, "optionLabel"), p + ".optionLabel") }), tookRecommended: bool(own(o, "tookRecommended"), p + ".tookRecommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }), at: str(own(o, "at"), p + ".at") };
+  only(o, p, ["id","title","optionLabel","tookRecommended","text","at","reversed"]);
+  return { id: str(own(o, "id"), p + ".id"), title: str(own(o, "title"), p + ".title"), ...(own(o, "optionLabel") === undefined ? {} : { optionLabel: str(own(o, "optionLabel"), p + ".optionLabel") }), tookRecommended: bool(own(o, "tookRecommended"), p + ".tookRecommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }), at: str(own(o, "at"), p + ".at"), reversed: bool(own(o, "reversed"), p + ".reversed") };
 }
 export function encodeDecisionPatternAnswer(v: DecisionPatternAnswer): string {
-  return "{" + (',"id":' + JSON.stringify(v.id) + ',"title":' + JSON.stringify(v.title) + (v.optionLabel === undefined ? "" : ',"optionLabel":' + JSON.stringify(v.optionLabel)) + ',"tookRecommended":' + JSON.stringify(v.tookRecommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + ',"at":' + JSON.stringify(v.at)).slice(1) + "}";
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"title":' + JSON.stringify(v.title) + (v.optionLabel === undefined ? "" : ',"optionLabel":' + JSON.stringify(v.optionLabel)) + ',"tookRecommended":' + JSON.stringify(v.tookRecommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + ',"at":' + JSON.stringify(v.at) + ',"reversed":' + JSON.stringify(v.reversed)).slice(1) + "}";
 }
-/** `decision.context`: the details sheet. */
+/** `decision.context`: the details sheet; `reversalSources` resolves a reversed answer's sources. */
 export interface DecisionContext {
   id: string;
   summary?: string;
   options: DecisionOption[];
   sources: DecisionResolvedSource[];
   history: DecisionPatternAnswer[];
+  reversalSources: DecisionResolvedSource[];
 }
 export function decodeDecisionContext(v: unknown, p = "$"): DecisionContext {
   const o = obj(v, p);
-  only(o, p, ["id","summary","options","sources","history"]);
-  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "summary") === undefined ? {} : { summary: str(own(o, "summary"), p + ".summary") }), options: seq(own(o, "options"), p + ".options", (x, q) => decodeDecisionOption(x, q)), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeDecisionResolvedSource(x, q)), history: seq(own(o, "history"), p + ".history", (x, q) => decodeDecisionPatternAnswer(x, q)) };
+  only(o, p, ["id","summary","options","sources","history","reversalSources"]);
+  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "summary") === undefined ? {} : { summary: str(own(o, "summary"), p + ".summary") }), options: seq(own(o, "options"), p + ".options", (x, q) => decodeDecisionOption(x, q)), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeDecisionResolvedSource(x, q)), history: seq(own(o, "history"), p + ".history", (x, q) => decodeDecisionPatternAnswer(x, q)), reversalSources: seq(own(o, "reversalSources"), p + ".reversalSources", (x, q) => decodeDecisionResolvedSource(x, q)) };
 }
 export function encodeDecisionContext(v: DecisionContext): string {
-  return "{" + (',"id":' + JSON.stringify(v.id) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionResolvedSource(x)).join(",") + "]" + ',"history":' + "[" + v.history.map((x) => encodeDecisionPatternAnswer(x)).join(",") + "]").slice(1) + "}";
+  return "{" + (',"id":' + JSON.stringify(v.id) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionResolvedSource(x)).join(",") + "]" + ',"history":' + "[" + v.history.map((x) => encodeDecisionPatternAnswer(x)).join(",") + "]" + ',"reversalSources":' + "[" + v.reversalSources.map((x) => encodeDecisionResolvedSource(x)).join(",") + "]").slice(1) + "}";
 }
 /** `decision.evidence`: one evidence image, or one chunk of a video from the requested offset, base64. */
 export interface DecisionEvidenceFile { name: string; mimeType: string; data: string }
