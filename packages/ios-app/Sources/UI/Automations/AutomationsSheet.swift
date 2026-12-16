@@ -94,7 +94,10 @@ struct AutomationsSheet: View {
             model.automationCatalog.invalidate()
         }
         .onDisappear { model.automationCatalog.deactivate() }
-        .tronManagedSheet(item: $selected, identity: { "automation.detail.\($0.id)" }) { selection in
+        .tronManagedSheet(item: $selected, identity: { "automation.detail.\($0.id)" }, present: { selection in
+            guard let bucket = model.automationCatalog.buckets.first(where: { $0.id == selection.profileID }), bucket.failure == nil else { return true }
+            return bucket.summaries.contains { $0.id == selection.summary.id }
+        }) { selection in
             AutomationDetailView(selection: selection, onOpenSession: opensSessions(selection.profileID) ? onOpenSession : nil)
         }
         .tronManagedSheet(isPresented: $createPresented, identity: "automation.create") {
