@@ -57,11 +57,9 @@ struct ToolDiffView: View {
         switch surfaceStyle {
         case .glass:
             diffScroll
-                .modifier(TronSheetLastSurfaceClearance(radius: 12))
                 .tronGlassSurface()
         case .scrollOptimized:
             diffScroll
-                .modifier(TronSheetLastSurfaceClearance(radius: 12))
                 .tronScrollSurface()
         }
     }

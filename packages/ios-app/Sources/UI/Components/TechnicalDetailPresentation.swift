@@ -54,7 +54,6 @@ struct TronMetadataTable: View {
                     TronMetadataRow(row: row, accent: accent)
                 }
             }
-            .modifier(TronSheetLastSurfaceClearance(radius: 12))
             .tronGlassSurface()
         }
     }

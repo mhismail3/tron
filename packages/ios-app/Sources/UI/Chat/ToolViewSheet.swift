@@ -9,9 +9,8 @@ struct ToolViewBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            ForEach(Array(view.body.enumerated()), id: \.offset) { index, block in
+            ForEach(Array(view.body.enumerated()), id: \.offset) { _, block in
                 ToolViewBlockView(block: block, accent: accent)
-                    .tronSheetLastSurfaceHoldsText(index == view.body.count - 1 && block.isSelectableText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,15 +40,6 @@ struct ToolViewBody: View {
     }
 }
 
-extension ToolViewBlock {
-    var isSelectableText: Bool {
-        switch self {
-        case .markdown, .code, .diff, .terminal, .json: true
-        case .keyValue, .table, .list, .image, .link, .display, .messages: false
-        }
-    }
-}
-
 struct ToolViewBlockView: View {
     let block: ToolViewBlock
     let accent: Color
@@ -66,7 +56,6 @@ struct ToolViewBlockView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .modifier(TronSheetLastSurfaceClearance())
             }
         case let .code(title, text):
             section(title) { ToolViewFlatText(text: text) }
@@ -99,7 +88,6 @@ struct ToolViewBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(TronSheetLastSurfaceClearance(radius: 12))
                 .tronScrollSurface(cornerRadius: 12)
             }
         case let .table(title, columns, cells):
@@ -123,7 +111,6 @@ struct ToolViewBlockView: View {
                     .padding(14)
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .modifier(TronSheetLastSurfaceClearance(radius: 12))
             }
         case let .list(title, items):
             card(title) {
@@ -374,7 +361,6 @@ struct ToolViewFlatText: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(TronSheetLastSurfaceClearance(radius: 12))
             .tronScrollSurface(cornerRadius: 12)
     }
 }
@@ -395,8 +381,7 @@ struct ToolTechnicalDetails: View {
     var body: some View {
         TronTechnicalDetailsSheet(accent: accent) {
             TronTechnicalMetadataSection(title: metadataTitle, items: metadata, accent: accent)
-            let shown = sections.filter { !$0.text.isEmpty }
-            ForEach(shown) { section in
+            ForEach(sections.filter { !$0.text.isEmpty }) { section in
                 let preview = ToolTextPreview.make(section.text)
                 VStack(alignment: .leading, spacing: 8) {
                     TronSectionHeader(action: preview.isBounded ? TronSectionHeaderAction(
@@ -408,7 +393,6 @@ struct ToolTechnicalDetails: View {
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                     ToolViewFlatText(text: section.text)
                 }
-                .tronSheetLastSurfaceHoldsText(section.id == shown.last?.id)
                 .containerValue(\.tronSettingsSection, false)
             }
         }
