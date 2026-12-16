@@ -37,10 +37,11 @@ The Tron menu and the Automations sheet (list, detail, run detail, create/edit) 
   presented.
 - **Styling.** Automations follow the user's primary theme; only attention and failure read
   red and success green. Detail and run detail open with a header card (name, status pill,
-  context) and read their facts as titled settings groups of rows without an icon gutter. Detail
-  reads Schedule, the Prompt or Message as a text block, Controls, Recent Runs, then Delivery;
+  context). Detail reads the Prompt or Message as a text block, Controls, then Schedule, Recent
+  Runs and Delivery as compact `TronMetadataTable` label/value tables under titled sections; run
+  detail reads its facts as titled settings groups of rows without an icon gutter;
   identifiers, revision and created/updated sit in a Technical details sheet behind the info
-  button. Controls are one line of compact glass buttons directly on the sheet, under the section title with no card around them (Run Now, Edit, Pause or Enable, then Delete in red behind its confirmation), icon-only when the titles do not fit; only the Use this Gateway row, shown while another Gateway is selected, sits in a card above them. Recent Runs are one row per run: status icon, day and time, then the status trailing, with a chat glyph (read as "continued in chat") once promoted. The editor uses the same rows, with text entries under
+  button. Controls are one line of compact glass buttons directly on the sheet, under the section title with no card around them (Run Now, Edit, Pause or Enable, then Delete in red behind its confirmation), icon-only when the titles do not fit; only the Use this Gateway row, shown while another Gateway is selected, sits in a card above them. Recent Runs are one tappable table row per run: status icon in the run's status color, day and time, then the status trailing, with "in chat" once promoted. The editor uses the same rows, with text entries under
   their row title. Its sections are not lazy: scrolling a lazy stack of these mixed-height
   editor cards looped layout on the main thread.
 - **Expiry.** Every automation may have an expiry, displayed in detail. Expired

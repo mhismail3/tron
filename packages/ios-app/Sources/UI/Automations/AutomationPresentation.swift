@@ -282,7 +282,7 @@ extension AutomationFactSection {
                            value: record.overlapPolicy == "queueLatest" ? "Queue latest occurrence" : "Skip overlapping occurrences"),
             AutomationFact(title: "Deadline", value: "\(record.executionDeadlineSeconds / 60) minutes"),
         ]
-        return [Self(title: "Schedule", facts: schedule), Self(title: content, facts: action), Self(title: "Delivery", facts: delivery)]
+        return [Self(title: content, facts: action), Self(title: "Schedule", facts: schedule), Self(title: "Delivery", facts: delivery)]
     }
 
     static func technical(record: GatewayAutomationRecord) -> [TronTechnicalMetadataItem] {
