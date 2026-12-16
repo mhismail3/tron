@@ -9,6 +9,7 @@ const MAX_WINDOWS = 16;
 const MAX_BALANCES = 4;
 const MAX_BODY_BYTES = 512 * 1024;
 const FRESH_MS = 60_000;
+const LAST_KNOWN_MS = 30 * 60_000;
 const MAX_RETRY_MS = 24 * 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_INFLIGHT_WAITERS = 32;
@@ -521,25 +522,27 @@ function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 export class ProviderUsageOwner {
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, Inflight>();
+  private readonly lastKnown = new Map<string, ProviderUsageSnapshot>();
   private readonly runtimeIdentities = new WeakMap<object, number>();
   private nextRuntimeIdentity = 1;
+  private accountGeneration = 0;
   private activeReads = 0;
   private readonly options: Required<ProviderUsageOptions>;
   constructor(options: ProviderUsageOptions = {}) {
     this.options = { fetch: options.fetch ?? globalThis.fetch, now: options.now ?? Date.now, timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS, events: options.events ?? { emit: () => {}, on: () => () => {} } };
   }
 
-  async read(runtime: ModelRuntime, providerId: string | undefined, signal?: AbortSignal, fresh = false): Promise<ProviderUsageResponse> {
+  async read(runtime: ModelRuntime, providerId: string | undefined, signal?: AbortSignal, fresh = false, lastKnown = false): Promise<ProviderUsageResponse> {
     const ids = providerId === undefined
       ? [...Object.keys(adapters), ...Object.keys(borrowedUsage), ...Object.keys(extensionUsage)].filter((id) => providerUsageSupported(runtime, id) && runtime.hasConfiguredAuth(id))
       : [providerId];
-    const providers = await Promise.all(ids.slice(0, MAX_PROVIDERS).map((id) => this.readOne(runtime, id, signal, fresh)));
+    const providers = await Promise.all(ids.slice(0, MAX_PROVIDERS).map((id) => this.readOne(runtime, id, signal, fresh, lastKnown)));
     return { providers };
   }
-  private async readOne(runtime: ModelRuntime, providerId: string, signal?: AbortSignal, fresh = false): Promise<ProviderUsageSnapshot> {
+  private async readOne(runtime: ModelRuntime, providerId: string, signal?: AbortSignal, fresh = false, lastKnown = false): Promise<ProviderUsageSnapshot> {
     const borrowed = borrowedUsage[providerId];
     if (borrowed) return this.readBorrowed(runtime, providerId, borrowed, signal, fresh);
-    if (extensionUsage[providerId]) return raceAbort(this.readExtension(runtime, providerId), signal);
+    if (extensionUsage[providerId]) return raceAbort(this.readExtension(runtime, providerId, lastKnown), signal);
     const admission = this.acquireAdmission();
     if (!admission) return emptySnapshot(providerId, "unavailable", adapters[providerId]?.source ?? null, adapters[providerId]?.scope ?? null, "Provider usage is busy");
     try { return await this.readOneAdmitted(runtime, providerId, signal, admission, fresh); }
@@ -638,14 +641,24 @@ export class ProviderUsageOwner {
     }
     return { ...lent, providerId };
   }
-  private readExtension(runtime: ModelRuntime, providerId: string): Promise<ProviderUsageSnapshot> {
+  private readExtension(runtime: ModelRuntime, providerId: string, lastKnown: boolean): Promise<ProviderUsageSnapshot> {
     const usage = extensionUsageFor(runtime, providerId);
     const meta = { id: providerId, source: extensionUsage[providerId]!.source, scope: extensionUsage[providerId]!.scope };
     if (!usage) return Promise.resolve(emptySnapshot(providerId, "unsupported", meta.source, meta.scope, "Usage is not supported for this provider configuration"));
     if (!runtime.hasConfiguredAuth(providerId)) return Promise.resolve(emptySnapshot(providerId, "unconfigured", meta.source, meta.scope, "Provider authentication is not configured"));
-    const key = `${this.runtimeIdentity(runtime)}:${providerId}:${providerBinding(runtime, providerId).authBinding}`;
+    const key = `${this.runtimeIdentity(runtime)}:${providerId}:${providerBinding(runtime, providerId).authBinding}:${this.accountGeneration}`;
     const cached = this.cache.get(key);
-    if (cached && cached.expiresAt > this.options.now()) return Promise.resolve({ ...cached.snapshot, windows: cached.snapshot.windows.map((w) => ({ ...w })), balances: [] });
+    const current = cached && cached.expiresAt > this.options.now() ? cached.snapshot : undefined;
+    const known = lastKnown ? this.lastKnown.get(key) : undefined;
+    const served = current?.status === "available" ? current
+      : known && this.options.now() - Date.parse(known.updatedAt!) <= LAST_KNOWN_MS ? known : current;
+    if (served) {
+      if (!current) this.fetchExtension(providerId, usage, meta, key).catch(() => undefined);
+      return Promise.resolve({ ...served, windows: served.windows.map((w) => ({ ...w })), balances: [] });
+    }
+    return this.fetchExtension(providerId, usage, meta, key);
+  }
+  private fetchExtension(providerId: string, usage: ExtensionUsage, meta: Pick<Adapter, "id" | "source" | "scope">, key: string): Promise<ProviderUsageSnapshot> {
     const existing = this.inflight.get(key);
     if (existing) return existing.promise;
     const promise = new Promise<unknown>((resolve, reject) => {
@@ -655,7 +668,7 @@ export class ProviderUsageOwner {
       let windows: UsageWindow[];
       try { windows = usage.parse(body); } catch { return this.failed(meta, key, "unavailable", "Provider usage response was malformed", null); }
       const snapshot: ProviderUsageSnapshot = { providerId, status: "available", source: usage.source, scope: usage.scope, updatedAt: new Date(this.options.now()).toISOString(), retryAt: null, stale: false, message: null, windows, balances: [] };
-      this.cache.set(key, { key, snapshot, expiresAt: this.options.now() + FRESH_MS }); this.trimCache(); return snapshot;
+      this.cache.set(key, { key, snapshot, expiresAt: this.options.now() + FRESH_MS }); this.lastKnown.delete(key); this.lastKnown.set(key, snapshot); this.trimCache(); return snapshot;
     }, () => this.failed(meta, key, "unavailable", "Provider usage request timed out", null))
       .finally(() => { if (this.inflight.get(key)?.promise === promise) this.inflight.delete(key); });
     this.inflight.set(key, { promise, waiters: 0 });
@@ -781,7 +794,13 @@ export class ProviderUsageOwner {
     this.trimCache();
     return snapshot;
   }
-  private trimCache(): void { while (this.cache.size > MAX_PROVIDERS) this.cache.delete(this.cache.keys().next().value!); }
+  accountsChanged(): void {
+    this.accountGeneration += 1;
+    this.lastKnown.clear();
+  }
+  private trimCache(): void {
+    for (const entries of [this.cache, this.lastKnown]) while (entries.size > MAX_PROVIDERS) entries.delete(entries.keys().next().value!);
+  }
 }
 class BodyTooLargeError extends Error {}
 async function cancelResponseBody(response: Response): Promise<void> {

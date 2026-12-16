@@ -1525,12 +1525,12 @@ export class GatewayService {
         const sessionId = params.sessionId === undefined ? undefined : string(params.sessionId, "sessionId", { max: 200 });
         if (sessionId !== undefined) {
           const slot = await this.openedSlot(client, { sessionId });
-          const result = await this.providerUsage.read(slot.modelRuntime, providerId, client.signal);
+          const result = await this.providerUsage.read(slot.modelRuntime, providerId, client.signal, false, true);
           this.requireObserverAdmission(client);
           return safeJson(result);
         }
         const result = await this.dependencies.globalProviderResources.withStableSnapshot(
-          () => this.providerUsage.read(this.dependencies.modelRuntime, providerId, client.signal),
+          () => this.providerUsage.read(this.dependencies.modelRuntime, providerId, client.signal, false, true),
           client.signal,
         );
         this.requireObserverAdmission(client);
@@ -1637,6 +1637,7 @@ export class GatewayService {
       case "auth.logout":
         return this.mutation(client, method, params, async () => {
           await this.dependencies.auth.logout(string(params.providerId, "providerId", { max: 120 }), await this.modelRuntime(params));
+          this.providerUsage.accountsChanged();
           this.dependencies.broadcast("providers.changed", {});
           return { loggedOut: true };
         });
