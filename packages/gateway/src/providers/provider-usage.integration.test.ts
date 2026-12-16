@@ -465,6 +465,7 @@ describe("Antigravity usage from its provider extension", () => {
       auth.start("phone", "antigravity-acp", "oauth");
       await waitFor(() => authEvents.includes("auth.completed"), "the Antigravity sign-in completion");
       expect(await antigravity()).toMatchObject({ usageSupported: true, modelCount: 1 });
+      expect(await service.invoke(client, "provider.usage", {})).toMatchObject({ providers: [{ status: "unavailable", updatedAt: null, message: "Provider usage is refreshing" }] });
       expect(await service.invoke(client, "provider.usage", {})).toMatchObject({ providers: [{
         providerId: "antigravity-acp", status: "available", source: "antigravity-acp.usage", scope: "account", stale: false,
         windows: [
@@ -486,17 +487,20 @@ describe("Antigravity usage from its provider extension", () => {
 
       clock += 30 * 60_000;
       expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({
-        providers: [{ status: "unavailable", stale: true, updatedAt: knownAt, message: "Provider usage request timed out" }],
+        providers: [{ status: "available", stale: true, updatedAt: knownAt }],
       });
+      expect(requests).toBe(before + 2);
+      await waitFor(async () => (await providerUsage.read(runtime, "antigravity-acp")).providers[0]?.status === "unavailable", "the background refresh failure");
       expect(requests).toBe(before + 2);
 
       answering = true;
       clock += 61_000;
-      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "available" }] });
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "available", stale: true, updatedAt: knownAt }] });
+      await waitFor(async () => (await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" }) as { providers: Array<{ stale: boolean }> }).providers[0]?.stale === false, "the background refresh");
       answering = false;
       auth.start("phone", "antigravity-acp", "oauth");
       await waitFor(() => authEvents.filter((topic) => topic === "auth.completed").length === 2, "the second Antigravity sign-in");
-      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "unavailable" }] });
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "unavailable", updatedAt: null, windows: [], message: "Provider usage is refreshing" }] });
     } finally {
       service.dispose();
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;

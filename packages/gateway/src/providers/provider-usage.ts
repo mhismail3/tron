@@ -177,6 +177,9 @@ function extensionUsageFor(runtime: ModelRuntime, id: string): ExtensionUsage | 
 function emptySnapshot(providerId: string, status: ProviderStatus, source: string | null = null, scope: "account" | "key" | null = null, message: string | null = null): ProviderUsageSnapshot {
   return { providerId, status, source, scope, updatedAt: null, retryAt: null, stale: false, message, windows: [], balances: [] };
 }
+function copyExtension(snapshot: ProviderUsageSnapshot): ProviderUsageSnapshot {
+  return { ...snapshot, windows: snapshot.windows.map((w) => ({ ...w })), balances: [] };
+}
 function normalizeBaseUrl(baseUrl: string): string { return baseUrl.replace(/\/+$/u, ""); }
 function adapterBaseUrls(adapter: Adapter): Set<string> { return new Set(adapter.shapes.map((shape) => normalizeBaseUrl(shape.baseUrl))); }
 function number(value: unknown): number | null {
@@ -649,14 +652,16 @@ export class ProviderUsageOwner {
     const key = `${this.runtimeIdentity(runtime)}:${providerId}:${providerBinding(runtime, providerId).authBinding}:${this.accountGeneration}`;
     const cached = this.cache.get(key);
     const current = cached && cached.expiresAt > this.options.now() ? cached.snapshot : undefined;
-    const known = lastKnown ? this.lastKnown.get(key) : undefined;
-    const served = current?.status === "available" ? current
-      : known && this.options.now() - Date.parse(known.updatedAt!) <= LAST_KNOWN_MS ? known : current;
-    if (served) {
-      if (!current) this.fetchExtension(providerId, usage, meta, key).catch(() => undefined);
-      return Promise.resolve({ ...served, windows: served.windows.map((w) => ({ ...w })), balances: [] });
-    }
-    return this.fetchExtension(providerId, usage, meta, key);
+    if (!lastKnown) return current ? Promise.resolve(copyExtension(current)) : this.fetchExtension(providerId, usage, meta, key);
+    const known = this.lastKnown.get(key);
+    const recent = known && this.options.now() - Date.parse(known.updatedAt!) <= LAST_KNOWN_MS;
+    const served = current?.status === "available" ? current : recent ? known : current ?? (known ? { ...known, stale: true }
+      : emptySnapshot(providerId, "unavailable", meta.source, meta.scope, "Provider usage is refreshing"));
+    if (!current) this.fetchExtension(providerId, usage, meta, key).catch(() => undefined);
+    return Promise.resolve(copyExtension(served));
+  }
+  warmExtensions(runtime: ModelRuntime): void {
+    for (const id of Object.keys(extensionUsage)) void this.readExtension(runtime, id, true);
   }
   private fetchExtension(providerId: string, usage: ExtensionUsage, meta: Pick<Adapter, "id" | "source" | "scope">, key: string): Promise<ProviderUsageSnapshot> {
     const existing = this.inflight.get(key);

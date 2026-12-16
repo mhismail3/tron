@@ -198,7 +198,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
     inputAdmission: homeInputAdmission(owner, platform.homeTaskDiagnostic),
     lifecycle: {
       initialize: () => owner.initialize(),
-      started: () => {},
+      started: () => { void owner.chapterList().catch(() => undefined); },
       closing: () => {},
       dispose: () => owner.dispose(),
     },
