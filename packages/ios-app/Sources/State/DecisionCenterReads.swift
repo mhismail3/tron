@@ -9,7 +9,7 @@ extension AppModel {
         let generation = decisionQueue.begin()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            do { decisionQueue.install(try await decisionList("open"), generation: generation) }
+            do { decisionQueue.install(try await openDecisions(), generation: generation) }
             catch { decisionQueue.fail(error.localizedDescription, generation: generation) }
         }
     }
@@ -19,8 +19,20 @@ extension AppModel {
         refreshDecisions()
     }
 
-    func decisionList(_ state: String) async throws -> DecisionListPage {
-        try await decisionCall("decision.list", ["state": .string(state), "limit": .number(50)], DecisionListPage.decode)
+    func decisionList(_ state: String, cursor: String? = nil) async throws -> DecisionListPage {
+        var params: [String: JSONValue] = ["state": .string(state), "limit": .number(50)]
+        if let cursor { params["cursor"] = .string(cursor) }
+        return try await decisionCall("decision.list", params, DecisionListPage.decode)
+    }
+
+    private func openDecisions() async throws -> DecisionListPage {
+        var page = try await decisionList("open")
+        while let cursor = page.nextCursor {
+            let next = try await decisionList("open", cursor: cursor)
+            page.items += next.items
+            page.nextCursor = next.nextCursor
+        }
+        return page
     }
 
     func decision(_ id: String) async throws -> Decision {
