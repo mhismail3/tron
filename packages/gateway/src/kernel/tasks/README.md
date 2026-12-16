@@ -99,6 +99,10 @@ the full task contract.
   `child resume`. Home's result reads `unread` when it is admitted, after the child namespace's
   recovery, so startup order does not matter.
 
+  A maintainer message to a settled child session resumes that child through its parent's
+  `ChildTasks.resume` (its marker names the parent); the result waits in the parent's inbox. A parent
+  that has ended (missing or a settled Home task worker) refuses the message and names the parent.
+
   A parent that is a Home task worker: its `report` is refused while `liveCount` is above zero, a
   turn that ends with a running child parks the task like a `checkin waitFor`, a wake result is
   admitted as a wake (`subagentWake` ownership, which leaves the task's own `waitFor` in place) into
