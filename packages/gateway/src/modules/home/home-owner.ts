@@ -979,11 +979,11 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
-        prepareSystemPrompt: (base, activation) => {
+        prepareSystemPrompt: (activation) => {
           this.reviewApprovals(sessionId);
-          return this.systemPrompt(base, activation);
+          return this.systemPrompt(activation);
         },
-        previewSystemPrompt: (base, activation) => this.systemPrompt(base, activation),
+        previewSystemPrompt: (activation) => this.systemPrompt(activation),
         rulesPath: tronHomePath(this.options.tronHome, "context", "home/rules.md"),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
@@ -992,9 +992,9 @@ export class HomeOwner {
     return policy;
   }
 
-  private async systemPrompt(base: string, activation: "user" | "wake"): Promise<HomeSystemPrompt> {
+  private async systemPrompt(activation: "user" | "wake"): Promise<HomeSystemPrompt> {
     const sha = await contextHead(this.options.tronHome);
-    const prompt = await homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
+    const prompt = await homeSystemPrompt(this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
     return sha ? { ...prompt, turn: `${prompt.turn}\nContext: ${sha.slice(0, 12)}.` } : prompt;
   }
 

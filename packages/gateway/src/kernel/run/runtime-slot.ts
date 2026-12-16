@@ -22,7 +22,7 @@ import { performance } from "node:perf_hooks";
 import { mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { type Model } from "../pi/ai.js";
+import { getCurrentTools, type Model } from "../pi/ai.js";
 import { bindRuntimeSession, guardCanonicalAppend } from "../pi/adapters.js";
 import {
   AgentSessionRuntime,
@@ -846,7 +846,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     await applyModelAdmission(session, admission, Boolean(this.ownedTurns.worker) || this.liveProfile().modelSelection?.physicalOnly === true,
       owners.model.owner.admitModelChoice);
     if (this.runtime.session !== session) throw new GatewayError("conflict", "Runtime changed during model admission");
-    this.applyHomeToolRecipe(session, this.liveProfile(), admission, true);
+    this.applyHomeToolRecipe(session, this.liveProfile(), admission, session.getActiveToolNames());
     session.settingsManager.applyOverrides(settings);
     session.agent.steeringMode = session.settingsManager.getSteeringMode();
     session.agent.followUpMode = session.settingsManager.getFollowUpMode();
@@ -854,12 +854,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return settings;
   }
 
-  private applyHomeToolRecipe(session: AgentSession, profile: SessionProfile, rows: readonly { key: string; value: unknown }[], keepLoaded: boolean): void {
+  private applyHomeToolRecipe(session: AgentSession, profile: SessionProfile, rows: readonly { key: string; value: unknown }[], loadedBefore: readonly string[]): void {
     if (profile.launchDefaults !== "settings-home-recipe") return;
     const tools = rows.find(row => row.key === "tools.active")?.value;
     if (!Array.isArray(tools)) return;
     const deferred = new Set(session.getAllTools().filter(tool => tool.exposure === "deferred").map(tool => tool.name));
-    const loaded = keepLoaded ? session.getActiveToolNames().filter(name => deferred.has(name)) : [];
+    const loaded = loadedBefore.filter(name => deferred.has(name));
     session.setActiveToolsByName([...new Set([...tools, ...loaded])].filter((name): name is string => typeof name === "string" && profile.tools?.includes(name) === true));
   }
 
@@ -1288,7 +1288,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       });
       if (startsNewChat) this.newSettingsSessions.add(created.session);
       if (profile.launchDefaults === "settings-home-recipe") {
-        this.applyHomeToolRecipe(created.session, profile, launchDefaults?.keys ?? [], false);
+        this.applyHomeToolRecipe(created.session, profile, launchDefaults?.keys ?? [], getCurrentTools(created.session.sessionManager.getBranch().flatMap(entry => entry.type === "message" && entry.message.role === "system" ? [entry.message] : [])).map(tool => tool.name));
       } else {
         const toolChoice = readSessionToolChoice(sessionManager.getBranch());
         if (toolChoice && toolChoice.fixed?.from !== "project") created.session.setActiveToolsByName(toolChoice.tools);
@@ -3559,7 +3559,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.assertNoTrustReload();
     const session = this.runtime.session;
     const instructions = this.agentInstructions(this.dependencies.modules.policy("operatingContext")!(workspace, this.cwd, session.getActiveToolNames()));
-    for (const section of await this.homeRequestPolicy?.appendedInstructions(session.systemPrompt) ?? []) {
+    for (const section of await this.homeRequestPolicy?.appendedInstructions() ?? []) {
       instructions.sections.push({ ...section, timing: "turn" });
       instructions.text += `\n\n${section.text}`;
     }
