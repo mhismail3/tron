@@ -371,6 +371,35 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(queue.models[0]).toMatchObject({ available: false, reason: expect.stringContaining("GoUsageLimitError") });
   });
 
+  it("keeps an explicit worker model on a usage-limit error instead of moving down the Home queue (#2992)", async () => {
+    const f = await fixture();
+    const settings = installSettings(f);
+    const explicit = `${f.model.provider}/${f.model.id}`;
+    await writeFile(settings.profilePath, JSON.stringify({ modelQueue: { worker: [explicit, `${f.model.provider}/${TASK_REASONING_MODEL_ID}`] } }));
+    const observed: ObservedRequest[] = [];
+    const refusals: string[] = [];
+    f.faux.setResponses(Array.from({ length: 6 }, () => (context: TranscriptContext, options: SimpleStreamOptions | undefined, state: unknown, model: Model<string>) => {
+      if (isWorkerTurn(context)) {
+        observed.push({ model: model.id, reasoning: options?.reasoning });
+        return fauxAssistantMessage("", { stopReason: "error", errorMessage: '429 {"type":"error","error":{"type":"GoUsageLimitError","message":"Monthly usage limit reached"}}' });
+      }
+      return scriptedHome({ taskId: "explicit-limit", intent: "Finite work", target: f.cwd, model: { provider: f.model.provider, id: f.model.id }, reason: "Named by the maintainer" },
+        observed, refusals)(context, options, state, model);
+    }));
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    await home.prompt("Delegate the finite work");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "Home delegation turn");
+    expect(refusals).toEqual([]);
+    await taskIsTerminal(f, "explicit-limit");
+    const task = await homeOwnerOf(f.registry).taskStatus("explicit-limit");
+    expect(observed.map(request => request.model)).toEqual([f.model.id]);
+    expect(task.workerModel).toEqual({ provider: f.model.provider, id: f.model.id });
+    const entries = await f.registry.readTaskEvidence(task.sessionId!);
+    expect(entries.filter(entry => entry.type === "custom_message" && entry.customType === "tron.model-queue").map(entry => entry.type === "custom_message" ? entry.content : undefined))
+      .toEqual([expect.stringContaining(`All worker models are unavailable: ${explicit} — usage-limit error: 429`)]);
+  });
+
   it("waits once after a provider error Pi gave up on, then moves the worker down the queue in the same task (#2697)", async () => {
     const f = await fixture();
     const settings = installSettings(f);
