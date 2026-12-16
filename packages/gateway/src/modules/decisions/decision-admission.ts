@@ -60,7 +60,7 @@ export async function decisionPatterns(tronHome: string): Promise<PatternSnapsho
   return { patterns: { land: PATTERNS.land!, ...Object.fromEntries(entries) as DecisionPatterns, [ONE_OFF]: PATTERNS[ONE_OFF]! } };
 }
 
-function patternProblem(pattern: string, category: string, { patterns, problem }: PatternSnapshot): string | undefined {
+export function patternProblem(pattern: string, category: string, { patterns, problem }: PatternSnapshot): string | undefined {
   const bound = Object.hasOwn(patterns, pattern) ? patterns[pattern] : undefined;
   if (!bound) return `pattern ${pattern || "(none)"} is not one of ${Object.keys(patterns).join(", ")}${problem ? `; ${problem}` : ""}`;
   return bound.category && bound.category !== category ? `pattern ${pattern} belongs to category ${bound.category}, not ${category}` : undefined;

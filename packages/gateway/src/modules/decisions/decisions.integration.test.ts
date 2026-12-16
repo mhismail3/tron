@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,6 +15,7 @@ import { DecisionPush } from "./decision-push.js";
 import { DecisionDelivery } from "./decision-delivery.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
 import { decisionPatterns, PATTERNS, type DecisionPostInput } from "./decision-admission.js";
+import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 
 const CODE = { patterns: PATTERNS };
 
@@ -142,6 +143,35 @@ it("only Home reverses an answered decision, once; the reversal survives a resta
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
   expect(reopened.get(decision.id)).toEqual(reversed);
+});
+
+it("only Home records a miss; it survives a restart, counts in metrics and blocks its pattern's rule candidacy", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  for (const index of [1, 2, 3, 4, 5]) {
+    const { decision } = await store.post(poster, post(`land-${index}`, { category: "land", pattern: "land" }), [], CODE);
+    await store.answer({ by: "maintainer", deviceId: "phone", commandId: `land-${index}` }, decision.id, 1, "alone", undefined);
+  }
+  const now = () => Date.now() + 1;
+  expect(ruleCandidates(store.all(), store.misses(), now()).map(candidate => candidate.pattern)).toEqual(["land"]);
+  await expect(store.miss(poster, { reason: "Left open", pattern: "land", sources: [] }, [root], CODE)).rejects.toThrow(/miss is for Home/u);
+  await expect(store.miss(homeCaller, { reason: " ", pattern: "land", sources: [] }, [root], CODE)).rejects.toThrow(/reason is required/u);
+  await expect(store.miss(homeCaller, { reason: "Wrong", category: "scope", pattern: "land", sources: [] }, [root], CODE)).rejects.toThrow(/belongs to category land/u);
+  await expect(store.miss(homeCaller, { reason: "Unfiled", sources: [] }, [root], CODE)).rejects.toThrow(/needs its category/u);
+  const source = { kind: "commit" as const, repo: ".", sha: "abcdef1", label: "Revert" };
+  const miss = await store.miss(homeCaller, { reason: "Revert X", pattern: "land", sources: [source] }, [root], CODE);
+  expect(miss).toMatchObject({ category: "land", pattern: "land", reason: "Revert X", sources: [{ ...source, repo: await realpath(root) }] });
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.misses()).toEqual([miss]);
+  const metrics = decisionMetrics(reopened.all(), reopened.misses(), now() - 60_000, now());
+  expect(metrics.patterns.find(row => row.key === "land")).toMatchObject({ posted: 5, tookRecommended: 5, missed: 1 });
+  expect(metrics.categories.find(row => row.key === "land")?.missed).toBe(1);
+  expect(ruleCandidates(reopened.all(), reopened.misses(), now())).toEqual([]);
 });
 
 it("posting an open key again with new content replaces the poster session's card in place, survives a restart, and is refused for another session of the same task", async () => {

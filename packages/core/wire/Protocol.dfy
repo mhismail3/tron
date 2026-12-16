@@ -2289,6 +2289,11 @@ module Protocol {
   // @wire
   datatype DecisionReversal = DecisionReversal(at: string, reason: string, sources: seq<DecisionSource>)
 
+  /// Home's record of a correction the maintainer made outside any card (`state/decisions/misses/<id>.json`).
+  // @wire
+  datatype DecisionMiss = DecisionMiss(id: string, at: string, reason: string, category: DecisionCategory, pattern: string,
+    decisionId: Option<string>, sources: seq<DecisionSource>)
+
   /// A Home task worker parked on this item right now (`checkin waitFor {decision}`); derived on each read,
   /// never stored.
   // @wire
@@ -2389,7 +2394,8 @@ module Protocol {
 
   /// One row of `decision.metrics`: counts over the items posted in the window under `key` (a category, a
   /// pattern or a UTC day). Answer times are milliseconds; `blockedMs` sums the time workers were parked on them.
-  /// `tookRecommended` excludes `reversed` answers; `escalated` counts home items the maintainer answered.
+  /// `tookRecommended` excludes `reversed` answers; `escalated` counts home items the maintainer answered;
+  /// `missed` counts Home's recorded misses, by the day they were recorded.
   // @wire
   datatype DecisionMetricsRow = DecisionMetricsRow(
       key: string,
@@ -2404,10 +2410,11 @@ module Protocol {
       p90AnswerMs: Nullable<int>,
       blockedMs: int,
       reversed: int := 0,
-      escalated: int := 0
+      escalated: int := 0,
+      missed: int := 0
     )
 
-  /// `decision.metrics`: a read-only projection over the stored items posted in [from_, to).
+  /// `decision.metrics`: a read-only projection over the stored items posted, and misses recorded, in [from_, to).
   // @wire
   datatype DecisionMetrics = DecisionMetrics(
       from_: string,

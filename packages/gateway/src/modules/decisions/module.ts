@@ -80,7 +80,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             const to = params.to === undefined ? Date.now() : Date.parse(string(params.to, "to", { max: 64 }));
             const from = params.from === undefined ? to - 30 * 24 * 60 * 60 * 1000 : Date.parse(string(params.from, "from", { max: 64 }));
             if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > 366 * 24 * 60 * 60 * 1000) throw new GatewayError("invalid_request", "from and to must be ISO times at most a year apart");
-            return json(decisionMetrics(store.all(), from, to));
+            return json(decisionMetrics(store.all(), store.misses(), from, to));
           }),
           "decision.get": read(async params => {
             rejectUnknownFields(params, ["id"], "decision.get");

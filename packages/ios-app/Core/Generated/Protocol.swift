@@ -8656,7 +8656,8 @@ package struct DecisionMetricsRow: Hashable, Sendable {
   package var blockedMs: Int
   package var reversed: Int
   package var escalated: Int
-  package init(key: String, posted: Int, answered: Int, expired: Int, withdrawn: Int, tookRecommended: Int, overridden: Int, freeText: Int, medianAnswerMs: Nullable<Int>, p90AnswerMs: Nullable<Int>, blockedMs: Int, reversed: Int = 0, escalated: Int = 0) {
+  package var missed: Int
+  package init(key: String, posted: Int, answered: Int, expired: Int, withdrawn: Int, tookRecommended: Int, overridden: Int, freeText: Int, medianAnswerMs: Nullable<Int>, p90AnswerMs: Nullable<Int>, blockedMs: Int, reversed: Int = 0, escalated: Int = 0, missed: Int = 0) {
     self.key = key
     self.posted = posted
     self.answered = answered
@@ -8670,6 +8671,7 @@ package struct DecisionMetricsRow: Hashable, Sendable {
     self.blockedMs = blockedMs
     self.reversed = reversed
     self.escalated = escalated
+    self.missed = missed
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionMetricsRow {
     let o = try wObj(v, p)
@@ -8686,7 +8688,8 @@ package struct DecisionMetricsRow: Hashable, Sendable {
     let f_blockedMs: Int = wAbsent(o.value("blockedMs")) ? 0 : try wInt(o.value("blockedMs")!, p + ".blockedMs", nat: false)
     let f_reversed: Int = wAbsent(o.value("reversed")) ? 0 : try wInt(o.value("reversed")!, p + ".reversed", nat: false)
     let f_escalated: Int = wAbsent(o.value("escalated")) ? 0 : try wInt(o.value("escalated")!, p + ".escalated", nat: false)
-    return DecisionMetricsRow(key: f_key, posted: f_posted, answered: f_answered, expired: f_expired, withdrawn: f_withdrawn, tookRecommended: f_tookRecommended, overridden: f_overridden, freeText: f_freeText, medianAnswerMs: f_medianAnswerMs, p90AnswerMs: f_p90AnswerMs, blockedMs: f_blockedMs, reversed: f_reversed, escalated: f_escalated)
+    let f_missed: Int = wAbsent(o.value("missed")) ? 0 : try wInt(o.value("missed")!, p + ".missed", nat: false)
+    return DecisionMetricsRow(key: f_key, posted: f_posted, answered: f_answered, expired: f_expired, withdrawn: f_withdrawn, tookRecommended: f_tookRecommended, overridden: f_overridden, freeText: f_freeText, medianAnswerMs: f_medianAnswerMs, p90AnswerMs: f_p90AnswerMs, blockedMs: f_blockedMs, reversed: f_reversed, escalated: f_escalated, missed: f_missed)
   }
   package func encode() -> String {
     var s = ""
@@ -8703,6 +8706,7 @@ package struct DecisionMetricsRow: Hashable, Sendable {
     s += ",\"blockedMs\":" + String(self.blockedMs)
     s += ",\"reversed\":" + String(self.reversed)
     s += ",\"escalated\":" + String(self.escalated)
+    s += ",\"missed\":" + String(self.missed)
     return "{" + String(s.dropFirst()) + "}"
   }
 }
