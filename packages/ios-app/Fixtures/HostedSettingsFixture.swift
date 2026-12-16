@@ -127,7 +127,7 @@ struct HostedSettingsFixture: View {
         .tronSettingsLayout()
         .task {
             do {
-                try await model.connectHostedGateway(profile: profile, token: "fixture-token")
+                if !HostedLaunch.arguments.contains("-settings-offline") { try await model.connectHostedGateway(profile: profile, token: "fixture-token") }
                 ready = true
             } catch { self.error = String(describing: error) }
         }

@@ -65,6 +65,19 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 ## Sheets and chrome
 
+- **Alignment.** The sheet margin is for surfaces, not text. `tronSectionHeading` aligns headings,
+  counts and actions with the row’s content edges (`TronListMetrics.horizontalPadding`, 14 pt
+  inside the card). Align loose labels and bare text beside cards to those edges too. Grouped feeds
+  use `TronListSectionHeader`: include the row’s leading slot for icon lists such as Artifacts;
+  counts stay at the trailing inset. Compact dashboard rows supply their own metrics. Never pad
+  a heading twice. A heading after an info card keeps the same section gap as one after a row;
+  only a heading at the very start of a list omits it. An in-card heading uses zero extra inset.
+- **Explanations.** Introductions, section details and footers use `TronSheetInfoCard`, including
+  History’s optional budget header. It uses `TronFeedCard`, the row’s 14 × 10 pt insets,
+  `TronTypography.settingsRowSubtext` and the same fitted corners. Use `TronCaption` inside
+  an existing card, never a nested surface. Keep selectable documents, prompts, controls,
+  errors and empty states in their own components. A final info card is not bare text.
+
 - **Managed sheets.** All app-owned sheets and binding-owned picker/alert boundaries use the
   managed presentation modifiers (`tronManagedSheet`, progressive links); `packages/ios-app/scripts/test-source-policy.sh`
   rejects raw native sheet calls. Their state rules are in
@@ -278,7 +291,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   `TronSelectionRow`, `TronGlassCard`, the shared typography/colors and the managed or progressive
   sheet owner; no local rounded-card backgrounds or duplicated navigation/Done chrome.
   `TronSettingsSections` derives the section count structurally before lazy layout. Groups and
-  custom section labels omit a lone heading by default, retaining explanatory detail; standalone
+  custom section labels omit a lone heading when `hidesLoneHeading` is set, retaining explanatory detail; standalone
   captions do not count as sections. Presentation surfaces reset this scope for child sheets.
   `TronValueRow`, `TronNumberSettingRow` and `TronTextSettingRow` delegate geometry to
   `TronSettingsRow`. `TronCatalogOptionRow` also composes that row: facts use standard subtext,
@@ -313,9 +326,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   Text is the system label color (typed composer text and user prompts take the theme ink in dark
   mode); icons and interactive accents use the theme accent, or the sheet accent inside a sheet that
   sets one.
-- **Captions and notices.** Passive explanations use `TronSettingsCaption` in
-  `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
-  `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.
+- **Captions and notices.** `tronSettingsCaption` attaches a sheet info card one feed gap below a
+  section. Actionable failures use `TronSettingsNotice` with a trailing Retry.
 - **Saving.** Ordinary settings have no Save toolbar: valid edits use the typed
   `settings.change` path; failed initial reads show a `Settings Unavailable` placeholder with Reload; refresh errors use `presentError`. Authentication, package
   installation and maintenance stay explicit commands.

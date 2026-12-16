@@ -109,7 +109,7 @@ private struct TronMetadataRow: View {
                 }
             }
         }
-        .padding(.horizontal, TronSpacing.lg)
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, TronSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -188,16 +188,19 @@ struct TronTechnicalMetadataSection: View {
 
 struct TronTechnicalSectionLabel: View {
     let title: String
+    let action: TronSectionHeaderAction?
 
-    init(_ title: String) {
+    init(_ title: String, action: TronSectionHeaderAction? = nil) {
         self.title = title
+        self.action = action
     }
 
     var body: some View {
-        Text(title.uppercased())
-            .tronSectionHeading()
-            .foregroundStyle(Color.tronPrimary)
-            .accessibilityAddTraits(.isHeader)
+        TronSectionHeader(action: action) {
+            Text(title.uppercased())
+                .foregroundStyle(Color.tronPrimary)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 

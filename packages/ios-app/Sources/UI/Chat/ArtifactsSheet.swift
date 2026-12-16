@@ -239,12 +239,11 @@ struct ArtifactsSheet: View {
     private var placeholder: some View {
         TronLoadingPlaceholder(label: "Loading artifacts") {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronListSectionHeader(title: "Tools", count: 0)
+                TronListSectionHeader(title: "Tools", count: 0, leadingSlot: TronListMetrics.leadingSlot, startsList: true)
                 ForEach(0..<2, id: \.self) { _ in
                     TronFeedCard { TronListRow(TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: "Artifact title", timestamp: "Today")) }
                 }
-                TronListSectionHeader(title: "Today", count: 0)
-                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
+                TronListSectionHeader(title: "Today", count: 0, leadingSlot: TronListMetrics.leadingSlot)
                 TronFeedCard { TronListRow(TronListRowContent(leading: .icon("doc.text", .tronAccent), title: "Report title", timestamp: "Today")) }
             }
         }
@@ -265,15 +264,13 @@ struct ArtifactsSheet: View {
             query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
         } : []
         return VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-            TronSettingsCaption("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
-                .containerValue(\.tronSettingsSection, false)
+            TronSheetInfoCard("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
             if !apps.isEmpty {
-                TronListSectionHeader(title: "Apps", count: apps.count)
+                TronListSectionHeader(title: "Apps", count: apps.count, leadingSlot: TronListMetrics.leadingSlot)
                     .accessibilityIdentifier("artifacts-header-apps")
                 ForEach(apps) { app in
                     TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
                 }
-                Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
             }
             if !isEmpty, !hasItems, apps.isEmpty {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
@@ -284,8 +281,7 @@ struct ArtifactsSheet: View {
     @ViewBuilder private func row(_ item: ArtifactsPresentation.Item) -> some View {
         switch item.kind {
         case .header(let day, let count):
-            TronListSectionHeader(title: day.map(ArtifactsPresentation.dayTitle) ?? "Tools", count: count)
-                .padding(.top, item.position > 1 ? TronListMetrics.sectionGap - TronListMetrics.feedGap : 0)
+            TronListSectionHeader(title: day.map(ArtifactsPresentation.dayTitle) ?? "Tools", count: count, leadingSlot: TronListMetrics.leadingSlot)
                 .accessibilityIdentifier("artifacts-\(item.id)")
         case .tool(let entry): card(entry, ArtifactsPresentation.toolRow(entry))
         case .report(let entry): card(entry, ArtifactsPresentation.reportRow(entry))

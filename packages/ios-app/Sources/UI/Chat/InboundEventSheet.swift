@@ -60,6 +60,7 @@ struct InboundEventSheet: View {
                 TronMarkdownView(text: messageBody.isEmpty ? "No text content" : messageBody, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, TronListMetrics.horizontalPadding)
                     .tronSheetEndsWithText()
             }
         }

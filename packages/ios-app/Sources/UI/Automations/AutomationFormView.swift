@@ -219,9 +219,7 @@ struct AutomationFormView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 18)
-                .padding(.bottom, 32)
+                .tronSheetContentInsets()
             }
             .scrollDismissesKeyboard(.interactively)
             .tronScrollEdgeChrome()
@@ -459,7 +457,9 @@ struct AutomationFormView: View {
                     }
                     if targetMode == .home && actionKind == .sessionPrompt {
                         TronValueRow(icon: "house", title: "Home", value: homeTargetStatus?.phase.rawValue.capitalized ?? "Checking availability")
-                        TronSettingsCaption("Every firing stays separate. Busy, paused, disabled or cooling messages wait and batch into one wake. Cooldown: 60 seconds per automation. Messages cannot approve settings, grants, trust or profile changes.")
+                        TronCaption("Every firing stays separate. Busy, paused, disabled or cooling messages wait and batch into one wake. Cooldown: 60 seconds per automation. Messages cannot approve settings, grants, trust or profile changes.")
+                            .padding(.horizontal, TronListMetrics.horizontalPadding)
+                            .padding(.bottom, TronListMetrics.verticalPadding)
                     } else if targetMode == .existingSession || actionKind == .notification {
                         existingSessionTarget
                     } else {
@@ -468,7 +468,7 @@ struct AutomationFormView: View {
                 }
             }
             if targetMode == .workspace && actionKind == .sessionPrompt {
-                TronSettingsCaption("Every occurrence creates and retains a new ordinary session in the selected workspace.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Every occurrence creates and retains a new ordinary session in the selected workspace.")
             }
         }
     }
@@ -581,7 +581,7 @@ struct AutomationFormView: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.bottom, 14)
         }
     }
@@ -684,8 +684,8 @@ struct AutomationFormView: View {
             )
             .padding(14)
             TronTextSettingRow(icon: "at", title: resourceSource == .skill ? "Skill name" : "Prompt name", value: $resourceName)
-            TronSettingsCaption("Use the exact installed resource name. Shell, webhooks, extension commands, and attachments are not supported.",
-                                inset: TronSettingsLayoutPolicy.rowHorizontalPadding)
+            TronCaption("Use the exact installed resource name. Shell, webhooks, extension commands, and attachments are not supported.")
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.bottom, 14)
         }
     }
@@ -954,7 +954,7 @@ struct AutomationFormView: View {
                     .foregroundStyle(count > limit ? Color.tronError : Color.tronPrimary)
             }
             field()
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.bottom, 14)
         }
     }

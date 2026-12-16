@@ -35,6 +35,7 @@ struct ToolViewBody: View {
                     }
                 }
             }
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .accessibilityElement(children: .combine)
         }
     }
@@ -86,7 +87,8 @@ struct ToolViewBlockView: View {
                 }
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(12)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tronScrollSurface(cornerRadius: 12)
             }
@@ -260,7 +262,7 @@ struct ToolViewMessages: View {
             ForEach(items, id: \.id) { item in
                 ToolViewMessageRow(item: item, highlight: highlight, accent: accent, dimmed: items.contains { $0.focus == true } && item.focus != true)
             }
-            if let note { TronSettingsCaption(note) }
+            if let note { TronSheetInfoCard(note) }
         }
     }
 }
@@ -359,7 +361,8 @@ struct ToolViewFlatText: View {
             .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tronScrollSurface(cornerRadius: 12)
     }
@@ -384,13 +387,13 @@ struct ToolTechnicalDetails: View {
             ForEach(sections.filter { !$0.text.isEmpty }) { section in
                 let preview = ToolTextPreview.make(section.text)
                 VStack(alignment: .leading, spacing: 8) {
-                    TronSectionHeader(action: preview.isBounded ? TronSectionHeaderAction(
+                    TronTechnicalSectionLabel(section.title, action: preview.isBounded ? TronSectionHeaderAction(
                         title: "View all \(preview.totalLineCount) lines",
                         accessibilityLabel: "View all \(preview.totalLineCount) lines of \(section.title)",
                         hint: "Shows the full text",
                         identifier: "technical-view-all-\(section.title)",
                         action: { full = ToolFullText(title: section.title, text: section.text) }
-                    ) : nil) { TronTechnicalSectionLabel(section.title) }
+                    ) : nil)
                     ToolViewFlatText(text: section.text)
                 }
                 .containerValue(\.tronSettingsSection, false)

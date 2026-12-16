@@ -14,7 +14,7 @@ struct DecisionDetailsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    header
+                    header.padding(.horizontal, TronListMetrics.horizontalPadding)
                     if let note = decision.answer?.text {
                         TronSettingsGroup("Answer note") { paragraph(note).padding(14) }
                     }

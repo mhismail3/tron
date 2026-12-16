@@ -668,10 +668,9 @@ struct SessionShellView: View {
     }
 
     private func dashboardSectionHeader(_ title: String, viewAll: TronSectionHeaderAction? = nil) -> some View {
-        TronSectionHeader(action: viewAll) { Text(title) }
+        TronSectionHeader(inset: SessionDashboardLayout.headerLeadingPadding, action: viewAll) { Text(title) }
             .foregroundStyle(Color.tronAccent)
             .textCase(nil)
-            .padding(.horizontal, SessionDashboardLayout.headerLeadingPadding)
             .padding(.top, SessionDashboardLayout.headerTopPadding)
             .padding(.bottom, SessionDashboardLayout.headerBottomPadding)
             .listRowInsets(SessionDashboardLayout.headerInsets)

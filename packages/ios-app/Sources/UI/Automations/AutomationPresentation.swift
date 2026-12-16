@@ -194,7 +194,7 @@ struct AutomationFactsGroup<Footer: View>: View {
         TronSettingsGroup(section.title) {
             VStack(spacing: 0) {
                 ForEach(Array(section.facts.enumerated()), id: \.element.id) { index, fact in
-                    if index > 0 { TronSettingsDivider(leadingPadding: TronSettingsLayoutPolicy.rowHorizontalPadding) }
+                    if index > 0 { TronSettingsDivider(leadingPadding: TronListMetrics.horizontalPadding) }
                     if fact.isBlock { block(fact) } else { row(fact) }
                 }
                 footer()
@@ -208,7 +208,7 @@ struct AutomationFactsGroup<Footer: View>: View {
             .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, TronSpacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("\(fact.title), \(fact.value)")

@@ -79,7 +79,7 @@ struct ProviderSetupRow: View {
                 }
             }
         }
-        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? TronSpacing.md : TronSpacing.sm)
         .frame(maxWidth: .infinity, minHeight: TronSettingsLayoutPolicy.rowMinimumHeight, alignment: .leading)
     }

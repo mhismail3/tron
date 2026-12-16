@@ -187,7 +187,7 @@ struct HomeHistoryBrowser: View {
         let total = eventPages.first?.total ?? 0
         return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages",
                          complete: false, older: next != nil, total: total) {
-            TronSettingsCaption(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
+            TronSheetInfoCard(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
         }
     }
 
@@ -200,7 +200,7 @@ struct HomeHistoryBrowser: View {
             if events.isEmpty { TronPlaceholderState(title: empty, icon: "text.bubble") }
             ForEach(TronDateSections.group(ordered, date: { $0.at.flatMap(GatewayTimestamp.parse) },
                                            title: { TronDateSections.day($0) })) { day in
-                HomeHistoryRows.dayHeader(day.title, count: day.items.count)
+                TronListSectionHeader(title: day.title, count: day.items.count)
                 ForEach(day.items) { event in
                     eventCard(event) { child = .message(event, complete: complete) }.id(event.id)
                 }
@@ -228,7 +228,7 @@ struct HomeHistoryBrowser: View {
         let ordered = Array(chapters.reversed())
         return TronFeedScroll(identifier: "home-history-chapters", ordinals: TronFeedOrdinals.of(ordered.map(\.id)), first: ordered.first?.id,
                               total: ordered.count) {
-            TronSettingsCaption("Newest first. Sealed chapters keep a read-only transcript.")
+            TronSheetInfoCard("Newest first. Sealed chapters keep a read-only transcript.")
             ForEach(ordered) { chapter in
                 TronListCard(HomeChapterPresentation.rowContent(chapter, opening: openings[chapter.sessionId]),
                              identifier: "home-chapter-\(chapter.ordinal)") {
@@ -258,7 +258,7 @@ struct HomeHistoryBrowser: View {
                 TronMarkdownView(text: event.text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, TronListMetrics.horizontalPadding)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home-history-text-\(event.id)")
             }
@@ -274,14 +274,14 @@ struct HomeHistoryBrowser: View {
         return TronFeedScroll(identifier: "home-history-results", ordinals: TronFeedOrdinals.of(hits.map(\.id)), first: hits.first?.id,
                               total: page?.total, totalIsExact: page?.capped != true) {
             if let status = history.flatMap({ HomeHistoryPresentation.status($0.search.status) }) {
-                TronSettingsCaption(status)
+                TronSheetInfoCard(status)
             }
             if submitted.isEmpty {
-                TronSettingsCaption("Searches every message: your chats with Home, task workers, subagents and other chats.")
+                TronSheetInfoCard("Searches every message: your chats with Home, task workers, subagents and other chats.")
             } else if let error = results.error, page == nil {
                 TronSettingsNotice(message: error) { retry(results, initial: .historySearch(submitted, source: source, cursor: nil)) }
             } else if let page {
-                TronSettingsCaption(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
+                TronSheetInfoCard(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
                 ForEach(hits, id: \.id) { hit in
                     let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
                     eventCard(event, source: hit.source, absoluteTime: true) { child = .message(event, complete: false) }.id(hit.id)
@@ -344,25 +344,18 @@ struct HomeHistoryBudget: View {
     let accent: Color
 
     var body: some View {
-        TronFeedCard {
-            VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(HomeHistoryPresentation.tokens(window))
-                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
-                    Spacer(minLength: 8)
-                    Text(window.turns == 1 ? "1 turn" : "\(window.turns.formatted()) turns")
-                        .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).monospacedDigit()
-                }
-                if let budget = window.budget {
-                    ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
-                }
-                Text("Home reads these word for word on every request. Older history is in Chapters and Search.")
-                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
+        TronSheetInfoCard("Home reads these word for word on every request. Older history is in Chapters and Search.") {
+            HStack(alignment: .firstTextBaseline) {
+                Text(HomeHistoryPresentation.tokens(window))
+                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                    .foregroundStyle(Color.tronPrimary)
+                Spacer(minLength: 8)
+                Text(window.turns == 1 ? "1 turn" : "\(window.turns.formatted()) turns")
+                    .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).monospacedDigit()
             }
-            .padding(.horizontal, TronListMetrics.horizontalPadding)
-            .padding(.vertical, TronListMetrics.verticalPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if let budget = window.budget {
+                ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("home-history-window")
@@ -392,11 +385,6 @@ enum HomeHistoryRows {
                         hint: String) -> TronListRowContent {
         TronListRowContent(title: title, preview: true, status: role, tags: tags, timestamp: date.map { time($0, absolute: absoluteTime) },
                            accessibilityHint: hint)
-    }
-
-    static func dayHeader(_ title: String, count: Int) -> some View {
-        TronListSectionHeader(title: title, count: count)
-            .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
     }
 
     static func header(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> TronListRowContent {
@@ -435,7 +423,7 @@ struct HomeChapterTranscriptView: View {
             items, transcriptStart: pages.first?.start ?? 0, transcriptTotal: pages.last?.total ?? items.count, isActive: false)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
-                TronSettingsCaption("Read-only. A sealed chapter refuses changes.")
+                TronSheetInfoCard("Read-only. A sealed chapter refuses changes.")
                 failure
                 if let loadEarlier {
                     TronPaginationButton(label: "Load earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
@@ -448,7 +436,7 @@ struct HomeChapterTranscriptView: View {
                         .environment(\.tronSettingsVisualTheme, nil)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .tronSheetContentInsets(top: 12)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .tronScrollEdgeChrome()

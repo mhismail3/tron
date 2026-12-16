@@ -311,9 +311,9 @@ enum TronSheetLayout {
 }
 
 extension View {
-    func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset) -> some View {
+    func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset, bottom: CGFloat = TronSheetLayout.inset) -> some View {
         coordinateSpace(.named(TronSheetLayout.contentSpace))
-            .padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
+            .padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, bottom)
     }
 
     func tronSheetEndsWithText(_ endsWithText: Bool = true) -> some View {

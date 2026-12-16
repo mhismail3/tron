@@ -165,9 +165,7 @@ struct AppearanceSettingsView: View {
                 }
                 .tronSettingsVisualTheme(inheriting: .tronAccent)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 40)
+            .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .onChange(of: model.dashboardServerSources.map(\.profileID), initial: true) { _, ids in

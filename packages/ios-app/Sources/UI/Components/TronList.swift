@@ -49,6 +49,7 @@ enum TronListMetrics {
     static let slotGap: CGFloat = 12
     static let lineGap: CGFloat = 4
     static let leadingWidth: CGFloat = 26
+    static let leadingSlot = leadingWidth + slotGap
     static let iconSize: CGFloat = 18
     static let minimumHeight: CGFloat = 48
     static let feedGap: CGFloat = 8
@@ -272,25 +273,22 @@ struct TronTagPill: View {
 struct TronListSectionHeader: View {
     let title: String
     let count: Int
-    @Environment(\.tronSettingsVisualTheme) private var theme
+    var inset: CGFloat = TronListMetrics.horizontalPadding
+    var leadingSlot: CGFloat = 0
+    var startsList = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
-            Spacer(minLength: 8)
+            Text(title).foregroundStyle(Color.tronAccent)
+            Spacer(minLength: TronListMetrics.headerGap)
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }
+        .font(TronTypography.sheetSectionHeader)
+        .padding(.leading, leadingSlot)
+        .padding(.horizontal, inset)
+        .padding(.top, startsList ? 0 : TronListMetrics.sectionGap - TronListMetrics.feedGap)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct TronListDivider: View {
-    let inset: CGFloat
-    var body: some View {
-        Rectangle().fill(Color.tronPrimary.opacity(0.09)).frame(height: 0.5)
-            .padding(.leading, inset)
-            .accessibilityHidden(true)
     }
 }
 
@@ -377,14 +375,8 @@ struct TronFeedStateRow: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("feed-error")
         case .end(let text):
-            HStack(spacing: 10) {
-                TronListDivider(inset: 0)
-                Text(text).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).fixedSize()
-                TronListDivider(inset: 0)
-            }
-            .padding(.vertical, 12).padding(.horizontal, 4)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("feed-end")
+            TronSheetInfoCard(text)
+                .accessibilityIdentifier("feed-end")
         }
     }
 }
@@ -561,9 +553,11 @@ struct TronFeedScroll<ID: Hashable & Sendable, Content: View>: View {
                     withAnimation(.snappy) { reader.scrollTo(first, anchor: .top) }
                 }
             }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.contentInsets.top + $0.contentSize.height + $0.contentInsets.bottom > $0.containerSize.height + 0.5
-            } action: { _, overflows in position.overflows = overflows }
+            .onScrollGeometryChange(for: Bool?.self) {
+                fits ? nil : $0.contentSize.height > $0.containerSize.height + 0.5
+            } action: { _, overflows in
+                if let overflows { position.overflows = overflows }
+            }
             .onScrollTargetVisibilityChange(idType: ID.self, threshold: 0.3) { visible in
                 let values = visible.compactMap { ordinals[$0] }
                 guard let newest = values.max(), let oldest = values.min(),

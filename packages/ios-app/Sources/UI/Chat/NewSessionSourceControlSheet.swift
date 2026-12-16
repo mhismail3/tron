@@ -43,7 +43,7 @@ struct NewSessionSourceControlSheet: View {
                                         }
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, 12)
+                                    .padding(.horizontal, TronListMetrics.horizontalPadding)
                                     .padding(.vertical, 11)
                                     .contentShape(Rectangle())
                                 }
@@ -110,10 +110,10 @@ struct NewSessionSourceControlSheet: View {
                         .font(TronTypography.secondaryDescription)
                         .foregroundStyle(Color.tronAmber)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, TronListMetrics.horizontalPadding)
                     }
                 }
-                .padding(20)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Source Control")

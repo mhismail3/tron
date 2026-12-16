@@ -25,8 +25,7 @@ struct ProvidersSettingsView: View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .center, spacing: 6, lazy: true, hidesLoneHeading: true) {
                 if let profile = model.profiles.selected {
-                    TronSettingsCaption("Showing providers for \(profile.label)").containerValue(\.tronSettingsSection, false)
-                        .padding(.bottom, 6)
+                    TronSheetInfoCard("Showing providers for \(profile.label)")
                 }
                 TronGlassCard {
                     modelCatalogRow
@@ -40,7 +39,7 @@ struct ProvidersSettingsView: View {
                     if loadFailed {
                         TronSettingsNotice(message: "Providers could not be loaded. Check the Gateway connection.", retry: reload)
                     } else {
-                        TronSettingsCaption("No providers are available from this Gateway.").containerValue(\.tronSettingsSection, false)
+                        TronSheetInfoCard("No providers are available from this Gateway.")
                     }
                 } else {
                     let visibleProviders = ProviderUsageOrdering.visible(
@@ -55,11 +54,11 @@ struct ProvidersSettingsView: View {
                         providerSection("Available", providers: available)
                     }
                     if model.gatewayInfo?.capabilities.contains(ProviderUsageCapability.name) != true {
-                        TronSettingsCaption("Account usage is unavailable on this Gateway.").containerValue(\.tronSettingsSection, false)
+                        TronSheetInfoCard("Account usage is unavailable on this Gateway.")
                     } else if usageController.isLoading {
-                        TronSettingsCaption("Refreshing account usage…").containerValue(\.tronSettingsSection, false)
+                        TronSheetInfoCard("Refreshing account usage…")
                     } else if usageController.didFail {
-                        TronSettingsCaption("Account usage is currently unavailable. Connection details remain available.").containerValue(\.tronSettingsSection, false)
+                        TronSheetInfoCard("Account usage is currently unavailable. Connection details remain available.")
                     }
                 }
             }

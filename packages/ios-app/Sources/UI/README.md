@@ -82,8 +82,8 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   explanatory `detail` remains below. Keyboard Done uses the native borderless toolbar control,
   with its full intrinsic label width, independent of compact settings control sizing.
   `TronSettingsSections` counts structural section slots before eager or lazy layout; it supplies
-  the count to groups and custom `tronSectionHeading` labels. Standalone captions opt out of
-  the count with `containerValue`; attached captions stay with their section. Each presentation
+  the count to groups and custom `tronSectionHeading` labels. Standalone `TronSheetInfoCard`s opt out
+  of the count with `containerValue`; attached captions stay with their section. Each presentation
   surface resets the scope, so a single-section child never inherits its parent’s section count.
 - `ResourceTagLabel` is the one capsule for distribution (External, Module, Local) and scope
   (User, Project) tags; Project takes precedence and the tags are mutually exclusive.

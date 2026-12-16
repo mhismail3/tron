@@ -212,9 +212,7 @@ struct ProviderConfigurationSheet: View {
 
                 connectionControls
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .tronSheetContentInsets(top: 8)
         }
         .tronScrollEdgeChrome()
         .scrollDismissesKeyboard(.interactively)
@@ -231,7 +229,8 @@ struct ProviderConfigurationSheet: View {
                 )
                 .accessibilityLabel("Unlimited. Local models run on this Mac with no account usage limits.")
             } else if model.gatewayInfo?.capabilities.contains(ProviderUsageCapability.name) != true {
-                TronSettingsCaption("Account usage is unavailable on this Gateway. Connection details remain available.").containerValue(\.tronSettingsSection, false)
+                TronCaption("Account usage is unavailable on this Gateway. Connection details remain available.")
+                    .padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, TronListMetrics.verticalPadding)
             } else if let usage = usageController.snapshots[provider.id] {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 8) {
@@ -274,7 +273,8 @@ struct ProviderConfigurationSheet: View {
                 TronLoadingState(label: "Loading account usage…", accent: .tronAccent)
                     .padding(.top, 8)
             } else if usageController.didFail {
-                TronSettingsCaption("Account usage is currently unavailable. Connection details remain available.").containerValue(\.tronSettingsSection, false)
+                TronCaption("Account usage is currently unavailable. Connection details remain available.")
+                    .padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, TronListMetrics.verticalPadding)
             }
         }
     }
@@ -316,7 +316,7 @@ struct ProviderConfigurationSheet: View {
 
     @ViewBuilder private var connectionControls: some View {
         if provider.authMethods.isEmpty {
-            TronSettingsCaption("This provider does not advertise a supported connection method.").containerValue(\.tronSettingsSection, false)
+            TronSheetInfoCard("This provider does not advertise a supported connection method.")
         } else {
             ProviderChoiceGroup(
                 title: "Connection Method",
@@ -596,7 +596,6 @@ final class ModelPickerSectionsCache {
 
 @MainActor
 enum ModelPickerLayout {
-    static let headerFont = TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold)
     static let sectionGap: CGFloat = 10
     static let contentTopPadding: CGFloat = 12
     static let rowTransition = AnyTransition.asymmetric(
@@ -664,9 +663,7 @@ struct ModelPicker: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, ModelPickerLayout.contentTopPadding)
-            .padding(.bottom, 12)
+            .tronSheetContentInsets(top: ModelPickerLayout.contentTopPadding)
         }
         .tronScrollEdgeChrome()
     }
@@ -681,7 +678,7 @@ struct ModelPicker: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(ModelPickerLayout.headerFont)
+            .tronSectionHeading()
             .foregroundStyle(Color.tronPrimary)
             .accessibilityAddTraits(.isHeader)
     }
@@ -718,18 +715,18 @@ struct ModelPicker: View {
         Button { toggleExpansion(section.provider) } label: {
             HStack(spacing: 8) {
                 Text(section.displayName)
-                    .font(ModelPickerLayout.headerFont)
                     .lineLimit(1)
+                Spacer(minLength: 8)
                 Text("\(section.models.count)")
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
                     .foregroundStyle(Color.tronPrimary)
-                Spacer(minLength: 8)
                 TronDisclosureChevron(
                     isExpanded: isExpanded,
                     size: 13,
                     animation: TronDisclosureLayout.contentAnimation
                 )
             }
+            .tronSectionHeading()
             .foregroundStyle(accent)
             .frame(minHeight: 40, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)

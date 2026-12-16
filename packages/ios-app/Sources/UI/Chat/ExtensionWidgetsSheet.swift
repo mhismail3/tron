@@ -39,12 +39,10 @@ struct SessionActivitySheet: View {
     private var retainedContent: some View {
         Group {
             if omittedExtensionContentCount > 0 {
-                ExtensionContentNotice(
-                    text: "Some extension content is not shown on this device yet."
-                )
+                TronSheetInfoCard("Some extension content is not shown on this device yet.")
             }
             ForEach(extensionContent.producers, id: \.self) { producer in
-                ActivitySectionHeader(title: producer)
+                Text(producer).tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
                 ForEach(extensionContent.entries(forProducer: producer)) { entry in
                     ExtensionContentEntryCard(entry: entry)
                 }
@@ -60,25 +58,13 @@ struct SessionActivitySheet: View {
     }
 }
 
-private struct ActivitySectionHeader: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .tronSectionHeading()
-            .foregroundStyle(Color.tronPrimary)
-            .padding(.top, 4)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 private struct ExtensionContentEntryCard: View {
     let entry: ExtensionRetainedContent.Entry
 
     var body: some View {
         TronGlassCard(cornerRadius: 14) {
             entryContent
-                .padding(.horizontal, 12)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.vertical, 10)
         }
     }
@@ -109,24 +95,5 @@ private struct ExtensionContentEntryCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
         }
-    }
-}
-
-private struct ExtensionContentNotice: View {
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "info.circle")
-                .font(TronTypography.caption)
-                .foregroundStyle(Color.tronAccent)
-            Text(text)
-                .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.bottom, 2)
-        .accessibilityElement(children: .combine)
     }
 }

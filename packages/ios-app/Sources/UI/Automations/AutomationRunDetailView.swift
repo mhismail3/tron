@@ -85,12 +85,12 @@ struct AutomationRunDetailView: View {
             AutomationActionRow(icon: "arrow.up.right.square", title: "Open Session") { onOpenSession?(sessionID) }
                 .disabled(onOpenSession == nil)
         } else {
-            TronSettingsCaption(run.targetSnapshot.isHome
+            TronCaption(run.targetSnapshot.isHome
                 ? "The Home chapter is chosen when this message is admitted."
                 : run.state == .outcomeUnknown
                     ? "Tron cannot prove that the new session became available."
                     : "The execution session will be available when this run starts.")
-                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding - 4)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.vertical, TronSpacing.xl)
         }
     }

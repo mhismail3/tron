@@ -51,7 +51,8 @@ struct TaskDetailView: View {
                 TronMarkdownView(text: preview.isTruncated ? preview.text : text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                    .padding(.horizontal, TronListMetrics.horizontalPadding)
+                    .padding(.vertical, 16)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("\(idPrefix)-task-brief")
                 if preview.isTruncated {
