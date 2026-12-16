@@ -446,10 +446,10 @@ describe("Antigravity usage from its provider extension", () => {
       ] } });
     };
     const authEvents: string[] = [];
-    const auth = new AuthBroker(runtime, (_client, topic) => authEvents.push(topic));
-    await GlobalProviderResources.create({ cwd: root, agentDir, modelRuntime: runtime, auth, eventBus: events, log: () => {}, broadcast: () => {} });
     let clock = Date.parse("2026-11-25T00:30:00Z");
     const providerUsage = new ProviderUsageOwner({ now: () => clock, timeoutMs: 200, events });
+    const auth = new AuthBroker(runtime, (_client, topic) => authEvents.push(topic), (topic) => { if (topic === "providers.changed") providerUsage.accountsChanged(); });
+    await GlobalProviderResources.create({ cwd: root, agentDir, modelRuntime: runtime, auth, eventBus: events, log: () => {}, broadcast: () => {} });
     const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: providerUsage, queue: async () => ["antigravity-acp/gemini-4-neon"], now: () => clock });
     const service = new GatewayService({ display: {} as never,
       config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: root },
@@ -475,12 +475,28 @@ describe("Antigravity usage from its provider extension", () => {
       expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "runs its own tools outside Tron's guards" }]);
 
       answering = false;
+      const knownAt = new Date(clock).toISOString();
       clock += 61_000;
       const before = requests;
-      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({
-        providers: [{ status: "unavailable", stale: true, message: "Provider usage request timed out" }],
-      });
+      const lastKnown = { providers: [{ status: "available", stale: false, updatedAt: knownAt }] };
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject(lastKnown);
+      expect(await service.invoke(client, "provider.usage", {})).toMatchObject(lastKnown);
+      expect(await providerUsage.read(runtime, "antigravity-acp")).toMatchObject({ providers: [{ status: "unavailable", stale: true }] });
       expect(requests).toBe(before + 1);
+
+      clock += 30 * 60_000;
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({
+        providers: [{ status: "unavailable", stale: true, updatedAt: knownAt, message: "Provider usage request timed out" }],
+      });
+      expect(requests).toBe(before + 2);
+
+      answering = true;
+      clock += 61_000;
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "available" }] });
+      answering = false;
+      auth.start("phone", "antigravity-acp", "oauth");
+      await waitFor(() => authEvents.filter((topic) => topic === "auth.completed").length === 2, "the second Antigravity sign-in");
+      expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({ providers: [{ status: "unavailable" }] });
     } finally {
       service.dispose();
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;

@@ -218,7 +218,10 @@ const workRegistry = new GatewayWorkRegistry();
 const auth = new AuthBroker(
   modelRuntime,
   (clientId, topic, payload) => transport?.emitToClient(clientId, topic, payload),
-  (topic, payload) => transport?.broadcast(topic, payload),
+  (topic, payload) => {
+    if (topic === "providers.changed") providerUsage.accountsChanged();
+    transport?.broadcast(topic, payload);
+  },
   {
     workRegistry,
     getDeviceId: () => globalSettingsManager.getOrCreateDeviceId(),
