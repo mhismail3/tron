@@ -283,9 +283,9 @@ struct TronListSectionHeader: View {
             Spacer(minLength: TronListMetrics.headerGap)
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }
+        .font(TronTypography.sheetSectionHeader)
         .padding(.leading, leadingSlot)
-        .tronSectionHeading(inset: inset)
-        .environment(\.tronSettingsSectionCount, nil)
+        .padding(.horizontal, inset)
         .padding(.top, startsList ? 0 : TronListMetrics.sectionGap - TronListMetrics.feedGap)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
