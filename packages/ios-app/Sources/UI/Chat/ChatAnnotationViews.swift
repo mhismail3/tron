@@ -173,7 +173,6 @@ struct ChatAnnotationSheet: View {
                             presenter?.reveal(annotation)
                         })
                     }
-                    .modifier(TronSheetLastSurfaceClearance(radius: 0))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tronSheetEndsWithText()

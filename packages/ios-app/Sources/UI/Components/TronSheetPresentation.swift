@@ -407,10 +407,6 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         return max(bottomRadius(lifted: TronSheetKeyboard.shared.overlapsKeyWindow, width: width) - TronSheetLayout.inset, minimum)
     }
 
-    static func lastSurfaceClearance(cardRadius: CGFloat) -> CGFloat {
-        (max(restingBottomRadius - TronSheetLayout.inset - cardRadius, 0) * (1 - 1 / 2.squareRoot())).rounded()
-    }
-
     private static func bottomRadius(lifted: Bool, width: CGFloat) -> CGFloat {
         lifted ? keyboardCornerRadius / scale(CGRect(x: 0, y: 0, width: width, height: 0)) : restingBottomRadius
     }

@@ -305,21 +305,6 @@ enum TronSurfaceShape {
     }
 }
 
-struct TronSheetLastSurfaceClearance: ViewModifier {
-    let radius: CGFloat
-    @Environment(\.tronSheetFitsContent) private var fits
-    @State private var last = false
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? TronSheetStage.lastSurfaceClearance(cardRadius: radius) : 0)
-            .onGeometryChange(for: Bool.self) { proxy in
-                guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
-                return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) < 1
-            } action: { last = $0 }
-    }
-}
-
 enum TronSheetLayout {
     static let inset: CGFloat = 18
     static let contentSpace = "tron.sheet.content"
