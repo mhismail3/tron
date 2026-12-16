@@ -130,6 +130,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let keyboardCornerRadius: CGFloat = 27
     private static let scrubFling: CGFloat = 800
     private static let catchTime: TimeInterval = 0.2
+    private static let holeBorder: CGFloat = 2000
     private static let deck = SheetDeck()
     private static var live: [TronSheetStage] = []
 
@@ -142,11 +143,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private weak var containerView: UIView?
     private let card = TronSheetCardView()
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
+    private let hole = UIView()
     private let backdrop = UIView()
     private let pan = UIPanGestureRecognizer()
     private let scrubPan = UIPanGestureRecognizer()
     private var scrubbing: Scrub?
     private var bottomRadius: CGFloat = 0
+    private var placed = CGRect.zero
     private var phase = Phase.measuring
     private var target = TronSheetTarget.large
     private var drag: CGFloat = 0
@@ -191,6 +194,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         card.escape = { [weak self] in self?.requestDismiss(velocity: 0); return true }
         card.safeAreaChanged = { [weak self] in self?.reconcileInsets() }
         card.addSubview(glass)
+        hole.layer.borderColor = UIColor.black.cgColor
+        hole.layer.borderWidth = Self.holeBorder
+        glass.mask = hole
         pan.addTarget(self, action: #selector(panned(_:)))
         pan.delegate = self
         card.addGestureRecognizer(pan)
@@ -351,22 +357,36 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         if let scrub = front.scrubbing, !lifted { return layoutScrub(sheets, scrub, in: bounds) }
         let frontRect = front.restRect
         let shift = front.drag > 0 ? min(front.drag / max(frontRect.height, 1), 1) : 0
-        for (index, sheet) in sheets.enumerated() {
+        let rects = sheets.enumerated().map { index, sheet in
             let depth = CGFloat(sheets.count - 1 - index)
             let back = depth - shift
             let card = deck.card(behind: frontRect, depth: max(back, 1))
-            sheet.place(depth == 0 ? frontRect : back >= 1 ? card : sheet.restRect.blend(to: card, back))
+            return depth == 0 ? frontRect : back >= 1 ? card : sheet.restRect.blend(to: card, back)
+        } + departing(over: front)
+        for (index, sheet) in sheets.enumerated() {
+            let depth = CGFloat(sheets.count - 1 - index)
+            let back = depth - shift
+            sheet.place(rects[index], under: rects.dropFirst(index + 1).first)
             sheet.card.alpha = depth > deck.visibleDepth ? 0 : 1
             sheet.presentedViewController?.view.alpha = deck.contentOpacity(max(back, 0))
             sheet.backdrop.backgroundColor = index > 0 ? .clear : lifted ? cover(sheet.card.traitCollection) : UIColor.black.withAlphaComponent(dimming)
         }
     }
 
+    private static func departing(over front: TronSheetStage) -> [CGRect] {
+        live.drop { $0 !== front }.first { $0.containerView?.window === front.containerView?.window && $0.phase == .dismissing }
+            .map { [$0.placed] } ?? []
+    }
+
     private static func layoutScrub(_ sheets: [TronSheetStage], _ scrub: Scrub, in bounds: CGRect) {
-        for (index, sheet) in sheets.enumerated() {
+        let rects = sheets.indices.map { index in
             let depth = scrub.position - CGFloat(index)
             let away = scrub.held.offsetBy(dx: 0, dy: -depth * (bounds.maxY - scrub.held.minY))
-            sheet.place(depth >= 0 ? deck.card(behind: scrub.held, depth: depth) : away)
+            return depth >= 0 ? deck.card(behind: scrub.held, depth: depth) : away
+        } + (sheets.last.map(departing) ?? [])
+        for (index, sheet) in sheets.enumerated() {
+            let depth = scrub.position - CGFloat(index)
+            sheet.place(rects[index], under: rects.dropFirst(index + 1).first)
             sheet.card.alpha = depth > deck.visibleDepth ? 0 : 1
             sheet.presentedViewController?.view.alpha = deck.contentOpacity(max(depth, 0))
             sheet.backdrop.backgroundColor = index > 0 ? .clear
@@ -454,7 +474,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         rect.offsetBy(dx: 0, dy: (containerView?.bounds.maxY ?? rect.maxY) - rect.minY)
     }
 
-    private func place(_ rect: CGRect) {
+    private func place(_ rect: CGRect, under front: CGRect? = nil) {
         guard let containerView, let presented = presentedViewController else { return }
         let bounds = containerView.bounds
         let height = layoutHeight
@@ -463,6 +483,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         card.center = CGPoint(x: rect.midX, y: rect.minY)
         card.transform = CGAffineTransform(scaleX: scale, y: scale)
         glass.frame = card.bounds
+        placed = rect
+        let cover = front ?? CGRect(x: rect.minX, y: max(bounds.maxY, rect.maxY), width: rect.width, height: 0)
+        let local = max(scale, 0.01)
+        let radius = Self.topRadius * cover.width / max(bounds.width, 1) / local
+        hole.frame = CGRect(x: (cover.minX - rect.minX) / local, y: (cover.minY - rect.minY) / local, width: cover.width / local,
+                            height: card.bounds.height + Self.holeBorder).insetBy(dx: -Self.holeBorder, dy: -Self.holeBorder)
+        hole.layer.cornerRadius = radius + Self.holeBorder
         presented.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
         reconcileInsets()
     }
