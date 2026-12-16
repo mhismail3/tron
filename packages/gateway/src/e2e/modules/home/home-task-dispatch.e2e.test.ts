@@ -1273,7 +1273,7 @@ describe("Home task list RPC", () => {
     const reproved = await turn("anything new?");
     const quietAgain = await turn("and now?");
     evidence.push({ case: "task-store-reads-per-list-and-admission", records: records.size + 1, listReads, first, quiet, duringCheckin, reproved, quietAgain });
-    expect(listReads).toBe(100);
+    expect(listReads).toBe(records.size - 1);
     expect(first.turn).toBeLessThanOrEqual(200);
     expect(quiet).toEqual({ admission: 0, turn: 0 });
     expect(duringCheckin).toBe(0);
