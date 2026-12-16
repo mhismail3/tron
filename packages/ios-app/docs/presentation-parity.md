@@ -208,6 +208,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   whatever its own height, and that band is blank glass: a sheet's content fades out over the back
   half of its way into the deck (opacity `1 − smoothstep(0.55, 1, depth)`) and back in as it comes
   forward, staying mounted so its scroll position and fields survive.
+  A covered sheet's glass is masked out under the sheet in front of it (or the one closing over it) and
+  follows that sheet through every present, dismiss, drag and scrub, so a front sheet's glass samples the
+  dimmed chat alone and looks like a single sheet.
   A parent only scales, moves and is clipped as a card; its laid-out size never changes, and closing
   the child springs it back to its own place. Dragging the front sheet down follows the
   finger at its own height and steps the deck forward with it; a short slow drag springs back, a
