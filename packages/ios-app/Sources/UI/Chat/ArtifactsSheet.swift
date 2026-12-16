@@ -77,7 +77,7 @@ struct ArtifactsListing: Decodable {
         let position: Int
     }
 
-    enum Section: String, CaseIterable { case apps = "Apps", tools = "Tools", reports = "Reports" }
+    enum Section: String, CaseIterable { case tools = "Tools", reports = "Reports" }
 
     static func items(tools: [ArtifactEntry], reports: [ArtifactEntry], section: Section?, query: String) -> [Item] {
         func filtered(_ entries: [ArtifactEntry]) -> [ArtifactEntry] {
@@ -120,19 +120,6 @@ struct ArtifactsListing: Decodable {
                            accessibilityHint: "Opens the tool. Touch and hold to open it in Safari or pin it to the dashboard.")
     }
 
-    static let apps = [App(id: "lip-reading-lab", title: "Lip Reading Lab", subtext: "Silent dictation from the front camera")]
-
-    struct App: Identifiable {
-        let id: String
-        let title: String
-        let subtext: String
-    }
-
-    static func appRow(_ app: App) -> TronListRowContent {
-        TronListRowContent(leading: .icon("apps.iphone", .tronAccent), title: app.title, subtext: app.subtext,
-                           accessibilityHint: "Opens the app on this iPhone.")
-    }
-
     static func reportRow(_ report: ArtifactEntry) -> TronListRowContent {
         let updated = GatewayTimestamp.parse(report.updatedAt)
         let sameDay = updated.map { String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: $0),
@@ -152,7 +139,6 @@ struct ArtifactsSheet: View {
     @Environment(\.tronPresentationSurfaceToken) private var token
     @PresentationState private var store = FeedStore<ArtifactsListing, Int, ReadIdentity>()
     @PresentationState private var opened: ArtifactEntry?
-    @PresentationState private var openedApp = false
     @PresentationState private var section: ArtifactsPresentation.Section?
     @PresentationState private var searching = false
     @PresentationState private var query = ""
@@ -223,7 +209,6 @@ struct ArtifactsSheet: View {
             .onChange(of: active) { _, active in if !active { store.suspend() } }
             .onPresentationRetire { store.suspend() }
             .tronManagedSheet(item: $opened, identity: { "artifacts.open.\($0.id)" }) { ArtifactViewer(entry: $0) }
-            .tronManagedSheet(isPresented: $openedApp, identity: "artifacts.app.lip-reading-lab") { NavigationStack { LipLabView() } }
         }
         .tronTopBlur(.sheet)
         .tronSettingsVisualTheme(accent: .tronAccent).tint(.tronAccent)
@@ -259,20 +244,9 @@ struct ArtifactsSheet: View {
     }
 
     private func caption(hasItems: Bool = false) -> some View {
-        let query = searchTerm
-        let apps = section == nil || section == .apps ? ArtifactsPresentation.apps.filter {
-            query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-        } : []
-        return VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-            TronSheetInfoCard("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
-            if !apps.isEmpty {
-                TronListSectionHeader(title: "Apps", count: apps.count)
-                    .accessibilityIdentifier("artifacts-header-apps")
-                ForEach(apps) { app in
-                    TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
-                }
-            }
-            if !isEmpty, !hasItems, apps.isEmpty {
+        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+            TronSheetInfoCard("Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
+            if !isEmpty, !hasItems {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
             }
         }

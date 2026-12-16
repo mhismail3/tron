@@ -9,12 +9,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
 
 - Shell and dashboard: `SessionShellView` (`SessionShellProfileRouteOwner`), session rows and
   swipe actions, `ArchivedSessionsSection`, `SessionTitleSearch`, `HomeUsageSummaryCard`,
-  `ArtifactsSheet` (an Apps section first: a static list of native in-app tools, today only the
-  Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` that derives counts from its last row and formats day headers as they render, with a Tools section by last update and Reports
-  grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Apps, Tools or
+  `ArtifactsSheet` (`artifacts.list`: a `TronFeed` that derives counts from its last row and formats day headers as they render, with a Tools section by last update and Reports
+  grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Tools or
   Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer. A tool or report row's
   long-press menu and the viewer's top-leading ⋯ menu (`TronDocumentSheet` `menuActions`) offer Open in Safari and
-  Pin/Unpin to Dashboard, the viewer's also Share, which shares the page's public link (`shareUrl`) while `scripts/tron report-share` shares it, else its tailnet URL. Apps are native screens, not pages, and do not pin).
+  Pin/Unpin to Dashboard, the viewer's also Share, which shares the page's public link (`shareUrl`) while `scripts/tron report-share` shares it, else its tailnet URL).
   `ArtifactPins` keeps pins on this iPhone (`UserDefaults` `dashboard.artifactPins.v1`), per server and URL path, in
   pin order; each `artifacts.list` read, and the dashboard's on connect and foreground, refreshes their titles and drops
   any the Mac no longer lists (the list holds each kind's newest 500, so an older pin past that is dropped too). A page's microphone request
