@@ -262,25 +262,25 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(() => readSessionFixedSettings([...evidence, retired])).toThrow("Canonical Chat provenance is invalid");
   });
 
-  it.each(["explicit", "inherited", "metered"])("refuses a blocked %s model before creating a worker", async route => {
-    const metered = route === "metered";
+  it.each(["explicit", "inherited", "metered", "unguarded"])("refuses a blocked %s model before creating a worker", async route => {
+    const metered = route === "metered", unguarded = route === "unguarded";
     const f = await fixture(false, undefined, undefined, { providerUsage: { read: async (_, provider) => ({ providers: [{
       providerId: provider!, status: "available", source: "fixture", scope: "account", updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
-      windows: metered ? [] : [{ id: "weekly", label: "Weekly", usedPercent: 100, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }],
+      windows: metered || unguarded ? [] : [{ id: "weekly", label: "Weekly", usedPercent: 100, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }],
       balances: metered ? [{ id: "balance", label: "Balance", amount: 50, currency: "USD" }] : [],
     }] }) } });
-    const model = metered ? { provider: "moonshotai", id: "paid" } : { provider: f.model.provider, id: f.model.id };
-    if (metered) {
-      f.gateway.registerNativeProvider(fauxProvider({ provider: model.provider, models: [{ id: model.id }] }).provider);
-      await setModelQueue(queueOwners(f), "worker", [`${f.model.provider}/${f.model.id}`]);
+    const model = metered ? { provider: "moonshotai", id: "paid" } : unguarded ? { provider: "antigravity-acp", id: "gemini" } : { provider: f.model.provider, id: f.model.id };
+    if (metered || unguarded) {
+      f.gateway.registerNativeProvider(fauxProvider({ provider: model.provider, ...(unguarded ? { api: "antigravity-acp" } : {}), models: [{ id: model.id }] }).provider);
+      await setModelQueue(queueOwners(f), "worker", unguarded ? [`${model.provider}/${model.id}`] : [`${f.model.provider}/${f.model.id}`]);
     }
     const create = vi.spyOn(f.registry, "create");
     const { refusals } = await delegateThroughHome(f, { taskId: "blocked", intent: "Finite work", target: f.cwd,
       ...(route === "inherited" ? {} : { model, reason: "Use this route" }) });
-    const reason = metered ? "metered: no daily limit approved" : "Weekly usage 100%";
+    const reason = metered ? "metered: no daily limit approved" : unguarded ? "runs its own tools outside Tron's guards" : "Weekly usage 100%";
+    expect(create).not.toHaveBeenCalled();
     expect(refusals).toEqual([expect.stringContaining(`${model.provider}/${model.id} — ${reason}`)]);
     expect((await homeOwnerOf(f.registry).taskList({})).items).toEqual([]);
-    expect(create).not.toHaveBeenCalled();
   });
 
   it.each(["resume", "child"])("refuses a %s on a model whose usage is now full before any model request", async route => {

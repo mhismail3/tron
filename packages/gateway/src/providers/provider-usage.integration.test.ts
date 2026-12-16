@@ -332,6 +332,18 @@ describe("model queue limits from a real provider response", () => {
       expect(await usable()).toBe(false);
       clock = limited + 5_000;
       expect(await usable()).toBe(true);
+      queue.source().record("background", "local-openai/plain", '429 Too Many Requests; retry-after: 0');
+      expect(await usable()).toBe(true);
+      queue.source().record("background", "local-openai/plain", `429 {"error":{"type":"usage_limit_reached","resets_at":${(clock - 1_000) / 1_000}}}`);
+      expect(await usable()).toBe(true);
+
+      const resetsAt = clock + 2 * 3_600_000;
+      queue.source().record("background", "local-openai/plain", `429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_at":${resetsAt / 1_000}}}`);
+      queue.source().record("background", "local-openai/plain", "429 Too Many Requests; retry-after: 5");
+      clock = resetsAt - 1;
+      expect(await usable()).toBe(false);
+      clock = resetsAt;
+      expect(await usable()).toBe(true);
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
       await rm(root, { recursive: true, force: true });
@@ -399,7 +411,7 @@ describe("metered provider spend", () => {
 });
 
 describe("Antigravity usage from its provider extension", () => {
-  it("discovers the catalog at OAuth sign-in, reads the extension's quota reply, keeps only Gemini quota groups and lets an exhausted window skip the queue", async () => {
+  it("discovers the catalog at OAuth sign-in, reads the extension's quota reply, keeps only Gemini quota groups and never offers the route to a queue", async () => {
     const root = await mkdtemp(join(tmpdir(), "gateway-antigravity-usage-"));
     const runtime = await ModelRuntime.create({ authPath: join(root, "auth.json"), modelsPath: null, refreshOnCreate: false, allowModelNetwork: false });
     const agentDir = join(root, "agent");
@@ -420,7 +432,6 @@ describe("Antigravity usage from its provider extension", () => {
     };\n`);
     await writeFile(join(agentDir, "settings.json"), JSON.stringify({ extensions: [join(root, "antigravity.ts")] }));
     const events = createEventBus();
-    let fivePercentRemaining = 98;
     let requests = 0;
     let answering = true;
     (globalThis as { antigravityQuotaRequest?: (data: unknown) => void }).antigravityQuotaRequest = (data) => {
@@ -429,7 +440,7 @@ describe("Antigravity usage from its provider extension", () => {
       (data as { reply: (result: unknown) => void }).reply({ ok: true, quota: { at: 0, groups: [
         { displayName: "Gemini Models", buckets: [
           { window: "weekly", remainingFraction: 0.99, resetTime: "2026-12-02T00:27:00.000Z" },
-          { window: "5h", remainingFraction: fivePercentRemaining / 100, resetTime: "2026-11-25T05:27:00.000Z" },
+          { window: "5h", remainingFraction: 0.98, resetTime: "2026-11-25T05:27:00.000Z" },
         ] },
         { displayName: "Claude and GPT models", buckets: [{ window: "weekly", remainingFraction: 0 }] },
       ] } });
@@ -461,15 +472,7 @@ describe("Antigravity usage from its provider extension", () => {
           { id: "gemini-models-weekly", label: "Weekly", usedPercent: 1, resetsAt: "2026-12-02T00:27:00.000Z", windowSeconds: 604_800 },
         ],
       }] });
-      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
-
-      fivePercentRemaining = 4;
-      clock += 61_000;
-      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
-
-      fivePercentRemaining = 0;
-      clock += 61_000;
-      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 100%" }]);
+      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "runs its own tools outside Tron's guards" }]);
 
       answering = false;
       clock += 61_000;
@@ -477,30 +480,7 @@ describe("Antigravity usage from its provider extension", () => {
       expect(await service.invoke(client, "provider.usage", { providerId: "antigravity-acp" })).toMatchObject({
         providers: [{ status: "unavailable", stale: true, message: "Provider usage request timed out" }],
       });
-      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
       expect(requests).toBe(before + 1);
-
-      const usable = async () => (await queue.availability("subagent")).models[0]!.available;
-      const limited = clock;
-      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", '429 {"error":{"type":"rate_limit_error","message":"Rate limit reached; please try again in 5s"}}');
-      expect(await usable()).toBe(false);
-      clock = limited + 4_999;
-      expect(await usable()).toBe(false);
-      clock = limited + 5_000;
-      expect(await usable()).toBe(true);
-
-      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", '429 Too Many Requests; retry-after: 0');
-      expect(await usable()).toBe(true);
-      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", `429 {"error":{"type":"usage_limit_reached","resets_at":${(clock - 1_000) / 1_000}}}`);
-      expect(await usable()).toBe(true);
-
-      const resetsAt = clock + 2 * 3_600_000;
-      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", `429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_at":${resetsAt / 1_000}}}`);
-      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", "429 Too Many Requests; retry-after: 5");
-      clock = resetsAt - 1;
-      expect(await usable()).toBe(false);
-      clock = resetsAt;
-      expect(await usable()).toBe(true);
     } finally {
       service.dispose();
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;
