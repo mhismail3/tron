@@ -2020,6 +2020,9 @@ extension AppModel {
     nonisolated static let isPublicDistribution =
         Bundle.main.object(forInfoDictionaryKey: "TRONDistribution") as? String == "public"
 
+    nonisolated static let downloadURL = (Bundle.main.object(forInfoDictionaryKey: "TRONDownloadURL") as? String)
+        .flatMap(URL.init(string:))
+
     nonisolated static func supportsGatewayUpdate(capabilities: [String]) -> Bool {
         capabilities.contains("gateway-update.v1")
     }

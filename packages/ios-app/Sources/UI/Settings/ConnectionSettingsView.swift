@@ -547,6 +547,14 @@ struct GatewayConnectionDetailView: View {
                                 accent: .tronError
                             )
                             .textSelection(.enabled)
+                            if AppModel.isPublicDistribution, let downloadURL = AppModel.downloadURL,
+                               stopReason.hasSuffix(GatewayProtocolMismatchClose.updateMacSentence) {
+                                TronSettingsDivider(accent: .tronError)
+                                Link(destination: downloadURL) {
+                                    TronValueRow(icon: "safari", title: "Download Tron for Mac", accent: .tronError)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                         if status.offersConnectionRetry {
                             TronSettingsDivider(accent: statusColor)
