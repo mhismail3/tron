@@ -456,7 +456,9 @@ separate:
   `.onPresentationRetire { }`, never the content's `onDisappear`. Start hooks are idempotent.
   The source's own disappearance ends its presentation, including conditional schema rows: a sheet
   still up when its presenter leaves (an answered decision's card, a removed row) dismisses with its
-  native animation, then retires; it never stays up blank.
+  native animation, then retires; it never stays up blank. An item sheet whose presenter stays mounted
+  passes `present:`, its item's live lookup in the owning store (Automation detail: the automation is
+  still in its loaded catalog), and dismisses the same way when it turns false.
 - `TerminalEmulatorHost` keeps a sheet's SwiftTerm view, so screen, scrollback, scroll and
   selection survive and no output is replayed.
 

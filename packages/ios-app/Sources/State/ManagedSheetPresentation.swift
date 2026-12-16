@@ -288,6 +288,7 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
     @Binding var item: Item?
     let dependencies: ((Item) -> Set<PresentationRefreshDependency>)?
     let identity: (Item) -> String
+    let present: ((Item) -> Bool)?
     let site: String
     let onDismiss: (() -> Void)?
     let haptic: TronHaptic?
@@ -295,10 +296,12 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
     private var attachment: ManagedSheetAttachment
     @PresentationState private var presentedStatePath: String?
 
-    init(item: Binding<Item?>, identity: @escaping (Item) -> String, dependencies: ((Item) -> Set<PresentationRefreshDependency>)?, site: String,
+    init(item: Binding<Item?>, identity: @escaping (Item) -> String, present: ((Item) -> Bool)?,
+         dependencies: ((Item) -> Set<PresentationRefreshDependency>)?, site: String,
          onDismiss: (() -> Void)?, haptic: TronHaptic?, sheetContent: @escaping (Item) -> SheetContent) {
         _item = item
         self.identity = identity
+        self.present = present
         self.dependencies = dependencies
         self.site = site
         self.onDismiss = onDismiss
@@ -315,7 +318,8 @@ private struct TronManagedItemSheetModifier<Item: Identifiable, SheetContent: Vi
             if previous == nil, current != nil { attachment.claims.willPresent(site: site) }
             let registered = itemChanged()
             if previous == nil, current != nil { attachment.lease.expectAppearance(of: registered) }
-        }, host: host($item, onDismiss: didDismiss), presented: item != nil, onRemoval: sourceDidDisappear, onRetire: retire)
+        }
+        .onChange(of: item.map { present?($0) ?? true } ?? true) { _, live in if !live { item = nil } }, host: host($item, onDismiss: didDismiss), presented: item != nil, onRemoval: sourceDidDisappear, onRetire: retire)
     }
 
     private func host(_ presented: Binding<Item?>, onDismiss: @escaping () -> Void) -> some View {
@@ -429,6 +433,7 @@ extension View {
         item: Binding<Item?>,
         instance: String? = nil,
         identity: @escaping (Item) -> String,
+        present: ((Item) -> Bool)? = nil,
         dependencies: ((Item) -> Set<PresentationRefreshDependency>)? = nil,
         onDismiss: (() -> Void)? = nil,
         presentationHaptic: TronHaptic? = .sheetPresented,
@@ -439,6 +444,7 @@ extension View {
         modifier(TronManagedItemSheetModifier(
             item: item,
             identity: identity,
+            present: present,
             dependencies: dependencies,
             site: "\(fileID):\(line)" + (instance.map { "#\($0)" } ?? ""),
             onDismiss: onDismiss,
