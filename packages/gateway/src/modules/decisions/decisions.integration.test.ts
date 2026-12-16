@@ -151,6 +151,7 @@ it("only Home records a miss; it survives a restart, counts in metrics and block
   await store.initialize();
   onTestFinished(() => store.dispose());
   const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  const earlier = await store.miss(homeCaller, { reason: "Before these answers", pattern: "land", sources: [] }, [root], CODE);
   for (const index of [1, 2, 3, 4, 5]) {
     const { decision } = await store.post(poster, post(`land-${index}`, { category: "land", pattern: "land" }), [], CODE);
     await store.answer({ by: "maintainer", deviceId: "phone", commandId: `land-${index}` }, decision.id, 1, "alone", undefined);
@@ -167,10 +168,10 @@ it("only Home records a miss; it survives a restart, counts in metrics and block
   const reopened = new DecisionStore(root);
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
-  expect(reopened.misses()).toEqual([miss]);
+  expect(reopened.misses().sort((a, b) => a.at.localeCompare(b.at))).toEqual([earlier, miss]);
   const metrics = decisionMetrics(reopened.all(), reopened.misses(), now() - 60_000, now());
-  expect(metrics.patterns.find(row => row.key === "land")).toMatchObject({ posted: 5, tookRecommended: 5, missed: 1 });
-  expect(metrics.categories.find(row => row.key === "land")?.missed).toBe(1);
+  expect(metrics.patterns.find(row => row.key === "land")).toMatchObject({ posted: 5, tookRecommended: 5, missed: 2 });
+  expect(metrics.categories.find(row => row.key === "land")?.missed).toBe(2);
   expect(ruleCandidates(reopened.all(), reopened.misses(), now())).toEqual([]);
 });
 
