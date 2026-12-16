@@ -9,8 +9,8 @@ private struct TronSettingsSectionCountKey: EnvironmentKey {
 }
 
 extension View {
-    func tronSectionHeading() -> some View {
-        modifier(TronSectionHeadingModifier())
+    func tronSectionHeading(inset: CGFloat = TronListMetrics.horizontalPadding) -> some View {
+        modifier(TronSectionHeadingModifier(inset: inset))
             .containerValue(\.tronSettingsSection, false)
     }
 }
@@ -24,6 +24,7 @@ struct TronSectionHeaderAction {
 }
 
 struct TronSectionHeader<Title: View>: View {
+    var inset: CGFloat = TronListMetrics.horizontalPadding
     let action: TronSectionHeaderAction?
     @ViewBuilder let title: Title
     @Environment(\.tronSettingsVisualTheme) private var theme
@@ -44,14 +45,19 @@ struct TronSectionHeader<Title: View>: View {
                 .accessibilityIdentifier(action.identifier)
             }
         }
-        .tronSectionHeading()
+        .tronSectionHeading(inset: inset)
     }
 }
 
 private struct TronSectionHeadingModifier: ViewModifier {
+    let inset: CGFloat
     @Environment(\.tronSettingsSectionCount) private var count
     func body(content: Content) -> some View {
-        if count != 1 { content.font(TronTypography.sheetSectionHeader) }
+        if count != 1 {
+            content.font(TronTypography.sheetSectionHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, inset)
+        }
     }
 }
 

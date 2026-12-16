@@ -79,19 +79,17 @@ struct HomeTaskHistorySheet: View {
     }
 
     private var caption: some View {
-        TronSettingsCaption("Newest first across every resume. States describe each operation now, not its phase at check-in time.")
-            .containerValue(\.tronSettingsSection, false)
+        TronSheetInfoCard("Newest first across every resume. States describe each operation now, not its phase at check-in time.")
     }
 
     private func header(empty: Bool) -> some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             caption
             if pages.contains(where: { !$0.complete }) {
-                TronSettingsCaption("Some older nested check-ins may be unavailable. Available records are shown without reconstruction.")
+                TronSheetInfoCard("Some older nested check-ins may be unavailable. Available records are shown without reconstruction.")
             }
             if empty { TronPlaceholderState(title: "No check-ins", detail: "No progress history is available for this task.", icon: "clock.arrow.circlepath") }
         }
-        .padding(.bottom, 4)
     }
 
     @ViewBuilder private func row(_ item: HomeTaskHistoryItem) -> some View {

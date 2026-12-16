@@ -7,14 +7,14 @@ extension HomeSheet {
         let items = groups.flatMap(\.items)
         return TronFeedScroll(identifier: "home-profile-viewport", ordinals: TronFeedOrdinals.of(items.map(\.id)), first: groups.first?.title,
                               total: items.count) {
-            profileHeader(list)
+            TronSheetInfoCard("About you, organized by area. Confirmed by you and Inferred describe what you have reviewed. Home reads relevant notes; placement grants no execution permission. Unsorted notes await review.")
+            profileEditNotices()
             if items.isEmpty, profileFilter.isEmpty, profileQuery.isEmpty { profileEmptyPlaceholder }
             else if items.isEmpty {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more notes.", icon: TronSymbol.filter)
             }
             ForEach(groups, id: \.title) { group in
                 TronListSectionHeader(title: group.title, count: group.items.count)
-                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
                     .id(group.title)
                 ForEach(group.items) { item in
                     TronListCard(HomeProfilePresentation.rowContent(item), identifier: "home-profile-item-\(item.id)") {
@@ -24,7 +24,7 @@ extension HomeSheet {
                 }
             }
             if groups.contains(where: { $0.title == HomeProfilePresentation.inactiveTitle }) {
-                TronSettingsCaption("Superseded or retired items stay in Knowledge.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Superseded or retired items stay in Knowledge.")
             }
             if list.unclassified > 0 { profileUnclassifiedCaption(list) }
         }
@@ -42,11 +42,6 @@ extension HomeSheet {
         }
     }
 
-    @ViewBuilder private func profileHeader(_ list: HomeProfileList) -> some View {
-        TronSettingsCaption("About you, organized by area. Confirmed by you and Inferred describe what you have reviewed. Home reads relevant notes; placement grants no execution permission. Unsorted notes await review.").containerValue(\.tronSettingsSection, false)
-        profileEditNotices()
-    }
-
     private var profileEmptyPlaceholder: some View {
         TronPlaceholderState(title: "Nothing learned yet",
                              detail: "Home saves durable preferences, decisions, delegation defaults and facts you state.",
@@ -54,7 +49,7 @@ extension HomeSheet {
     }
 
     private func profileUnclassifiedCaption(_ list: HomeProfileList) -> some View {
-        TronSettingsCaption("\(list.unclassified) profile \(list.unclassified == 1 ? "note has" : "notes have") no single kind and \(list.unclassified == 1 ? "is" : "are") not applied.").containerValue(\.tronSettingsSection, false)
+        TronSheetInfoCard("\(list.unclassified) profile \(list.unclassified == 1 ? "note has" : "notes have") no single kind and \(list.unclassified == 1 ? "is" : "are") not applied.")
     }
 
     func profileItemDetail(_ item: HomeProfileListItem) -> some View {
@@ -77,7 +72,7 @@ extension HomeSheet {
                 profileItemActions(item)
             }
             if item.path == "prior" {
-                TronSettingsCaption("Prior organization is read-only until its exact placement has been reviewed.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Prior organization is read-only until its exact placement has been reviewed.")
             }
             TronSettingsGroup("Knowledge note") {
                 VStack(spacing: 0) {
@@ -279,7 +274,7 @@ struct HomeProfileItemEditor: View {
                         .font(TronTypography.body)
                         .foregroundStyle(Color.tronPrimary)
                         .tint(accent)
-                        .padding(.horizontal, TronSpacing.section)
+                        .padding(.horizontal, TronListMetrics.horizontalPadding)
                         .padding(.vertical, TronSpacing.md)
                         .frame(minHeight: 52)
                         .accessibilityIdentifier("home-profile-editor-text")
@@ -295,7 +290,7 @@ struct HomeProfileItemEditor: View {
                                   accent: accent, isOn: $replaces)
                         .accessibilityIdentifier("home-profile-editor-replace")
                 }
-                TronSettingsCaption("Your edit is confirmed and applies from Home's next activation. You can undo it.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Your edit is confirmed and applies from Home's next activation. You can undo it.")
             }
             .padding(18)
         }
@@ -340,12 +335,12 @@ struct HomeProfileRetireEditor: View {
                         .font(TronTypography.body)
                         .foregroundStyle(Color.tronPrimary)
                         .tint(accent)
-                        .padding(.horizontal, TronSpacing.section)
+                        .padding(.horizontal, TronListMetrics.horizontalPadding)
                         .padding(.vertical, TronSpacing.md)
                         .frame(minHeight: 52)
                         .accessibilityIdentifier("home-profile-retire-reason")
                 }
-                TronSettingsCaption("Home stops applying it from its next activation. It stays in Knowledge, and you can undo this.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Home stops applying it from its next activation. It stays in Knowledge, and you can undo this.")
             }
             .padding(18)
         }

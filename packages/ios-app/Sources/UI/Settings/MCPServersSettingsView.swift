@@ -193,7 +193,7 @@ struct MCPServersSettingsView: View {
             NavigationStack {
                 VStack(spacing: 16) {
                     TronSettingsGroup("Bearer Token") {
-                        SecureField("Token", text: $token).textContentType(.password).tronTextEntryDone().padding(12)
+                        SecureField("Token", text: $token).textContentType(.password).tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                     }
                     Button("Store in Keychain") {
                         let submittedToken = token, submittedServer = tokenServer
@@ -427,28 +427,28 @@ struct MCPAddServerForm: View {
             ScrollView {
                 TronSettingsSections(alignment: .leading, spacing: 16, hidesLoneHeading: true) {
                     TronSettingsGroup("Server name") {
-                        TextField("For example, calendar", text: $serverName).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                        TextField("For example, calendar", text: $serverName).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                     }
                     TronSegmentedControl(options: [("HTTP", "http"), ("stdio", "stdio")], selection: $transport, accent: accent)
                         .accessibilityLabel("Transport")
                     if transport == "http" {
                         TronSettingsGroup("Server address") {
-                            TextField("https://server.example", text: $url).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                            TextField("https://server.example", text: $url).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled().tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                         }
                         .tronSettingsCaption("Enter the address provided by your server host.")
                         TronSettingsGroup("Bearer token (optional)") {
-                            SecureField("Paste token", text: $bearerToken).textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                            SecureField("Paste token", text: $bearerToken).textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                         }
                         .tronSettingsCaption("Stored securely in your Mac’s Keychain.")
                     } else {
                         TronSettingsGroup("Local command") {
-                            TextField("Command that starts the server", text: $command).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                            TextField("Command that starts the server", text: $command).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                             TronSettingsDivider(accent: accent)
-                            TextField("Arguments, separated by spaces (optional)", text: $args).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                            TextField("Arguments, separated by spaces (optional)", text: $args).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(.horizontal, TronListMetrics.horizontalPadding).padding(.vertical, 12)
                         }
                     }
                     if let message = error ?? validationError {
-                        Text(message).font(TronTypography.secondaryDescription).foregroundStyle(Color.tronError).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).accessibilityIdentifier("mcp-add-validation-error")
+                        Text(message).font(TronTypography.secondaryDescription).foregroundStyle(Color.tronError).fixedSize(horizontal: false, vertical: true).padding(.horizontal, TronListMetrics.horizontalPadding).accessibilityIdentifier("mcp-add-validation-error")
                     }
                 }.padding(18)
             }

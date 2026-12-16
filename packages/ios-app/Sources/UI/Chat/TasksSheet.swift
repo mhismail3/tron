@@ -54,7 +54,7 @@ struct TasksSheet: View {
                 } else if store.hasPage {
                     TronFeed(items: rows, identifier: "\(owner.idPrefix)-tasks-viewport", ordinal: \.position, total: rows.count, totalIsExact: next == nil,
                              tail: tail(first: rows.last?.item), loadMore: loadMore, retry: retry) {
-                        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) { captions; placeholders(empty: rows.isEmpty) }.padding(.bottom, 4)
+                        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) { captions; placeholders(empty: rows.isEmpty) }
                     } row: { row in
                         TronListCard(HomeTaskPresentation.rowContent(row.item), identifier: "\(owner.idPrefix)-task-\(row.item.taskId)") {
                             guard canAct else { return }; selected = row.item
@@ -118,8 +118,7 @@ struct TasksSheet: View {
     @ViewBuilder private var captions: some View {
         let scope = filter == .open ? "In progress." : filter == .finished ? "Finished work." : "All work."
         let spent = spend.flatMap { $0.tasks > 0 ? " All \($0.tasks.formatted()) tasks used \(HomeTaskPresentation.spendText($0))." : nil } ?? ""
-        TronSettingsCaption("Newest first. \(scope) Open a task for its brief, worker\(owner == .home ? ", history" : "") and output.\(spent)")
-            .containerValue(\.tronSettingsSection, false)
+        TronSheetInfoCard("Newest first. \(scope) Open a task for its brief, worker\(owner == .home ? ", history" : "") and output.\(spent)")
     }
 
     @ViewBuilder private func placeholders(empty: Bool) -> some View {

@@ -170,7 +170,7 @@ private struct RecoveredAuthControls: View {
         TronGlassCard {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 Text("Login already in progress")
-                    .tronSectionHeading()
+                    .font(TronTypography.sheetSectionHeader)
                     .foregroundStyle(Color.tronPrimary)
                     .accessibilityAddTraits(.isHeader)
                 TronCaption("Continue below, or restart to get a new login link. Restarting makes the previous authorization link invalid.")
@@ -301,13 +301,7 @@ private struct AuthEventContent: View {
     @ViewBuilder private var authURLContent: some View {
         Group {
             if let instructions = event.instructions {
-                TronGlassCard {
-                    Text(instructions)
-                        .font(TronTypography.body)
-                        .foregroundStyle(Color.tronPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(TronSpacing.section)
-                }
+                TronSheetInfoCard(instructions)
             }
             if let url = event.url {
                 Button { openProviderLogin(url) } label: {
@@ -324,13 +318,13 @@ private struct AuthEventContent: View {
                         .foregroundStyle(Color.tronError)
                 }
                 if event.callbackCapture == nil && !manualTextPromptForEvent {
-                    TronCaption("Waiting for this login attempt to request a manual callback…")
+                    TronSheetInfoCard("Waiting for this login attempt to request a manual callback…")
                 }
                 if let host = url.host() {
                     if event.callbackCapture == nil && manualTextPromptForEvent {
-                        TronCaption("Secure login at \(host). After authorization, return here and paste the callback URL or code.")
+                        TronSheetInfoCard("Secure login at \(host). After authorization, return here and paste the callback URL or code.")
                     } else {
-                        TronCaption("Secure login at \(host). Tron returns here after authorization.")
+                        TronSheetInfoCard("Secure login at \(host). Tron returns here after authorization.")
                     }
                 }
             }
@@ -364,7 +358,7 @@ private struct AuthEventContent: View {
             .buttonStyle(TronActionButtonStyle(role: .primary))
         }
         if let seconds = event.expiresInSeconds {
-            TronCaption("The code expires in approximately \(seconds / 60) minute\(seconds / 60 == 1 ? "" : "s").")
+            TronSheetInfoCard("The code expires in approximately \(seconds / 60) minute\(seconds / 60 == 1 ? "" : "s").")
         }
     }
 
@@ -421,13 +415,7 @@ private struct AuthEventContent: View {
 
     @ViewBuilder private var infoContent: some View {
         if let message = event.message {
-            TronGlassCard {
-                Text(message)
-                    .font(TronTypography.body)
-                    .foregroundStyle(Color.tronPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(TronSpacing.section)
-            }
+            TronSheetInfoCard(message)
         }
         ForEach(event.links) { link in
             Button { openURL(link.url) } label: {

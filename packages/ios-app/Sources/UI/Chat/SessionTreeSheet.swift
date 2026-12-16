@@ -279,7 +279,7 @@ struct SessionTreeSheet: View {
 
     private var caption: some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-            TronSettingsCaption("All branches, newest first. Tap an entry for details; long-press for quick actions.").containerValue(\.tronSettingsSection, false)
+            TronSheetInfoCard("All branches, newest first. Tap an entry for details; long-press for quick actions.")
             if let page = store.pages.first?.page, let initialEntryID, !initialEntryResolved,
                !page.nodes.contains(where: { $0.id == initialEntryID }) {
                 if initialEntryStore.error != nil {
@@ -287,7 +287,6 @@ struct SessionTreeSheet: View {
                 } else { TronLoadingState(label: "Opening cited entry…", accent: .tronAccent) }
             }
         }
-        .padding(.bottom, 4)
     }
 
     private func feed(_ rows: [HistoryFeedRow]) -> some View {
@@ -296,7 +295,7 @@ struct SessionTreeSheet: View {
                               first: rows.first?.id, total: store.pages.first?.page.totalEntries) {
             caption
             ForEach(TronDateSections.group(rows, date: { GatewayTimestamp.parse($0.node.timestamp) }, title: { TronDateSections.day($0) })) { day in
-                HomeHistoryRows.dayHeader(day.title, count: day.items.count)
+                TronListSectionHeader(title: day.title, count: day.items.count)
                 ForEach(day.items) { row in
                     historyRow(row.node).id(row.id).onAppear { if row.id == trigger { loadOlder() } }
                 }
@@ -451,11 +450,10 @@ struct HistoryEntryDetailsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if !readable { TronSettingsNotice(message: "Session changed. Reopen this entry from current history.") }
-                    header
+                    header.padding(.horizontal, TronListMetrics.horizontalPadding)
                     actionGroup
                     content
                 }
-                .tronSheetEndsWithText(readable && store.error == nil && store.page.map { !$0.text.isEmpty && $0.previousOffset == nil && $0.nextOffset == nil } == true)
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -529,7 +527,7 @@ struct HistoryEntryDetailsSheet: View {
                 }
                 .disabled(!readable)
             }
-            TronSettingsCaption("Long-press the entry in Session History for the same actions.").containerValue(\.tronSettingsSection, false)
+            TronSheetInfoCard("Long-press the entry in Session History for the same actions.")
         }
     }
 
@@ -563,7 +561,7 @@ struct HistoryEntryDetailsSheet: View {
                     }
                     .font(TronTypography.buttonSM)
                     .disabled(store.loading)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, TronListMetrics.horizontalPadding)
                 }
             } else if readable, store.error == nil { TronSheetLoadingState(label: "Loading entry…", accent: .tronAccent) }
             if readable, let error = store.error { TronSettingsNotice(message: error, retry: { revision &+= 1 }) }
@@ -601,8 +599,9 @@ struct HistoryNavigationSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text(SessionHistoryPreview.preview(node)).font(TronTypography.bodySM)
-                    Text(SessionHistoryPolicy.navigationDetail(for: node)).font(TronTypography.secondaryDescription)
+                    TronSheetInfoCard(SessionHistoryPolicy.navigationDetail(for: node)) {
+                        Text(SessionHistoryPreview.preview(node)).font(TronTypography.bodySM)
+                    }
                     if SessionHistoryPolicy.leavesLaterWork(node: node, leafID: leafID) {
                         TronSettingsGroup("Leaving Later Work", detail: "Later entries remain in history.") {
                             VStack {
@@ -650,7 +649,7 @@ struct HistoryForkSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text(SessionHistoryPreview.preview(node)).font(TronTypography.bodySM)
+                    TronSheetInfoCard(SessionHistoryPreview.preview(node))
                     TronSettingsGroup("New Session") {
                         VStack {
                             if SessionForkChoicePolicy.supportsBefore(node.role) {

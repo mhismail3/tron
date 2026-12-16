@@ -85,7 +85,7 @@ struct ExtensionInteractionSheet: View {
                             .accessibilityLabel(responseValidationMessage)
                     }
                 }
-                .padding(20)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")
@@ -162,7 +162,7 @@ struct ExtensionInteractionSheet: View {
         case .select:
             VStack(alignment: .leading, spacing: 8) {
                 Text("Select one")
-                    .font(TronTypography.bodySM)
+                    .tronSectionHeading()
                     .foregroundStyle(Color.tronPrimary)
                 ForEach(Array((interaction.options ?? []).enumerated()), id: \.offset) { _, option in
                     semanticOptionRow(option, selected: selectedOption == option) {
@@ -173,7 +173,7 @@ struct ExtensionInteractionSheet: View {
         case .confirm:
             VStack(alignment: .leading, spacing: 8) {
                 Text("Choose an answer")
-                    .font(TronTypography.bodySM)
+                    .tronSectionHeading()
                     .foregroundStyle(Color.tronPrimary)
                 semanticOptionRow("Confirm", selected: confirmValue == true) { confirmValue = true }
                 semanticOptionRow("Decline", selected: confirmValue == false, destructive: true) { confirmValue = false }
@@ -181,7 +181,7 @@ struct ExtensionInteractionSheet: View {
         case .input, .editor:
             VStack(alignment: .leading, spacing: 8) {
                 Text(interaction.method == .editor ? "Response" : "Answer")
-                    .font(TronTypography.bodySM)
+                    .tronSectionHeading()
                     .foregroundStyle(Color.tronPrimary)
                 TextField(interaction.placeholder ?? "Response", text: Binding(
                     get: { text },
@@ -211,7 +211,7 @@ struct ExtensionInteractionSheet: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, 12)
             .contentShape(Rectangle())
         }

@@ -143,23 +143,26 @@ struct ChatAnnotationSheet: View {
             ScrollView(.vertical, showsIndicators: true) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader("Comment")
-                        if editing != nil {
-                            TextField("Add a comment", text: $comment, axis: .vertical)
-                                .font(TronTypography.body)
-                                .foregroundStyle(Color.tronPrimary)
-                                .accessibilityLabel("Annotation comment")
-                        } else {
-                            Text(annotation.comment.isEmpty ? "No comment" : annotation.comment)
-                                .font(TronTypography.body)
-                                .foregroundStyle(annotation.comment.isEmpty ? Color.tronTextMuted : Color.tronPrimary)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("chat.annotation.comment")
+                        Text("Comment").tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
+                        Group {
+                            if editing != nil {
+                                TextField("Add a comment", text: $comment, axis: .vertical)
+                                    .font(TronTypography.body)
+                                    .foregroundStyle(Color.tronPrimary)
+                                    .accessibilityLabel("Annotation comment")
+                            } else {
+                                Text(annotation.comment.isEmpty ? "No comment" : annotation.comment)
+                                    .font(TronTypography.body)
+                                    .foregroundStyle(annotation.comment.isEmpty ? Color.tronTextMuted : Color.tronPrimary)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("chat.annotation.comment")
+                            }
                         }
+                        .padding(.horizontal, TronListMetrics.horizontalPadding)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader("Quote")
+                        Text("Quote").tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
                         ChatQuoteBlock(rule: accent) {
                             Text(annotation.quote)
                                 .font(TronTypography.body)
@@ -169,6 +172,7 @@ struct ChatAnnotationSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("chat.annotation.quote")
+                        .padding(.trailing, TronListMetrics.horizontalPadding)
                         .modifier(ChatAnnotationQuoteReveal(enabled: presenter != nil && annotation.anchor != nil) {
                             presenter?.reveal(annotation)
                         })
@@ -218,12 +222,6 @@ struct ChatAnnotationSheet: View {
         .tronSettingsVisualTheme(accent: accent)
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .tronSectionHeading()
-            .foregroundStyle(Color.tronPrimary)
-            .accessibilityAddTraits(.isHeader)
-    }
 }
 
 private struct ChatAnnotationQuoteReveal: ViewModifier {

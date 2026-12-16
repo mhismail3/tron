@@ -148,9 +148,10 @@ struct HomeSectionRowsSheet: View, Equatable {
                     let groups = TronDateSections.group(rows, date: { GatewayTimestamp.parse($0.session.updatedAt) },
                                                         title: { TronDateSections.recency($0) })
                     ForEach(groups) { group in
-                        TronListSectionHeader(title: group.title, count: group.items.count)
-                            .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
-                            .padding(.top, group.id == groups.first?.id ? 0 : TronListMetrics.sectionGap - TronSpacing.md)
+                        TronListSectionHeader(title: group.title, count: group.items.count,
+                                              inset: SessionDashboardLayout.rowContentHorizontalPadding,
+                                              leadingSlot: SessionDashboardLayout.iconColumnWidth + SessionDashboardLayout.iconTextSpacing,
+                                              startsList: group.id == groups.first?.id)
                         ForEach(group.items, id: \.session.dashboardID, content: row)
                     }
                 } else {

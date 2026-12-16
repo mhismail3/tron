@@ -70,7 +70,7 @@ enum TronSettingsLayoutPolicy {
     static let metadataSizeAdjustment: CGFloat = 0.5
     static let iconSize: CGFloat = 22
     static let rowMinimumHeight: CGFloat = 48
-    static let rowHorizontalPadding: CGFloat = 14
+    static let rowHorizontalPadding = TronListMetrics.horizontalPadding
     static let dividerLeadingPadding: CGFloat = 52
     static let compactPillHeight: CGFloat = 28
     static let compactPillTargetHeight: CGFloat = 44
@@ -807,24 +807,16 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         self.floating = EmptyView()
     }
 
-    private var bottomPadding: CGFloat {
-        guard Floating.self != EmptyView.self else { return TronSpacing.large }
-        return TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
-    }
-
-    @ViewBuilder private func scroll(_ content: some View) -> some View {
-        let scroll = ScrollView(.vertical, showsIndicators: true) {
+    private func scroll(_ content: some View) -> some View {
+        ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, TronSpacing.xlarge)
-            .padding(.top, TronSpacing.large)
-            .padding(.bottom, bottomPadding)
+            .tronSheetContentInsets(top: 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .tronScrollEdgeChrome()
-        if Floating.self == EmptyView.self { scroll } else { scroll.contentMargins(.bottom, 0, for: .scrollContent) }
     }
 
     @ViewBuilder private var page: some View {
@@ -851,7 +843,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         }
         .tronSettingsVisualTheme(accent: accent)
         .tronTopBlur(.sheet)
-        .overlay(alignment: .bottomTrailing) { floating }
+        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { floating }
     }
 }
 
@@ -1305,7 +1297,6 @@ struct TronSettingsGroup<Content: View>: View {
     let inlineDetail: String?
     let trailingDetail: String?
     let surfaceStyle: TronSettingsGroupSurfaceStyle
-    @Environment(\.tronSettingsSectionCount) private var sectionCount
     let content: Content
 
     init(
@@ -1326,25 +1317,22 @@ struct TronSettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TronSpacing.md) {
-            if (sectionCount != 1 && title != nil) || detail != nil {
-                VStack(alignment: .leading, spacing: TronSpacing.xs) {
-                    if let heading {
-                        HStack(alignment: .firstTextBaseline, spacing: TronSpacing.md) {
-                            heading.fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            if let trailingDetail {
-                                Spacer(minLength: TronSpacing.md)
-                                Text(trailingDetail)
-                                    .font(TronTypography.settingsRowSubtext)
-                                    .foregroundStyle(Color.tronPrimary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .multilineTextAlignment(.trailing)
-                            }
-                        }
+            if let heading {
+                HStack(alignment: .firstTextBaseline, spacing: TronSpacing.md) {
+                    heading.fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let trailingDetail {
+                        Spacer(minLength: TronSpacing.md)
+                        Text(trailingDetail)
+                            .font(TronTypography.settingsRowSubtext)
+                            .foregroundStyle(Color.tronPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.trailing)
                     }
-                    if let detail { TronSettingsCaption(detail, inset: 0) }
                 }
+                .tronSectionHeading()
             }
+            if let detail { TronSheetInfoCard(detail) }
             switch surfaceStyle {
             case .uncontained:
                 content
@@ -1360,8 +1348,8 @@ struct TronSettingsGroup<Content: View>: View {
     }
 
     private var heading: Text? {
-        guard sectionCount != 1, let title else { return nil }
-        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
+        guard let title else { return nil }
+        let label = Text(title).foregroundStyle(Color.tronAccent)
         guard let inlineDetail else { return label }
         let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
         return Text("\(label)\(note)")

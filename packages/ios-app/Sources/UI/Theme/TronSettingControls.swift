@@ -1,24 +1,33 @@
 import SwiftUI
 
-struct TronSettingsCaption: View {
+struct TronSheetInfoCard<Header: View>: View {
     let text: String
-    var inset: CGFloat = 4
-    init(_ text: String, inset: CGFloat = 4) { self.text = text; self.inset = inset }
+    let header: Header
+
+    init(_ text: String, @ViewBuilder header: () -> Header = { EmptyView() }) {
+        self.text = text
+        self.header = header()
+    }
+
     var body: some View {
-        Text(text)
-            .font(TronTypography.settingsRowSubtext)
-            .foregroundStyle(Color.tronPrimary)
-            .fixedSize(horizontal: false, vertical: true)
+        TronFeedCard {
+            VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
+                header
+                TronCaption(text)
+            }
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
+            .padding(.vertical, TronListMetrics.verticalPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, inset)
+        }
+        .containerValue(\.tronSettingsSection, false)
     }
 }
 
 extension View {
     func tronSettingsCaption(_ text: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             self
-            if let text { TronSettingsCaption(text) }
+            if let text { TronSheetInfoCard(text) }
         }
     }
 }

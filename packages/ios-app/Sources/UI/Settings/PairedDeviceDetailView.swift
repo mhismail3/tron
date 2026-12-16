@@ -78,8 +78,7 @@ struct PairedDeviceDetailView: View {
                 }
                 revokeAction
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle(displayedName, accent: .tronPurple)

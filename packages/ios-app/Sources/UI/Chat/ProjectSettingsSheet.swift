@@ -55,7 +55,7 @@ struct ProjectSettingsContent: View {
     var body: some View {
         ScrollView {
             ProjectSettingsSections(cwd: cwd, profileID: profileID, showsWorkspace: true)
-                .padding(20)
+                .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle("Project Settings")

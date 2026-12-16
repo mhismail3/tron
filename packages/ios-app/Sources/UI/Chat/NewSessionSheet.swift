@@ -43,7 +43,7 @@ struct NewSessionSheet: View {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 12) {
                     if let notice = creationNotice ?? configurationNotice {
-                        Text(notice).font(TronTypography.bodySM)
+                        TronSheetInfoCard(notice)
                             .accessibilityIdentifier("new-session-created-elsewhere")
                     }
                     if !quickSelections.isEmpty {
@@ -118,9 +118,7 @@ struct NewSessionSheet: View {
                     reduceMotion ? .easeInOut(duration: 0.12) : .smooth(duration: 0.24),
                     value: needsTrust
                 )
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 20)
+                .tronSheetContentInsets(top: 16)
             }
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)
@@ -191,7 +189,7 @@ struct NewSessionSheet: View {
                                 }
                             }
                         }
-                        .padding(20)
+                        .tronSheetContentInsets()
                     }
                     .tronScrollEdgeChrome()
                     .tronNavigationTitle("Select Server", accent: .tronAccent)

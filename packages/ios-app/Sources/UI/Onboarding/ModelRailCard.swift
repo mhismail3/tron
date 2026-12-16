@@ -60,7 +60,7 @@ struct ModelRailCard: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, 8)
         .frame(width: Self.width, alignment: .topLeading)
         .frame(minHeight: Self.minimumHeight, alignment: .topLeading)

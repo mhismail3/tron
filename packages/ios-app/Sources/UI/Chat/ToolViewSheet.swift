@@ -35,6 +35,7 @@ struct ToolViewBody: View {
                     }
                 }
             }
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .accessibilityElement(children: .combine)
         }
     }
@@ -86,7 +87,8 @@ struct ToolViewBlockView: View {
                 }
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(12)
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tronScrollSurface(cornerRadius: 12)
             }
@@ -260,7 +262,7 @@ struct ToolViewMessages: View {
             ForEach(items, id: \.id) { item in
                 ToolViewMessageRow(item: item, highlight: highlight, accent: accent, dimmed: items.contains { $0.focus == true } && item.focus != true)
             }
-            if let note { TronSettingsCaption(note) }
+            if let note { TronSheetInfoCard(note) }
         }
     }
 }
@@ -359,7 +361,8 @@ struct ToolViewFlatText: View {
             .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tronScrollSurface(cornerRadius: 12)
     }
@@ -390,7 +393,7 @@ struct ToolTechnicalDetails: View {
                         hint: "Shows the full text",
                         identifier: "technical-view-all-\(section.title)",
                         action: { full = ToolFullText(title: section.title, text: section.text) }
-                    ) : nil) { TronTechnicalSectionLabel(section.title) }
+                    ) : nil) { Text(section.title.uppercased()).foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader) }
                     ToolViewFlatText(text: section.text)
                 }
                 .containerValue(\.tronSettingsSection, false)

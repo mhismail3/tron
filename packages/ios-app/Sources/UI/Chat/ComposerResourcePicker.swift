@@ -814,13 +814,7 @@ struct ComposerResourceDetailSheet: View {
     @ViewBuilder
     private var summary: some View {
         if let description = resolvedDescription, !description.isEmpty {
-            Text(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
-                .font(TronTypography.body)
-                .foregroundStyle(Color.tronPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface()
+            TronSheetInfoCard(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
         }
     }
 

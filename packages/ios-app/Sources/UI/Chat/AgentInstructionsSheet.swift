@@ -222,9 +222,8 @@ struct AgentInstructionsOverview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronSettingsCaption("The model reads these sections in this order for every turn. Open one to see where it comes from.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("The model reads these sections in this order for every turn. Open one to see where it comes from.")
                 TronListSectionHeader(title: "Sections", count: projection.sections.count)
-                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
                 ForEach(projection.sections) { section in
                     TronListCard(AgentInstructionsPresentation.rowContent(section), identifier: "agent-instructions-section-\(section.id)") {
                         selection = section
@@ -235,7 +234,7 @@ struct AgentInstructionsOverview: View {
                     reading = HomeTextReading(id: "full", title: "Full Prompt", text: projection.text)
                 }
                 .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
-                TronSettingsCaption("Some model providers add their own text to each request. That text is not part of these instructions.").containerValue(\.tronSettingsSection, false)
+                TronSheetInfoCard("Some model providers add their own text to each request. That text is not part of these instructions.")
             }
             .tronSheetContentInsets(top: 4)
         }
@@ -272,13 +271,7 @@ private struct AgentInstructionsSectionSheet: View {
 
     var body: some View {
         TronTechnicalDetailsSheet(title: copy.title, accent: accent) {
-            Text(copy.purpose)
-                .font(TronTypography.body)
-                .foregroundStyle(Color.tronPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface()
+            TronSheetInfoCard(copy.purpose)
                 .accessibilityIdentifier("agent-instructions-purpose")
             if source != nil || section.perTurn {
                 sourceGroup

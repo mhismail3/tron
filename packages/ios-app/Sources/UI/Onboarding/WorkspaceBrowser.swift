@@ -178,8 +178,7 @@ struct WorkspaceBrowser: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .tronSheetContentInsets(top: 14)
         }
         .scrollClipDisabled()
         .tronScrollEdgeChrome()

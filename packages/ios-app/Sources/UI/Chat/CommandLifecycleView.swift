@@ -115,9 +115,7 @@ private struct CommandLifecycleDetailsSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(TronSpacing.lg)
                             .tronGlassSurface()
-                        Text("Arguments are passed exactly to the extension and may be case-sensitive.")
-                            .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronPrimary)
+                        TronSheetInfoCard("Arguments are passed exactly to the extension and may be case-sensitive.")
                     }
                     TronTechnicalMetadataSection(title: "Command", items: metadata, accent: accent)
                     TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronAccent)

@@ -109,7 +109,7 @@ private struct TronMetadataRow: View {
                 }
             }
         }
-        .padding(.horizontal, TronSpacing.lg)
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, TronSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

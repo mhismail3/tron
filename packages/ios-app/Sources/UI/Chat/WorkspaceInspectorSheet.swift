@@ -313,9 +313,7 @@ struct WorkspaceInspectorSheet: View {
                 repositoryStatus(repository)
             }
             if owner.inspection != nil, owner.inspection?.repository == nil {
-                Text("This workspace is not version controlled by Git.")
-                    .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronPrimary)
+                TronSheetInfoCard("This workspace is not version controlled by Git.")
             }
             if let error = owner.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -521,7 +519,7 @@ struct WorkspaceInspectorSheet: View {
                     accent: change.conflicted ? .tronError : .tronAccent
                 )
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -848,7 +846,8 @@ private struct WorkspaceCommitDetailSheet: View {
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .padding(12)
+                                .padding(.horizontal, TronListMetrics.horizontalPadding)
+                                .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                             }

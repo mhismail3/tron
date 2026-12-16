@@ -63,8 +63,7 @@ struct ChangeReviewSheet: View {
                             .accessibilityLabel("Could not submit: \(failure)")
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .tronSheetContentInsets(top: 8)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("change-review-card")
             }

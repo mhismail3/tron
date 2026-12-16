@@ -169,30 +169,33 @@ struct ExtensionFormSheet: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                questionStatus(question, index: index, form: form)
+                Group {
+                    questionStatus(question, index: index, form: form)
 
-                TronMarkdownView(
-                    text: question.question,
-                    streaming: false,
-                    textStyle: ChatSelectableTextStyle(
-                        size: TronTypography.sizeBodyLG,
-                        weight: .semibold,
-                        color: .tronPrimary
-                    ),
-                    selectableText: true
-                )
-
-                if let context = question.context, !context.isEmpty {
                     TronMarkdownView(
-                        text: context,
+                        text: question.question,
                         streaming: false,
                         textStyle: ChatSelectableTextStyle(
-                            size: TronTypography.sizeBody3,
+                            size: TronTypography.sizeBodyLG,
+                            weight: .semibold,
                             color: .tronPrimary
                         ),
                         selectableText: true
                     )
+
+                    if let context = question.context, !context.isEmpty {
+                        TronMarkdownView(
+                            text: context,
+                            streaming: false,
+                            textStyle: ChatSelectableTextStyle(
+                                size: TronTypography.sizeBody3,
+                                color: .tronPrimary
+                            ),
+                            selectableText: true
+                        )
+                    }
                 }
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
 
                 VStack(spacing: 10) {
                     ForEach(question.options, id: \.id) { option in
