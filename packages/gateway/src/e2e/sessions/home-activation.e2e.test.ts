@@ -898,6 +898,8 @@ describe("Tron Home activations end to end", () => {
     await slot.prompt("initialize canonical evidence");
     const path = slot.sessionFile!;
     await restart(f);
+    await expect(scanReservedHomeSession({ directory: dirname(path), expectedPath: path, sessionId: slot.id }))
+      .resolves.toEqual({ action: "adopt", path });
     const original = await readFile(path, "utf8");
     const malformed = original + JSON.stringify({ type: "thinking_level_change", id: "cycle", parentId: "cycle",
       timestamp: "2026-10-07T00:00:00.000Z", thinkingLevel: "off" }) + "\n";

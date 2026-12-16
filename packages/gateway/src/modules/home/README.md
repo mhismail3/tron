@@ -92,7 +92,10 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - **Cold opens.** Home owns chapter/path/evidence checks and returns a read-only
   `sessionLineage.openRefusal` fact. Core throws that exact refusal before SDK open
   at each existing read/recovery cut; sealed chapters remain readable. No Home
-  construction or publication workflow runs through this fact.
+  construction or publication workflow runs through this fact. The strict scan keeps,
+  per process, each file's verified header id under its dev, inode, size, mtime and
+  ctime, and re-reads only files whose identity changed, so a cold open does not re-parse
+  every chapter in the directory.
 - **Logical route.** `home.open` creates no runtime. `home.prompt` persists its receipt
   (identity, binding revision, chapter) before materialization and replays completed ones.
 

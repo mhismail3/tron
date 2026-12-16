@@ -2222,7 +2222,7 @@ export class RuntimeRegistry implements SessionOperations {
       if (resolve(canonicalPath) !== entry.path) {
         throw new GatewayError("conflict", "Tron session identity changed after catalog discovery", true);
       }
-      const openRefusal = await this.lineage().openRefusal(sessionId, canonicalPath);
+      const openRefusal = await stage("session.open.lineage", () => this.lineage().openRefusal(sessionId, canonicalPath));
       if (openRefusal) throw openRefusal;
       if (await this.projectTrustReloading(entry.canonicalCwd)) {
         throw new GatewayError("busy", "Project trust is being reconfigured", true);

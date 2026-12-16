@@ -145,6 +145,12 @@ export type ReservedHomeSessionScan =
   | { action: "adopt"; path: string }
   | { action: "blocked" };
 
+type ScannedSession = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number; id: string };
+const scannedSessions = new Map<string, ScannedSession>();
+const unchanged = (scanned: ScannedSession | undefined, info: { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number }): scanned is ScannedSession =>
+  scanned !== undefined && scanned.dev === info.dev && scanned.ino === info.ino && scanned.size === info.size
+    && scanned.mtimeMs === info.mtimeMs && scanned.ctimeMs === info.ctimeMs;
+
 export async function scanReservedHomeSession(input: {
   directory: string;
   expectedPath: string;
@@ -161,6 +167,12 @@ export async function scanReservedHomeSession(input: {
       if (info.isSymbolicLink()) return { action: "blocked" };
       if (!name.endsWith(".jsonl")) continue;
       if (!info.isFile() || info.size === 0) return { action: "blocked" };
+      const scanned = scannedSessions.get(path);
+      if (unchanged(scanned, info)) {
+        if ((path === expectedPath || scanned.id === input.sessionId) && info.size > MAXIMUM_ADOPTION_BYTES) return { action: "blocked" };
+        if (scanned.id === input.sessionId) matches.push(path);
+        continue;
+      }
       const handle = await open(path, "r");
       let header: Record<string, unknown> | undefined;
       try {
@@ -210,6 +222,7 @@ export async function scanReservedHomeSession(input: {
         const afterRead = await handle.stat();
         if (afterRead.dev !== afterOpen.dev || afterRead.ino !== afterOpen.ino || afterRead.size !== afterOpen.size
           || afterRead.mtimeMs !== afterOpen.mtimeMs || afterRead.ctimeMs !== afterOpen.ctimeMs) return { action: "blocked" };
+        scannedSessions.set(path, { dev: afterRead.dev, ino: afterRead.ino, size: afterRead.size, mtimeMs: afterRead.mtimeMs, ctimeMs: afterRead.ctimeMs, id: header.id as string });
       } finally {
         await handle.close();
       }
