@@ -49,7 +49,7 @@ export function createTronNativeCaptureExtension(input: {
         }
         const source = { kind: "native_live" as const, viewId: view.viewId, generation: view.generation };
         return { content: [{ type: "text", text: JSON.stringify({ source, title: view.title,
-          instruction: "Use display with this exact source to show the selected Mac source. Capture starts only while viewed." }) }], details: { source } };
+          instruction: "Use display with this exact source to show the selected Mac source. Capture starts only while viewed." }) }], details: { source, title: view.title } };
       },
     });
   };

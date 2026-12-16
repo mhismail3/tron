@@ -3,6 +3,7 @@ import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/
 import { StringEnum, Type } from "../kernel/pi/ai.js";
 import { basename, resolve } from "node:path";
 import { piPath } from "./agent-guard.js";
+import { displayMoment } from "../util/timestamp.js";
 import { getAgentDir, loadSkills, type ExtensionFactory } from "../kernel/pi/coding-agent.js";
 
 const CHANGE = Type.Object({
@@ -125,7 +126,8 @@ export function createTronSettingsExtension(access: () => SettingsToolAccess | u
         if (input.action === "history") {
           const { action: _action, ...query } = input;
           const result = await owner.history(query, toolCallId);
-          return { content: [{ type: "text" as const, text: JSON.stringify(result) }], details: result };
+          return { content: [{ type: "text" as const, text: JSON.stringify(result) }],
+            details: { ...result, entries: (result.entries as { at: string }[]).map(entry => ({ ...entry, when: displayMoment(entry.at) })) } };
         }
         const confirm = nativeChangeConfirmer(context, requestChange, signal);
         const result = input.action === "update" ? await owner.updatePackage({

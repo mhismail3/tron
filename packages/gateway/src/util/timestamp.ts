@@ -27,3 +27,7 @@ export function localTimestampText(instant: string): string | undefined {
     + ` ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
     + ` ${sign}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
+
+export function displayMoment(at: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(Date.parse(at));
+}

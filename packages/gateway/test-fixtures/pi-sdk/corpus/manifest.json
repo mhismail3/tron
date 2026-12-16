@@ -483,18 +483,10 @@
           },
           "view": {
             "schema": "tron.toolview.v1",
-            "source": "inferred",
+            "source": "template",
+            "title": "OAuth-protected echo fixture",
+            "summary": "Tool search",
             "body": [
-              {
-                "kind": "keyValue",
-                "title": "Input",
-                "rows": [
-                  {
-                    "label": "Query",
-                    "value": "OAuth-protected echo fixture"
-                  }
-                ]
-              },
               {
                 "kind": "list",
                 "title": "Loaded",
@@ -505,8 +497,8 @@
                 ]
               },
               {
-                "kind": "code",
-                "title": "Output",
+                "kind": "markdown",
+                "title": "Descriptions",
                 "text": "Loaded 1 tool. They are available from your next call:\n- mcp__corpus_oauth__echo: Echo synthetic fixture input through the OAuth-protected server"
               }
             ]
@@ -582,7 +574,7 @@
                 "items": [
                   {
                     "title": "mcp__corpus_mcp__echo",
-                    "detail": "Completed \u00b7 1ms"
+                    "detail": "Completed · 1ms"
                   }
                 ]
               }

@@ -67,7 +67,7 @@ export function createTronComputerExtension(input: { sessionId: () => string; ga
           return (await native(review, async () => true)) === true;
         });
         const result = await operator.run(params, confirm, signal);
-        return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action } };
+        return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
       },
     });
   };
