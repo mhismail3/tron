@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Agent, AgentMessage, PrepareRequest, StreamFn } from "../../kernel/pi/agent-core.js";
-import { getCurrentSystemMessage, type Tool } from "../../kernel/pi/ai.js";
+import { getCurrentSystemMessage, getSystemMessageText, type Tool } from "../../kernel/pi/ai.js";
 import {
   estimateTokens,
   type AgentSession,
@@ -83,7 +83,7 @@ interface HomeRequestStep {
 }
 
 export interface HomeSystemPrompt {
-  instructions: string;
+  rules: string;
   profile: string;
   profileNotes: number;
   turn: string;
@@ -128,8 +128,8 @@ export type HomeRequestRecord =
 
 interface HomeRequestPolicyOptions {
   prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
-  prepareSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
-  previewSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
+  prepareSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
+  previewSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
   rulesPath: string;
   onRecord?: (record: HomeRequestRecord) => void;
 }
@@ -157,7 +157,6 @@ interface ActivationState extends HomeActivationIdentity {
   cancellation: AbortController;
   kind: HomeActivationKind;
   startedAt: string;
-  systemBase: string;
   system: Promise<HomeSystemPrompt> | undefined;
   view: Promise<HomeActivationView> | undefined;
   viewRefusal: HomeRequestPolicyError | undefined;
@@ -220,7 +219,7 @@ export class HomeRequestPolicy {
     return this.lastClosed;
   }
 
-  admit(operationId: string, boundaryEntryId: string | null, systemBase: string, kind: HomeActivationKind): void {
+  admit(operationId: string, boundaryEntryId: string | null, kind: HomeActivationKind): void {
     this.activation?.cancellation.abort();
     this.activation = {
       operationId,
@@ -229,7 +228,6 @@ export class HomeRequestPolicy {
       kind,
       startedAt: new Date().toISOString(),
       boundaryEntryId,
-      systemBase,
       system: undefined,
       view: undefined,
       viewRefusal: undefined,
@@ -371,7 +369,7 @@ export class HomeRequestPolicy {
           activation,
         );
       }
-      const framed = homeSystemFrame(transformed, homeSystemText(await this.systemPromptFor(activation)));
+      const framed = homeSystemFrame(transformed, await this.systemPromptFor(activation));
       this.assertContextNotMutated(framed, activation);
       this.expectedDigest = digestLlmMessages(await convertMessages(framed));
       return framed;
@@ -437,10 +435,10 @@ export class HomeRequestPolicy {
     step.effectiveTokens = providerTokens;
   }
 
-  async appendedInstructions(base: string): Promise<AppendedInstruction[]> {
-    const system = await this.options.previewSystemPrompt(base, this.activation?.kind ?? "user");
+  async appendedInstructions(): Promise<AppendedInstruction[]> {
+    const system = await this.options.previewSystemPrompt(this.activation?.kind ?? "user");
     return [
-      { id: "home_rules", text: system.instructions.slice(base.length + 2), source: { kind: "file", path: this.options.rulesPath } },
+      { id: "home_rules", text: system.rules, source: { kind: "file", path: this.options.rulesPath } },
       { id: "home_profile", text: system.profile, source: { kind: "module", name: "tron-home" } },
     ];
   }
@@ -477,7 +475,7 @@ export class HomeRequestPolicy {
   }
 
   private systemPromptFor(activation: ActivationState): Promise<HomeSystemPrompt> {
-    activation.system ??= this.options.prepareSystemPrompt(activation.systemBase, activation.kind).catch(error => {
+    activation.system ??= this.options.prepareSystemPrompt(activation.kind).catch(error => {
       throw this.refuse("system-unavailable", error instanceof Error ? error.message : String(error), activation);
     });
     return activation.system;
@@ -625,8 +623,8 @@ function modelKey(model: { provider: string; id: string } | undefined): string {
   return model ? `${model.provider}/${model.id}` : "";
 }
 
-function homeSystemText(prompt: HomeSystemPrompt): string {
-  return `${prompt.instructions}\n\n${prompt.profile}`;
+function homeInstructions(current: ReturnType<typeof getCurrentSystemMessage>, rules: string): string {
+  return [current ? getSystemMessageText(current) : "", rules].filter(text => text !== "").join("\n\n");
 }
 
 function isTaskResult(message: AgentMessage): boolean {
@@ -636,6 +634,7 @@ function isTaskResult(message: AgentMessage): boolean {
 function requestSections(system: HomeSystemPrompt, cut: RewrittenContext, view: HomeActivationView,
   kind: HomeActivationKind): HomeContextSection[] {
   const tail = cut.tail;
+  const current = getCurrentSystemMessage(cut.messages as never);
   let inputAt = -1;
   if (kind === "user") inputAt = tail.findLastIndex(item => item.message.role === "user");
   else for (let index = tail.length - 1; index >= 0 && inputAt < 0; index--) {
@@ -653,7 +652,7 @@ function requestSections(system: HomeSystemPrompt, cut: RewrittenContext, view: 
     else { chapterTokens += tokens; chapterEntries.add(item.entry); }
   });
   return [
-    { id: "instructions", tokens: estimateTokens(systemMessage(system.instructions, getCurrentSystemMessage(cut.messages as never))) },
+    { id: "instructions", tokens: estimateTokens(systemMessage(homeInstructions(current, system.rules), current)) },
     { id: "profile", tokens: estimateTokens(systemMessage(`${system.profile}\n${system.turn}`)), count: system.profileNotes },
     { id: "memory", tokens: estimateTokens(cut.memory), count: view.turns },
     { id: "chapter", tokens: chapterTokens, count: chapterEntries.size },
@@ -667,8 +666,9 @@ function systemMessage(text: string, current?: { toolsAdded?: Tool[]; timestamp:
   return { role: "system", content: text, ...(toolsAdded ? { toolsAdded } : {}), timestamp: current?.timestamp ?? 0 } as AgentMessage;
 }
 
-function homeSystemFrame(messages: readonly AgentMessage[], system: string): AgentMessage[] {
-  return [systemMessage(system, getCurrentSystemMessage(messages as never)), ...messages.filter(message => message.role !== "system")];
+function homeSystemFrame(messages: readonly AgentMessage[], system: HomeSystemPrompt): AgentMessage[] {
+  const current = getCurrentSystemMessage(messages as never);
+  return [systemMessage(`${homeInstructions(current, system.rules)}\n\n${system.profile}`, current), ...messages.filter(message => message.role !== "system")];
 }
 
 function excludedMessages(projection: SessionProjection, boundaryIndex: number): AgentMessage[] {

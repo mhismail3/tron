@@ -70,9 +70,9 @@ export function admitHomeTaskToolRequest(value: unknown): HomeTaskToolRequest {
   return request;
 }
 
-export async function homeSystemPrompt(base: string, knowledge: () => ProfileStore | undefined, activation: "user" | "wake", rules: () => Promise<string>): Promise<HomeSystemPrompt> {
+export async function homeSystemPrompt(knowledge: () => ProfileStore | undefined, activation: "user" | "wake", rules: () => Promise<string>): Promise<HomeSystemPrompt> {
   const [profile, text] = await Promise.all([homeProfileTurnState(knowledge, activation), rules()]);
-  return { instructions: `${base}\n\n${text}`, profile: PROFILE_AREAS_SECTION, profileNotes: profile.notes, turn: profile.text };
+  return { rules: text, profile: PROFILE_AREAS_SECTION, profileNotes: profile.notes, turn: profile.text };
 }
 
 export function createTronHomeExtension(

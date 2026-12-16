@@ -3559,7 +3559,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.assertNoTrustReload();
     const session = this.runtime.session;
     const instructions = this.agentInstructions(this.dependencies.modules.policy("operatingContext")!(workspace, this.cwd, session.getActiveToolNames()));
-    for (const section of await this.homeRequestPolicy?.appendedInstructions(session.systemPrompt) ?? []) {
+    for (const section of await this.homeRequestPolicy?.appendedInstructions() ?? []) {
       instructions.sections.push({ ...section, timing: "turn" });
       instructions.text += `\n\n${section.text}`;
     }

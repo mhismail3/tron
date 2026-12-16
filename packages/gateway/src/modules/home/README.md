@@ -129,7 +129,9 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   turns. Prior activations are never re-sent outside the window and the window is never
   persisted. `prepareRequest`, `transformContext` and `streamFunction` enforce this fail-closed;
   a refusal sends nothing and shows one fixed, non-retryable sentence
-  (`HOME_REFUSAL_SENTENCES`), with detail in `home.context`.
+  (`HOME_REFUSAL_SENTENCES`), with detail in `home.context`. The head is the request's own replayed
+  system message (its sections and tools) followed by Home's rules and the profile index, so it
+  changes only when the transcript's system state or those files change.
 - **Delivery headroom** reserves the replacement request head, including the learned
   profile at its bound, over the same frozen memory cut. Framing, admission and final
   overflow checks share one head constructor: recorded text/sections are replaced,
