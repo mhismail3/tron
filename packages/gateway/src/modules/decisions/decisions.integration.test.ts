@@ -228,15 +228,15 @@ it("two posts racing the first push send exactly one push, naming the first item
   onTestFinished(() => store.dispose());
   let release!: () => void;
   const settings = new Promise<string>(resolve => { release = () => resolve(""); });
-  const pushes: string[] = [];
-  const push = new DecisionPush(store, { quietHours: () => settings, push: async sourceId => { pushes.push(sourceId); }, log: () => {} });
+  const pushes: unknown[][] = [];
+  const push = new DecisionPush(store, { quietHours: () => settings, push: async (...args) => { pushes.push(args); }, log: () => {} });
   onTestFinished(() => push.dispose());
   const { decision } = await store.post(poster, post("first"), [], CODE);
   await store.post(poster, post("second"), [], CODE);
   release();
   await settings;
   await new Promise(resolve => setImmediate(resolve));
-  expect(pushes).toEqual([`decision:${decision.id}`]);
+  expect(pushes).toEqual([[`decision:${decision.id}`, "Decision Needed", decision.title, { id: decision.id }]]);
 });
 
 async function crashAt(root: string, cut: "answer-staged" | "supersede-half" | "supersede-fails" | "uncertain"): Promise<{ id: string }> {

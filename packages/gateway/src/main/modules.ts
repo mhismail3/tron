@@ -125,12 +125,12 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
       },
       push: {
         quietHours: async () => String((await registry().resolveGlobalSettings(["decisions.push.quietHours"]))["decisions.push.quietHours"] ?? ""),
-        push: async (sourceId, message) => {
+        push: async (sourceId, title, message, decisions) => {
           const { notifications, machineId } = owners().home;
           const route = home.owner().triggerRoute();
           const sessionId = route?.enabled ? route.sessionId : undefined;
           if (!notifications || !sessionId) throw new Error("Home has no enabled push route");
-          await notifications.enqueue({ sessionId, sourceId, kind: "ask", title: "Decisions", message, interruptionLevel: "time-sensitive",
+          await notifications.enqueue({ sessionId, sourceId, kind: "ask", title, message, decisions, interruptionLevel: "time-sensitive",
             ...(machineId ? { route: { sessionId, machineId } } : {}) });
         },
       },

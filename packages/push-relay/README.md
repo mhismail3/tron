@@ -189,11 +189,12 @@ The exact bounded body is:
   "title": "optional product title, at most 256 UTF-8 bytes",
   "sessionId": "optional exact session route",
   "machineId": "required with sessionId",
+  "decisions": "optional {} or {id}: id 1–160 of A-Z a-z 0-9 _ -",
   "expiresAt": "RFC 3339 within 24 hours"
 }
 ```
 
-`title`, `sessionId`, and `machineId` are omitted for generic alerts. The relay accepts the two route fields only as a pair and projects them as fixed top-level APNs custom data; clients admit them as opaque identifiers and resolve the machine against an already-paired Gateway profile. The model cannot provide these fields.
+`title`, `sessionId`, and `machineId` are omitted for generic alerts. The relay accepts the two route fields only as a pair and projects them as fixed top-level APNs custom data; clients admit them as opaque identifiers and resolve the machine against an already-paired Gateway profile. `decisions` is passed through as top-level APNs custom data; the app opens the Decision Center, on that card when `id` is set. A Gateway that sends it needs a relay that accepts it, so the relay deploys first. The model cannot provide these fields.
 
 Notification categories and notification action buttons are not supported. Unknown
 fields are refused before APNs; exact changes are reviewed in Tron's native chat card.

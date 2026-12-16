@@ -106,6 +106,7 @@ function buildApnsPayload(request: NotificationRequest | SealedNotificationReque
     ...(request.sessionId && request.machineId
       ? { sessionId: request.sessionId, machineId: request.machineId }
       : {}),
+    ...(request.decisions ? { decisions: request.decisions } : {}),
   });
 }
 
