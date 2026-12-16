@@ -445,6 +445,12 @@ struct SessionShellView: View {
             try Task.checkCancellation()
             guard model.pushNavigationRequest?.id == request.id,
                   model.ownsNavigationRoute(route) else { return }
+            if let decisions = request.tap.decisions {
+                model.consumePushNavigation(request.id)
+                model.focusDecision(decisions.id)
+                showingDecisions = true
+                return
+            }
             if !PushNavigationPresentationPolicy.retainsCurrent(presented: presentedSession, target: route) {
                 present(route)
             }

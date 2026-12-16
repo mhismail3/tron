@@ -67,6 +67,7 @@ export interface NotificationRequest {
   title?: string;
   sessionId?: string;
   machineId?: string;
+  decisions?: { id?: string };
   expiresAt: string;
 }
 

@@ -31,6 +31,7 @@ const INPUT_MESSAGE = "Tron needs your input. Open Tron to respond.";
 const RETRY_DELAYS_MS = [5_000, 20_000, 60_000, 180_000] as const;
 const ACTIVE_OUTCOMES = new Set(["pending", "retryable"]);
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/u;
+const DECISION_ID = /^[A-Za-z0-9_-]{1,160}$/u;
 const INBOX_CHANGED_DEBOUNCE_MS = 250;
 const INBOX_CURSOR = /^(-?\d{1,16})\.([A-Za-z0-9_-]{8,160})$/u;
 
@@ -654,11 +655,16 @@ export class NotificationService {
     title?: string;
     interruptionLevel?: "time-sensitive";
     route?: { sessionId: string; machineId: string };
+    decisions?: { id?: string };
     readOnAdmission?: boolean;
   }): Promise<NotificationAdmissionStatus> {
     const message = boundedText(plainNotificationText(input.message), 512, "message");
     const isHome = this.isHomeSession(input.sessionId);
-    const title = isHome ? "Home"
+    if (input.decisions && (Object.keys(input.decisions).some((key) => key !== "id")
+      || (input.decisions.id !== undefined && !DECISION_ID.test(input.decisions.id)))) {
+      throw new GatewayError("invalid_request", "Notification decision target is malformed");
+    }
+    const title = isHome && !input.decisions ? "Home"
       : input.title === undefined ? undefined : boundedText(plainNotificationText(input.title), 256, "title");
     const route = boundedRoute(input.route, input.sessionId);
     if (!input.sessionId || !input.sourceId) throw new GatewayError("invalid_request", "Notification identity is missing");
@@ -713,6 +719,7 @@ export class NotificationService {
           requestId, message: targetMessage,
           ...(targetTitle ? { title: targetTitle } : {}),
           ...(route ? { sessionId: route.sessionId, machineId: route.machineId } : {}),
+          ...(input.decisions ? { decisions: input.decisions } : {}),
           expiresAt,
         });
         return {

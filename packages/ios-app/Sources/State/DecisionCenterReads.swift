@@ -14,6 +14,11 @@ extension AppModel {
         }
     }
 
+    func focusDecision(_ id: String?) {
+        if let id { decisionQueue.focus(id) }
+        refreshDecisions()
+    }
+
     func decisionList(_ state: String) async throws -> DecisionListPage {
         try await decisionCall("decision.list", ["state": .string(state), "limit": .number(50)], DecisionListPage.decode)
     }

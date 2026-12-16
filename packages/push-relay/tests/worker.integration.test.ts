@@ -52,13 +52,14 @@ async function initializeAndSeed(): Promise<void> {
   });
 }
 
-async function signedNotification(input?: { requestId?: string; message?: string; notificationKind?: "ask" | "explicit" | "agent_finished" | "waiting"; category?: string }): Promise<RequestInit> {
+async function signedNotification(input?: { requestId?: string; message?: string; notificationKind?: "ask" | "explicit" | "agent_finished" | "waiting"; category?: string; decisions?: unknown }): Promise<RequestInit> {
   const requestId = input?.requestId ?? "request-identifier-0001";
   const body = JSON.stringify({
     version: 1,
     kind: "agent_alert",
     notificationKind: input?.notificationKind ?? "agent_finished",
     ...(input?.category !== undefined ? { category: input.category } : {}),
+    ...(input?.decisions !== undefined ? { decisions: input.decisions } : {}),
     requestId,
     message: input?.message ?? "Tron needs your input.",
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -681,6 +682,24 @@ describe("v3 Worker boundary", () => {
       expect(await response.json()).toEqual({ error: "unknown_field" });
     }
     expect(providerFetch).not.toHaveBeenCalled();
+  });
+
+  test("passes an optional decisions target through to APNs and refuses a malformed one", async () => {
+    await initializeAndSeed();
+    const providerFetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", providerFetch);
+    const cases = [undefined, {}, { id: "dc-0f7a1755-0e54-4c96" }];
+    for (const [index, decisions] of cases.entries()) {
+      const response = await SELF.fetch("https://push.test/v3/notifications", await signedNotification({ requestId: `decisions-target-0000${index}`, decisions }));
+      expect(response.status).toBe(200);
+      const payload = JSON.parse(String(providerFetch.mock.calls[index]![1]?.body)) as Record<string, unknown>;
+      expect(payload.decisions).toEqual(decisions);
+    }
+    for (const [index, decisions] of [[], { id: "" }, { id: "dc/1" }, { id: 7 }, { id: "dc-1", sessionId: "s" }].entries()) {
+      const response = await SELF.fetch("https://push.test/v3/notifications", await signedNotification({ requestId: `decisions-refused-0000${index}`, decisions }));
+      expect(response.status).toBe(400);
+    }
+    expect(providerFetch).toHaveBeenCalledTimes(cases.length);
   });
 
   test("fails closed when App Attest proof is malformed", async () => {

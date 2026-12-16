@@ -12,6 +12,7 @@ import { base64Url, decodeBase64Url, utf8 } from "./crypto";
 
 const OPAQUE_ID = /^[A-Za-z0-9_-]{16,128}$/;
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/;
+const DECISION_ID = /^[A-Za-z0-9_-]{1,160}$/;
 const KEY_ID = /^[A-Za-z0-9_-]{32,128}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const APNS_TOKEN = /^(?:[0-9a-f]{2}){1,256}$/;
@@ -70,7 +71,7 @@ export function validateNotification(value: unknown, now = Date.now()):
   | { ok: true; value: NotificationRequest }
   | { ok: false; error: string } {
   if (!isRecord(value)) return { ok: false, error: "invalid_request" };
-  const allowed = ["version", "kind", "notificationKind", "interruptionLevel", "requestId", "message", "title", "sessionId", "machineId", "expiresAt"];
+  const allowed = ["version", "kind", "notificationKind", "interruptionLevel", "requestId", "message", "title", "sessionId", "machineId", "decisions", "expiresAt"];
   if (Object.keys(value).some((key) => !allowed.includes(key))) {
     return { ok: false, error: "unknown_field" };
   }
@@ -85,6 +86,7 @@ export function validateNotification(value: unknown, now = Date.now()):
     (value.title !== undefined && (typeof value.title !== "string" || value.title.length < 1 || utf8(value.title).byteLength > MAX_TITLE_BYTES)) ||
     hasSessionId !== hasMachineId ||
     (hasSessionId && (!isSessionRouteId(value.sessionId) || !isMachineRouteId(value.machineId))) ||
+    (value.decisions !== undefined && !isDecisionTarget(value.decisions)) ||
     !isExpiry(value.expiresAt, now)
   ) {
     return { ok: false, error: "invalid_request" };
@@ -126,6 +128,11 @@ export function isOpaqueId(value: unknown): value is string {
 
 function isSessionRouteId(value: unknown): value is string {
   return typeof value === "string" && SESSION_ROUTE_ID.test(value);
+}
+
+function isDecisionTarget(value: unknown): boolean {
+  return isRecord(value) && Object.keys(value).every((key) => key === "id")
+    && (value.id === undefined || (typeof value.id === "string" && DECISION_ID.test(value.id)));
 }
 
 function isMachineRouteId(value: unknown): value is string {

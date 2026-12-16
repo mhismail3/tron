@@ -14,6 +14,7 @@ final class DecisionQueue {
     private(set) var cards: [DecisionStackCard] = []
     private(set) var failure: String?
     private var generation = 0
+    private var front: String?
 
     var stacked: [DecisionStackCard] { cards.filter { $0.leavingEdge == nil } }
     var leaving: [DecisionStackCard] { cards.filter { $0.leavingEdge != nil } }
@@ -35,6 +36,18 @@ final class DecisionQueue {
             .sorted { (order[$0.element.id] ?? -1, -$0.offset) < (order[$1.element.id] ?? -1, -$1.offset) }
             .map { DecisionStackCard(decision: $0.element) }
         cards = open + leaving
+        raiseFront()
+        front = nil
+    }
+
+    func focus(_ id: String) {
+        front = id
+        raiseFront()
+    }
+
+    private func raiseFront() {
+        guard let front, let index = cards.firstIndex(where: { $0.id == front && $0.leavingEdge == nil }) else { return }
+        cards.insert(cards.remove(at: index), at: 0)
     }
 
     func fail(_ message: String, generation: Int) {

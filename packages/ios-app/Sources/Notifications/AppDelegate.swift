@@ -2,14 +2,20 @@ import UIKit
 @preconcurrency import UserNotifications
 
 struct PushNotificationTap: Equatable, Sendable {
+    struct Decisions: Equatable, Sendable {
+        let id: String?
+    }
+
     let sessionID: String?
     let machineID: String?
     let requestID: String?
+    let decisions: Decisions?
 
-    init(sessionID: String?, machineID: String?, requestID: String? = nil) {
+    init(sessionID: String?, machineID: String?, requestID: String? = nil, decisions: Decisions? = nil) {
         self.sessionID = sessionID
         self.machineID = machineID
         self.requestID = requestID
+        self.decisions = decisions
     }
 
     var route: (sessionID: String, machineID: String)? {
@@ -23,7 +29,20 @@ struct PushNotificationTap: Equatable, Sendable {
               let machineID = admitMachineID(userInfo["machineId"]) else {
             return PushNotificationTap(sessionID: nil, machineID: nil, requestID: requestID)
         }
-        return PushNotificationTap(sessionID: sessionID, machineID: machineID, requestID: requestID)
+        return PushNotificationTap(sessionID: sessionID, machineID: machineID, requestID: requestID,
+                                   decisions: admitDecisions(userInfo["decisions"]))
+    }
+
+    private static func admitDecisions(_ value: Any?) -> Decisions? {
+        guard let target = value as? [AnyHashable: Any],
+              target.keys.allSatisfy({ $0 as? String == "id" }) else { return nil }
+        guard let id = target["id"] else { return Decisions(id: nil) }
+        guard let candidate = id as? String,
+              (1...160).contains(candidate.utf8.count),
+              candidate.unicodeScalars.allSatisfy({
+                  CharacterSet.alphanumerics.contains($0) && $0.isASCII || "-_".unicodeScalars.contains($0)
+              }) else { return nil }
+        return Decisions(id: candidate)
     }
 
     private static func admitSessionID(_ value: Any?) -> String? {

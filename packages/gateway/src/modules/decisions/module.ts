@@ -40,7 +40,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
         workerTask: sessionId => ports().workerTask(sessionId), taskTitle: taskId => ports().taskTitle(taskId), deliverToTask: (...args) => ports().deliverToTask(...args),
         prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
-      const push = new DecisionPush(store, { quietHours: () => owners().push.quietHours(), push: (sourceId, message) => owners().push.push(sourceId, message),
+      const push = new DecisionPush(store, { quietHours: () => owners().push.quietHours(), push: (...args) => owners().push.push(...args),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
       started(delivery);
       const cardFailed = (error: unknown) => host.log.log("warning", "A change card could not be indexed in the Decision Center", { source: "decisions",

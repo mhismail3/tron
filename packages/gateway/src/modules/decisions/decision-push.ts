@@ -5,7 +5,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export interface DecisionPushPorts {
   quietHours(): Promise<string>;
-  push(sourceId: string, message: string): Promise<void>;
+  push(sourceId: string, title: string, message: string, decisions: { id?: string }): Promise<void>;
   log(message: string, metadata: Record<string, unknown>): void;
 }
 
@@ -49,9 +49,9 @@ export class DecisionPush {
       if (inQuietHours(await this.ports.quietHours(), new Date(now))) return;
       if (rose) {
         const first = open.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
-        await this.ports.push(`decision:${first.id}`, `Decision: ${first.title}`);
+        await this.ports.push(`decision:${first.id}`, "Decision Needed", first.title, { id: first.id });
       } else {
-        await this.ports.push(`decisions-digest:${Math.floor(now / HOUR_MS)}`, digestText(open));
+        await this.ports.push(`decisions-digest:${Math.floor(now / HOUR_MS)}`, "Decisions Needed", digestText(open), {});
       }
     } catch (error) {
       this.ports.log("Decision push failed", { event: "decision.push-failed", error: error instanceof Error ? error.message : String(error) });
