@@ -339,16 +339,19 @@ private struct AgentInstructionsSectionSheet: View {
         TronSettingsGroup(
             entryGroupTitle,
             detail: section.id == "rules" ? AgentInstructionsPresentation.summary(for: section) : nil,
-            surfaceStyle: .scrollOptimized
+            surfaceStyle: .uncontained
         ) {
-            ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
-                if index > 0 { TronSettingsDivider(accent: accent) }
-                if isFileSection {
-                    fileRow(entry)
-                } else {
-                    AgentInstructionsEntryRow(entry: entry, shared: source)
-                        .accessibilityIdentifier("agent-instructions-entry-\(entry.id)")
-                        .tronListMarkers("agent-instructions-entry-\(entry.id)")
+            VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+                ForEach(section.entries) { entry in
+                    TronFeedCard {
+                        if isFileSection {
+                            fileRow(entry)
+                        } else {
+                            AgentInstructionsEntryRow(entry: entry, shared: source)
+                                .accessibilityIdentifier("agent-instructions-entry-\(entry.id)")
+                                .tronListMarkers("agent-instructions-entry-\(entry.id)")
+                        }
+                    }
                 }
             }
         }
