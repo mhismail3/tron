@@ -83,7 +83,7 @@ The iPhone pins the private host identity at enrollment
 - **`native_capture`** lists bounded window and display handles (`catalog`), selects
   one (`view`, a whole window or a display region in display-local points) or stops
   this session's scopes (`stop`). Selection returns an opaque `native_live` source for
-  `display`, never pixels or a grant. `native-capture-client.ts` binds one connection
+  `display`, never pixels or a grant; `details` adds the selected source's `title` for the iPhone sheet. `native-capture-client.ts` binds one connection
   to the session and extension load and opens the signed
   `Tron.app/Contents/Library/Native/tron-native-capture.node` (API4) only on explicit
   catalog; missing or incompatible code disables capture only. First viewer starts
@@ -123,7 +123,7 @@ The iPhone pins the private host identity at enrollment
   signed in as them, without remote debugging. `chrome-extension.ts` renders a Manifest V3
   extension (fixed `key`, so id `bgoloklnklafbmglpamkemgljkblkgdn`; permissions
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
-  own purple "Tron" tab group: open, read, snapshot (refs `e0…`), wait, screenshot
+  own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone sheet): open, read, snapshot (refs `e0…`), wait, screenshot
   (`captureVisibleTab`), close. Clicks and typing are never synthetic DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener

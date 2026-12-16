@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { GatewayError } from "../errors.js";
 import { utf8Page } from "../kernel/host/utf8-page.js";
+import { displayMoment } from "../util/timestamp.js";
 import type { JsonValue } from "../protocol/types.js";
 import type { AutomationService } from "./automation-service.js";
 import type { ScheduleToolOperations, ScheduleToolRequest, ScheduleToolResult } from "./tron-schedule-extension.js";
@@ -62,12 +63,8 @@ function automationAction(request: ScheduleToolRequest): AutomationAction {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function moment(at: string, timeZone?: string): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(Date.parse(at));
-}
-
 function when(trigger: AutomationTrigger): string {
-  if (trigger.kind === "once") return `Once, ${moment(trigger.at)}`;
+  if (trigger.kind === "once") return `Once, ${displayMoment(trigger.at)}`;
   if (trigger.kind === "interval") {
     const [count, unit] = trigger.everySeconds % 86_400 === 0 ? [trigger.everySeconds / 86_400, "day"]
       : trigger.everySeconds % 3_600 === 0 ? [trigger.everySeconds / 3_600, "hour"]
@@ -87,13 +84,13 @@ function facts(automation: AutomationRecord | AutomationSummary, sessionId: stri
   const { activation, trigger, target, nextOccurrenceAt, blockedReason } = automation;
   const expiresAt = "provenance" in automation ? automation.provenance.expiresAt : automation.expiresAt;
   const next = nextOccurrenceAt === undefined || trigger.kind === "once" ? ""
-    : ` · next ${moment(nextOccurrenceAt, trigger.kind === "calendar" ? trigger.timezone : undefined)}`;
+    : ` · next ${displayMoment(nextOccurrenceAt, trigger.kind === "calendar" ? trigger.timezone : undefined)}`;
   return {
     when: when(trigger),
     status: `${activation[0]!.toUpperCase()}${activation.slice(1)}${next}${blockedReason === undefined ? "" : ` · ${blockedReason.replaceAll("-", " ")}`}`,
     runsIn: target.kind === "home" ? "Home" : target.kind === "workspace" ? `New session in ${basename(target.cwd)}`
       : target.sessionId === sessionId ? "This session" : "Another session",
-    ...(expiresAt === undefined ? {} : { expires: moment(expiresAt) }),
+    ...(expiresAt === undefined ? {} : { expires: displayMoment(expiresAt) }),
   };
 }
 

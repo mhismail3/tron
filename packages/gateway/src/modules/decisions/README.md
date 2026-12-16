@@ -36,7 +36,7 @@ iPhone, and whose answers wake whoever waits.
   a path's resolved form and the allowed roots.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics, reverse, miss) in ordinary,
-  worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
+  worker and Home sessions. Answer and supersede add the item's `title` and `question` (answer also the chosen option's label as `choice`) to `details` for the iPhone sheet only; the model text is unchanged. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
   which fields post requires; the schema refuses a value over its bound first, then a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind
   and ids, `blocks.taskId` the caller's task unless `proceeding`. A post whose key is the caller's own open item with new content
@@ -56,7 +56,7 @@ iPhone, and whose answers wake whoever waits.
   post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
 - `message-tool.ts`: the `message` tool, in task worker sessions only: `{to: "home" | <taskId>, text}`,
-  never blocking and never carrying authority. To Home it is held by the delivery outbox as an
+  never blocking and never carrying authority; `details` carries a readable `recipient`, `delivery` and, for a task, its `task` id for the iPhone sheet. To Home it is held by the delivery outbox as an
   attributed trigger (`from: worker; kind: message; authority: none`) and wakes Home like an ask; one
   undelivered message per task and `MESSAGES_HELD` in all, released once its text is in Home's canonical file. To a
   task it is a gateway steer into that running worker (`from: worker`, authority none), refused when the

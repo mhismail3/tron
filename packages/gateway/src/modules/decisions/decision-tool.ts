@@ -124,6 +124,7 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
       const owner = store();
       const target = () => owner.resolveId(who, required(request, "id"));
       let result: unknown;
+      let shown: object = {};
       switch (request.action) {
         case "post": {
           const { decision, existing, replaced } = await owner.post(who, postInput(request, who), roots(), patterns);
@@ -132,16 +133,22 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
         }
         case "supersede": {
           const id = target();
-          result = postReply(owner, await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots(), patterns), false, who.home);
+          const decision = await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots(), patterns);
+          result = postReply(owner, decision, false, who.home);
+          shown = { title: decision.title, question: decision.question };
           break;
         }
         case "withdraw":
           result = row(await owner.withdraw(who, target(), required(request, "reason"), working));
           break;
-        case "answer":
-          result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, target(), required(request, "revision"),
+        case "answer": {
+          const id = target();
+          result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, id, required(request, "revision"),
             request.optionId as string | undefined, request.text as string | undefined);
+          const decision = owner.get(id);
+          shown = { title: decision.title, question: decision.question, choice: decision.options.find(option => option.id === request.optionId)?.label };
           break;
+        }
         case "reverse":
           result = row(await owner.reverse(who, target(), required(request, "reason"), labelled(request) ?? [], roots()));
           break;
@@ -162,7 +169,7 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
           break;
         }
       }
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: { ...result as object, ...shown } };
     },
   };
 }
