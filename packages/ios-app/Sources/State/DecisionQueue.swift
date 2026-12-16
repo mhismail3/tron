@@ -47,7 +47,8 @@ final class DecisionQueue {
 
     private func raiseFront() {
         guard let front, let index = cards.firstIndex(where: { $0.id == front && $0.leavingEdge == nil }) else { return }
-        cards.insert(cards.remove(at: index), at: 0)
+        let card = cards.remove(at: index)
+        cards.insert(card, at: 0)
     }
 
     func fail(_ message: String, generation: Int) {
