@@ -235,8 +235,9 @@ enum MarkdownPresentation: Sendable {
                    }
                }) {
                 let content = last.id.content + appended
+                let offset = last.sourceRange.lowerBound
                 let (inline, closed) = streamingInline(
-                    content, offset: last.sourceRange.lowerBound, after: closedInline
+                    content, offset: offset, after: closedInline?.paragraphOffset == offset ? closedInline : nil
                 )
                 let range = SourceRange(lowerBound: last.sourceRange.lowerBound, upperBound: source.utf8.count)
                 var blocks = previous.blocks
@@ -498,7 +499,7 @@ enum MarkdownPresentation: Sendable {
                 ) else { return (Inline(source: source), nil) }
                 let value = reused.map { $0.value + parsed } ?? parsed
                 let inline = Inline(source: source, attributedString: value)
-                guard bytes.first(where: { $0 != 0x20 && $0 != 0x09 }) != 0x5B else { return (inline, reused) }
+                guard bytes.first(where: { $0 != 0x20 && $0 != 0x09 }) != 0x5B else { return (inline, nil) }
                 let rendered = parsed.utf8
                 var lowest = rendered.startIndex
                 var highest = rendered.endIndex
