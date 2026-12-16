@@ -150,7 +150,7 @@ struct ExtensionInteractionSheet: View {
                 title: remaining > 0 ? "Expires in \(remaining)s" : "Expired",
                 accent: remaining > 0 ? .tronAmber : .tronError
             )
-            .tronScrollSurface()
+            .tronGlassSurface()
             .accessibilityLabel("Question expiration")
             .accessibilityValue(isExpired ? "Expired; waiting for the Gateway" : "Question is still available")
         }

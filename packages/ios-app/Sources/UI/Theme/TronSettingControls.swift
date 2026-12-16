@@ -10,15 +10,14 @@ struct TronSheetInfoCard<Header: View>: View {
     }
 
     var body: some View {
-        TronFeedCard {
-            VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
-                header
-                TronCaption(text)
-            }
-            .padding(.horizontal, TronListMetrics.horizontalPadding)
-            .padding(.vertical, TronListMetrics.verticalPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
+            header
+            TronCaption(text)
         }
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
+        .padding(.vertical, TronListMetrics.verticalPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .containerValue(\.tronSettingsSection, false)
     }
 }
@@ -160,17 +159,18 @@ struct TronCatalogOptionRow: View {
     private var accent: Color { theme?.accent ?? (isSelected ? .tronAccent : .tronSlate) }
 
     var body: some View {
-        Button(action: action) {
-            TronSettingsRow(icon: isSelected ? "checkmark.circle.fill" : icon,
-                            title: title, subtitle: summary, accent: accent,
-                            subtitleColor: .tronPrimary,
-                            footnote: detail, footnoteIsIdentifier: detailIsIdentifier,
-                            iconIsLoading: isSelected && isApplying) {
-                if let badge { TronStatusPill(text: badge, accent: .tronCyan) }
+        TronFeedCard(cornerRadius: 14) {
+            Button(action: action) {
+                TronSettingsRow(icon: isSelected ? "checkmark.circle.fill" : icon,
+                                title: title, subtitle: summary, accent: accent,
+                                subtitleColor: .tronPrimary,
+                                footnote: detail, footnoteIsIdentifier: detailIsIdentifier,
+                                iconIsLoading: isSelected && isApplying) {
+                    if let badge { TronStatusPill(text: badge, accent: .tronCyan) }
+                }
             }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .tronScrollSurface(cornerRadius: 14)
         .disabled(!isEnabled)
         .accessibilityLabel([title, summary, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(isSelected && isApplying ? "Applying configuration" : isSelected ? "Selected" : "")

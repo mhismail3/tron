@@ -39,29 +39,12 @@ struct ToolDiffCountChip: View {
 }
 
 struct ToolDiffView: View {
-    enum SurfaceStyle {
-        case glass
-        case scrollOptimized
-    }
-
     let lines: [ToolDiffLine]
-    var surfaceStyle: SurfaceStyle = .glass
 
     var body: some View {
-        styledSurface
+        diffScroll
+            .tronLongContentSurface(lines: lines.count)
             .accessibilityLabel("File changes")
-    }
-
-    @ViewBuilder
-    private var styledSurface: some View {
-        switch surfaceStyle {
-        case .glass:
-            diffScroll
-                .tronGlassSurface()
-        case .scrollOptimized:
-            diffScroll
-                .tronScrollSurface()
-        }
     }
 
     private var diffScroll: some View {

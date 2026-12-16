@@ -313,10 +313,11 @@ struct TronListButton<Menu: View>: View {
 }
 
 struct TronFeedCard<Content: View>: View {
+    var cornerRadius = TronListMetrics.cornerRadius
     @ViewBuilder let content: () -> Content
     var body: some View {
         content()
-            .tronScrollSurface(cornerRadius: TronListMetrics.cornerRadius)
+            .tronScrollSurface(cornerRadius: cornerRadius)
             .environment(\.tronSettingsVisualTheme, nil)
     }
 }

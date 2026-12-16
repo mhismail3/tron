@@ -63,6 +63,11 @@ cases += [({"UI/Probe.swift": source}, "shared sheet search") for source in
 cases += [({"UI/Probe.swift": source}, "shared TronListCard") for source in
           ["list.listStyle(.insetGrouped)", "list.listStyle( .grouped)", "list.listStyle(InsetGroupedListStyle())", "list.listRowSpacing(6)", "list.listSectionSpacing(.compact)"]]
 cases.append(({"UI/Probe.swift": "list.listStyle(.plain)"}, None))
+cases += [({relative: source}, "tronScrollSurface is for TronFeedCard") for relative, source in
+          [("UI/Probe.swift", "text.tronScrollSurface(cornerRadius: 12)"), ("UI/Probe.swift", "text\n .tronScrollSurface ()"),
+           ("UI/Components/TronList.swift", "a.tronScrollSurface()\nb.tronScrollSurface()")]]
+cases.append(({"UI/Components/TronList.swift": "a.tronScrollSurface()", "UI/Theme/TronPresentation.swift": "func tronScrollSurface() {}\nb.tronScrollSurface()",
+               "UI/Probe.swift": '// .tronScrollSurface()\nlet s = ".tronScrollSurface()"'}, None))
 cases.append(({"UI/Theme/TronSheetSearch.swift": "view.searchable(text: $q).searchScopes($s) {}"}, None))
 cases += [
     ({"State/ManagedSheetPresentation.swift": "view.sheet (item: $route) {}",
@@ -109,4 +114,4 @@ core_ui_imports "$core_probe" >/dev/null || { rm -rf "$core_probe"; fail "Core U
 rm -rf "$core_probe"
 ! core_ui_imports "$ROOT/Core" || fail "TronMobileCore imports a UI framework"
 
-echo "iOS source policy passed (orientation/resources, managed presentation, shared sheet search, shared list cards, shared sheet loading and Foundation-only Core)"
+echo "iOS source policy passed (orientation/resources, managed presentation, shared sheet search, shared list cards, glass-by-default surfaces, shared sheet loading and Foundation-only Core)"

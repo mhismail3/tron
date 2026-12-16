@@ -853,7 +853,7 @@ struct ComposerResourceDetailSheet: View {
                 body
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(cornerRadius: 16)
+                    .tronGlassSurface(cornerRadius: 16)
             }
         }
     }

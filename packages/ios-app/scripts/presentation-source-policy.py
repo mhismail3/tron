@@ -5,6 +5,8 @@ System picker bindings still require behavioral lifecycle tests. App-owned
 confirmations must use the shared Tron sheet, including interpreted alerts.
 This lexical guard does not prove action admission or dismissal semantics.
 Entry lists use the shared TronListCard, never a grouped List style of their own.
+The lift surface (`tronScrollSurface`) has two callers: TronFeedCard for list
+entries and the length-aware long-content surface; everything else is glass.
 
 It also keeps sheet content's state with its presentation (#1073): SwiftUI
 rebuilds a presented sheet's content, with fresh `@State`, when the app returns
@@ -25,6 +27,8 @@ PRESENTATION = re.compile(r"\.\s*(sheet|fullScreenCover)\s*\(")
 SEARCH_OWNER = pathlib.PurePosixPath("UI/Theme/TronSheetSearch.swift")
 SEARCH = re.compile(r"\.\s*(searchable|searchScopes|searchSuggestions)\s*\(|\bUISearch(?:Bar|Controller|TextField)\b")
 GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*(?:\.(?:insetGrouped|grouped)\b|(?:Inset)?GroupedListStyle\s*\()|listRowSpacing\s*\(|listSectionSpacing\s*\()")
+SCROLL_SURFACE = re.compile(r"\.\s*tronScrollSurface\s*\(")
+SCROLL_SURFACE_OWNERS = {pathlib.PurePosixPath("UI/Components/TronList.swift"), pathlib.PurePosixPath("UI/Theme/TronPresentation.swift")}
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
 
 
@@ -118,6 +122,11 @@ def violations(relative_path, text):
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
         "entry lists must use the shared TronListCard"
         for match in GROUPED_LIST.finditer(code)
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "tronScrollSurface is for TronFeedCard and tronLongContentSurface only; use glass"
+        for index, match in enumerate(SCROLL_SURFACE.finditer(code))
+        if pathlib.PurePosixPath(relative_path) not in SCROLL_SURFACE_OWNERS or index > 0
     ]
 
 

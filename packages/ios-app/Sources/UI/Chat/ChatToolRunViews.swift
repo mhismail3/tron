@@ -705,84 +705,85 @@ private struct ToolRunSummaryRow: View {
     var body: some View {
         let presentation = ToolRunRowPresentation(tool: tool)
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: presentation.icon)
-                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 22)
-                    Text(presentation.title)
-                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .trailing, spacing: 3) {
-                        HStack(spacing: 4) {
-                            Text(presentation.status)
-                                .font(TronTypography.secondaryCodeDescription)
-                            if presentation.elapsedMilliseconds != nil {
-                                Text("·")
+            TronFeedCard(cornerRadius: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Image(systemName: presentation.icon)
+                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .frame(width: 22)
+                        Text(presentation.title)
+                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                            .foregroundStyle(Color.tronPrimary)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            HStack(spacing: 4) {
+                                Text(presentation.status)
                                     .font(TronTypography.secondaryCodeDescription)
-                                ToolElapsedText(tool: tool.descriptor, color: accent)
+                                if presentation.elapsedMilliseconds != nil {
+                                    Text("·")
+                                        .font(TronTypography.secondaryCodeDescription)
+                                    ToolElapsedText(tool: tool.descriptor, color: accent)
+                                }
+                            }
+                            if let invocation = ToolInvocationTimestamp.text(for: tool.startedAt) {
+                                Text(invocation)
+                                    .font(TronTypography.secondaryCodeDescription)
+                                    .foregroundStyle(Color.tronTextMuted)
                             }
                         }
-                        if let invocation = ToolInvocationTimestamp.text(for: tool.startedAt) {
-                            Text(invocation)
-                                .font(TronTypography.secondaryCodeDescription)
-                                .foregroundStyle(Color.tronTextMuted)
-                        }
+                        .foregroundStyle(accent)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
-                    .foregroundStyle(accent)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                }
 
-                if let primaryLabel = presentation.primaryLabel,
-                   let primaryPreview = presentation.primaryPreview,
-                   !primaryPreview.text.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(primaryLabel.uppercased())
-                            .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronPrimary)
-                        ToolRowPreviewViewport(
-                            edge: .bottom,
-                            sourceIsBounded: primaryPreview.isBounded,
-                            maximumVisibleLines: 3
-                        ) {
-                            primaryText(presentation, preview: primaryPreview)
-                        }
-                    }
-                }
-
-                if let output = presentation.outputPreview {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(presentation.isRunning ? "LIVE OUTPUT" : (presentation.error ? "ERROR" : "RESULT"))
-                            .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(presentation.isRunning ? Color.tronEmerald : Color.tronPrimary)
-                        ToolRowPreviewViewport(
-                            edge: .top,
-                            sourceIsBounded: output.isBounded || presentation.outputTruncated,
-                            maximumVisibleLines: nil
-                        ) {
-                            Text(output.text)
-                                .font(TronTypography.code(
-                                    size: TronTypography.sizeBody2,
-                                    weight: .medium
-                                ))
+                    if let primaryLabel = presentation.primaryLabel,
+                       let primaryPreview = presentation.primaryPreview,
+                       !primaryPreview.text.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(primaryLabel.uppercased())
+                                .font(TronTypography.settingsRowSubtext)
                                 .foregroundStyle(Color.tronPrimary)
+                            ToolRowPreviewViewport(
+                                edge: .bottom,
+                                sourceIsBounded: primaryPreview.isBounded,
+                                maximumVisibleLines: 3
+                            ) {
+                                primaryText(presentation, preview: primaryPreview)
+                            }
                         }
                     }
-                } else if presentation.hasStructuredResult {
-                    Label("Structured result available in details", systemImage: "list.bullet.rectangle")
-                        .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
+
+                    if let output = presentation.outputPreview {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(presentation.isRunning ? "LIVE OUTPUT" : (presentation.error ? "ERROR" : "RESULT"))
+                                .font(TronTypography.settingsRowSubtext)
+                                .foregroundStyle(presentation.isRunning ? Color.tronEmerald : Color.tronPrimary)
+                            ToolRowPreviewViewport(
+                                edge: .top,
+                                sourceIsBounded: output.isBounded || presentation.outputTruncated,
+                                maximumVisibleLines: nil
+                            ) {
+                                Text(output.text)
+                                    .font(TronTypography.code(
+                                        size: TronTypography.sizeBody2,
+                                        weight: .medium
+                                    ))
+                                    .foregroundStyle(Color.tronPrimary)
+                            }
+                        }
+                    } else if presentation.hasStructuredResult {
+                        Label("Structured result available in details", systemImage: "list.bullet.rectangle")
+                            .font(TronTypography.settingsRowSubtext)
+                            .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(cornerRadius: 12)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

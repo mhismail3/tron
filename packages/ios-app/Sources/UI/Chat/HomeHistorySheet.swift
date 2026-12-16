@@ -254,7 +254,8 @@ struct HomeHistoryBrowser: View {
     private func messageContent(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronFeedCard { TronListRow(HomeHistoryRows.header(event, source: source)) }
+                TronListRow(HomeHistoryRows.header(event, source: source))
+                    .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
                 TronMarkdownView(text: event.text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
