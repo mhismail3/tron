@@ -430,7 +430,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
-    } as TaskWrite<P>);
+    } as TaskWrite<P>).catch(error => {
+      if (error instanceof TaskStoreError && error.code === "revision-conflict") throw new GatewayError("conflict", `Task was already resumed as ${taskId}`);
+      throw error;
+    });
     this.transition(task, "created");
     let authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
     try {

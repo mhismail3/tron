@@ -2150,6 +2150,38 @@ describe("Home task production dispatch", () => {
     evidence.push({ case: `failed-worker-retirement-${failure}`, sessionId: seed.sessionId, retried: retried.taskId });
   });
 
+  it("refuses the loser of two concurrent resumes with the winning successor named", async () => {
+    const f = await fixture();
+    const owner = homeOwnerOf(f.registry);
+    f.faux.setResponses(Array.from({ length: 16 }, () => (context: unknown) => JSON.stringify(context).includes("This is a finite Home task")
+      ? fauxAssistantMessage([reportCall("raced")], { stopReason: "toolUse" }) : fauxAssistantMessage("acknowledged")));
+    await releaseHome(f.registry);
+    await f.registry.acquire(f.home.sessionId);
+    const seed = await dispatch(f, "resume-race");
+    await seed.completion;
+    await waitForTaskAcknowledgement(f, seed.taskId);
+    await waitFor(async () => !(await f.registry.acquire(f.home.sessionId)).isBusy, "seed wake settles");
+    const store = (owner as unknown as { tasks: TaskOperations }).tasks.store;
+    const put = store.put.bind(store);
+    let entered = 0;
+    let release!: () => void;
+    const both = new Promise<void>(resolve => { release = resolve; });
+    vi.spyOn(store, "put").mockImplementation(async (record, expected) => {
+      if (record.taskId === successorTaskId(seed.taskId) && ++entered === 2) release();
+      await both;
+      return put(record, expected);
+    });
+    const request = { taskId: seed.taskId, operationId: seed.operationId };
+    const [first, second] = await Promise.allSettled([owner.resumeTask(request), owner.resumeTask(request)]);
+    const outcomes = [first, second].map(outcome => outcome.status);
+    expect(outcomes.sort()).toEqual(["fulfilled", "rejected"]);
+    const lost = [first, second].find(outcome => outcome.status === "rejected") as PromiseRejectedResult;
+    expect(lost.reason).toBeInstanceOf(GatewayError);
+    expect(lost.reason).toMatchObject({ code: "conflict", message: `Task was already resumed as ${successorTaskId(seed.taskId)}` });
+    const won = (first.status === "fulfilled" ? first : second) as PromiseFulfilledResult<Awaited<ReturnType<typeof owner.resumeTask>>>;
+    expect((await won.value.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+  });
+
 });
 
 describe("Home task production dispatch", () => {
