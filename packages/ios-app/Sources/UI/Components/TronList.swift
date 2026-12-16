@@ -49,7 +49,6 @@ enum TronListMetrics {
     static let slotGap: CGFloat = 12
     static let lineGap: CGFloat = 4
     static let leadingWidth: CGFloat = 26
-    static let leadingSlot = leadingWidth + slotGap
     static let iconSize: CGFloat = 18
     static let minimumHeight: CGFloat = 48
     static let feedGap: CGFloat = 8
@@ -274,7 +273,6 @@ struct TronListSectionHeader: View {
     let title: String
     let count: Int
     var inset: CGFloat = TronListMetrics.horizontalPadding
-    var leadingSlot: CGFloat = 0
     var startsList = false
 
     var body: some View {
@@ -284,7 +282,6 @@ struct TronListSectionHeader: View {
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }
         .font(TronTypography.sheetSectionHeader)
-        .padding(.leading, leadingSlot)
         .padding(.horizontal, inset)
         .padding(.top, startsList ? 0 : TronListMetrics.sectionGap - TronListMetrics.feedGap)
         .accessibilityElement(children: .combine)

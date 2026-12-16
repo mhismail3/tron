@@ -239,11 +239,11 @@ struct ArtifactsSheet: View {
     private var placeholder: some View {
         TronLoadingPlaceholder(label: "Loading artifacts") {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronListSectionHeader(title: "Tools", count: 0, leadingSlot: TronListMetrics.leadingSlot, startsList: true)
+                TronListSectionHeader(title: "Tools", count: 0, startsList: true)
                 ForEach(0..<2, id: \.self) { _ in
                     TronFeedCard { TronListRow(TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: "Artifact title", timestamp: "Today")) }
                 }
-                TronListSectionHeader(title: "Today", count: 0, leadingSlot: TronListMetrics.leadingSlot)
+                TronListSectionHeader(title: "Today", count: 0)
                 TronFeedCard { TronListRow(TronListRowContent(leading: .icon("doc.text", .tronAccent), title: "Report title", timestamp: "Today")) }
             }
         }
@@ -266,7 +266,7 @@ struct ArtifactsSheet: View {
         return VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             TronSheetInfoCard("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
             if !apps.isEmpty {
-                TronListSectionHeader(title: "Apps", count: apps.count, leadingSlot: TronListMetrics.leadingSlot)
+                TronListSectionHeader(title: "Apps", count: apps.count)
                     .accessibilityIdentifier("artifacts-header-apps")
                 ForEach(apps) { app in
                     TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
@@ -281,7 +281,7 @@ struct ArtifactsSheet: View {
     @ViewBuilder private func row(_ item: ArtifactsPresentation.Item) -> some View {
         switch item.kind {
         case .header(let day, let count):
-            TronListSectionHeader(title: day.map(ArtifactsPresentation.dayTitle) ?? "Tools", count: count, leadingSlot: TronListMetrics.leadingSlot)
+            TronListSectionHeader(title: day.map(ArtifactsPresentation.dayTitle) ?? "Tools", count: count)
                 .accessibilityIdentifier("artifacts-\(item.id)")
         case .tool(let entry): card(entry, ArtifactsPresentation.toolRow(entry))
         case .report(let entry): card(entry, ArtifactsPresentation.reportRow(entry))

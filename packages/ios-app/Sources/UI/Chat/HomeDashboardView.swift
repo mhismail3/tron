@@ -150,7 +150,6 @@ struct HomeSectionRowsSheet: View, Equatable {
                     ForEach(groups) { group in
                         TronListSectionHeader(title: group.title, count: group.items.count,
                                               inset: SessionDashboardLayout.rowContentHorizontalPadding,
-                                              leadingSlot: SessionDashboardLayout.iconColumnWidth + SessionDashboardLayout.iconTextSpacing,
                                               startsList: group.id == groups.first?.id)
                         ForEach(group.items, id: \.session.dashboardID, content: row)
                     }
