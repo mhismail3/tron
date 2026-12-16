@@ -47,10 +47,11 @@ and before worker controls, reading canonical fixed settings and the worker fact
   command (no inference); Gemini groups become Weekly and 5h windows, other groups
   (models Tron cannot route there) are dropped, and no reply within the timeout is
   `unavailable`. The quota is agy's own signed-in account, cached 60 s per runtime and
-  auth binding; each miss spawns agy (~2.5 s), so the `provider.usage` RPC returns the
-  last success up to 30 min old (its real `updatedAt`) at once and refreshes it in the
-  background through the one in-flight request (a sign-in or sign-out starts a new
-  account generation and forgets it); model-queue reads keep the 60 s cache.
+  auth binding; each miss spawns agy (~2.5 s), so the `provider.usage` RPC never waits on it:
+  it returns the last success (its real `updatedAt`; `stale` once older than 30 min), or
+  `unavailable` "Provider usage is refreshing" before any success, at once and refreshes in the
+  background through the one in-flight request. Gateway start warms it. A sign-in or sign-out
+  starts a new account generation and forgets it; model-queue reads keep the 60 s cache.
   Only the global extension bus is asked, so a project-scoped install reports `unavailable`.
   Custom base URLs are unsupported and never sent to a first-party endpoint. Values a
   provider omits stay absent. Exhaustion is a readable window at 100%; no usage read

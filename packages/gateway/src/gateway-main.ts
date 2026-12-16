@@ -326,6 +326,7 @@ const globalProviderResources = await GlobalProviderResources.create({
   broadcast: () => transport?.broadcast("providers.changed", {}),
 });
 startupCheckpoint("global-provider-resources");
+providerUsage.warmExtensions(modelRuntime);
 const connections = new ConnectionOwner(config.tronHome);
 
 let automations!: AutomationService;

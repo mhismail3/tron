@@ -29,6 +29,7 @@ import type { TrustService } from "../../kernel/resources/trust-service.js";
 
 import type { TronWorkspace } from "../../workspace/tron-workspace.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
+import { stage } from "../../util/request-span.js";
 import { durablePublishBoundedJson, isDurablePublicationUncertain, syncDurably } from "../../foundation/durable-json.js";
 import { boundedString, boundedTimestamp } from "../../foundation/json.js";
 import { readSecureJson, SecureJsonFileError } from "../../foundation/secure-json.js";
@@ -773,8 +774,8 @@ export class HomeOwner {
         bytes = metrics.bytes;
         entries = metrics.entries;
       }
-      const counts = await this.chapterContents.counts(chapter.sessionId,
-        await this.options.runtimes.sessionFile(chapter.sessionId), chapter.state === "reserved");
+      const path = await this.options.runtimes.sessionFile(chapter.sessionId);
+      const counts = await stage("home.chapterList.contents", () => this.chapterContents.counts(chapter.sessionId, path, chapter.state === "reserved"));
       chapters.push({
         sessionId: chapter.sessionId,
         ordinal: chapter.ordinal,

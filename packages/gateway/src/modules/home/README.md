@@ -270,7 +270,7 @@ the SHA-256 detects torn or hand-edited text, not a recomputed hash.
 - Capabilities: profile ones need the Profile owner; shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
 - Reads: `home.status` (phase, readiness, recovery, chapter, `openSessionId`, `live`, `waitingForUser`,
   `taskRecovery`, `paused`; derived, never stored), `home.context`, `home.open`, `home.chapterList`
-  (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
+  (ledger, metrics, derived `contents`: counted once per process from each chapter file, warmed at module start, then only appended bytes; stage `home.chapterList.contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
   the `HOME_RECENT_TOKENS` cap); it never loads the runtime; the one read
   that returns window text; and the
   history index's message counts by home, worker, subagent and chat sessions; each window message is a
