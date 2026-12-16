@@ -120,7 +120,8 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
   const { model: _model, thinking: _thinking, ...input } = request;
   const worker = { model: first.model, thinking: thinkingText, modelSource, thinkingSource, ...(choiceNotes ? { note: choiceNotes } : {}),
     ...(queued ? { queue: queued } : {}) };
-  const handle = await owner.dispatchTask(sessionId, { ...input, ...choice, modelQueues, intent: request.intent,
+  const launchQueues = request.model ? { ...modelQueues, worker: [first.model] } : modelQueues;
+  const handle = await owner.dispatchTask(sessionId, { ...input, ...choice, modelQueues: launchQueues, intent: request.intent,
     provenance: {
       model: { via: request.model ? "home-explicit" : queued ? "home-profile" : "home-profile:sameAs:home", reason: modelSource },
       thinking: { via: request.thinking ? "home-explicit" : typeof profileThinking === "string" ? "home-profile" : "home-profile:sameAs:home", reason: [thinkingSource, clampNote].filter(Boolean).join("; ") },
