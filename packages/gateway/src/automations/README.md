@@ -114,7 +114,7 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   workspace, or `home` for an attributed Home message, and dedupes by tool-call identity. A session lists, shows and
   manages the automations it created or that target it; the current Home route's session manages every automation,
   as paired clients do, and `list` names each one's owning session (creator, else target session, else the current
-  Home for a current-route Home target), 50 per page from `offset`, with the remaining count and next offset in its text. An `update` `target` always resolves from the calling session, so
+  Home for a current-route Home target), 50 per page from `offset`, with the remaining count and next offset in its text. Results carry readable `when`, `status`, `runsIn` and `expires` facts in `details`, a snapshot at call time for the iPhone sheet only; the model text is unchanged. An `update` `target` always resolves from the calling session, so
   Home can move another session's automation only onto its own session, workspace or Home. Revision fences still apply. One tool authority check uses live session profile
   and delegated-worker facts: Home mutates without confirmation, delegated workers
   (including their subagents) cannot mutate, and ordinary sessions need a UI
