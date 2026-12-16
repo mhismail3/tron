@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import { GatewayError } from "../errors.js";
 import { utf8Page } from "../kernel/host/utf8-page.js";
 import type { JsonValue } from "../protocol/types.js";
 import type { AutomationService } from "./automation-service.js";
 import type { ScheduleToolOperations, ScheduleToolRequest, ScheduleToolResult } from "./tron-schedule-extension.js";
-import type { AutomationAction, AutomationRecord, AutomationTrigger } from "./types.js";
+import type { AutomationAction, AutomationRecord, AutomationSummary, AutomationTrigger } from "./types.js";
 
 interface ScheduleMutationReceipts {
   execute(identity: string, method: string, commandId: string, operation: () => Promise<JsonValue>): Promise<JsonValue>;
@@ -59,6 +60,43 @@ function automationAction(request: ScheduleToolRequest): AutomationAction {
     : { kind: "notification", message: request.notificationMessage! };
 }
 
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function moment(at: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(Date.parse(at));
+}
+
+function when(trigger: AutomationTrigger): string {
+  if (trigger.kind === "once") return `Once, ${moment(trigger.at)}`;
+  if (trigger.kind === "interval") {
+    const [count, unit] = trigger.everySeconds % 86_400 === 0 ? [trigger.everySeconds / 86_400, "day"]
+      : trigger.everySeconds % 3_600 === 0 ? [trigger.everySeconds / 3_600, "hour"]
+      : trigger.everySeconds % 60 === 0 ? [trigger.everySeconds / 60, "min"] : [trigger.everySeconds, "sec"];
+    return count === 1 ? `Every ${unit}` : `Every ${count} ${unit}${unit === "hour" || unit === "day" ? "s" : ""}`;
+  }
+  const sorted = [...trigger.weekdays].sort();
+  const days = sorted.join("");
+  const named = days === "1234567" ? "Daily" : days === "12345" ? "Weekdays" : days === "67" ? "Weekends"
+    : sorted.map(day => DAYS[day - 1]).join(", ");
+  const [hour, minute] = trigger.localTime.split(":").map(Number) as [number, number];
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone: trigger.timezone, timeZoneName: "shortGeneric" }).formatToParts(Date.now()).find(part => part.type === "timeZoneName")?.value;
+  return `${named} at ${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"} ${zone ?? trigger.timezone}`;
+}
+
+function facts(automation: AutomationRecord | AutomationSummary, sessionId: string) {
+  const { activation, trigger, target, nextOccurrenceAt, blockedReason } = automation;
+  const expiresAt = "provenance" in automation ? automation.provenance.expiresAt : automation.expiresAt;
+  const next = nextOccurrenceAt === undefined || trigger.kind === "once" ? ""
+    : ` · next ${moment(nextOccurrenceAt, trigger.kind === "calendar" ? trigger.timezone : undefined)}`;
+  return {
+    when: when(trigger),
+    status: `${activation[0]!.toUpperCase()}${activation.slice(1)}${next}${blockedReason === undefined ? "" : ` · ${blockedReason.replaceAll("-", " ")}`}`,
+    runsIn: target.kind === "home" ? "Home" : target.kind === "workspace" ? `New session in ${basename(target.cwd)}`
+      : target.sessionId === sessionId ? "This session" : "Another session",
+    ...(expiresAt === undefined ? {} : { expires: moment(expiresAt) }),
+  };
+}
+
 function result(message: string, details: unknown): ScheduleToolResult {
   return { message, details: details as JsonValue };
 }
@@ -96,7 +134,7 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
         const record = this.service.get(automation.id);
         if (!this.belongsToSession(record, sessionId)) return [];
         const ownerSessionId = this.ownerSessionId(record);
-        return [ownerSessionId === undefined ? automation : { ...automation, ownerSessionId }];
+        return [{ ...automation, ...facts(automation, sessionId), ...(ownerSessionId === undefined ? {} : { ownerSessionId }) }];
       });
       const offset = request.offset ?? 0;
       const shown = all.slice(offset, offset + 50);
@@ -116,7 +154,7 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
         return result(JSON.stringify(page), page);
       }
       if (request.offset !== undefined || request.limit !== undefined) throw new GatewayError("invalid_request", "schedule show: runId is required for text pages");
-      return result(`Automation “${automation.name}” is ${automation.activation}.`, automation);
+      return result(`Automation “${automation.name}” is ${automation.activation}.`, { ...automation, ...facts(automation, sessionId) });
     }
 
     const receiptResult = await this.receipts.execute(
@@ -158,7 +196,7 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
         overlapPolicy: "skip",
         action: automationAction(request),
       }, { kind: "assistant", sessionId, sourceId: toolCallId, ...(request.expiresAt === undefined ? {} : { expiresAt: request.expiresAt }) });
-      return { message: `Created ${created.activation} automation “${created.name}”.`, details: created as unknown as JsonValue };
+      return { message: `Created ${created.activation} automation “${created.name}”.`, details: { ...created, ...facts(created, sessionId) } as unknown as JsonValue };
     }
 
     const id = requireField(request.automationId, "automationId");
@@ -176,26 +214,26 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
         action: hasAction ? automationAction(request) : current.action,
         misfirePolicy: current.misfirePolicy, overlapPolicy: current.overlapPolicy, executionDeadlineSeconds: current.executionDeadlineSeconds,
       });
-      return { message: `Updated automation “${updated.name}”.`, details: updated as unknown as JsonValue };
+      return { message: `Updated automation “${updated.name}”.`, details: { ...updated, ...facts(updated, sessionId) } as unknown as JsonValue };
     }
     if (request.action === "enable" || request.action === "pause" || request.action === "delete") {
       const revision = expectedRevision(request, current, request.action === "delete");
       if (request.action === "delete") {
         await this.service.delete(id, revision);
-        return { message: `Deleted automation “${current.name}”.`, details: { automationId: id, deleted: true } };
+        return { message: `Deleted automation “${current.name}”.`, details: { automationId: id, deleted: true, name: current.name } };
       }
       const updated = request.action === "enable"
         ? await this.service.enable(id, revision)
         : await this.service.pause(id, revision);
-      return { message: `${request.action === "enable" ? "Enabled" : "Paused"} automation “${updated.name}”.`, details: updated as unknown as JsonValue };
+      return { message: `${request.action === "enable" ? "Enabled" : "Paused"} automation “${updated.name}”.`, details: { ...updated, ...facts(updated, sessionId) } as unknown as JsonValue };
     }
     if (request.action === "runNow") {
       const run = await this.service.runNow(id, expectedRevision(request, current));
-      return { message: `Queued automation “${current.name}” to run now.`, details: run as unknown as JsonValue };
+      return { message: `Queued automation “${current.name}” to run now.`, details: { ...run, name: current.name } as unknown as JsonValue };
     }
     if (request.action === "cancel") {
       const run = await this.service.cancel(id, requireField(request.runId, "runId"));
-      return { message: `Cancellation settled for automation “${current.name}”.`, details: run as unknown as JsonValue };
+      return { message: `Cancellation settled for automation “${current.name}”.`, details: { ...run, name: current.name } as unknown as JsonValue };
     }
     const resolved = await this.service.resolve(
       id,
@@ -204,6 +242,6 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
       requireField(request.outcome, "outcome"),
       { kind: "assistant", sessionId, sourceId: toolCallId },
     );
-    return { message: `Resolved the uncertain run as ${request.outcome}.`, details: resolved as unknown as JsonValue };
+    return { message: `Resolved the uncertain run as ${request.outcome}.`, details: { ...resolved, ...facts(resolved, sessionId) } as unknown as JsonValue };
   }
 }
