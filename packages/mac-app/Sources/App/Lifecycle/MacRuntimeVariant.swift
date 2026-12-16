@@ -31,7 +31,7 @@ enum MacRuntimeVariant: Equatable, Sendable {
 
     static let releaseBundleIdentifier = "com.tron.mac"
     static let debugBundleIdentifier = "com.tron.mac.dev"
-    static let moveToApplicationsInstruction = "Tron needs to run from your Applications folder. Quit Tron, drag Tron.app into Applications, then open it from there."
+    static let moveToApplicationsInstruction = "Tron needs to run from your Applications folder. Quit Tron, drag Tron.app into Applications, then open it from there. Installing Tron needs an administrator account on this Mac."
 
     static func detect(
         bundleURL: URL = Bundle.main.bundleURL,
