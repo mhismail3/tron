@@ -54,9 +54,11 @@ peak-memory acceptance is still pending.
   two with newest-only admission per identity; one projection eagerly prepares at most 32
   Markdown and 128 thinking values from its newest 512 entries; older uncached pages use the
   cold path. A revised Markdown source keeps its previous document's blocks that end before a
-  complete terminating line of the unchanged prefix and parses only the rest; a streaming
+  complete terminating line of the unchanged prefix and parses only the rest. A trailing
+  paragraph that only grows on its last line keeps its inline Markdown up to the last space that
+  no open delimiter, link or attribute spans and parses only the text after it. A streaming
   paragraph re-tokenizes only from its last word when the text and attributes before it are
-  unchanged. Both produce exactly the from-scratch result.
+  unchanged. All three produce exactly the from-scratch result.
 - **Media:** 192-pixel thumbnails (64-point chip at 3×), 4 MiB decoded (28 full squares) and 64
   items; one fetch/decode per identity; 25 MiB encoded admission; full previews downsampled by
   ImageIO to ≤ 4,096 px and 64 MiB of rows, never inserted in the thumbnail LRU, one at a time
