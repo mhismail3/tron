@@ -310,8 +310,9 @@ enum MarkdownPresentation: Sendable {
                     let start = index
                     var values: [String] = []
                     while index < lines.count,
-                          lines[index].text.trimmingCharacters(in: .whitespaces).hasPrefix(">") {
-                        var content = lines[index].text.drop(while: { $0 == " " || $0 == "\t" }).dropFirst()
+                          case let quoted = lines[index].text.unicodeScalars.drop(while: CharacterSet.whitespacesAndNewlines.contains),
+                          quoted.first == ">" {
+                        var content = quoted.dropFirst()
                         if content.first == " " { content = content.dropFirst() }
                         values.append(String(content))
                         index += 1
