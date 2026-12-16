@@ -807,16 +807,21 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         self.floating = EmptyView()
     }
 
-    private func scroll(_ content: some View) -> some View {
-        ScrollView(.vertical, showsIndicators: true) {
+    @ViewBuilder private func scroll(_ content: some View) -> some View {
+        let hasAction = Floating.self != EmptyView.self
+        let bottom = hasAction
+            ? TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
+            : TronSheetLayout.inset
+        let scroll = ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronSheetContentInsets(top: 4)
+            .tronSheetContentInsets(top: 4, bottom: bottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .tronScrollEdgeChrome()
+        if hasAction { scroll.contentMargins(.bottom, 0, for: .scrollContent) } else { scroll }
     }
 
     @ViewBuilder private var page: some View {
@@ -843,7 +848,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         }
         .tronSettingsVisualTheme(accent: accent)
         .tronTopBlur(.sheet)
-        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { floating }
+        .overlay(alignment: .bottomTrailing) { floating }
     }
 }
 

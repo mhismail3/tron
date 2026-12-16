@@ -552,9 +552,11 @@ struct TronFeedScroll<ID: Hashable & Sendable, Content: View>: View {
                     withAnimation(.snappy) { reader.scrollTo(first, anchor: .top) }
                 }
             }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.contentInsets.top + $0.contentSize.height + $0.contentInsets.bottom > $0.containerSize.height + 0.5
-            } action: { _, overflows in position.overflows = overflows }
+            .onScrollGeometryChange(for: Bool?.self) {
+                fits ? nil : $0.contentSize.height > $0.containerSize.height + 0.5
+            } action: { _, overflows in
+                if let overflows { position.overflows = overflows }
+            }
             .onScrollTargetVisibilityChange(idType: ID.self, threshold: 0.3) { visible in
                 let values = visible.compactMap { ordinals[$0] }
                 guard let newest = values.max(), let oldest = values.min(),

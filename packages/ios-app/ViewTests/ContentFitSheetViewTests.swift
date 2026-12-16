@@ -43,6 +43,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 if child == nil { try await assertFitted(app, row) } else { try await assertEvenInset(app, "history-entry") }
             }
         }
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-offline"]) { app in
+            let stack = KeyboardStack(app: app, name: "offline Connections")
+            try await stack.present()
+            try await app.waitForTopSheetToSettle()
+            try await stack.push()
+            try await assertEvenInset(app, "settings-link-Connections")
+        }
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { app.sheets.count == 1 }
@@ -52,7 +59,17 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 _ = try await revealed(app, key)
                 try await app.activate(key)
                 try await app.until("\(key) opens") { app.sheets.count == step + 2 }
-                try await assertEvenInset(app, key)
+                if step == 0 {
+                    try await settle(app, key)
+                    try assertFitDecision(app, key)
+                    let scroll = try XCTUnwrap(mainScroll(app))
+                    let start = scroll.contentOffset.y
+                    let last = try await revealed(app, "Copy Logs")
+                    XCTAssertGreaterThan(scroll.contentOffset.y, start, "Two Macs require scrolling")
+                    XCTAssertTrue(app.sheetFrame.contains(last.accessibilityFrame), "The last Connections card is fully visible")
+                } else {
+                    try await assertEvenInset(app, key)
+                }
             }
         }
         for delayed in [false, true] {
