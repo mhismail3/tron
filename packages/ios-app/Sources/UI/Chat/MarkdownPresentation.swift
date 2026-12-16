@@ -4,19 +4,41 @@ enum MarkdownPresentation: Sendable {
     struct Document: Hashable, Sendable {
         let source: String
         let blocks: [Block]
+        private let closedInline: ClosedInline?
 
         init(source: String, rendersImages: Bool = false) {
             self.source = source
             blocks = ColdParser.parse(source, rendersImages: rendersImages)
+            closedInline = nil
         }
 
         init(source: String, extending previous: Document) {
             self.source = source
-            blocks = ColdParser.parse(source, extending: previous)
+            (blocks, closedInline) = ColdParser.parse(source, extending: previous, closedInline: previous.closedInline)
+        }
+
+        static func == (lhs: Document, rhs: Document) -> Bool {
+            lhs.source == rhs.source && lhs.blocks == rhs.blocks
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(source)
+            hasher.combine(blocks)
         }
 
         var accountedByteCount: Int {
-            source.utf8.count + blocks.reduce(0) { $0 + $1.accountedByteCount }
+            source.utf8.count + (closedInline?.markdown.utf8.count ?? 0) * 2
+                + blocks.reduce(0) { $0 + $1.accountedByteCount }
+        }
+    }
+
+    fileprivate struct ClosedInline: Sendable {
+        let paragraphOffset: Int
+        let markdown: String
+        let value: AttributedString
+
+        func shifted(by offset: Int) -> ClosedInline {
+            ClosedInline(paragraphOffset: paragraphOffset + offset, markdown: markdown, value: value)
         }
     }
 
@@ -144,6 +166,7 @@ enum MarkdownPresentation: Sendable {
     }
 
     static func reflowSoftLineBreaks(_ source: String) -> String {
+        guard source.utf8.contains(0x0A) else { return source.hasSuffix("\r") ? String(source.dropLast()) : source }
         let lines = source.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
         guard lines.count > 1 else { return lines[0] }
         var result = lines[0]
@@ -193,9 +216,38 @@ enum MarkdownPresentation: Sendable {
     }
 
     private enum ColdParser {
-        static func parse(_ source: String, extending previous: Document) -> [Block] {
+        static func parse(
+            _ source: String,
+            extending previous: Document,
+            closedInline: ClosedInline?
+        ) -> ([Block], ClosedInline?) {
             var source = source
             var previousSource = previous.source
+            if let last = previous.blocks.last, case .paragraph = last.kind,
+               last.sourceRange.upperBound == previousSource.utf8.count,
+               last.id.content.utf8.reversed().prefix(while: { $0 != 0x0A })
+                   .contains(where: { (0x41...0x5A).contains($0 & 0xDF) }),
+               let appended: String = source.withUTF8({ current in
+                   previousSource.withUTF8 { old in
+                       guard current.count > old.count, memcmp(current.baseAddress!, old.baseAddress!, old.count) == 0,
+                             !current[old.count...].contains(where: { $0 == 0x0A || $0 == 0x7C }) else { return nil }
+                       return String(decoding: current[old.count...], as: UTF8.self)
+                   }
+               }) {
+                let content = last.id.content + appended
+                let (inline, closed) = streamingInline(
+                    content, offset: last.sourceRange.lowerBound, after: closedInline
+                )
+                let range = SourceRange(lowerBound: last.sourceRange.lowerBound, upperBound: source.utf8.count)
+                var blocks = previous.blocks
+                blocks[blocks.count - 1] = Block(
+                    id: SourceIdentity(sourceRange: range, content: content),
+                    sourceRange: range,
+                    kind: .paragraph(inline),
+                    isOpenCodeFence: false
+                )
+                return (blocks, closed)
+            }
             let reuse: (count: Int, tail: String, offset: Int)? = source.withUTF8 { current in
                 previousSource.withUTF8 { old in
                     let newline = UInt8(ascii: "\n")
@@ -213,14 +265,33 @@ enum MarkdownPresentation: Sendable {
                     return nil
                 }
             }
-            guard let reuse else { return parse(source) }
-            return Array(previous.blocks.prefix(reuse.count))
-                + parse(reuse.tail).map { $0.shifted(by: reuse.offset) }
+            guard let reuse else {
+                let parsed = parse(source, streams: true, resuming: closedInline)
+                return (parsed.blocks, parsed.closed)
+            }
+            let tail = parse(reuse.tail, streams: true, resuming: closedInline?.shifted(by: -reuse.offset))
+            return (
+                Array(previous.blocks.prefix(reuse.count)) + tail.blocks.map { $0.shifted(by: reuse.offset) },
+                tail.closed?.shifted(by: reuse.offset)
+            )
         }
 
         static func parse(_ source: String, rendersImages: Bool = false) -> [Block] {
+            parse(source, rendersImages: rendersImages, streams: false, resuming: nil).blocks
+        }
+
+        private static func parse(
+            _ source: String,
+            rendersImages: Bool = false,
+            streams: Bool,
+            resuming: ClosedInline?
+        ) -> (blocks: [Block], closed: ClosedInline?) {
             let lines = sourceLines(source)
             var result: [Block] = []
+            var closed: ClosedInline?
+            let contentEnd = streams
+                ? (lines.lastIndex { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? -1) + 1
+                : 0
             var index = 0
 
             while index < lines.count {
@@ -396,16 +467,72 @@ enum MarkdownPresentation: Sendable {
                     paragraph.append(next)
                     index += 1
                 }
-                append(
-                    .paragraph(Inline(source: paragraph.joined(separator: "\n"))),
-                    lines: lines,
-                    start: start,
-                    end: index,
-                    source: source,
-                    to: &result
-                )
+                let content = paragraph.joined(separator: "\n")
+                let offset = lines[start].range.lowerBound
+                let resumed = resuming?.paragraphOffset == offset ? resuming : nil
+                let inline: Inline
+                if streams, resumed != nil || index >= contentEnd {
+                    (inline, closed) = streamingInline(content, offset: offset, after: resumed)
+                } else {
+                    inline = Inline(source: content)
+                }
+                append(.paragraph(inline), lines: lines, start: start, end: index, source: source, to: &result)
             }
-            return result
+            return (result, closed?.paragraphOffset == result.last?.sourceRange.lowerBound ? closed : nil)
+        }
+
+        private static func streamingInline(
+            _ source: String,
+            offset: Int,
+            after closed: ClosedInline?
+        ) -> (Inline, ClosedInline?) {
+            var markdown = reflowSoftLineBreaks(source)
+            return markdown.withUTF8 { bytes in
+                let reused = closed.flatMap {
+                    isResumable(bytes, at: $0.markdown.utf8.count) && bytes.starts(with: $0.markdown.utf8) ? $0 : nil
+                }
+                let start = reused?.markdown.utf8.count ?? 0
+                guard let parsed = try? AttributedString(
+                    markdown: String(decoding: bytes[start...], as: UTF8.self),
+                    options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+                ) else { return (Inline(source: source), nil) }
+                let value = reused.map { $0.value + parsed } ?? parsed
+                let inline = Inline(source: source, attributedString: value)
+                guard bytes.first(where: { $0 != 0x20 && $0 != 0x09 }) != 0x5B else { return (inline, reused) }
+                let rendered = parsed.utf8
+                var lowest = rendered.startIndex
+                var highest = rendered.endIndex
+                for run in parsed.runs {
+                    if run.attributes != AttributeContainer() { lowest = run.range.upperBound }
+                    if highest == rendered.endIndex, run.inlinePresentationIntent?.contains(.code) != true,
+                       let special = parsed[run.range].utf8.firstIndex(where: { "`*_~[]<".utf8.contains($0) }) {
+                        highest = special
+                    }
+                }
+                var split = bytes.count
+                var boundary = rendered.endIndex
+                var found = false
+                while !found, split - 1 > start, boundary > lowest,
+                      case let previous = rendered.index(before: boundary),
+                      rendered[previous] == bytes[split - 1], bytes[split - 1] != 0x5C, bytes[split - 1] != 0x26 {
+                    split -= 1
+                    boundary = previous
+                    found = boundary <= highest && isResumable(bytes, at: split)
+                        && !" \t\r\n[".utf8.contains(bytes[split - 1])
+                }
+                guard found else { return (inline, reused) }
+                return (inline, ClosedInline(
+                    paragraphOffset: offset,
+                    markdown: String(decoding: bytes[..<split], as: UTF8.self),
+                    value: AttributedString(value[..<value.utf8.index(
+                        value.endIndex, offsetBy: rendered.distance(from: rendered.endIndex, to: boundary)
+                    )])
+                ))
+            }
+        }
+
+        private static func isResumable(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Bool {
+            index + 1 < bytes.count && bytes[index] == 0x20 && !" \t\r\n[".utf8.contains(bytes[index + 1])
         }
 
         private static func sourceLines(_ source: String) -> [SourceLine] {
