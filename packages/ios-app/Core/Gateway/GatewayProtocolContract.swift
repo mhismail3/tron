@@ -7,6 +7,7 @@ package enum TronGatewayProtocolContract {
 
 package enum GatewayProtocolMismatchClose {
     package static let closeCode = 4006
+    package static let updateMacSentence = "Update Tron on the Mac."
 
     private struct Reason: Decodable {
         let code: String
@@ -44,7 +45,7 @@ package enum GatewayProtocolMismatchClose {
             return "This app is older than the Mac gateway (this app speaks protocol \(app); the Mac accepts \(minProtocol)–\(gatewayProtocol)). Update Tron on this iPhone."
         }
         if app > gatewayProtocol {
-            return "The Mac gateway is older than this app (the Mac speaks protocol \(minProtocol)–\(gatewayProtocol); this app speaks protocol \(app)). Update Tron on the Mac."
+            return "The Mac gateway is older than this app (the Mac speaks protocol \(minProtocol)–\(gatewayProtocol); this app speaks protocol \(app)). \(updateMacSentence)"
         }
         return "The Mac gateway protocol does not match this app (the Mac accepts \(minProtocol)–\(gatewayProtocol); this app speaks protocol \(app)). Update Tron on this iPhone and on the Mac."
     }
