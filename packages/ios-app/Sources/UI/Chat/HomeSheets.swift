@@ -108,6 +108,7 @@ struct HomeSheet: View {
     @PresentationState var pendingControl: HomeManagePendingControl?
     @PresentationState var controlFailure: String?
     @PresentationState var showsArtifacts = false
+    @PresentationState var showsSettings = false
     @PresentationState var showsInstructions = false
     @PresentationState var showsAutomations = false
     @PresentationState var automationSelection: AutomationSummarySelection?

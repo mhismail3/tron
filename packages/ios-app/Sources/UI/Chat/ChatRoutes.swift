@@ -24,7 +24,6 @@ struct ChatRoutes: ViewModifier {
     let onForkCreated: (AppModel.SessionNavigationRoute) -> Void
     var onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil
     @Binding var showContext: Bool
-    @Binding var showSettings: Bool
     @Binding var queuedMessageEditor: QueuedMessageEditorRoute?
     let queueCommit: QueuedMessageManagementCommit?
     let mutatingQueuedMessageIDs: Set<String>
@@ -76,18 +75,6 @@ struct ChatRoutes: ViewModifier {
                     forkNavigation.stage(route)
                     showContext = false
                 }
-            }
-            .tronManagedSheet(
-                isPresented: $showSettings,
-                identity: "chat.\(sessionID).settings",
-                dependencies: []
-            ) {
-                SettingsView(
-                    onImported: { route in
-                        showSettings = false
-                        onForkCreated(route)
-                    }
-                )
             }
             .tronManagedSheet(
                 item: $queuedMessageEditor,

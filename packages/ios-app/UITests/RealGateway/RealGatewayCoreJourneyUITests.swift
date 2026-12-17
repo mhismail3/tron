@@ -119,9 +119,7 @@ extension RealGatewayPairAndChatUITests {
         XCTAssertTrue(waitForHittable(app.buttons["dashboard.menu"], timeout: 90), app.debugDescription)
         createSession(app, inWorkspace: fixture.workspace)
         sendJourneyPrompt(app, "GATEWAY-RESTART-JOURNEY \(goFile.path)")
-        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
-        gear.tap()
+        openSettingsFromChat(app)
         let link = app.buttons["settings-link-Connections"]
         for _ in 0..<20 where !link.isHittable { app.swipeDown() }
         link.tap()

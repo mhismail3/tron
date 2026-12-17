@@ -148,6 +148,7 @@ struct SessionContextSheet: View {
     @PresentationState private var destination: ManageSessionDestination?
     @PresentationState private var mcpServers: [MCPServerList.Server] = []
     @PresentationState private var showRename = false
+    @PresentationState private var showsSettings = false
     @PresentationState private var unarchiving = false
     @PresentationState private var name = ""
     @PresentationState private var compacting = false
@@ -215,6 +216,12 @@ struct SessionContextSheet: View {
                         }
                         .tronSettingsVisualTheme(accent: .tronAccent)
                         exportSection
+                        TronGlassCard {
+                            manageRow(icon: SettingsView.rowIcon, title: SettingsView.rowTitle,
+                                      subtitle: SettingsView.rowSubtitle, accent: .tronAccent) { showsSettings = true }
+                                .accessibilityIdentifier("manage-session-settings")
+                        }
+                        .tronSettingsVisualTheme(accent: .tronAccent)
                     } else {
                         TronSheetLoadingState(label: "Loading session…", accent: .tronAccent)
                     }
@@ -323,6 +330,16 @@ struct SessionContextSheet: View {
                 }
                 .environment(\.tronSettingsSecondaryTextSizeAdjustment, TronSettingsLayoutPolicy.metadataSizeAdjustment)
                 .tronSettingsVisualTheme(accent: .tronAccent)
+            }
+            .tronManagedSheet(
+                isPresented: $showsSettings,
+                identity: "session.\(sessionID).manage.settings",
+                onDismiss: completeForkNavigationAfterHistoryDismissal
+            ) {
+                SettingsView(onImported: { route in
+                    forkNavigation.stage(route)
+                    showsSettings = false
+                })
             }
             .tronTextEntrySheet(
                 "Rename Session",

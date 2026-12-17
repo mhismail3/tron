@@ -25,8 +25,6 @@ struct ChatComposerView: View {
     let responder: ChatComposerResponder
     let isEditable: Bool
     let keyboardAppearance: UIKeyboardAppearance
-    let contextProgress: SessionContextProgressPresentation
-    let contextOpensManageHome: Bool
     let trailingMode: ComposerTrailingMode?
     let isSending: Bool
     let submissionPending: Bool
@@ -49,7 +47,6 @@ struct ChatComposerView: View {
     let onRemoveAnnotation: (String) -> Void
     let onSelectResource: (ComposerResourceEntry) -> Void
     let onDismissResourcePicker: () -> Void
-    let onShowContext: () -> Void
     let onSend: (String?) -> Void
     let onAbort: () -> Void
     let onSelectAttachmentDestination: @MainActor @Sendable (ChatAttachmentDestination) -> Void
@@ -97,7 +94,7 @@ struct ChatComposerView: View {
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .padding(.horizontal, 16)
-                .padding(.bottom, isCompact ? max(8 - TronSheetStage.bottomSafeArea, -12) : 8)
+                .padding(.bottom, isCompact && !keyboardVisible ? max(8 - TronSheetStage.bottomSafeArea, -12) : 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -239,8 +236,6 @@ struct ChatComposerView: View {
             }
             .frame(width: isCompact ? ComposerControlMetrics.hitTarget : nil)
             .frame(minHeight: 40)
-
-            SessionContextProgressButton(presentation: contextProgress, opensManageHome: contextOpensManageHome, onTap: onShowContext)
 
             if let trailingMode {
                 ComposerTrailingButton(

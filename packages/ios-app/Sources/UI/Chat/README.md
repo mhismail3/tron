@@ -108,9 +108,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   preview and menu lifetime; mutable actions recheck the live window, item identity and current action.
 - **Composer.** Unfocused with an empty draft (no text, attachments, resources, annotations or
   picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar is
-  one compact centred pill resting closer to the home indicator: +, a chat bubble (`chat-composer-write`, "Write
-  a message") that focuses the input, the context ring and Stop while running. The same glass shape
-  morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
+  one compact centred pill resting closer to the home indicator: + and a chat bubble
+  (`chat-composer-write`, "Write a message") that focuses the input, and Stop while running. While
+  another field (the annotation editor) holds the keyboard it keeps the normal inset above it. The same
+  glass shape morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height; the caret stays clear until 85% of
   the morph (at once under Reduce Motion), while typing works throughout. Drafting works during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
@@ -219,7 +220,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   go through `settings.change`; the shared approval sheet owns request review.
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
   History (`session-history-pages.v1`), Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks);
-  Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
+  Terminal and Export as HTML/JSON, then an **All Settings** card (`manage-session-settings`) opening Settings over it. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
   and settings containers share one primary-ink theme scope. The plain context usage bar
@@ -230,7 +231,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   source only when it differs from that shared source (or its contributing tools for a rule). Other history kinds retain semantic colors.
   A sub-sheet's `title` constant (or
   `HomeSheetDestination.title`) is also its row's label.
-- **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, Settings) as a
+- **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, and the
+  context ring, which opens the Home sheet in Home's chat and Manage Session elsewhere) as a
   top safe-area inset with fixed 16 pt side insets, shifted right only by the window controls'
   `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
   bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
@@ -248,7 +250,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   returns to its own destination (Manage Home for its Automations).
 - **Home.** The floating Home button routes the `openSessionId` from `home.status`; Home's composer sends
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
-  **Home** in its top bar: its ring opens the Home sheet, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
+  **Home** in its top bar: its ring opens the Home sheet, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
   [Home contract](../../../../gateway/src/modules/home/tasks.md). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
   worker pills, cumulative Total tokens (`input + output + cacheRead + cacheWrite`) and the latest
@@ -291,7 +293,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
 - Reduce Motion removes spatial motion and never hides authoritative text.
 - The Home sheet (the ring's sheet, titled **Home**) leads its toolbar with the shared Mac Terminal
   button (`home-mac-terminal`) and lists the summary card, Instructions, History, Tasks, Profile, Artifacts and
-  Automations (the dashboard's own sheets; Open Session there is disabled for other Gateways), then a **Manage Home** row (`home-manage-controls`) opening
+  Automations (the dashboard's own sheets; Open Session there is disabled for other Gateways), then one card holding a **Manage Home** row (`home-manage-controls`) and an **All Settings** row (`home-manage-settings`, Settings over the Home sheet); Manage Home opens
   a subsheet with the model card, Pause/Resume Home (`home-manage-pause`/`home-manage-resume`) and
   destructive Disable Home (`home-manage-disable`) rows, read from its own `home.manage` status; each
   tap presents a `TronConfirmationSheet` before the mutation. An unresolved Home command replaces them

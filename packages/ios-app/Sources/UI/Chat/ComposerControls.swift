@@ -447,7 +447,6 @@ struct MultilineComposerTextView: UIViewRepresentable {
 enum ComposerControlMetrics {
     static let hitTarget: CGFloat = 40
     static let symbolSize: CGFloat = 16
-    static let contextRingDiameter: CGFloat = 16
 }
 
 struct SessionContextProgressPresentation: Equatable {
@@ -523,14 +522,12 @@ struct SessionContextProgressButton: View {
     var body: some View {
         Button(action: onTap) {
             SessionContextProgressRing(fraction: fraction, accent: accent,
-                                       diameter: ComposerControlMetrics.contextRingDiameter, isCompacting: isCompacting)
-            .frame(
-                width: ComposerControlMetrics.hitTarget,
-                height: ComposerControlMetrics.hitTarget
-            )
+                                       diameter: ChatChromeMetrics.ring, isCompacting: isCompacting)
+            .frame(width: ChatChromeMetrics.control, height: ChatChromeMetrics.control)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
         .disabled(!presentation.isEnabled)
         .opacity(presentation.isEnabled ? 1 : 0.56)
         .accessibilityIdentifier("session-context-button")
