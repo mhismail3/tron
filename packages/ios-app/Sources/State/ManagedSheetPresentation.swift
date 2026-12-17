@@ -152,6 +152,7 @@ private struct ManagedSheetAttachment: DynamicProperty {
             content().environment(\.chatOwnsStatusBar, false).tronContentFitSheet()
         }
         .tronPadSheetPresentation()
+        .scrollIndicators(.hidden)
         .environment(\.tronPresentationStateScope, stateStore.scope(path: statePath))
         .onAppear { if lease.contentAppeared(token), let haptic { TronHaptics.shared.play(haptic) } }
     }

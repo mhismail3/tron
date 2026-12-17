@@ -6,8 +6,13 @@ otherwise. Feature-specific layouts belong to their module README.
 
 ## Owner rule
 
-- Scroll indicators are hidden app-wide (`TronMobileApp.swift`) except the chat transcript
-  (`ChatTranscriptScrollView.swift`), which keeps its current indicators.
+- Scroll indicators are hidden at the app root (`TronMobileApp.swift`) and again on every managed
+  sheet surface (`ManagedSheetPresentation.swift`), because presented sheet content does not inherit
+  the presenter's indicator visibility. Only the chat transcript's own scroll view
+  (`ChatTranscriptScrollView.swift`) shows its indicator; its rows hide theirs.
+  UIKit scroll views ignore that environment, so the terminal, the read-only text reader and
+  `tronTextEditor()` (SwiftUI `TextEditor`, which binds the nearest `UITextView` under it and logs the
+  `text-editor.indicators-unpinned` fault if it finds none) turn their own indicators off.
 - Every UI/UX change first inspects its neighboring surface owners and this contract. Runtime
   correctness does not authorize a one-off visual pattern: availability explanations use the
   existing information/navigation treatment, and actual in-flight work uses the existing

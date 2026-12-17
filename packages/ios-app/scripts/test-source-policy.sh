@@ -85,8 +85,9 @@ cases += [
     ({"Allowed.swift": '// .alert(x) Alert UIAlertController\n/* .confirmationDialog(x) UIAlertAction */\nlet explanation = ".alert(x) Alert UIAlertController UIAlertAction"\nview.tronConfirmation(title, isPresented: $show) { Button(title) {} }'}, None),
 ]
 cases += [
-    ({"UI/Probe.swift": "view.scrollIndicators(.hidden)"}, "app root and the chat transcript owner"),
+    ({"UI/Probe.swift": "view.scrollIndicators(.hidden)"}, "managed sheet surface"),
     ({"App/TronMobileApp.swift": "view.scrollIndicators(.hidden)"}, None),
+    ({"State/ManagedSheetPresentation.swift": "view.scrollIndicators(.hidden)"}, None),
     ({"UI/Chat/ChatTranscriptScrollView.swift": "view.scrollIndicators(.automatic)"}, None),
     ({"UI/Probe.swift": "ScrollView(.horizontal, showsIndicators: false) {}"}, "legacy"),
 ]

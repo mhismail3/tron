@@ -83,6 +83,8 @@ private struct ChatMessageNativeContent<Content: View>: View {
                 hosted.locale = values.locale
                 hosted.font = values.font
                 hosted.isEnabled = values.isEnabled
+                hosted.verticalScrollIndicatorVisibility = values.verticalScrollIndicatorVisibility
+                hosted.horizontalScrollIndicatorVisibility = values.horizontalScrollIndicatorVisibility
                 hosted.scenePhase = values.scenePhase
                 hosted.chatTranscriptSheetRoutes = values.chatTranscriptSheetRoutes
                 hosted.canonicalResourceSessionID = values.canonicalResourceSessionID
