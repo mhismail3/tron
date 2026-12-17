@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -478,6 +479,7 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
+            .overlay { TronTextEditorIndicatorsOff().allowsHitTesting(false).accessibilityHidden(true) }
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
             .foregroundStyle(Color.tronPrimary)
             .tint(settingsTheme?.accent ?? .tronAccent)
@@ -488,6 +490,74 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
             #endif
             .background(Color.tronInnerFill, in: shape)
             .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
+    }
+}
+
+private struct TronTextEditorIndicatorsOff: UIViewRepresentable {
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ marker: Marker, context: Context) { marker.attach() }
+
+    final class Marker: UIView {
+        private weak var editor: UITextView?
+        private var observations: [NSKeyValueObservation] = []
+        private var attempts = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attach()
+        }
+
+        func attach() {
+            guard editor == nil, window != nil else { return }
+            guard let found = nearestEditor() else {
+                attempts += 1
+                if attempts < 8 {
+                    DispatchQueue.main.async { [weak self] in self?.attach() }
+                } else if attempts == 8 {
+                    Logger(subsystem: "com.tron.mobile", category: "TronTextEditor")
+                        .fault("text-editor.indicators-unpinned attempts=\(self.attempts)")
+                }
+                return
+            }
+            editor = found
+            found.showsVerticalScrollIndicator = false
+            found.showsHorizontalScrollIndicator = false
+            observations = [
+                found.observe(\.showsVerticalScrollIndicator) { view, _ in
+                    MainActor.assumeIsolated { if view.showsVerticalScrollIndicator { view.showsVerticalScrollIndicator = false } }
+                },
+                found.observe(\.showsHorizontalScrollIndicator) { view, _ in
+                    MainActor.assumeIsolated { if view.showsHorizontalScrollIndicator { view.showsHorizontalScrollIndicator = false } }
+                },
+            ]
+        }
+
+        private func nearestEditor() -> UITextView? {
+            let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
+            var ancestor = superview
+            while let node = ancestor {
+                let editors = Self.editors(in: node)
+                if !editors.isEmpty {
+                    return editors.min { distance($0, center) < distance($1, center) }
+                }
+                ancestor = node.superview
+            }
+            return nil
+        }
+
+        private func distance(_ view: UIView, _ point: CGPoint) -> CGFloat {
+            let other = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return hypot(other.x - point.x, other.y - point.y)
+        }
+
+        private static func editors(in view: UIView) -> [UITextView] {
+            (view as? UITextView).map { [$0] } ?? view.subviews.flatMap(editors)
+        }
     }
 }
 
@@ -634,6 +704,7 @@ private struct TronReadOnlyTextReader: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.textContainer.lineFragmentPadding = 0
         view.showsVerticalScrollIndicator = false
+        view.showsHorizontalScrollIndicator = false
         return view
     }
 
