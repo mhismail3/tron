@@ -15,20 +15,17 @@ final class ChatKeyboardObserver {
     private(set) var transition: ChatKeyboardTransition?
     private(set) var revision = 0
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
-    @ObservationIgnored private weak var ownerWindow: UIWindow?
+    @ObservationIgnored private var window: @MainActor () -> UIWindow? = { nil }
 
     var isVisible: Bool { transition?.isVisible == true }
-
-    func setOwnerWindow(_ window: UIWindow?) {
-        ownerWindow = window
-    }
 
     func transitionArrived(after admittedRevision: Int) -> Bool {
         revision != admittedRevision
     }
 
-    func start(center: NotificationCenter = .default) {
+    func start(center: NotificationCenter = .default, window: @escaping @MainActor () -> UIWindow?) {
         guard tokens.isEmpty else { return }
+        self.window = window
         let names: [NSNotification.Name] = [
             UIResponder.keyboardWillChangeFrameNotification,
             UIResponder.keyboardWillHideNotification,
@@ -69,12 +66,13 @@ final class ChatKeyboardObserver {
         isHide: Bool
     ) {
         let curve = UIView.AnimationCurve(rawValue: rawCurve) ?? .easeInOut
+        let window = window()
         let localFrame = endFrame.flatMap { frame in
-            ownerWindow?.convert(frame, from: nil)
+            window?.convert(frame, from: nil)
         }
         let targetHeight = Self.targetHeight(
             localFrame: localFrame,
-            windowBounds: ownerWindow?.bounds ?? .null,
+            windowBounds: window?.bounds ?? .null,
             isHide: isHide
         )
         transition = ChatKeyboardTransition(
