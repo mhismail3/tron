@@ -270,6 +270,10 @@ struct ChatComposerView: View {
             && annotations.isEmpty && resourcePicker == nil
     }
 
+    private var controlSide: CGFloat {
+        isCompact ? ChatChromeMetrics.control : ComposerControlMetrics.hitTarget
+    }
+
     private func cornerCircle<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .frame(width: ChatChromeMetrics.control, height: ChatChromeMetrics.control)
@@ -288,6 +292,7 @@ struct ChatComposerView: View {
             isSending: isSending,
             submissionPending: submissionPending,
             offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
+            side: controlSide,
             onSend: onSend,
             onAbort: onAbort
         )
@@ -339,12 +344,12 @@ struct ChatComposerView: View {
                 commandsAvailable: commandPickerAvailable,
                 onSelect: onSelectAttachmentDestination
             )
-            .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+            .frame(width: controlSide, height: controlSide)
             .id(attachmentMenuState.identity)
             .disabled(!attachmentActionsEnabled)
             .accessibilityLabel("Add attachment")
         }
-        .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+        .frame(width: controlSide, height: controlSide)
     }
 
     private var catchUpButton: some View {
