@@ -289,9 +289,6 @@ struct ChatView: View {
         )) { await buildComposerResourceCatalog() }
         .onChange(of: composerText) { _, _ in reconcileComposerResourcePicker() }
         .onChange(of: composerSelection) { _, _ in reconcileComposerResourcePicker() }
-        .onChange(of: composerFocused) { _, _ in
-            keyboardObserver.setOwnerWindow(composerResponder.window)
-        }
         .environment(\.pendingExtensionInteractionPresenter) { interaction in
             presentPendingExtensionInteraction(interaction)
         }
@@ -544,8 +541,7 @@ struct ChatView: View {
         scrollCoordinator.viewportObservationChanged(
             isActive: presentationActivity.allowsViewportObservation
         )
-        keyboardObserver.setOwnerWindow(composerResponder.window)
-        keyboardObserver.start()
+        keyboardObserver.start { [composerResponder] in composerResponder.window }
         reconcileSessionPresentationVisibility()
         layoutTransaction.configure(
             keyboard: keyboardObserver.transition,
