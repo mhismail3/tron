@@ -17,6 +17,7 @@ struct ChatComposerAccessoryLayoutIdentity: Equatable {
     let annotationIDs: [String]
     let resourcePickerKind: ComposerResourceEntry.Kind?
     let resourceResultIDs: [String]
+    let isCompact: Bool
 }
 
 enum ChatComposerStructuralTransitionPolicy {
@@ -121,10 +122,11 @@ struct ChatComposerStructuralHost<Content: View>: View {
             if submissionActive { onHeightSettled?(measurement.height) }
             return
         }
+        let morphs = installedAccessoryIdentity?.isCompact != measurement.accessoryIdentity.isCompact
         installedAccessoryIdentity = measurement.accessoryIdentity
         if animates {
             let animation = submissionAnimation
-                ?? ChatMotion.composerAccessoryResize
+                ?? (morphs ? ChatMotion.composerMorph(reduceMotion: reduceMotion) : ChatMotion.composerAccessoryResize)
             var transaction = Transaction()
             transaction.admitsChatIncrementalGrowthAnimation = true
             withTransaction(transaction) {
