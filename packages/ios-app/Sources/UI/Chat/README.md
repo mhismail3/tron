@@ -159,7 +159,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   a fixed-width glass card with the live text grows out of it (`glassEffectID`, matched geometry; no
   sound: one would land in the recording). The disc itself pulses while listening: a spring-smoothed
   scale (up to 12%) and accent tint follow the input level, and the glyph breathes when silent.
-  The card's glass carries a surface tint so its text reads over any transcript. Dragging toward the centre past 72 pt arms a red
+  The card's glass sits over an 88% surface fill so its text reads over any transcript. Dragging toward the centre past 72 pt arms a red
   trash disc with a selection tick and a semibold red "Release to cancel"; back un-arms. Release while armed discards; release with text
   appends it to the draft (`ComposerDraftTextPolicy.appending`, one space when the draft does not end
   in whitespace, caret at the end, no focus change so the keyboard does not jump in) and the card

@@ -201,10 +201,8 @@ struct EdgeDictationOverlay: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(minHeight: EdgeDictationMetrics.disc)
-            .glassEffect(
-                .regular.tint(Color.tronSurface.opacity(0.62)),
-                in: RoundedRectangle(cornerRadius: EdgeDictationMetrics.disc / 2, style: .continuous)
-            )
+            .background(Color.tronSurface.opacity(0.88), in: RoundedRectangle(cornerRadius: EdgeDictationMetrics.disc / 2, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: EdgeDictationMetrics.disc / 2, style: .continuous))
             .glassEffectID("edge-dictation-card", in: glass)
             .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
             .transition(.opacity)
