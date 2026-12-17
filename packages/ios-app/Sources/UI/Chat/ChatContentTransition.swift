@@ -17,6 +17,7 @@ struct ChatComposerAccessoryLayoutIdentity: Equatable {
     let annotationIDs: [String]
     let resourcePickerKind: ComposerResourceEntry.Kind?
     let resourceResultIDs: [String]
+    let isCompact: Bool
 }
 
 enum ChatComposerStructuralTransitionPolicy {

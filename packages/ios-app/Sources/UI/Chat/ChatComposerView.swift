@@ -66,7 +66,8 @@ struct ChatComposerView: View {
                 selectedResourceIDs: selectedResources.map(\.id),
                 annotationIDs: annotations.map(\.id),
                 resourcePickerKind: resourcePicker?.kind,
-                resourceResultIDs: resourceResults.map(\.id)
+                resourceResultIDs: resourceResults.map(\.id),
+                isCompact: isCompact
             ),
             submissionTransitionID: submissionTransitionID,
             submissionAnimation: submissionAnimation,
@@ -95,7 +96,8 @@ struct ChatComposerView: View {
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .padding(.bottom, isCompact ? ComposerCompactLayout.bottomPadding : 8)
+                .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
                 submissionTransitionID == nil
@@ -200,7 +202,7 @@ struct ChatComposerView: View {
         HStack(alignment: .bottom, spacing: 4) {
             attachmentButton
             ZStack(alignment: .leading) {
-                if text.isEmpty && !isFocused {
+                if text.isEmpty && !isFocused && !isCompact {
                     ComposerPlaceholder()
                         .opacity(isTranscriptReady ? 1 : 0.38)
                         .padding(.leading, 2)
@@ -225,7 +227,9 @@ struct ChatComposerView: View {
                 )
                 .padding(.horizontal, 2)
                 .padding(.vertical, 10)
+                if isCompact { writeButton }
             }
+            .frame(width: isCompact ? ComposerControlMetrics.hitTarget : nil)
             .frame(minHeight: 40)
 
             SessionContextProgressButton(presentation: contextProgress, opensManageHome: contextOpensManageHome, onTap: onShowContext)
@@ -251,7 +255,7 @@ struct ChatComposerView: View {
             ChatMotion.composerStructuralResize(reduceMotion: reduceMotion),
             value: trailingMode
         )
-        .frame(maxWidth: .infinity, minHeight: 40)
+        .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 40)
         .padding(.horizontal, 4)
         .glassEffect(
             .regular.interactive(),
@@ -259,6 +263,28 @@ struct ChatComposerView: View {
         )
         .glassEffectID("chat-composer", in: glassNamespace)
         .buttonStyle(.plain)
+    }
+
+    private var isCompact: Bool {
+        !isFocused && text.isEmpty && pendingAttachments.isEmpty && selectedResources.isEmpty
+            && annotations.isEmpty && resourcePicker == nil
+    }
+
+    private var writeButton: some View {
+        Button {
+            isFocused = true
+            _ = responder.becomeFirstResponder()
+        } label: {
+            Image(systemName: "text.bubble")
+                .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
+                .foregroundStyle(Color.tronAccent)
+                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ComposerTrailingButtonPressStyle())
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+        .accessibilityIdentifier("chat-composer-write")
+        .accessibilityLabel("Write a message")
     }
 
     private var isSendDisabled: Bool {
@@ -321,6 +347,10 @@ struct ChatComposerView: View {
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
     }
+}
+
+private enum ComposerCompactLayout {
+    @MainActor static var bottomPadding: CGFloat { max(8 - TronSheetStage.bottomSafeArea, -12) }
 }
 
 private struct ComposerPlaceholder: View {
