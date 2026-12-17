@@ -139,18 +139,20 @@ struct EdgeDictationOverlay: View {
                 let origin = proxy.frame(in: .global).origin
                 let width = proxy.size.width
                 let landing = controller.stage == .landing && !reduceMotion
-                let bar = controller.composerFrame.insetBy(dx: ChatChromeMetrics.inset, dy: 0)
+                let bar = controller.composerFrame
                 let discX = width - ChatChromeMetrics.inset - EdgeDictationMetrics.disc / 2
                     - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5)
                 let cardWidth = max(0, discX - EdgeDictationMetrics.disc / 2 - 8 - 56)
                 let y = controller.anchorY - origin.y
                 ZStack {
-                    card(width: landing ? bar.width : cardWidth, landing: landing)
+                    card(width: cardWidth)
+                        .scaleEffect(landing ? 0.94 : 1)
                         .position(
                             x: landing ? bar.midX - origin.x : discX - EdgeDictationMetrics.disc / 2 - 8 - cardWidth / 2,
-                            y: landing ? bar.maxY - 28 - origin.y : y
+                            y: landing ? bar.midY - origin.y : y
                         )
                     disc
+                        .frame(width: EdgeDictationMetrics.disc, height: EdgeDictationMetrics.disc)
                         .scaleEffect(landing ? 0.3 : 1)
                         .position(x: discX, y: y)
                 }
@@ -169,7 +171,7 @@ struct EdgeDictationOverlay: View {
 
     private var recognizer: EdgeDictationRecognizer { controller.recognizer }
 
-    private func card(width: CGFloat, landing: Bool) -> some View {
+    private func card(width: CGFloat) -> some View {
         let message = self.message
         return Text(message.text)
             .font(TronTypography.input)
@@ -179,7 +181,7 @@ struct EdgeDictationOverlay: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .frame(minWidth: landing ? width : nil, minHeight: 44, alignment: .leading)
+            .frame(minHeight: 44)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .opacity(controller.armed ? 0.5 : 1)
             .animation(.smooth(duration: 0.18), value: message.text)
