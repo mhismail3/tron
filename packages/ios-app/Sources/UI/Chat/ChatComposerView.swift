@@ -373,7 +373,7 @@ struct ChatComposerView: View {
             in: .circle
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)
-        .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
+        .glassEffectTransition(reduceMotion ? .materialize : isCompact ? .identity : .matchedGeometry)
         .matchedGeometryEffect(id: "composer-catch-up", in: glassNamespace)
         .transition(
             reduceMotion
