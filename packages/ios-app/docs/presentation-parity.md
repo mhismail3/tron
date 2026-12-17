@@ -15,6 +15,8 @@ otherwise. Feature-specific layouts belong to their module README.
   `text-editor.indicators-unpinned` fault if it finds none) turn their own indicators off.
 - Long single-line values truncate in the middle: `.truncationMode(.middle)` is set at the app root,
   the managed sheet surface and the notice overlay host, and UIKit labels use `.byTruncatingMiddle`.
+  Session rows (`HistoricalSessionRow` through `DashboardListRow`: Home and session dashboard, View All,
+  archived) truncate at the tail; other `DashboardListRow` uses (pinned artifacts) stay middle.
   Table values (`TronMetadataTable`, Automation facts) stay on one line in place beside their label.
 - Every UI/UX change first inspects its neighboring surface owners and this contract. Runtime
   correctness does not authorize a one-off visual pattern: availability explanations use the

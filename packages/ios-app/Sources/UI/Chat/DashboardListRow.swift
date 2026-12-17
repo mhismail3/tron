@@ -3,6 +3,7 @@ import SwiftUI
 struct DashboardListRow<Leading: View, Trailing: View>: View {
     let title: String
     let subtitle: String?
+    var truncation: Text.TruncationMode = .middle
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
 
@@ -23,6 +24,7 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
                         .lineLimit(1)
                 }
             }
+            .truncationMode(truncation)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: 10)
