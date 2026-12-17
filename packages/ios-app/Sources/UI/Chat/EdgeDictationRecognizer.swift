@@ -10,7 +10,6 @@ final class EdgeDictationRecognizer {
         case preparing
         case downloading
         case listening
-        case finishing
         case unavailable(String)
     }
 
@@ -40,7 +39,6 @@ final class EdgeDictationRecognizer {
             if case .unavailable = phase {} else { phase = .idle }
             return ""
         }
-        phase = .finishing
         level = 0
         run.stopAudio()
         if let analyzer = run.analyzer {
@@ -111,8 +109,12 @@ final class EdgeDictationRecognizer {
             }
             try await analyzer.start(inputSequence: stream)
             if abandoned(run) { return }
+            let converter = natural == format ? nil : AVAudioConverter(from: natural, to: format)
+            guard natural == format || converter != nil else {
+                return fail(run, "No microphone is available.")
+            }
             let feed = AudioFeed(
-                converter: natural == format ? nil : AVAudioConverter(from: natural, to: format),
+                converter: converter,
                 format: format,
                 continuation: continuation,
                 onLevel: { [weak self] value in Task { @MainActor in self?.meter(value, from: run) } }

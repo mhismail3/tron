@@ -8,6 +8,7 @@ enum EdgeDictationMetrics {
     static let armDistance: CGFloat = 72
     static let disc: CGFloat = 52
     static let lift: CGFloat = 64
+    static let notice: Duration = .milliseconds(1600)
 
     static func appear(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.8)
@@ -81,6 +82,10 @@ final class EdgeDictationController {
             let text = await recognizer.finish()
             if !text.isEmpty { commit(text) }
             guard release == generation else { return }
+            if text.isEmpty, case .unavailable = recognizer.phase {
+                try? await Task.sleep(for: EdgeDictationMetrics.notice)
+                guard release == generation else { return }
+            }
             guard !text.isEmpty else { return dismiss(reduceMotion: reduceMotion) }
             withAnimation(EdgeDictationMetrics.land(reduceMotion: reduceMotion)) {
                 stage = .landing

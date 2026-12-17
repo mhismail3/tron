@@ -164,7 +164,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `SpeechAnalyzer` + `DictationTranscriber` on device (punctuation, emoji, volatile results;
   model assets download on first use), audio `.record`/`.measurement`, deactivated with
   notify-others after every path, on an audio interruption and when the scene backgrounds.
-  Denied, restricted, unsupported-language or failed starts show one line in the card. Reduce Motion
+  Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
+  release. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
   crossfades.
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
