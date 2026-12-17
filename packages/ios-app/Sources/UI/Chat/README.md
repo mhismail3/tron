@@ -163,7 +163,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   stretches into the composer as it fades; empty text dismisses quietly. Speech is iOS 26
   `SpeechAnalyzer` + `DictationTranscriber` on device (punctuation, emoji, volatile results;
   model assets download on first use), audio `.record`/`.measurement`, deactivated with
-  notify-others after every path, on an audio interruption and when the scene backgrounds.
+  notify-others and the previous category restored after every path, on an audio interruption and when the scene backgrounds.
   Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
   release. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
   crossfades.

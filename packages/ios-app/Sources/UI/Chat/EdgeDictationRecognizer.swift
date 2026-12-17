@@ -26,7 +26,6 @@ final class EdgeDictationRecognizer {
         self.run = run
         shown = run
         text = ""
-        level = 0
         phase = .preparing
         Task { await prepare(run) }
     }
@@ -80,6 +79,7 @@ final class EdgeDictationRecognizer {
             }
             if abandoned(run) { return }
             let session = AVAudioSession.sharedInstance()
+            run.restore = (session.category, session.mode, session.categoryOptions)
             try session.setCategory(.record, mode: .measurement)
             try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
@@ -177,6 +177,7 @@ private final class Run {
     var results: Task<Void, Never>?
     var engine: AVAudioEngine?
     var sessionActive = false
+    var restore: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var interruptions: (any NSObjectProtocol)?
     private var finalized = ""
     private var volatile = ""
@@ -215,9 +216,15 @@ private final class Run {
         continuation = nil
         if let interruptions { NotificationCenter.default.removeObserver(interruptions) }
         interruptions = nil
-        guard sessionActive else { return }
-        sessionActive = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let session = AVAudioSession.sharedInstance()
+        if sessionActive {
+            sessionActive = false
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        if let restore {
+            self.restore = nil
+            try? session.setCategory(restore.0, mode: restore.1, options: restore.2)
+        }
     }
 
     func teardown() {
