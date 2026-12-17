@@ -468,7 +468,7 @@ struct AutomationFormView: View {
                 }
             }
             if targetMode == .workspace && actionKind == .sessionPrompt {
-                TronSheetInfoCard("Every occurrence creates and retains a new ordinary session in the selected workspace.")
+                TronSheetCaption("Every occurrence creates and retains a new ordinary session in the selected workspace.")
             }
         }
     }

@@ -38,7 +38,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   it), a top-lit hairline and a soft shadow, same geometry, no live backdrop per row; (3) a single
   container that can be very long uses `tronLongContentSurface`, glass up to
   `TronLongContentPolicy.flatSurfaceCharacterThreshold` characters (`flatSurfaceLineThreshold`
-  lines for diffs) and lift above it, with identical padding and typography. Long
+  lines for diffs) and lift above it, with identical padding and typography. (4) Explanatory
+  and context captions sit bare on the sheet, never in a container (`TronSheetCaption`). Long
   settings screens use lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
   of glass cards invalidates SwiftUI's layout graph and can end a nested presenter's lifetime.
@@ -73,13 +74,13 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   inside the card). Align loose labels and bare text beside cards to those edges too. Grouped feeds
   use `TronListSectionHeader`: in icon-led lists such as Artifacts the heading aligns with the
   icon’s leading edge, the same inset as text-only rows; counts stay at the trailing inset.
-  Compact dashboard rows supply their own metrics. Never pad a heading twice. A heading after an info card keeps the same section gap as one after a row;
+  Compact dashboard rows supply their own metrics. Never pad a heading twice. A heading after a caption keeps the same section gap as one after a row;
   only a heading at the very start of a list omits it. An in-card heading uses zero extra inset.
-- **Explanations.** Introductions, section details and footers use `TronSheetInfoCard`, including
-  History’s optional budget header. It is glass with the row’s 14 × 10 pt insets,
-  `TronTypography.settingsRowSubtext` and the same fitted corners. Use `TronCaption` inside
-  an existing card, never a nested surface. Keep selectable documents, prompts, controls,
-  errors and empty states in their own components. A final info card is not bare text.
+- **Explanations.** Introductions, section details and footers use `TronSheetCaption`, including
+  History’s optional budget header: bare text in `TronTypography.settingsRowSubtext` and label
+  color, inset by the row’s 14 pt so it lines up with headings and row text, with a 4 pt
+  (`TronListMetrics.lineGap`) vertical inset. Use `TronCaption` inside an existing card. Keep
+  selectable documents, prompts, controls, errors and empty states in their own components.
 
 - **Managed sheets.** All app-owned sheets and binding-owned picker/alert boundaries use the
   managed presentation modifiers (`tronManagedSheet`, progressive links); `packages/ios-app/scripts/test-source-policy.sh`
@@ -334,7 +335,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   Text is the system label color (typed composer text and user prompts take the theme ink in dark
   mode); icons and interactive accents use the theme accent, or the sheet accent inside a sheet that
   sets one.
-- **Captions and notices.** `tronSettingsCaption` attaches a sheet info card one feed gap below a
+- **Captions and notices.** `tronSettingsCaption` attaches a `TronSheetCaption` one feed gap below a
   section. Actionable failures use `TronSettingsNotice` with a trailing Retry.
 - **Saving.** Ordinary settings have no Save toolbar: valid edits use the typed
   `settings.change` path; failed initial reads show a `Settings Unavailable` placeholder with Reload; refresh errors use `presentError`. Authentication, package

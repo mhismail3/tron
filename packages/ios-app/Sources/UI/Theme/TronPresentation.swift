@@ -1363,7 +1363,7 @@ struct TronSettingsGroup<Content: View>: View {
                 }
                 .tronSectionHeading()
             }
-            if let detail { TronSheetInfoCard(detail) }
+            if let detail { TronSheetCaption(detail) }
             switch surfaceStyle {
             case .uncontained:
                 content

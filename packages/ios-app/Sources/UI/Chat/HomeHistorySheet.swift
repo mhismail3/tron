@@ -187,7 +187,7 @@ struct HomeHistoryBrowser: View {
         let total = eventPages.first?.total ?? 0
         return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages",
                          complete: false, older: next != nil, total: total) {
-            TronSheetInfoCard(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
+            TronSheetCaption(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
         }
     }
 
@@ -228,7 +228,7 @@ struct HomeHistoryBrowser: View {
         let ordered = Array(chapters.reversed())
         return TronFeedScroll(identifier: "home-history-chapters", ordinals: TronFeedOrdinals.of(ordered.map(\.id)), first: ordered.first?.id,
                               total: ordered.count) {
-            TronSheetInfoCard("Newest first. Sealed chapters keep a read-only transcript.")
+            TronSheetCaption("Newest first. Sealed chapters keep a read-only transcript.")
             ForEach(ordered) { chapter in
                 TronListCard(HomeChapterPresentation.rowContent(chapter, opening: openings[chapter.sessionId]),
                              identifier: "home-chapter-\(chapter.ordinal)") {
@@ -275,14 +275,14 @@ struct HomeHistoryBrowser: View {
         return TronFeedScroll(identifier: "home-history-results", ordinals: TronFeedOrdinals.of(hits.map(\.id)), first: hits.first?.id,
                               total: page?.total, totalIsExact: page?.capped != true) {
             if let status = history.flatMap({ HomeHistoryPresentation.status($0.search.status) }) {
-                TronSheetInfoCard(status)
+                TronSheetCaption(status)
             }
             if submitted.isEmpty {
-                TronSheetInfoCard("Searches every message: your chats with Home, task workers, subagents and other chats.")
+                TronSheetCaption("Searches every message: your chats with Home, task workers, subagents and other chats.")
             } else if let error = results.error, page == nil {
                 TronSettingsNotice(message: error) { retry(results, initial: .historySearch(submitted, source: source, cursor: nil)) }
             } else if let page {
-                TronSheetInfoCard(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
+                TronSheetCaption(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
                 ForEach(hits, id: \.id) { hit in
                     let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
                     eventCard(event, source: hit.source, absoluteTime: true) { child = .message(event, complete: false) }.id(hit.id)
@@ -345,7 +345,7 @@ struct HomeHistoryBudget: View {
     let accent: Color
 
     var body: some View {
-        TronSheetInfoCard("Home reads these word for word on every request. Older history is in Chapters and Search.") {
+        TronSheetCaption("Home reads these word for word on every request. Older history is in Chapters and Search.") {
             HStack(alignment: .firstTextBaseline) {
                 Text(HomeHistoryPresentation.tokens(window))
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
@@ -424,7 +424,7 @@ struct HomeChapterTranscriptView: View {
             items, transcriptStart: pages.first?.start ?? 0, transcriptTotal: pages.last?.total ?? items.count, isActive: false)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
-                TronSheetInfoCard("Read-only. A sealed chapter refuses changes.")
+                TronSheetCaption("Read-only. A sealed chapter refuses changes.")
                 failure
                 if let loadEarlier {
                     TronPaginationButton(label: "Load earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",

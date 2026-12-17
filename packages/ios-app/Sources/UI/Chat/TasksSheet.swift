@@ -118,7 +118,7 @@ struct TasksSheet: View {
     @ViewBuilder private var captions: some View {
         let scope = filter == .open ? "In progress." : filter == .finished ? "Finished work." : "All work."
         let spent = spend.flatMap { $0.tasks > 0 ? " All \($0.tasks.formatted()) tasks used \(HomeTaskPresentation.spendText($0))." : nil } ?? ""
-        TronSheetInfoCard("Newest first. \(scope) Open a task for its brief, worker\(owner == .home ? ", history" : "") and output.\(spent)")
+        TronSheetCaption("Newest first. \(scope) Open a task for its brief, worker\(owner == .home ? ", history" : "") and output.\(spent)")
     }
 
     @ViewBuilder private func placeholders(empty: Bool) -> some View {

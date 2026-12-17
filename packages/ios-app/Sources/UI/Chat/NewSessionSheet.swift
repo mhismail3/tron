@@ -43,7 +43,7 @@ struct NewSessionSheet: View {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 12) {
                     if let notice = creationNotice ?? configurationNotice {
-                        TronSheetInfoCard(notice)
+                        TronSheetCaption(notice)
                             .accessibilityIdentifier("new-session-created-elsewhere")
                     }
                     if !quickSelections.isEmpty {

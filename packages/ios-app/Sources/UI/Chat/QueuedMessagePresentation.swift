@@ -531,7 +531,7 @@ struct QueuedMessageEditorSheet: View {
                             .accessibilityLabel("Queued message")
 
                         if message.attachmentCount > 0 {
-                            TronSheetInfoCard("Attachments stay with this queued message.")
+                            TronSheetCaption("Attachments stay with this queued message.")
                         }
                     }
                 }

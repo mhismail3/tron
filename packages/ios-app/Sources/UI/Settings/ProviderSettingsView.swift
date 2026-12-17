@@ -25,7 +25,7 @@ struct ProvidersSettingsView: View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .center, spacing: 6, lazy: true, hidesLoneHeading: true) {
                 if let profile = model.profiles.selected {
-                    TronSheetInfoCard("Showing providers for \(profile.label)")
+                    TronSheetCaption("Showing providers for \(profile.label)")
                 }
                 TronGlassCard {
                     modelCatalogRow
@@ -39,7 +39,7 @@ struct ProvidersSettingsView: View {
                     if loadFailed {
                         TronSettingsNotice(message: "Providers could not be loaded. Check the Gateway connection.", retry: reload)
                     } else {
-                        TronSheetInfoCard("No providers are available from this Gateway.")
+                        TronSheetCaption("No providers are available from this Gateway.")
                     }
                 } else {
                     let visibleProviders = ProviderUsageOrdering.visible(
@@ -54,11 +54,11 @@ struct ProvidersSettingsView: View {
                         providerSection("Available", providers: available)
                     }
                     if model.gatewayInfo?.capabilities.contains(ProviderUsageCapability.name) != true {
-                        TronSheetInfoCard("Account usage is unavailable on this Gateway.")
+                        TronSheetCaption("Account usage is unavailable on this Gateway.")
                     } else if usageController.isLoading {
-                        TronSheetInfoCard("Refreshing account usage…")
+                        TronSheetCaption("Refreshing account usage…")
                     } else if usageController.didFail {
-                        TronSheetInfoCard("Account usage is currently unavailable. Connection details remain available.")
+                        TronSheetCaption("Account usage is currently unavailable. Connection details remain available.")
                     }
                 }
             }

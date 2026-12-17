@@ -85,7 +85,7 @@ struct TrustSettingsView: View {
                     )
                 }
 
-                TronSheetInfoCard("Trust gates project-local settings, extensions, skills, prompts, packages, and system prompt files. It is not a sandbox.")
+                TronSheetCaption("Trust gates project-local settings, extensions, skills, prompts, packages, and system prompt files. It is not a sandbox.")
             }
             .tronSheetContentInsets()
         }
@@ -172,7 +172,7 @@ struct TrustSettingsView: View {
                     .tronSectionHeading()
                     .foregroundStyle(Color.tronPrimary)
                     .accessibilityAddTraits(.isHeader)
-                TronSheetInfoCard("Controls whether project-local resources may load.")
+                TronSheetCaption("Controls whether project-local resources may load.")
             }
 
             VStack(spacing: 10) {

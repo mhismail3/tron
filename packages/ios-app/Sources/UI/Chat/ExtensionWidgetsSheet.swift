@@ -39,7 +39,7 @@ struct SessionActivitySheet: View {
     private var retainedContent: some View {
         Group {
             if omittedExtensionContentCount > 0 {
-                TronSheetInfoCard("Some extension content is not shown on this device yet.")
+                TronSheetCaption("Some extension content is not shown on this device yet.")
             }
             ForEach(extensionContent.producers, id: \.self) { producer in
                 Text(producer).tronSectionHeading().foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)

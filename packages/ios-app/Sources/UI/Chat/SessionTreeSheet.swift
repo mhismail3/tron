@@ -279,7 +279,7 @@ struct SessionTreeSheet: View {
 
     private var caption: some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-            TronSheetInfoCard("All branches, newest first. Tap an entry for details; long-press for quick actions.")
+            TronSheetCaption("All branches, newest first. Tap an entry for details; long-press for quick actions.")
             if let page = store.pages.first?.page, let initialEntryID, !initialEntryResolved,
                !page.nodes.contains(where: { $0.id == initialEntryID }) {
                 if initialEntryStore.error != nil {
@@ -527,7 +527,7 @@ struct HistoryEntryDetailsSheet: View {
                 }
                 .disabled(!readable)
             }
-            TronSheetInfoCard("Long-press the entry in Session History for the same actions.")
+            TronSheetCaption("Long-press the entry in Session History for the same actions.")
         }
     }
 
@@ -599,7 +599,7 @@ struct HistoryNavigationSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    TronSheetInfoCard(SessionHistoryPolicy.navigationDetail(for: node)) {
+                    TronSheetCaption(SessionHistoryPolicy.navigationDetail(for: node)) {
                         Text(SessionHistoryPreview.preview(node)).font(TronTypography.bodySM)
                     }
                     if SessionHistoryPolicy.leavesLaterWork(node: node, leafID: leafID) {
@@ -649,7 +649,7 @@ struct HistoryForkSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    TronSheetInfoCard(SessionHistoryPreview.preview(node))
+                    TronSheetCaption(SessionHistoryPreview.preview(node))
                     TronSettingsGroup("New Session") {
                         VStack {
                             if SessionForkChoicePolicy.supportsBefore(node.role) {

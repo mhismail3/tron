@@ -263,7 +263,7 @@ struct ToolViewMessages: View {
             ForEach(items, id: \.id) { item in
                 ToolViewMessageRow(item: item, highlight: highlight, accent: accent, dimmed: items.contains { $0.focus == true } && item.focus != true)
             }
-            if let note { TronSheetInfoCard(note) }
+            if let note { TronSheetCaption(note) }
         }
     }
 }

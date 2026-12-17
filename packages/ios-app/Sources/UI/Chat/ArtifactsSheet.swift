@@ -245,7 +245,7 @@ struct ArtifactsSheet: View {
 
     private func caption(hasItems: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-            TronSheetInfoCard("Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
+            TronSheetCaption("Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
             if !isEmpty, !hasItems {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
             }
