@@ -217,8 +217,16 @@ private struct TronScrollSurfaceModifier: ViewModifier {
             .contentShape(shape)
             .background { shape.fill(.white.opacity(dark ? opacity * 0.22 : min(1, opacity * 1.8))).shadow(color: .black.opacity(dark ? 0.28 : 0.07), radius: 6, y: 2) }
             .overlay {
-                shape.stroke(LinearGradient(colors: dark ? [.white.opacity(0.22), .white.opacity(0.04)] : [.white, .black.opacity(0.06)],
-                                            startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                GeometryReader { proxy in
+                    let fade = min(0.5, cornerRadius / max(proxy.size.height, 1))
+                    let rim = { (edge: Color, side: Color) in
+                        LinearGradient(stops: [.init(color: edge, location: 0), .init(color: side, location: fade),
+                                               .init(color: side, location: 1 - fade), .init(color: edge, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                    shape.stroke(rim(dark ? .clear : .black.opacity(0.1), .black.opacity(dark ? 0.7 : 0.3)), lineWidth: 0.67).padding(-0.33)
+                    shape.stroke(rim(.white.opacity(dark ? 0.25 : 1), .clear), lineWidth: 1).padding(0.5)
+                }
             }
     }
 }

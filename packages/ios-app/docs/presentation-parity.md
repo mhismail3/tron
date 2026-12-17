@@ -45,7 +45,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   `tronScrollSurface` caller): (1) every single container is clear Liquid Glass
   (`tronGlassSurface`, `TronGlassCard`); (2) each entry of a variable-count list is a
   `TronFeedCard`/`TronListCard`, the lift surface: a lifted white fill (Container Opacity scales
-  it), a top-lit hairline and a soft shadow, same geometry, no live backdrop per row; (3) a single
+  it), glass's edge light as two static strokes (a light inner edge brightest along the top,
+  bottom and corners and clear along the sides, over a dark outer hairline) and a soft shadow,
+  same geometry, no live backdrop per row; (3) a single
   container that can be very long uses `tronLongContentSurface`, glass up to
   `TronLongContentPolicy.flatSurfaceCharacterThreshold` characters (`flatSurfaceLineThreshold`
   lines for diffs) and lift above it, with identical padding and typography. (4) Explanatory
