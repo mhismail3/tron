@@ -475,9 +475,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         completeFirstRunSetup(app, inWorkspace: fixture.workspace)
         XCTAssertTrue(waitForHittable(app.buttons["dashboard.menu"], timeout: 90), app.debugDescription)
         createSession(app, inWorkspace: fixture.workspace)
-        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
-        gear.tap()
+        openSettingsFromChat(app)
         let link = app.buttons["settings-link-Connections"]
         for _ in 0..<20 where !link.isHittable { app.swipeDown() }
         link.tap()
@@ -623,9 +621,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         composer.typeText(draft)
         XCTAssertEqual(composer.value as? String, draft)
 
-        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
-        gear.tap()
+        openSettingsFromChat(app)
         XCTAssertTrue(app.buttons["settings-done"].waitForExistence(timeout: 30), app.debugDescription)
         guard let macTerminal = hittableElement(app, identifier: "settings-mac-terminal", timeout: 30) else {
             return XCTFail("no Mac Terminal row: \(app.debugDescription)")
@@ -674,6 +670,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         let grabber = sheetTitle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         grabber.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         XCTAssertTrue(waitForAbsence(name, timeout: 10), "Add Server did not close: \(app.debugDescription)")
+        dismissTopSheet(app)
         dismissTopSheet(app)
         dismissTopSheet(app)
 
@@ -787,6 +784,17 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
     @MainActor
     private func hittableElement(_ app: XCUIApplication, identifier: String, timeout: TimeInterval = 20) -> XCUIElement? {
         revealedElement(app, where: NSPredicate(format: "identifier == %@", identifier), timeout: timeout)
+    }
+
+    @MainActor
+    func openSettingsFromChat(_ app: XCUIApplication) {
+        let ring = app.otherElements["chat.top-bar"].buttons["session-context-button"]
+        XCTAssertTrue(waitForEnabled(ring, timeout: 60), app.debugDescription)
+        ring.tap()
+        guard let settings = hittableElement(app, identifier: "manage-session-settings", timeout: 30) else {
+            return XCTFail("no All Settings row in Manage Session: \(app.debugDescription)")
+        }
+        settings.tap()
     }
 
     @MainActor

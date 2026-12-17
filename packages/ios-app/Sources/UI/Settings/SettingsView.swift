@@ -2,6 +2,9 @@ import SwiftUI
 import TronMobileCore
 
 struct SettingsView: View {
+    static let rowTitle = "All Settings"
+    static let rowSubtitle = "Appearance, connections, providers and MCP"
+    static let rowIcon = "gearshape"
     let onImported: (AppModel.SessionNavigationRoute) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

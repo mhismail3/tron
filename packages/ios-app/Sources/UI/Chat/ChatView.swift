@@ -223,7 +223,6 @@ struct ChatView: View {
             onForkCreated: onForkCreated,
             onOpenFromHomeSheet: onOpenFromHomeSheet,
             showContext: $sessionPresentation.showContext,
-            showSettings: $sessionPresentation.showSettings,
             queuedMessageEditor: $sessionPresentation.queuedMessageEditor,
             queueCommit: queueEditorCommit,
             mutatingQueuedMessageIDs: sessionPresentation.mutatingQueuedMessageIDs,
@@ -2560,8 +2559,6 @@ struct ChatView: View {
             responder: composerResponder,
             isEditable: ChatComposerPolicy.isTextEditable(isTranscriptReady: isTranscriptReady),
             keyboardAppearance: colorScheme == .dark ? .dark : .light,
-            contextProgress: contextProgressPresentation,
-            contextOpensManageHome: manageHomeContext != nil,
             trailingMode: composerTrailingMode,
             isSending: sending,
             submissionPending: submissionPending,
@@ -2597,9 +2594,6 @@ struct ChatView: View {
             },
             onSelectResource: selectComposerResource,
             onDismissResourcePicker: dismissComposerResourcePicker,
-            onShowContext: {
-                if !presentManageHome() { sessionPresentation.showContext = true }
-            },
             onSend: { behavior in send(behavior: behavior) },
             onAbort: abortCurrentOperation,
             onSelectAttachmentDestination: requestAttachmentPresentation,
@@ -2660,7 +2654,12 @@ struct ChatView: View {
     }
 
     private var topBar: some View {
-        ChatTopBar(onBack: { dismiss() }, onSettings: { sessionPresentation.showSettings = true }) {
+        ChatTopBar(
+            onBack: { dismiss() },
+            context: contextProgressPresentation,
+            opensManageHome: manageHomeContext != nil,
+            onContext: { if !presentManageHome() { sessionPresentation.showContext = true } }
+        ) {
             ZStack {
                 if let status = retainedRecoveryStatus {
                     ChatRecoveryStatusLine(status: status) { Task { await retryRecovery() } }

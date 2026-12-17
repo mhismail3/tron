@@ -81,7 +81,6 @@ final class ChatSessionPresentation {
 
     var showContext = false
     var showActivity = false
-    var showSettings = false
     var queuedMessageEditor: QueuedMessageEditorRoute?
     var displaySheet: DisplayRoute?
     var floatingDisplay: DisplayRoute?

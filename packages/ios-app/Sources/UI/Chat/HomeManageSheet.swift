@@ -18,8 +18,13 @@ extension HomeSheet {
                 HomeContextSummaryCard(snapshot: sessionID.flatMap { model.sessionContextPresentation(for: $0) }, read: read)
                 manageRows(read)
                 TronGlassCard {
-                    navigationRow(icon: "slider.horizontal.3", subtitle: "Model, pause, disable and delegation",
-                                  destination: .controls, id: "home-manage-controls")
+                    VStack(spacing: 0) {
+                        navigationRow(icon: "slider.horizontal.3", subtitle: "Model, pause, disable and delegation",
+                                      destination: .controls, id: "home-manage-controls")
+                        divider()
+                        row(icon: SettingsView.rowIcon, title: SettingsView.rowTitle, subtitle: SettingsView.rowSubtitle,
+                            id: "home-manage-settings") { showsSettings = true }
+                    }
                 }
             }
         }
@@ -189,6 +194,12 @@ extension View {
 
     private func homeManageSheets(_ sheet: HomeSheet) -> some View {
         macTerminalSheet(isPresented: sheet.$showsMacTerminal, identity: "home.\(sheet.profileID).mac-terminal")
+            .tronManagedSheet(isPresented: sheet.$showsSettings, identity: "home.\(sheet.profileID).settings") {
+                SettingsView(onImported: { route in
+                    sheet.showsSettings = false
+                    sheet.onOpenSession?(route.sessionID)
+                })
+            }
             .tronManagedSheet(isPresented: sheet.$showsArtifacts, identity: "home.\(sheet.profileID).artifacts") {
                 ArtifactsSheet()
             }

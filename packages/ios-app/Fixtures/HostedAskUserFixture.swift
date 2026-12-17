@@ -13,7 +13,6 @@ struct HostedAskUserFixtureView: View {
     @State private var interaction: ExtensionInteraction?
     @State private var completedTitle: String?
     @State private var showContext = false
-    @State private var showSettings = false
     @State private var queuedMessageEditor: QueuedMessageEditorRoute?
     @State private var cameraPresented = false
     @State private var photosPresented = false
@@ -79,7 +78,6 @@ struct HostedAskUserFixtureView: View {
                 initialHistoryEntryID: nil,
                 onForkCreated: { _ in },
                 showContext: $showContext,
-                showSettings: $showSettings,
                 queuedMessageEditor: $queuedMessageEditor,
                 queueCommit: queuedMessage ? QueuedMessageManagementCommit(expectedRevision: 1, items: [
                     .init(id: "fixture-queued", behavior: .steer, text: "Ask me for any decisions you need", attachmentCount: 0),
