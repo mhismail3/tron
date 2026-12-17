@@ -90,7 +90,7 @@ struct ChatComposerView: View {
                             }
                             if isCompact { Spacer(minLength: 0) }
                             inputBar
-                            if showsCatchUp { catchUpButton }
+                            if showsCatchUp && !isCompact { catchUpButton }
                         }
                     }
                     .padding(.leading, isCompact ? ChatChromeMetrics.control + 8 : 0)
@@ -103,12 +103,13 @@ struct ChatComposerView: View {
                             if let trailingMode { cornerCircle { trailingButton(trailingMode) } }
                         }
                     }
+                    if isCompact && showsCatchUp { catchUpButton }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 8)
+                .padding(.bottom, isCompact && !keyboardVisible ? ChatChromeMetrics.inset - TronSheetStage.bottomSafeArea : 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -357,7 +358,7 @@ struct ChatComposerView: View {
             Image(systemName: "arrow.down")
                 .font(TronTypography.buttonSM)
                 .foregroundStyle(Color.tronAccent)
-                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+                .frame(width: controlSide, height: controlSide)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -367,12 +368,15 @@ struct ChatComposerView: View {
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
+        .matchedGeometryEffect(id: "composer-catch-up", in: glassNamespace)
         .transition(
             reduceMotion
                 ? .opacity
-                : .move(edge: .leading)
-                    .combined(with: .scale(scale: 0.82, anchor: .leading))
-                    .combined(with: .opacity)
+                : isCompact
+                    ? .scale(scale: 0.6).combined(with: .opacity)
+                    : .move(edge: .leading)
+                        .combined(with: .scale(scale: 0.82, anchor: .leading))
+                        .combined(with: .opacity)
         )
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
