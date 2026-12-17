@@ -213,13 +213,23 @@ struct AutomationFactsGroup<Footer: View>: View {
     }
 
     private func row(_ fact: AutomationFact) -> some View {
-        TronSettingsRow(icon: nil, title: fact.title, titleFont: TronTypography.sans(size: TronTypography.sizeBody, weight: .medium)) {
+        HStack(alignment: .firstTextBaseline, spacing: TronSpacing.md) {
+            Text(fact.title)
+                .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .medium))
+                .foregroundStyle(Color.tronPrimary)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Spacer(minLength: TronSpacing.md)
             Text(fact.value)
                 .font(fact.isIdentifier ? TronTypography.secondaryCodeDescription : TronTypography.settingsRowSubtext)
                 .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
                 .textSelection(.enabled)
         }
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
+        .padding(.vertical, TronSpacing.xl)
+        .frame(maxWidth: .infinity, minHeight: TronSettingsLayoutPolicy.rowMinimumHeight, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
