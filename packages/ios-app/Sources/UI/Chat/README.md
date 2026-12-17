@@ -110,7 +110,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar is
   one compact centred pill resting closer to the home indicator: +, a chat bubble (`chat-composer-write`, "Write
   a message") that focuses the input, the context ring and Stop while running. The same glass shape
-  morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short fade
+  morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height. Drafting works during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards

@@ -96,7 +96,7 @@ struct ChatComposerView: View {
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .padding(.horizontal, 16)
-                .padding(.bottom, isCompact ? ComposerCompactLayout.bottomPadding : 8)
+                .padding(.bottom, isCompact ? max(8 - TronSheetStage.bottomSafeArea, -12) : 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -227,6 +227,8 @@ struct ChatComposerView: View {
                 )
                 .padding(.horizontal, 2)
                 .padding(.vertical, 10)
+                .allowsHitTesting(!isCompact)
+                .accessibilityHidden(isCompact)
                 if isCompact { writeButton }
             }
             .frame(width: isCompact ? ComposerControlMetrics.hitTarget : nil)
@@ -346,10 +348,6 @@ struct ChatComposerView: View {
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
     }
-}
-
-private enum ComposerCompactLayout {
-    @MainActor static var bottomPadding: CGFloat { max(8 - TronSheetStage.bottomSafeArea, -12) }
 }
 
 private struct ComposerPlaceholder: View {
