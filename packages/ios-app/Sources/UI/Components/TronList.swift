@@ -98,7 +98,6 @@ struct TronListRow: View {
                 .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.subheadline)
                 .foregroundStyle(Color.tronPrimary)
                 .lineLimit(content.monoSubtext ? 1 : 2)
-                .truncationMode(content.monoSubtext ? .middle : .tail)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

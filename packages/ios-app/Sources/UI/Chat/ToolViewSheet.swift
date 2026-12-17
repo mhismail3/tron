@@ -132,7 +132,7 @@ struct ToolViewBlockView: View {
                             ToolViewSessionLink(sessionID: sessionID, label: "Open transcript", accent: accent)
                         } else if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
                             Link(destination: destination) {
-                                Text(destination.host() ?? url).lineLimit(1).truncationMode(.middle)
+                                Text(destination.host() ?? url).lineLimit(1)
                             }
                             .font(TronTypography.bodySM)
                             .foregroundStyle(accent)
@@ -156,10 +156,10 @@ struct ToolViewBlockView: View {
                     if let sessionID = session {
                         ToolViewSessionLink(sessionID: sessionID, label: detail ?? "Open session", accent: accent)
                     } else if let destination = NativeExtensionText.safeURL(url) {
-                        Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
+                        Link(destination: destination) { Text(url).lineLimit(2) }
                             .foregroundStyle(accent)
                     } else {
-                        Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
+                        Text(url).lineLimit(2).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
                     }
                     if let detail, session == nil { Text(detail).foregroundStyle(Color.tronPrimary) }
                 }

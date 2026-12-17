@@ -13,6 +13,9 @@ otherwise. Feature-specific layouts belong to their module README.
   UIKit scroll views ignore that environment, so the terminal, the read-only text reader and
   `tronTextEditor()` (SwiftUI `TextEditor`, which binds the nearest `UITextView` under it and logs the
   `text-editor.indicators-unpinned` fault if it finds none) turn their own indicators off.
+- Long single-line values truncate in the middle: `.truncationMode(.middle)` is set at the app root,
+  the managed sheet surface and the notice overlay host, and UIKit labels use `.byTruncatingMiddle`.
+  Table values (`TronMetadataTable`, Automation facts) stay on one line in place beside their label.
 - Every UI/UX change first inspects its neighboring surface owners and this contract. Runtime
   correctness does not authorize a one-off visual pattern: availability explanations use the
   existing information/navigation treatment, and actual in-flight work uses the existing
@@ -190,8 +193,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   chips in one wrapping chip row; markdown, list, table, link and key/value blocks are glass cards.
   The title and pills align with the container's leading edge, not the row text inset.
   Key/value rows (`TronMetadataTable`, shared with Technical details) keep label and value on one
-  line when they fit and otherwise stack the value full-width and left-aligned; a token value (no
-  spaces, with a digit or one of `/_.:-@#`) is monospaced, a hash, UUID or long path shows short,
+  line, the value trailing and middle-truncated when long; a token value (no
+  spaces, with a digit or one of `/_.:-@#`) is monospaced, a hash or UUID shows short,
   and a token that is shortened or at least 16 characters copies its full value on tap (Decision
   details use the same table). A row with an action opens it on tap instead (Automation Recent
   Runs). Values that are not copy rows stay selectable. Raw text and IDs live
@@ -423,7 +426,7 @@ selected primary theme; semantic statuses keep their colors.
   Chapters card shows the opening of the first maintainer message (else the first message) among the
   chapter's first ten `home.chapterEvents` messages, read again after a failure when the sheet is next active, its message and task counts as tags and its date range.
 - Technical detail uses `TronMetadataTable` for metadata and JSON (field, short type, trailing code
-  preview; stacked at accessibility sizes); the raw JSON reader is one selectable, wrapping,
+  preview); the raw JSON reader is one selectable, wrapping,
   vertically scrolling sheet, never a horizontal viewport.
 - Large selectable text (instructions, raw JSON, file previews) uses the read-only TextKit viewer;
   preparation runs off the main actor, keyed to its exact source so coverage reuses it.

@@ -398,7 +398,6 @@ struct WorkspaceInspectorSheet: View {
                 .font(TronTypography.codeContent)
                 .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
-                .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let parent = owner.directory?.parent {
                 workspaceAction(icon: "arrow.up.circle", title: "Go Up") {
@@ -780,7 +779,7 @@ private struct WorkspaceGitDiffSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: route.diff.path, accent: .tronAccent, truncationMode: .head)
+                    TronSheetTitle(title: route.diff.path, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     TronSheetDoneButton(accent: .tronAccent) { dismiss() }
@@ -842,7 +841,6 @@ private struct WorkspaceCommitDetailSheet: View {
                                                 .font(TronTypography.codeContent)
                                                 .foregroundStyle(Color.tronPrimary)
                                                 .lineLimit(2)
-                                                .truncationMode(.middle)
                                             Text(change.kind.rawValue.capitalized)
                                                 .font(TronTypography.settingsRowSubtext)
                                                 .foregroundStyle(Color.tronPrimary)

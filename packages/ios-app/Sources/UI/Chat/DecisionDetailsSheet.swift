@@ -225,7 +225,7 @@ struct DecisionDetailsSheet: View {
                     .foregroundStyle(Color.tronAccent).frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(source.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
-                        .lineLimit(2).truncationMode(.middle)
+                        .lineLimit(2)
                     if let excerpt = source.excerpt {
                         Text(excerpt).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary).lineLimit(3)
                     }

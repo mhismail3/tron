@@ -304,7 +304,6 @@ struct ChatAnnotationBubbleHost: View {
                     .font(TronTypography.bodySM)
                     .foregroundStyle(Color.tronPrimary)
                     .lineLimit(2)
-                    .truncationMode(.tail)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("chat.annotation.bubble.quote")

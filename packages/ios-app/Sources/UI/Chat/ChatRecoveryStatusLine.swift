@@ -38,7 +38,6 @@ struct ChatRecoveryStatusLine: View {
                         .imageScale(.small)
                     Text(status.title)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                 }
                 .foregroundStyle(status.tone.primaryColor)
                 Text("Retry")

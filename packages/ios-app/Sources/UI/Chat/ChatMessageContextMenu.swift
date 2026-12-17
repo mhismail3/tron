@@ -85,6 +85,7 @@ private struct ChatMessageNativeContent<Content: View>: View {
                 hosted.isEnabled = values.isEnabled
                 hosted.verticalScrollIndicatorVisibility = values.verticalScrollIndicatorVisibility
                 hosted.horizontalScrollIndicatorVisibility = values.horizontalScrollIndicatorVisibility
+                hosted.truncationMode = values.truncationMode
                 hosted.scenePhase = values.scenePhase
                 hosted.chatTranscriptSheetRoutes = values.chatTranscriptSheetRoutes
                 hosted.canonicalResourceSessionID = values.canonicalResourceSessionID

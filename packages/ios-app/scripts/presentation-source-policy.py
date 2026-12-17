@@ -37,6 +37,13 @@ SCROLL_INDICATORS_OWNERS = {
     pathlib.PurePosixPath("UI/Chat/ChatTranscriptScrollView.swift"),
 }
 SHOWS_INDICATORS_PARAM = re.compile(r"\bshowsIndicators\s*:")
+TRUNCATION_MODE = re.compile(r"\.\s*truncationMode\s*\(")
+TRUNCATION_MODE_OWNERS = {
+    pathlib.PurePosixPath("App/TronMobileApp.swift"),
+    OWNER,
+    pathlib.PurePosixPath("UI/Components/InAppNoticePresentation.swift"),
+}
+UIKIT_END_TRUNCATION = re.compile(r"\bbyTruncating(?:Tail|Head)\b")
 
 
 def mask(text):
@@ -143,6 +150,15 @@ def violations(relative_path, text):
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
         "ScrollView's showsIndicators parameter is legacy; scrollIndicators owners set visibility"
         for match in SHOWS_INDICATORS_PARAM.finditer(code)
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "truncationMode is set only at the app root, the managed sheet surface and the notice overlay host"
+        for match in TRUNCATION_MODE.finditer(code)
+        if pathlib.PurePosixPath(relative_path) not in TRUNCATION_MODE_OWNERS
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "UIKit labels truncate in the middle (byTruncatingMiddle)"
+        for match in UIKIT_END_TRUNCATION.finditer(code)
     ]
 
 
