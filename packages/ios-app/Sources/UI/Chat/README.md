@@ -112,8 +112,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   a message") that focuses the input, the context ring and Stop while running. The same glass shape
   morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height; the caret stays clear until 85% of
-  the morph (at once under Reduce Motion), while typing works throughout. The + menu opens where UIKit
-  places it: there is no public API to choose its horizontal direction. Drafting works during opening and active turns; only submission waits. Send
+  the morph (at once under Reduce Motion), while typing works throughout. Drafting works during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards
   (≤ 364 points) open an editor and cut long text like a user prompt; long-press reorders or clears. Steer cards and their editor
