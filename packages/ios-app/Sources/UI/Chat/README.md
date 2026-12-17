@@ -169,7 +169,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   notify-others and the previous category restored after every path, on an audio interruption and when the scene backgrounds.
   Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
   release; an audio interruption before any text arrives shows one too, and the card shows at most the
-  latest 120 characters and is clamped by its measured height to stay inside the band. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
+  latest 120 characters. The disc's centre is fixed once at the hold (64 pt above the finger, clamped
+  so 128 pt below its top stay in the band); the card's top aligns with the disc's and it grows only
+  downward, so nothing moves vertically after the first frame. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
   crossfades, with no scale pulse (only the tint follows the level).
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting

@@ -9,7 +9,7 @@ enum EdgeDictationMetrics {
     static let disc: CGFloat = 48
     static let gap: CGFloat = 10
     static let leading: CGFloat = 56
-    static let clearance: CGFloat = 64
+    static let cardReserve: CGFloat = 128
     static let lift: CGFloat = 64
     static let cardDelay: Duration = .milliseconds(90)
     static let notice: Duration = .milliseconds(1600)
@@ -60,8 +60,8 @@ final class EdgeDictationController {
     private func begin(at point: CGPoint, reduceMotion: Bool) {
         generation &+= 1
         originX = point.x
-        let margin = min(EdgeDictationMetrics.clearance, band.height / 2)
-        anchorY = min(max(point.y - EdgeDictationMetrics.lift, band.minY + margin), band.maxY - margin)
+        let half = EdgeDictationMetrics.disc / 2
+        anchorY = max(min(point.y - EdgeDictationMetrics.lift, band.maxY - EdgeDictationMetrics.cardReserve + half), band.minY + half)
         TronHaptics.shared.play(.dictationStarted)
         recognizer.start()
         drag = 0
@@ -153,7 +153,6 @@ struct EdgeDictationOverlay: View {
     let controller: EdgeDictationController
     let reduceMotion: Bool
     @Namespace private var glass
-    @State private var stackHeight: CGFloat = EdgeDictationMetrics.disc
 
     var body: some View {
         GeometryReader { proxy in
@@ -162,7 +161,7 @@ struct EdgeDictationOverlay: View {
             let cardWidth = max(0, row - EdgeDictationMetrics.disc - EdgeDictationMetrics.gap - EdgeDictationMetrics.leading)
             let landing = controller.stage == .landing
             GlassEffectContainer(spacing: EdgeDictationMetrics.gap) {
-                HStack(spacing: EdgeDictationMetrics.gap) {
+                HStack(alignment: .top, spacing: EdgeDictationMetrics.gap) {
                     if controller.showsCard {
                         card(width: cardWidth)
                             .scaleEffect(landing && !reduceMotion ? 0.94 : 1)
@@ -176,25 +175,18 @@ struct EdgeDictationOverlay: View {
                 }
                 .frame(width: row, alignment: .trailing)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stackHeight = $0 }
-            .position(
-                x: row / 2 - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5),
-                y: stackY - frame.minY
+            .offset(
+                x: reduceMotion ? 0 : -min(controller.drag, 120) * 0.5,
+                y: controller.anchorY - EdgeDictationMetrics.disc / 2 - frame.minY
             )
         }
         .allowsHitTesting(false)
     }
 
-    private var stackY: CGFloat {
-        let band = controller.band
-        let top = band.minY + stackHeight / 2, bottom = band.maxY - stackHeight / 2
-        return top > bottom ? band.midY : min(max(controller.anchorY, top), bottom)
-    }
-
     private func landingOffset(frame: CGRect, row: CGFloat, cardWidth: CGFloat) -> CGSize {
         let bar = controller.composerFrame
         let centre = row - EdgeDictationMetrics.disc - EdgeDictationMetrics.gap - cardWidth / 2
-        return CGSize(width: bar.midX - frame.minX - centre, height: bar.midY - stackY)
+        return CGSize(width: bar.midX - frame.minX - centre, height: bar.minY - controller.anchorY + EdgeDictationMetrics.disc / 2)
     }
 
     private var recognizer: EdgeDictationRecognizer { controller.recognizer }
