@@ -185,6 +185,7 @@ private struct DashboardScrollModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .scrollIndicators(.hidden)
             .contentMargins(.top, topMargin + (reduceMotion || header.isInline ? 0 : DashboardHeaderState.initialDrop), for: .scrollContent)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 DashboardHeaderState.boundedOffset(geometry.contentOffset.y + geometry.contentInsets.top)
