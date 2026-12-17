@@ -51,21 +51,23 @@ struct ToolViewBlockView: View {
                 TronMetadataTableRow(id: "\(index)", title: row.label, value: row.value)
             })
         case let .markdown(title, text):
-            card(title) {
+            section(title) {
                 TronMarkdownView(text: text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
+                    .tronLongContentSurface(characters: text.count)
             }
         case let .code(title, text):
             section(title) { ToolViewFlatText(text: text) }
         case let .diff(title, patch):
             section(title) {
                 if let lines = ToolDiffPresentation.make(unifiedPatch: patch)?.lines {
-                    ToolDiffView(lines: lines, surfaceStyle: .scrollOptimized)
+                    ToolDiffView(lines: lines)
                 }
             }
         case let .terminal(title, command, output, exitCode):
+            let preview = output.isEmpty ? "" : ToolTextPreview.make(output).text
             section(title) {
                 VStack(alignment: .leading, spacing: 10) {
                     if let command {
@@ -73,8 +75,8 @@ struct ToolViewBlockView: View {
                             .font(TronTypography.code(size: TronTypography.sizeBodySM, weight: .semibold))
                             .foregroundStyle(Color.tronPrimary)
                     }
-                    if !output.isEmpty {
-                        Text(verbatim: ToolTextPreview.make(output).text)
+                    if !preview.isEmpty {
+                        Text(verbatim: preview)
                             .font(TronTypography.code(size: TronTypography.sizeBodySM))
                             .foregroundStyle(Color.tronPrimary)
                     }
@@ -89,7 +91,7 @@ struct ToolViewBlockView: View {
                 .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronScrollSurface(cornerRadius: 12)
+                .tronLongContentSurface(characters: (command?.count ?? 0) + preview.count)
             }
         case let .table(title, columns, cells):
             card(title) {
@@ -363,7 +365,7 @@ struct ToolViewFlatText: View {
             .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(cornerRadius: 12)
+            .tronGlassSurface()
     }
 }
 

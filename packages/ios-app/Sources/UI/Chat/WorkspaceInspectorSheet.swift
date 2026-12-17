@@ -427,45 +427,46 @@ struct WorkspaceInspectorSheet: View {
     }
 
     private func fileRow(_ entry: SessionWorkspaceDirectoryEntry) -> some View {
-        Button {
-            if entry.kind == .directory {
-                Task { await owner.loadDirectory(service: model.workspaceInspection, sessionID: sessionID, path: entry.path) }
-            } else if entry.kind == .file {
-                openFile(entry)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: fileIcon(entry))
-                    .font(TronTypography.body)
-                    .foregroundStyle(Color.tronAccent)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.name)
-                        .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronPrimary)
-                        .lineLimit(1)
-                    if entry.size != nil || owner.changesByPath[entry.path] != nil || entry.kind == .symlink {
-                        HStack(spacing: 6) {
-                            if let size = entry.size { Text(size.formatted(.byteCount(style: .file))) }
-                            if let change = owner.changesByPath[entry.path] {
-                                Text(changeLabel(change)).foregroundStyle(change.conflicted ? Color.tronError : Color.tronAmber)
-                            }
-                            if entry.kind == .symlink { Text("Symbolic link") }
-                        }
-                        .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronPrimary)
-                    }
+        TronFeedCard(cornerRadius: 14) {
+            Button {
+                if entry.kind == .directory {
+                    Task { await owner.loadDirectory(service: model.workspaceInspection, sessionID: sessionID, path: entry.path) }
+                } else if entry.kind == .file {
+                    openFile(entry)
                 }
-                Spacer(minLength: 8)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: fileIcon(entry))
+                        .font(TronTypography.body)
+                        .foregroundStyle(Color.tronAccent)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name)
+                            .font(TronTypography.bodySM)
+                            .foregroundStyle(Color.tronPrimary)
+                            .lineLimit(1)
+                        if entry.size != nil || owner.changesByPath[entry.path] != nil || entry.kind == .symlink {
+                            HStack(spacing: 6) {
+                                if let size = entry.size { Text(size.formatted(.byteCount(style: .file))) }
+                                if let change = owner.changesByPath[entry.path] {
+                                    Text(changeLabel(change)).foregroundStyle(change.conflicted ? Color.tronError : Color.tronAmber)
+                                }
+                                if entry.kind == .symlink { Text("Symbolic link") }
+                            }
+                            .font(TronTypography.settingsRowSubtext)
+                            .foregroundStyle(Color.tronPrimary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .disabled(entry.kind == .symlink)
         }
-        .buttonStyle(.plain)
-        .disabled(entry.kind == .symlink)
-        .tronScrollSurface(cornerRadius: 14)
         .accessibilityLabel(entry.name)
         .accessibilityValue(entry.kind == .symlink ? "Symbolic link, preview unavailable" : entry.kind.rawValue)
     }
@@ -495,37 +496,38 @@ struct WorkspaceInspectorSheet: View {
     }
 
     private func changeRow(_ change: SessionWorkspaceChange) -> some View {
-        Button { openDiff(change) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: change.conflicted ? "exclamationmark.triangle.fill" : "doc.text.magnifyingglass")
-                    .foregroundStyle(change.conflicted ? Color.tronError : Color.tronAccent)
-                    .frame(width: 20)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(change.path)
-                        .font(TronTypography.codeContent)
-                        .foregroundStyle(Color.tronPrimary)
-                        .lineLimit(1)
-                    if let originalPath = change.originalPath {
-                        Text("from \(originalPath)")
-                            .font(TronTypography.settingsRowSubtext)
+        TronFeedCard(cornerRadius: 12) {
+            Button { openDiff(change) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: change.conflicted ? "exclamationmark.triangle.fill" : "doc.text.magnifyingglass")
+                        .foregroundStyle(change.conflicted ? Color.tronError : Color.tronAccent)
+                        .frame(width: 20)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(change.path)
+                            .font(TronTypography.codeContent)
                             .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
+                        if let originalPath = change.originalPath {
+                            Text("from \(originalPath)")
+                                .font(TronTypography.settingsRowSubtext)
+                                .foregroundStyle(Color.tronPrimary)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    TronTagPill(
+                        icon: changeStatusIcon(change),
+                        text: changeStatusLabel(change),
+                        accent: change.conflicted ? .tronError : .tronAccent
+                    )
                 }
+                .padding(.horizontal, TronListMetrics.horizontalPadding)
+                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                TronTagPill(
-                    icon: changeStatusIcon(change),
-                    text: changeStatusLabel(change),
-                    accent: change.conflicted ? .tronError : .tronAccent
-                )
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, TronListMetrics.horizontalPadding)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-        .tronScrollSurface(cornerRadius: 12)
         .accessibilityLabel("\(change.path), \(changeLabel(change))")
     }
 
@@ -765,7 +767,7 @@ private struct WorkspaceGitDiffSheet: View {
                             if route.diff.truncated {
                                 TronInfoCard(icon: "text.badge.ellipsis", text: "The diff exceeded the bounded preview and was truncated.", accent: .tronAmber)
                             }
-                            ToolDiffView(lines: presentation.lines, surfaceStyle: .scrollOptimized)
+                            ToolDiffView(lines: presentation.lines)
                         }
                         .padding(18)
                     }
@@ -822,38 +824,39 @@ private struct WorkspaceCommitDetailSheet: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(cornerRadius: 16)
+                    .tronLongContentSurface(characters: detail.subject.count + (messageBody?.count ?? 0), cornerRadius: 16)
 
                     if !detail.changes.isEmpty {
                         Text("CHANGED FILES")
                             .tronSectionHeading()
                             .foregroundStyle(Color.tronPrimary)
                         ForEach(detail.changes) { change in
-                            Button { openDiff(change) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "doc.text")
-                                        .foregroundStyle(Color.tronAccent)
-                                        .frame(width: 20)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(change.path)
-                                            .font(TronTypography.codeContent)
-                                            .foregroundStyle(Color.tronPrimary)
-                                            .lineLimit(2)
-                                            .truncationMode(.middle)
-                                        Text(change.kind.rawValue.capitalized)
-                                            .font(TronTypography.settingsRowSubtext)
-                                            .foregroundStyle(Color.tronPrimary)
+                            TronFeedCard(cornerRadius: 14) {
+                                Button { openDiff(change) } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "doc.text")
+                                            .foregroundStyle(Color.tronAccent)
+                                            .frame(width: 20)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(change.path)
+                                                .font(TronTypography.codeContent)
+                                                .foregroundStyle(Color.tronPrimary)
+                                                .lineLimit(2)
+                                                .truncationMode(.middle)
+                                            Text(change.kind.rawValue.capitalized)
+                                                .font(TronTypography.settingsRowSubtext)
+                                                .foregroundStyle(Color.tronPrimary)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                     }
+                                    .padding(.horizontal, TronListMetrics.horizontalPadding)
+                                    .padding(.vertical, 12)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, TronListMetrics.horizontalPadding)
-                                .padding(.vertical, 12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .disabled(!supportsHistoricalDiff)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!supportsHistoricalDiff)
-                            .tronScrollSurface(cornerRadius: 14)
                             .accessibilityHint(supportsHistoricalDiff ? "Opens this file's diff for the commit" : "Historical file diffs require a newer Gateway")
                         }
                     }

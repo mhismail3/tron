@@ -31,18 +31,20 @@ typography, row actions, icon buttons, loading labels and prominent actions use 
 components. Toolbar and sheet action icons are theme accent while their container geometry and
 Liquid Glass stay default iOS styling, never a second app-drawn container.
 
-- **Surfaces.** App-owned rows, cards, composer surfaces, chips, tool details, structured-data
-  rows, Manage Session content and ordinary settings groups use clear Liquid Glass.
-  High-cardinality or very tall collections use the shared static scroll surface: a lifted white
-  fill (Container Opacity scales it; stronger in light, faint in dark), a top-lit hairline and a
-  soft shadow, with the same geometry and hit regions and no live backdrop filter per row. Long
+- **Surfaces.** Three rules, one owner each (the iOS source policy refuses any other
+  `tronScrollSurface` caller): (1) every single container is clear Liquid Glass
+  (`tronGlassSurface`, `TronGlassCard`); (2) each entry of a variable-count list is a
+  `TronFeedCard`/`TronListCard`, the lift surface: a lifted white fill (Container Opacity scales
+  it), a top-lit hairline and a soft shadow, same geometry, no live backdrop per row; (3) a single
+  container that can be very long uses `tronLongContentSurface`, glass up to
+  `TronLongContentPolicy.flatSurfaceCharacterThreshold` characters (`flatSurfaceLineThreshold`
+  lines for diffs) and lift above it, with identical padding and typography. Long
   settings screens use lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
   of glass cards invalidates SwiftUI's layout graph and can end a nested presenter's lifetime.
 - **Code insets.** Inside a settings group, monospace content is a `TronSettingsCodeRow` (provider-error messages,
   review exact values), so the group stays the only container.
-- **Long content.** Containers above `TronLongContentPolicy.flatSurfaceCharacterThreshold` use
-  `tronScrollSurface`; shorter ones keep glass with identical padding and typography. Prompt text
+- **Long content.** Prompt text
   keeps about `promptVisibleLines` lines and masks only the text's bottom ink on overflow; the
   parent glass is never inset-filtered or painted. Only an overflowing prompt opens the full
   shared Markdown reader, routed by the transcript so lazy row retirement cannot dismiss it;
@@ -74,7 +76,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   Compact dashboard rows supply their own metrics. Never pad a heading twice. A heading after an info card keeps the same section gap as one after a row;
   only a heading at the very start of a list omits it. An in-card heading uses zero extra inset.
 - **Explanations.** Introductions, section details and footers use `TronSheetInfoCard`, including
-  History’s optional budget header. It uses `TronFeedCard`, the row’s 14 × 10 pt insets,
+  History’s optional budget header. It is glass with the row’s 14 × 10 pt insets,
   `TronTypography.settingsRowSubtext` and the same fitted corners. Use `TronCaption` inside
   an existing card, never a nested surface. Keep selectable documents, prompts, controls,
   errors and empty states in their own components. A final info card is not bare text.

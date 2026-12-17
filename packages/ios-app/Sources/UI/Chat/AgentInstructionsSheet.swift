@@ -309,7 +309,7 @@ private struct AgentInstructionsSectionSheet: View {
 
     private var bodyGroup: some View {
         let long = section.text.count > Self.inlineLimit
-        return TronSettingsGroup("Content", surfaceStyle: .scrollOptimized) {
+        return TronSettingsGroup("Content") {
             Text(verbatim: long ? String(section.text.prefix(600)) + "…" : section.text)
                 .font(TronTypography.codeJSON)
                 .foregroundStyle(Color.tronPrimary)

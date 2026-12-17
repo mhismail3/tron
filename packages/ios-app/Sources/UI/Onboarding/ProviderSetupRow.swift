@@ -48,10 +48,7 @@ struct ProviderSetupRow: View {
     @ViewBuilder
     private var surfacedRow: some View {
         if surfaceStyle == .standalone {
-            row
-                .tronScrollSurface(
-                    cornerRadius: 12
-                )
+            row.tronGlassSurface(cornerRadius: 12)
         } else {
             row
         }

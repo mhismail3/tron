@@ -552,7 +552,7 @@ struct HistoryEntryDetailsSheet: View {
                 .id(page.offset)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronScrollSurface(cornerRadius: 16)
+                .tronLongContentSurface(characters: page.text.count, cornerRadius: 16)
                 if page.previousOffset != nil || page.nextOffset != nil {
                     HStack {
                         if let previous = page.previousOffset { Button("Previous part") { offset = previous } }

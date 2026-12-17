@@ -51,6 +51,7 @@ enum TronTypography {
 
 enum TronLongContentPolicy {
     static let flatSurfaceCharacterThreshold = 8_000
+    static let flatSurfaceLineThreshold = 210
     static let promptVisibleLines = 20
 }
 
@@ -221,7 +222,28 @@ private struct TronScrollSurfaceModifier: ViewModifier {
     }
 }
 
+private struct TronLongContentSurfaceModifier: ViewModifier {
+    let isLong: Bool
+    let cornerRadius: CGFloat
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isLong {
+            content.tronScrollSurface(cornerRadius: cornerRadius)
+        } else {
+            content.tronGlassSurface(cornerRadius: cornerRadius)
+        }
+    }
+}
+
 extension View {
+    func tronLongContentSurface(characters: Int, cornerRadius: CGFloat = 12) -> some View {
+        modifier(TronLongContentSurfaceModifier(isLong: characters > TronLongContentPolicy.flatSurfaceCharacterThreshold, cornerRadius: cornerRadius))
+    }
+
+    func tronLongContentSurface(lines: Int, cornerRadius: CGFloat = 12) -> some View {
+        modifier(TronLongContentSurfaceModifier(isLong: lines > TronLongContentPolicy.flatSurfaceLineThreshold, cornerRadius: cornerRadius))
+    }
+
     func tronPresentation() -> some View {
         modifier(TronPresentationModifier())
     }
@@ -1298,7 +1320,6 @@ struct TronGlassCard<Content: View>: View {
 enum TronSettingsGroupSurfaceStyle: Equatable, Sendable {
     case uncontained
     case glass
-    case scrollOptimized
 }
 
 struct TronSettingsGroup<Content: View>: View {
@@ -1348,10 +1369,6 @@ struct TronSettingsGroup<Content: View>: View {
                 content
             case .glass:
                 TronGlassCard { content }
-            case .scrollOptimized:
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
