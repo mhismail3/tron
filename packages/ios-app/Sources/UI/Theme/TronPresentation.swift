@@ -218,14 +218,17 @@ private struct TronScrollSurfaceModifier: ViewModifier {
             .background { shape.fill(.white.opacity(dark ? opacity * 0.22 : min(1, opacity * 1.8))).shadow(color: .black.opacity(dark ? 0.28 : 0.07), radius: 6, y: 2) }
             .overlay {
                 GeometryReader { proxy in
-                    let fade = min(0.5, cornerRadius / max(proxy.size.height, 1))
-                    let rim = { (edge: Color, side: Color) in
-                        LinearGradient(stops: [.init(color: edge, location: 0), .init(color: side, location: fade),
-                                               .init(color: side, location: 1 - fade), .init(color: edge, location: 1)],
+                    let fade = min(0.5, cornerRadius * 0.75 / max(proxy.size.height, 1))
+                    let light = Color.white.opacity(dark ? 0.25 : 1)
+                    let rim = { (top: Color, side: Color, bottom: Color) in
+                        LinearGradient(stops: [.init(color: top, location: 0), .init(color: side, location: fade),
+                                               .init(color: side, location: 1 - fade), .init(color: bottom, location: 1)],
                                        startPoint: .top, endPoint: .bottom)
                     }
-                    shape.stroke(rim(dark ? .clear : .black.opacity(0.1), .black.opacity(dark ? 0.7 : 0.3)), lineWidth: 0.67).padding(-0.33)
-                    shape.stroke(rim(.white.opacity(dark ? 0.25 : 1), .clear), lineWidth: 1).padding(0.5)
+                    let edge = dark ? Color.clear : .black.opacity(0.1)
+                    shape.stroke(rim(edge, .black.opacity(dark ? 0.7 : 0.3), edge), lineWidth: 0.67).padding(-0.33)
+                    shape.stroke(rim(light, .clear, .clear), lineWidth: 1).padding(0.5)
+                    shape.stroke(rim(.clear, .clear, light), lineWidth: 0.75).padding(0.375)
                 }
             }
     }
