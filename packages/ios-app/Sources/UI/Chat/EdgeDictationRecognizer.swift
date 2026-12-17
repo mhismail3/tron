@@ -41,8 +41,7 @@ final class EdgeDictationRecognizer {
         level = 0
         run.stopAudio()
         if let analyzer = run.analyzer {
-            try? await analyzer.finalizeAndFinishThroughEndOfInput()
-            await run.results?.value
+            if (try? await analyzer.finalizeAndFinishThroughEndOfInput()) != nil { await run.results?.value }
             run.analyzer = nil
         }
         run.teardown()
@@ -84,7 +83,7 @@ final class EdgeDictationRecognizer {
             try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
             run.sessionActive = true
-            run.observeInterruptions()
+            run.observeInterruptions { [weak self] in self?.level = 0 }
             let engine = AVAudioEngine()
             let natural = engine.inputNode.outputFormat(forBus: 0)
             guard natural.sampleRate > 0,
@@ -193,7 +192,7 @@ private final class Run {
         }
     }
 
-    func observeInterruptions() {
+    func observeInterruptions(_ interrupted: @escaping @MainActor () -> Void) {
         interruptions = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance(),
@@ -202,7 +201,10 @@ private final class Run {
             let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
                 == AVAudioSession.InterruptionType.began.rawValue
             guard began else { return }
-            MainActor.assumeIsolated { self?.stopAudio() }
+            MainActor.assumeIsolated {
+                self?.stopAudio()
+                interrupted()
+            }
         }
     }
 
