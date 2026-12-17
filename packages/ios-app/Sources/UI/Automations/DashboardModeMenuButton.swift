@@ -18,8 +18,6 @@ struct DashboardHomeControl {
 }
 
 struct DashboardModeMenuButton: UIViewRepresentable {
-    static let menuHoldDuration: TimeInterval = 0.2
-
     let onOpenAutomations: @MainActor () -> Void
     let onOpenArtifacts: @MainActor () -> Void
     let actions: DashboardMenuActions
@@ -30,7 +28,7 @@ struct DashboardModeMenuButton: UIViewRepresentable {
         context.coordinator.makeButton()
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 56, height: proposal.height ?? 56)
+        CGSize(width: proposal.width ?? TronFloatingActionMetrics.size, height: proposal.height ?? TronFloatingActionMetrics.size)
     }
     func updateUIView(_ button: UIButton, context: Context) {
         context.coordinator.update(button, parent: self)
@@ -39,8 +37,7 @@ struct DashboardModeMenuButton: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var parent: DashboardModeMenuButton
-        private let hold = UILongPressGestureRecognizer()
-        private let holdMenu = UIButton(type: .custom)
+        private var holdMenu: TronHoldMenu?
         init(parent: DashboardModeMenuButton) { self.parent = parent }
 
         func makeButton() -> UIButton {
@@ -54,20 +51,7 @@ struct DashboardModeMenuButton: UIViewRepresentable {
             button.addAction(UIAction { [weak button, weak self] _ in
                 button?.menu = self?.makeMenu()
             }, for: .menuActionTriggered)
-            holdMenu.showsMenuAsPrimaryAction = true
-            holdMenu.preferredMenuElementOrder = .fixed
-            holdMenu.isUserInteractionEnabled = false
-            holdMenu.isAccessibilityElement = false
-            holdMenu.frame = button.bounds
-            holdMenu.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            button.addSubview(holdMenu)
-            button.addAction(UIAction { [weak self, weak button] _ in
-                guard self?.parent.home != nil, let button else { return }
-                TronHaptics.shared.prepare(.menuOpened, in: button)
-            }, for: .touchDown)
-            hold.minimumPressDuration = DashboardModeMenuButton.menuHoldDuration
-            hold.addTarget(self, action: #selector(held(_:)))
-            button.addGestureRecognizer(hold)
+            holdMenu = TronHoldMenu(on: button) { [weak self] in self?.makeMenu() }
             return button
         }
 
@@ -78,17 +62,10 @@ struct DashboardModeMenuButton: UIViewRepresentable {
                 button.menu = offersHome ? nil : makeMenu()
             }
             button.showsMenuAsPrimaryAction = !offersHome
-            hold.isEnabled = offersHome
+            holdMenu?.isEnabled = offersHome
             button.accessibilityLabel = offersHome ? "Home" : "Dashboard menu"
             button.accessibilityValue = parent.home?.state.accessibilityValue
             button.accessibilityHint = offersHome ? "Touch and hold for the dashboard menu." : nil
-        }
-
-        @objc private func held(_ gesture: UILongPressGestureRecognizer) {
-            guard gesture.state == .began, parent.home != nil, let view = gesture.view else { return }
-            holdMenu.menu = makeMenu()
-            TronHaptics.shared.play(.menuOpened, in: view, at: gesture.location(in: view))
-            holdMenu.performPrimaryAction()
         }
 
         func makeMenu() -> UIMenu {

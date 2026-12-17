@@ -116,6 +116,7 @@ enum ExtensionRetainedContentPolicy {
 
 struct UnifiedActivityButton: View {
     let contentCount: Int
+    let side: CGFloat
     let glassNamespace: Namespace.ID
     let onTap: () -> Void
 
@@ -127,7 +128,7 @@ struct UnifiedActivityButton: View {
                     weight: .semibold
                 ))
                 .foregroundStyle(Color.tronAccent)
-                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+                .frame(width: side, height: side)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

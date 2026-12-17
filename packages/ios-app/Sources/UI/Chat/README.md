@@ -107,10 +107,14 @@ Manage Session, Home's chat and sheets, New Session and session history.
   belongs to that host and is not copied from the surrounding transcript. UIKit owns the native
   preview and menu lifetime; mutable actions recheck the live window, item identity and current action.
 - **Composer.** Unfocused with an empty draft (no text, attachments, resources, annotations or
-  picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar is
-  one compact centred pill resting closer to the home indicator: + and a chat bubble
-  (`chat-composer-write`, "Write a message") that focuses the input, and Stop while running. While
-  another field (the annotation editor) holds the keyboard it keeps the normal inset above it. The same
+  picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar's
+  glass becomes one capsule in the bottom-right corner at the dashboard Tron button's size and place
+  (`TronFloatingActionMetrics`, 56 pt, 20 pt from the side, 8 pt above the safe area or any
+  keyboard): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
+  whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
+  its left in the same capsule while running. The extension-activity button becomes a matching circle
+  in the bottom-left corner. The catch-up arrow is one view: right of the full bar, or left of the
+  capsule in its own layer outside the bar's glass, so its arrival never moves the capsule. The same
   glass shape morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height; the caret stays clear until 85% of
   the morph (at once under Reduce Motion), while typing works throughout. Drafting works during opening and active turns; only submission waits. Send

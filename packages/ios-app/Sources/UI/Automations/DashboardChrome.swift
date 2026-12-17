@@ -92,7 +92,7 @@ struct DashboardChrome<Content: View>: View {
                 .accessibilityHidden(true)
             }
             .tronDashboardFloatingCircle()
-            .padding(.horizontal, 20)
+            .padding(.horizontal, TronFloatingActionMetrics.sideMargin)
             .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -213,12 +213,12 @@ struct DashboardFloatingButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(TronTypography.sans(size: 22, weight: .semibold))
+                .font(TronTypography.sans(size: TronFloatingActionMetrics.symbolSize, weight: .semibold))
                 .foregroundStyle(accent)
                 .tronDashboardFloatingCircle()
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, TronFloatingActionMetrics.sideMargin)
         .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
         .accessibilityLabel(label)
         .accessibilityValue(value ?? "")
