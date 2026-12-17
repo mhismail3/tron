@@ -23,6 +23,7 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
                         .lineLimit(1)
                 }
             }
+            .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: 10)

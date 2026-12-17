@@ -38,10 +38,12 @@ SCROLL_INDICATORS_OWNERS = {
 }
 SHOWS_INDICATORS_PARAM = re.compile(r"\bshowsIndicators\s*:")
 TRUNCATION_MODE = re.compile(r"\.\s*truncationMode\s*\(")
+SESSION_ROW_KEEPS_TAIL_TRUNCATION = pathlib.PurePosixPath("UI/Chat/DashboardListRow.swift")
 TRUNCATION_MODE_OWNERS = {
     pathlib.PurePosixPath("App/TronMobileApp.swift"),
     OWNER,
     pathlib.PurePosixPath("UI/Components/InAppNoticePresentation.swift"),
+    SESSION_ROW_KEEPS_TAIL_TRUNCATION,
 }
 UIKIT_END_TRUNCATION = re.compile(r"\bbyTruncating(?:Tail|Head)\b")
 
@@ -152,7 +154,7 @@ def violations(relative_path, text):
         for match in SHOWS_INDICATORS_PARAM.finditer(code)
     ] + [
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "truncationMode is set only at the app root, the managed sheet surface and the notice overlay host"
+        "truncationMode is set only at the app root, the managed sheet surface, the notice overlay host and the session row"
         for match in TRUNCATION_MODE.finditer(code)
         if pathlib.PurePosixPath(relative_path) not in TRUNCATION_MODE_OWNERS
     ] + [

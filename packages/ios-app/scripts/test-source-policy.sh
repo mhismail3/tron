@@ -95,6 +95,7 @@ cases += [
     ({"App/TronMobileApp.swift": "view.truncationMode(.middle)"}, None),
     ({"State/ManagedSheetPresentation.swift": "view.truncationMode(.middle)"}, None),
     ({"UI/Components/InAppNoticePresentation.swift": "view.truncationMode(.middle)"}, None),
+    ({"UI/Chat/DashboardListRow.swift": "view.truncationMode(.tail)"}, None),
     ({"UI/Probe.swift": 'hosted.truncationMode = values.truncationMode\n// .truncationMode(.tail) byTruncatingTail\nlet s = ".truncationMode(.head) byTruncatingHead"'}, None),
     ({"UI/Probe.swift": "label.lineBreakMode = .byTruncatingTail"}, "byTruncatingMiddle"),
     ({"UI/Probe.swift": "label.lineBreakMode = .byTruncatingHead"}, "byTruncatingMiddle"),
