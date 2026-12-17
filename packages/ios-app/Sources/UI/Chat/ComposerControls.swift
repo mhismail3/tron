@@ -689,7 +689,7 @@ struct ComposerTrailingButton: View {
     }
 
     private var symbolSize: CGFloat {
-        side > ComposerControlMetrics.hitTarget ? TronFloatingActionMetrics.symbolSize : ComposerControlMetrics.symbolSize
+        side > ComposerControlMetrics.hitTarget ? TronFloatingActionMetrics.chatSymbolSize : ComposerControlMetrics.symbolSize
     }
 
     private var accessibilityLabel: String {

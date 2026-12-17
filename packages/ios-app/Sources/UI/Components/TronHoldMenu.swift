@@ -15,7 +15,7 @@ final class TronHoldMenu: NSObject {
         self.menu = menu
         super.init()
         presenter.showsMenuAsPrimaryAction = true
-        presenter.preferredMenuElementOrder = .fixed
+        presenter.preferredMenuElementOrder = button.preferredMenuElementOrder
         presenter.isUserInteractionEnabled = false
         presenter.isAccessibilityElement = false
         presenter.frame = button.bounds
