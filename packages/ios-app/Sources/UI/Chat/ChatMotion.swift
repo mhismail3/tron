@@ -47,7 +47,7 @@ enum ChatMotion {
     static let floatingDisplayInstall = Animation.linear(duration: 0)
 
     static func composerMorph(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.12) : .interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+        reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.3)
     }
     static let composerStructuralSpring = Animation.spring(response: 0.32, dampingFraction: 0.82)
     static let composerControlSpring = Animation.spring(response: 0.35, dampingFraction: 0.8)

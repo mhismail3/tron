@@ -272,7 +272,6 @@ struct ChatComposerView: View {
 
     private var writeButton: some View {
         Button {
-            isFocused = true
             _ = responder.becomeFirstResponder()
         } label: {
             Image(systemName: "text.bubble")

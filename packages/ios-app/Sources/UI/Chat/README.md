@@ -108,10 +108,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   preview and menu lifetime; mutable actions recheck the live window, item identity and current action.
 - **Composer.** Unfocused with an empty draft (no text, attachments, resources, annotations or
   picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar is
-  one compact centred pill resting 12 points lower: +, a chat bubble (`chat-composer-write`, "Write
+  one compact centred pill resting closer to the home indicator: +, a chat bubble (`chat-composer-write`, "Write
   a message") that focuses the input, the context ring and Stop while running. The same glass shape
-  morphs between the two states on one keyboard-matched spring (`ChatMotion.composerMorph`, a short
-  fade under Reduce Motion) and the transcript inset follows its height. Drafting works during opening and active turns; only submission waits. Send
+  morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short fade
+  under Reduce Motion) and the transcript inset follows its height. Drafting works during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards
   (≤ 364 points) open an editor and cut long text like a user prompt; long-press reorders or clears. Steer cards and their editor

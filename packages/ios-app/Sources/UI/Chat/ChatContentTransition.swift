@@ -122,10 +122,11 @@ struct ChatComposerStructuralHost<Content: View>: View {
             if submissionActive { onHeightSettled?(measurement.height) }
             return
         }
+        let morphs = installedAccessoryIdentity?.isCompact != measurement.accessoryIdentity.isCompact
         installedAccessoryIdentity = measurement.accessoryIdentity
         if animates {
             let animation = submissionAnimation
-                ?? ChatMotion.composerAccessoryResize
+                ?? (morphs ? ChatMotion.composerMorph(reduceMotion: false) : ChatMotion.composerAccessoryResize)
             var transaction = Transaction()
             transaction.admitsChatIncrementalGrowthAnimation = true
             withTransaction(transaction) {
