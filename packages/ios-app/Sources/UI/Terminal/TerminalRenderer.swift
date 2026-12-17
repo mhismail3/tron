@@ -447,6 +447,8 @@ final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
 
     override init(frame: CGRect, font: UIFont?) {
         super.init(frame: frame, font: font)
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
         wheel.minimumNumberOfTouches = 2
         wheel.maximumNumberOfTouches = 2
         wheel.addTarget(self, action: #selector(wheelPanned(_:)))
