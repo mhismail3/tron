@@ -115,7 +115,7 @@ final class EdgeDictationRecognizer {
                 converter: natural == format ? nil : AVAudioConverter(from: natural, to: format),
                 format: format,
                 continuation: continuation,
-                onLevel: { value in Task { @MainActor [weak self] in self?.meter(value, from: run) } }
+                onLevel: { [weak self] value in Task { @MainActor in self?.meter(value, from: run) } }
             )
             Self.installTap(on: engine.inputNode, format: natural, feed: feed)
             run.engine = engine

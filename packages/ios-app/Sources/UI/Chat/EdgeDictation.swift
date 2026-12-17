@@ -84,9 +84,9 @@ final class EdgeDictationController {
             guard !text.isEmpty else { return dismiss(reduceMotion: reduceMotion) }
             withAnimation(EdgeDictationMetrics.land(reduceMotion: reduceMotion)) {
                 stage = .landing
-            } completion: { [weak self] in
-                guard let self, release == generation else { return }
-                stage = .hidden
+            } completion: {
+                guard release == self.generation else { return }
+                self.stage = .hidden
             }
         }
     }
