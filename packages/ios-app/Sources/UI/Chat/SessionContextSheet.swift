@@ -192,7 +192,7 @@ struct SessionContextSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
                     if let snapshot = displayedPresentation {
                         if model.connectionState == .connected,

@@ -96,7 +96,7 @@ struct MacReplacementSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: 18, hidesLoneHeading: true) {
                     if let operation = status?.operation {
                         summaryGroup(operation)

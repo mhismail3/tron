@@ -18,7 +18,7 @@ struct NewSessionSourceControlSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .center, spacing: 12, hidesLoneHeading: true) {
                     TronSettingsGroup(
                         "Checkout Strategy",

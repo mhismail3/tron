@@ -19,7 +19,7 @@ struct ChatChipStrip<Content: View>: View {
 
     var body: some View {
         let frameAlignment: Alignment = alignment == .trailing ? .trailing : .leading
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) { content }
                 .frame(maxWidth: .infinity, alignment: frameAlignment)
                 .chatSecondaryScrollContent()

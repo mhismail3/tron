@@ -681,7 +681,7 @@ struct ComposerResourceDetailSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                     summary
                     contentSection

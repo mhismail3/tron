@@ -276,6 +276,8 @@ final class TronTopBlurWebView: WKWebView {
         scrollView.backgroundColor = UIColor(Color.tronBackground)
         scrollView.topEdgeEffect.isHidden = true
         scrollView.contentInsetAdjustmentBehavior = .always
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
     }
 
     required init?(coder: NSCoder) { nil }

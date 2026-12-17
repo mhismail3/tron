@@ -274,7 +274,7 @@ struct AttachmentFilePreviewSheet: View {
             .background(Color.black.opacity(0.86))
             .tronScrollEdgeChrome()
         case .markdown(let document):
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: TronSpacing.lg) {
                     truncationNotice(if: preview.isTruncated)
                     TronMarkdownView(document: document, streaming: false)
@@ -438,6 +438,8 @@ struct AttachmentPDFView: UIViewRepresentable {
             scrollView.bottomEdgeEffect.style = .soft
             scrollView.leftEdgeEffect.style = .soft
             scrollView.rightEdgeEffect.style = .soft
+            scrollView.showsVerticalScrollIndicator = false
+            scrollView.showsHorizontalScrollIndicator = false
         }
         view.subviews.forEach { softenScrollEdges(in: $0, secondaryToChat: secondaryToChat) }
     }

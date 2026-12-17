@@ -67,7 +67,7 @@ struct ExtensionInteractionSheet: View {
 
     private var question: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                     promptCard
                     expirationView

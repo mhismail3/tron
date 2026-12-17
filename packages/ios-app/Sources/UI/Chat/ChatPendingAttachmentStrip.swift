@@ -26,7 +26,7 @@ struct ChatPendingAttachmentStrip: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(presentedAttachments) { attachment in
                     PendingAttachmentChip(attachment: attachment) {

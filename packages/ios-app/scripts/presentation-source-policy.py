@@ -30,6 +30,12 @@ GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*(?:\.(?:insetGrouped|groupe
 SCROLL_SURFACE = re.compile(r"(?<!func )\btronScrollSurface\s*\(")
 SCROLL_SURFACE_OWNERS = {pathlib.PurePosixPath("UI/Components/TronList.swift"), pathlib.PurePosixPath("UI/Theme/TronPresentation.swift")}
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
+SCROLL_INDICATORS = re.compile(r"\.\s*scrollIndicators\s*\(")
+SCROLL_INDICATORS_OWNERS = {
+    pathlib.PurePosixPath("App/TronMobileApp.swift"),
+    pathlib.PurePosixPath("UI/Chat/ChatTranscriptScrollView.swift"),
+}
+SHOWS_INDICATORS_PARAM = re.compile(r"\bshowsIndicators\s*:")
 
 
 def mask(text):
@@ -127,6 +133,15 @@ def violations(relative_path, text):
         "tronScrollSurface is for TronFeedCard and tronLongContentSurface only; use glass"
         for index, match in enumerate(SCROLL_SURFACE.finditer(code))
         if pathlib.PurePosixPath(relative_path) not in SCROLL_SURFACE_OWNERS or index > 0
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "scrollIndicators is set once at the app root and the chat transcript owner only"
+        for match in SCROLL_INDICATORS.finditer(code)
+        if pathlib.PurePosixPath(relative_path) not in SCROLL_INDICATORS_OWNERS
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "ScrollView's showsIndicators parameter is legacy; the app-root scrollIndicators(.hidden) owns visibility"
+        for match in SHOWS_INDICATORS_PARAM.finditer(code)
     ]
 
 

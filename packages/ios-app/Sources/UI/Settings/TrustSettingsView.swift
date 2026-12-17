@@ -59,7 +59,7 @@ struct TrustSettingsView: View {
     @PresentationState private var trustLoadGeneration = 0
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: 16, lazy: true, hidesLoneHeading: true) {
                 if target != nil {
                     if let inspection {

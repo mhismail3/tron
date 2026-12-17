@@ -332,7 +332,7 @@ struct TerminalControlBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) { scrollingControls }
+            ScrollView(.horizontal) { scrollingControls }
                 .scrollClipDisabled(false)
                 .frame(maxWidth: .infinity)
             Divider().frame(height: 22).accessibilityHidden(true)

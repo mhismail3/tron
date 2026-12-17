@@ -500,7 +500,7 @@ struct QueuedMessageEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
                     TronGlassCard {
                         TronSelectionRow(

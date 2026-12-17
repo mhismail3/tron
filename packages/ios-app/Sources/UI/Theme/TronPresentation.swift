@@ -633,6 +633,7 @@ private struct TronReadOnlyTextReader: UIViewRepresentable {
         view.backgroundColor = .clear
         view.adjustsFontForContentSizeCategory = true
         view.textContainer.lineFragmentPadding = 0
+        view.showsVerticalScrollIndicator = false
         return view
     }
 
@@ -839,7 +840,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         let bottom = hasAction
             ? TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
             : TronSheetLayout.inset
-        let scroll = ScrollView(.vertical, showsIndicators: true) {
+        let scroll = ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 content
             }
@@ -1032,7 +1033,7 @@ struct TronConfirmationSheet: View {
                     dynamicTypeSize: dynamicTypeSize
                 )
             NavigationStack {
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical) {
                     VStack(alignment: .center, spacing: 16) {
                         Image(systemName: icon)
                             .font(TronTypography.sans(size: TronTypography.sizeHero, weight: .semibold))

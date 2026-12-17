@@ -34,7 +34,7 @@ struct TronCardRail<Item, ID: Hashable, Content: View>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(items, id: identity) { item in
                     Button { action(item) } label: {

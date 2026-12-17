@@ -290,7 +290,7 @@ private struct CodeBlock<Content: View>: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             Divider()
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 content
                     .padding(12).fixedSize(horizontal: true, vertical: false)
                     .chatSecondaryScrollContent()
@@ -314,7 +314,7 @@ private struct MarkdownTable<Cell: View>: View {
     private var widths: Int { rows.map(\.count).max() ?? 0 }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
+        ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                     GridRow {

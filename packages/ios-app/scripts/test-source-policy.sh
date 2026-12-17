@@ -84,6 +84,12 @@ cases += [
       "UI/B.swift": "struct Draft: View {\n @State var a = 0\n var body: some View { EmptyView() } }\nstruct Elsewhere: View {\n @State var b = 0\n var body: some View { EmptyView() } }"}, "UI/B.swift:2:"),
     ({"Allowed.swift": '// .alert(x) Alert UIAlertController\n/* .confirmationDialog(x) UIAlertAction */\nlet explanation = ".alert(x) Alert UIAlertController UIAlertAction"\nview.tronConfirmation(title, isPresented: $show) { Button(title) {} }'}, None),
 ]
+cases += [
+    ({"UI/Probe.swift": "view.scrollIndicators(.hidden)"}, "app root and the chat transcript owner"),
+    ({"App/TronMobileApp.swift": "view.scrollIndicators(.hidden)"}, None),
+    ({"UI/Chat/ChatTranscriptScrollView.swift": "view.scrollIndicators(.automatic)"}, None),
+    ({"UI/Probe.swift": "ScrollView(.horizontal, showsIndicators: false) {}"}, "legacy"),
+]
 for sources, expected in cases:
     shutil.rmtree(root)
     root.mkdir()

@@ -66,7 +66,7 @@ struct PairedDeviceDetailView: View {
     private var installActive: Bool { status?.state.isActive == true }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
                 deviceGroup
                 if !AppModel.isPublicDistribution {

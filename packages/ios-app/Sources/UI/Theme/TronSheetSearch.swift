@@ -265,7 +265,6 @@ private struct TronSheetSearchModifier<Scope: Hashable, Actions: View, Results: 
             .animation(morphs ? (isPresented ? .easeOut(duration: 0.16).delay(0.06) : .easeOut(duration: 0.08)) : motion, value: isPresented)
         }
         .scrollDisabled(!isPresented)
-        .scrollIndicators(.hidden)
         .accessibilityIdentifier("tron-sheet-search-scopes")
     }
 }

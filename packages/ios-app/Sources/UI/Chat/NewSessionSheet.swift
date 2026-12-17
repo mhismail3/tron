@@ -40,7 +40,7 @@ struct NewSessionSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(spacing: 12) {
                     if let notice = creationNotice ?? configurationNotice {
                         TronSheetCaption(notice)
@@ -164,7 +164,7 @@ struct NewSessionSheet: View {
             }
             .tronManagedSheet(isPresented: $showServers, identity: "new-session.servers") {
                 NavigationStack {
-                    ScrollView(.vertical, showsIndicators: true) {
+                    ScrollView(.vertical) {
                         TronSettingsSections(alignment: .leading, spacing: 16) {
                             TronSettingsGroup("Paired Servers", detail: "New sessions will be created on the selected server.") {
                                 VStack(spacing: 0) {

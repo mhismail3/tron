@@ -17,7 +17,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(spacing: 12) {
                     settingsLink("Appearance", summary: "Dashboard, theme, fonts, and notification previews",
                                  icon: "circle.lefthalf.filled") { AppearanceSettingsView() }

@@ -85,7 +85,7 @@ struct ConnectionsSettingsView: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
                 if !AppModel.isPublicDistribution, let selected = model.profiles.selected, model.connectionState == .connected {
                     QuickRebuildGroup(
@@ -517,7 +517,7 @@ struct GatewayConnectionDetailView: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
                 TronSettingsGroup("Status") {
                     VStack(spacing: 0) {
@@ -1053,7 +1053,7 @@ struct GatewayServerInfoSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: 18, hidesLoneHeading: true) {
                     if metadata.isEmpty && loading {
                         TronSheetLoadingState(label: "Loading server info…", accent: .tronCyan)
