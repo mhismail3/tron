@@ -113,15 +113,16 @@ Manage Session, Home's chat and sheets, New Session and session history.
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
-  in the bottom-left corner. With no keyboard the compact composer reserves only the bottom blur's
-  visible height above the safe area, so the transcript reaches the blur and the capsule may overlap
-  its last line. The hold menu takes the button's own element order (the dashboard's is fixed; the
-  chat button's matches the + menu). The catch-up arrow is one view: right of the full bar, or an
-  overlay 8 pt left of the capsule in the same glass container, so it morphs out of the capsule's
-  glass without taking part in its layout. The same
+  in the bottom-left corner. The compact controls spring up once when the transcript is ready
+  (fade under Reduce Motion); waiting for connection or a failed open still allows drafting.
+  Without a keyboard, the compact inset accounts for the transcript tail and row spacing so the
+  last line can reach the chat button's centre. The hold menu takes the button's own element order
+  (the dashboard's is fixed; the chat button's matches the + menu). The catch-up arrow is a separate
+  glass sibling right of the full bar or 8 pt left of the compact capsule. Matched glass geometry
+  joins and separates the shapes without moving the capsule (compact Reduce Motion fades only). The same
   glass shape morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height; the caret stays clear until 85% of
-  the morph (at once under Reduce Motion), while typing works throughout. Drafting works during opening and active turns; only submission waits. Send
+  the morph (at once under Reduce Motion), while typing works throughout. Drafts remain editable during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards
   (≤ 364 points) open an editor and cut long text like a user prompt; long-press reorders or clears. Steer cards and their editor

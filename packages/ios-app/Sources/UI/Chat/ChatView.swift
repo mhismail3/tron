@@ -2567,7 +2567,7 @@ struct ChatView: View {
             isSending: sending,
             submissionPending: submissionPending,
             hasActiveUploads: hasActiveComposerUploads,
-            isTranscriptReady: isTranscriptReady,
+            openingPhase: sessionPresentation.open.phase,
             isCommandReady: admitsLiveSessionCommands,
             attachmentMenuState: attachmentMenuState,
             attachmentActionsEnabled: attachmentActionsEnabled,

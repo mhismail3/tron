@@ -29,7 +29,7 @@ struct ChatComposerView: View {
     let isSending: Bool
     let submissionPending: Bool
     let hasActiveUploads: Bool
-    let isTranscriptReady: Bool
+    let openingPhase: ChatOpenPresentationPhase
     let isCommandReady: Bool
     let attachmentMenuState: ChatAttachmentMenuState
     let attachmentActionsEnabled: Bool
@@ -55,6 +55,22 @@ struct ChatComposerView: View {
     let onComposerHeight: (CGFloat) -> Void
     let onComposerHeightSettled: (CGFloat) -> Void
     @State private var revealsCaret = false
+    @State private var entered = false
+
+    private var shouldEnter: Bool {
+        switch openingPhase {
+        case .ready, .waitingForConnection, .failed: true
+        default: !isCompact
+        }
+    }
+
+    private var entering: Bool { isCompact && !entered }
+
+    private var entryOffset: CGFloat {
+        entering && !reduceMotion
+            ? TronSheetStage.bottomSafeArea + TronFloatingActionMetrics.bottomMargin + TronFloatingActionMetrics.chatSize
+            : 0
+    }
 
     var body: some View {
         let showsActivity = !extensionRetainedContent.isEmpty
@@ -87,14 +103,16 @@ struct ChatComposerView: View {
                                 onTap: onActivityTap
                             )
                             .id("chat-unified-activity")
+                            .offset(y: entryOffset)
+                            .opacity(entering && reduceMotion ? 0 : 1)
                         }
-                        if isCompact { Spacer(minLength: 0) }
+                        if isCompact {
+                            Spacer(minLength: 0)
+                            if showsCatchUp { catchUpButton.frame(height: TronFloatingActionMetrics.chatSize) }
+                        }
                         inputBar
-                            .overlay(alignment: .leading) {
-                                if showsCatchUp && isCompact {
-                                    catchUpButton.offset(x: -compactArrowGap)
-                                }
-                            }
+                            .offset(y: entryOffset)
+                            .opacity(entering && reduceMotion ? 0 : 1)
                         if showsCatchUp && !isCompact { catchUpButton }
                     }
                 }
@@ -130,6 +148,12 @@ struct ChatComposerView: View {
                 value: resourcePicker?.kind
             )
         }
+        .onChange(of: shouldEnter, initial: true) { _, ready in
+            guard ready, !entered else { return }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(duration: 0.45, bounce: 0.18)) {
+                entered = true
+            }
+        }
         .task(id: revealsCaret) {
             try? await Task.sleep(for: .seconds(ChatMotion.composerMorphDuration * 0.85))
             revealsCaret = false
@@ -143,14 +167,9 @@ struct ChatComposerView: View {
         .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
     }
 
-    private var compactArrowGap: CGFloat { ComposerControlMetrics.hitTarget + 8 }
-
-    private var compactArrowRetreat: CGFloat {
-        compactArrowGap - (ComposerControlMetrics.hitTarget - TronFloatingActionMetrics.chatSize) / 2
-    }
-
     private var compactReservedHeight: CGFloat {
-        max(0, ChatBottomActivityBlurLayout.height - ChatBottomActivityBlurLayout.translation - TronSheetStage.bottomSafeArea)
+        TronFloatingActionMetrics.bottomMargin + TronFloatingActionMetrics.chatSize / 2
+            - ChatTranscriptLayoutConstants.tailAffordanceHeight - ChatTranscriptLayoutConstants.rowSpacing
     }
 
     private var attachmentStrip: some View {
@@ -227,7 +246,7 @@ struct ChatComposerView: View {
             ZStack(alignment: .leading) {
                 if text.isEmpty && !isFocused && !isCompact {
                     ComposerPlaceholder()
-                        .opacity(isTranscriptReady ? 1 : 0.38)
+                        .opacity(openingPhase == .ready ? 1 : 0.38)
                         .padding(.leading, 2)
                         .padding(.vertical, 10)
                         .transition(.opacity)
@@ -373,16 +392,14 @@ struct ChatComposerView: View {
             in: .circle
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)
-        .glassEffectTransition(reduceMotion ? .materialize : isCompact ? .identity : .matchedGeometry)
+        .glassEffectTransition(reduceMotion ? (isCompact ? .identity : .materialize) : .matchedGeometry)
         .matchedGeometryEffect(id: "composer-catch-up", in: glassNamespace)
         .transition(
-            reduceMotion
+            reduceMotion || isCompact
                 ? .opacity
-                : isCompact
-                    ? .offset(x: compactArrowRetreat).combined(with: .scale(scale: 0.3)).combined(with: .opacity)
-                    : .move(edge: .leading)
-                        .combined(with: .scale(scale: 0.82, anchor: .leading))
-                        .combined(with: .opacity)
+                : .move(edge: .leading)
+                    .combined(with: .scale(scale: 0.82, anchor: .leading))
+                    .combined(with: .opacity)
         )
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
