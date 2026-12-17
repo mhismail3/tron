@@ -33,6 +33,7 @@ SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)
 SCROLL_INDICATORS = re.compile(r"\.\s*scrollIndicators\s*\(")
 SCROLL_INDICATORS_OWNERS = {
     pathlib.PurePosixPath("App/TronMobileApp.swift"),
+    OWNER,
     pathlib.PurePosixPath("UI/Chat/ChatTranscriptScrollView.swift"),
 }
 SHOWS_INDICATORS_PARAM = re.compile(r"\bshowsIndicators\s*:")
@@ -135,12 +136,12 @@ def violations(relative_path, text):
         if pathlib.PurePosixPath(relative_path) not in SCROLL_SURFACE_OWNERS or index > 0
     ] + [
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "scrollIndicators is set once at the app root and the chat transcript owner only"
+        "scrollIndicators is set only at the app root, the managed sheet surface and the chat transcript owner"
         for match in SCROLL_INDICATORS.finditer(code)
         if pathlib.PurePosixPath(relative_path) not in SCROLL_INDICATORS_OWNERS
     ] + [
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "ScrollView's showsIndicators parameter is legacy; the app-root scrollIndicators(.hidden) owns visibility"
+        "ScrollView's showsIndicators parameter is legacy; scrollIndicators owners set visibility"
         for match in SHOWS_INDICATORS_PARAM.finditer(code)
     ]
 

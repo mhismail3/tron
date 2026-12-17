@@ -574,6 +574,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                     clearance: orientation.layoutClearance(for: safeAreaInsets)
             )
             .environment(\.chatOwnsStatusBar, true)
+            .scrollIndicators(.hidden)
             .chatTranscriptStatusBar(active: isReady && admitsNativeCallbacks) {
                 scrollCoordinator.requestOldestHistory(reduceMotion: reduceMotion)
                 onExecuteCommand()
