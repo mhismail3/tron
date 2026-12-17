@@ -335,4 +335,9 @@ enum ComposerDraftTextPolicy {
         guard !currentDraft.isEmpty else { return outgoing }
         return "\(outgoing)\n\(currentDraft)"
     }
+
+    static func appending(_ dictation: String, to draft: String) -> String {
+        guard let last = draft.last, !last.isWhitespace else { return draft + dictation }
+        return "\(draft) \(dictation)"
+    }
 }

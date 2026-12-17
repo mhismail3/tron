@@ -58,6 +58,7 @@ struct ChatView: View {
     @State private var viewportActivation = 0
     @State private var homeSheet: HomeSheetRoute?
     @State private var confirmingClearQueue = false
+    @State private var edgeDictation = EdgeDictationController()
     #if HOSTED_TEST
     @State private var hostedOpeningAttempts = 0
     @State private var hostedReadyExits = 0
@@ -143,6 +144,12 @@ struct ChatView: View {
 
     private var contentLayers: some View {
         transcript
+            .modifier(EdgeDictationStrip(
+                controller: edgeDictation,
+                isEnabled: composerScope != nil,
+                reduceMotion: reduceMotion,
+                commit: appendDictation
+            ))
             .overlay(alignment: .top) { topBlur }
             .overlay {
                 ChatFloatingDisplayHost(
@@ -193,6 +200,7 @@ struct ChatView: View {
     private var contentChrome: some View {
         contentLayers
         .modifier(InteractivePopKeyboardHold(keyboardVisible: keyboardObserver.isVisible))
+        .overlay { EdgeDictationOverlay(controller: edgeDictation, reduceMotion: reduceMotion) }
         .background { TronBackdrop().ignoresSafeArea(.all) }
         .environment(\.canonicalResourceSessionID, sessionID)
         .environment(\.chatAnnotationPresenter, annotationPresenter)
@@ -2602,8 +2610,9 @@ struct ChatView: View {
             onComposerHeight: composerHeightChanged,
             onComposerHeightSettled: composerHeightSettled
         )
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
-            annotationPresenter.revealBottom = $0
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            annotationPresenter.revealBottom = $0.minY
+            edgeDictation.composerFrame = $0
         }
         .environment(\.chatOwnsStatusBar, true)
     }
@@ -2946,6 +2955,12 @@ struct ChatView: View {
             applyComposerReplacement(replacement)
         }
         dismissComposerResourcePicker()
+    }
+
+    private func appendDictation(_ dictation: String) {
+        let text = ComposerDraftTextPolicy.appending(dictation, to: composerText)
+        composerSelection = NSRange(location: (text as NSString).length, length: 0)
+        composerTextBinding.wrappedValue = text
     }
 
     private func applyComposerReplacement(_ replacement: (text: String, selection: NSRange)) {

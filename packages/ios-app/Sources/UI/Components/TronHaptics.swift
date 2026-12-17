@@ -4,6 +4,7 @@ import UIKit
 
 enum TronHaptic: String, CaseIterable, Sendable {
     case menuOpened
+    case dictationStarted
     case promptSent
     case attachmentAdded
     case runFinished
@@ -91,7 +92,7 @@ final class TronHaptics {
         guard let anchor = view ?? Self.foregroundWindow() else { return nil }
         if let bound = generators[haptic], bound.view === anchor { return bound.generator }
         let generator: UIFeedbackGenerator = switch haptic {
-        case .menuOpened: UIImpactFeedbackGenerator(style: .medium, view: anchor)
+        case .menuOpened, .dictationStarted: UIImpactFeedbackGenerator(style: .medium, view: anchor)
         case .promptSent: UIImpactFeedbackGenerator(style: .light, view: anchor)
         case .attachmentAdded: UISelectionFeedbackGenerator(view: anchor)
         case .runFinished: UINotificationFeedbackGenerator(view: anchor)

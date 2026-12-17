@@ -121,6 +121,7 @@ and foreground activity. User-intent closures, not value observers, own control 
 | `actionFailed` | Rejected composer transport in the active chat | Error notification | Distinguishes refusal from an accepted send; cancellation stays silent |
 | `terminalBell` | Existing terminal bell | Warning notification | Preserves the bell through the shared seam, foreground only |
 | `menuOpened` | Tron-button hold opens menu | Medium impact / full | Marks the hold threshold, not the initial touch |
+| `dictationStarted` | Chat right-edge hold starts dictation | Medium impact / full | Marks the hold threshold; arming and disarming cancel tick `selectionChanged` |
 | `promptSent` | Gateway accepts prompt | Light impact / full | Marks acceptance |
 | `attachmentAdded` | Newly attached items | Selection, up to six 70 ms apart | A bounded insertion cascade |
 | `runFinished` | Live normal run completion | Success notification | Distinct completion |

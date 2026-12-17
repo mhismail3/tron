@@ -150,6 +150,24 @@ Manage Session, Home's chat and sheets, New Session and session history.
   detector is armed before the session commit. The camera sheet fits its content at full width: the
   live feed at the `.photo` preset's 3:4 and a captured photo at its own aspect, controls overlaid;
   a photo taller than the screen allows stays full height. The context ring opens Manage Session.
+- **Edge dictation.** `EdgeDictationController` (`EdgeDictation.swift`) owns the gesture and overlay,
+  `EdgeDictationRecognizer` the microphone and speech. A one-finger hold of 0.3 s within the right 16 pt
+  (the chrome inset) of the transcript's visible band, between the top bar and the composer or keyboard,
+  starts it; 10 pt of movement first fails the hold, so a scroll or back swipe starting at the edge
+  still scrolls, and taps, selection and the composer are outside the strip. It plays `dictationStarted`,
+  pops a glass mic disc (its halo follows the input level) beside a glass card with the live text
+  (no sound: one would land in the recording). Dragging toward the centre past 72 pt arms a red
+  trash disc with a selection tick; back un-arms. Release while armed discards; release with text
+  appends it to the draft (`ComposerDraftTextPolicy.appending`, one space when the draft does not end
+  in whitespace, caret at the end, no focus change so the keyboard does not jump in) and the card
+  stretches into the composer as it fades; empty text dismisses quietly. Speech is iOS 26
+  `SpeechAnalyzer` + `DictationTranscriber` on device (punctuation, emoji, volatile results;
+  model assets download on first use), audio `.record`/`.measurement`, deactivated with
+  notify-others and the previous category restored after every path, on an audio interruption and when the scene backgrounds.
+  Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
+  release; an audio interruption before any text arrives shows one too, and the card stays inside
+  the band however long the text. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
+  crossfades.
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
   run tint follows only the latest invocation's error: canonical transcript group order, then finalized
