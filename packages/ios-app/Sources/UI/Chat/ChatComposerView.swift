@@ -77,28 +77,25 @@ struct ChatComposerView: View {
                 attachmentStrip
                 selectedResourceStrip
                 resourcePickerView
-                ZStack(alignment: .bottomTrailing) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(alignment: .bottom, spacing: 8) {
-                            if showsActivity {
-                                UnifiedActivityButton(
-                                    contentCount: extensionRetainedContent.entries.count,
-                                    side: isCompact ? TronFloatingActionMetrics.size : ComposerControlMetrics.hitTarget,
-                                    glassNamespace: glassNamespace,
-                                    onTap: onActivityTap
-                                )
-                                .id("chat-unified-activity")
+                GlassEffectContainer(spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if showsActivity {
+                            UnifiedActivityButton(
+                                contentCount: extensionRetainedContent.entries.count,
+                                side: isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget,
+                                glassNamespace: glassNamespace,
+                                onTap: onActivityTap
+                            )
+                            .id("chat-unified-activity")
+                        }
+                        if isCompact { Spacer(minLength: 0) }
+                        inputBar
+                            .overlay(alignment: .leading) {
+                                if showsCatchUp && isCompact {
+                                    catchUpButton.offset(x: -(ComposerControlMetrics.hitTarget + 8))
+                                }
                             }
-                            if isCompact { Spacer(minLength: 0) }
-                            inputBar
-                            if showsCatchUp && !isCompact { catchUpButton }
-                        }
-                    }
-                    if showsCatchUp && isCompact {
-                        HStack(spacing: 8) {
-                            catchUpButton
-                            Color.clear.frame(width: compactCapsuleWidth, height: TronFloatingActionMetrics.size)
-                        }
+                        if showsCatchUp && !isCompact { catchUpButton }
                     }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
@@ -142,6 +139,12 @@ struct ChatComposerView: View {
                 .offset(y: ChatBottomActivityBlurLayout.translation)
                 .ignoresSafeArea(edges: .bottom)
         }
+        .frame(height: isCompact && !keyboardVisible ? compactReservedHeight : nil, alignment: .bottom)
+        .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
+    }
+
+    private var compactReservedHeight: CGFloat {
+        max(0, ChatBottomActivityBlurLayout.height - ChatBottomActivityBlurLayout.translation - TronSheetStage.bottomSafeArea)
     }
 
     private var attachmentStrip: some View {
@@ -247,8 +250,8 @@ struct ChatComposerView: View {
                 if isCompact { chatButton }
             }
             .frame(
-                width: isCompact ? TronFloatingActionMetrics.size : nil,
-                height: isCompact ? TronFloatingActionMetrics.size : nil
+                width: isCompact ? TronFloatingActionMetrics.chatSize : nil,
+                height: isCompact ? TronFloatingActionMetrics.chatSize : nil
             )
             .frame(minHeight: 40)
 
@@ -259,7 +262,7 @@ struct ChatComposerView: View {
         .glassEffect(
             .regular.interactive(),
             in: RoundedRectangle(
-                cornerRadius: isCompact ? TronFloatingActionMetrics.size / 2 : 22,
+                cornerRadius: isCompact ? TronFloatingActionMetrics.chatSize / 2 : 22,
                 style: .continuous
             )
         )
@@ -272,14 +275,10 @@ struct ChatComposerView: View {
             && annotations.isEmpty && resourcePicker == nil
     }
 
-    private var compactCapsuleWidth: CGFloat {
-        TronFloatingActionMetrics.size * (trailingMode == nil ? 1 : 2)
-    }
-
     private var chatButton: some View {
         ZStack {
             Image(systemName: "bubble")
-                .font(TronTypography.sans(size: TronFloatingActionMetrics.symbolSize, weight: .semibold))
+                .font(TronTypography.sans(size: TronFloatingActionMetrics.chatSymbolSize, weight: .semibold))
                 .foregroundStyle(Color.tronAccent)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -300,7 +299,7 @@ struct ChatComposerView: View {
                 }
             )
         }
-        .frame(width: TronFloatingActionMetrics.size, height: TronFloatingActionMetrics.size)
+        .frame(width: TronFloatingActionMetrics.chatSize, height: TronFloatingActionMetrics.chatSize)
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 
@@ -311,7 +310,7 @@ struct ChatComposerView: View {
             isSending: isSending,
             submissionPending: submissionPending,
             offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
-            side: isCompact ? TronFloatingActionMetrics.size : ComposerControlMetrics.hitTarget,
+            side: isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget,
             onSend: onSend,
             onAbort: onAbort
         )
@@ -368,13 +367,13 @@ struct ChatComposerView: View {
             in: .circle
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)
-        .glassEffectTransition(.matchedGeometry)
+        .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
         .matchedGeometryEffect(id: "composer-catch-up", in: glassNamespace)
         .transition(
             reduceMotion
                 ? .opacity
                 : .move(edge: isCompact ? .trailing : .leading)
-                    .combined(with: .scale(scale: 0.82, anchor: isCompact ? .trailing : .leading))
+                    .combined(with: .scale(scale: isCompact ? 0.5 : 0.82, anchor: isCompact ? .trailing : .leading))
                     .combined(with: .opacity)
         )
         .accessibilityLabel("Catch up")
