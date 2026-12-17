@@ -26,6 +26,7 @@ final class EdgeDictationRecognizer {
         self.run = run
         shown = run
         text = ""
+        level = 0
         phase = .preparing
         Task { await prepare(run) }
     }
