@@ -66,11 +66,12 @@ final class EdgeDictationController {
         recognizer.start()
         drag = 0
         armed = false
+        showsCard = false
         withAnimation(EdgeDictationMetrics.appear(reduceMotion: reduceMotion)) { stage = .holding }
         let start = generation
         Task {
             try? await Task.sleep(for: EdgeDictationMetrics.cardDelay)
-            guard start == generation, stage == .holding else { return }
+            guard start == generation, stage != .hidden else { return }
             withAnimation(EdgeDictationMetrics.appear(reduceMotion: reduceMotion)) { showsCard = true }
         }
     }
@@ -152,6 +153,7 @@ struct EdgeDictationOverlay: View {
     let controller: EdgeDictationController
     let reduceMotion: Bool
     @Namespace private var glass
+    @State private var stackHeight: CGFloat = EdgeDictationMetrics.disc
 
     var body: some View {
         GeometryReader { proxy in
@@ -174,18 +176,25 @@ struct EdgeDictationOverlay: View {
                 }
                 .frame(width: row, alignment: .trailing)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stackHeight = $0 }
             .position(
                 x: row / 2 - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5),
-                y: controller.anchorY - frame.minY
+                y: stackY - frame.minY
             )
         }
         .allowsHitTesting(false)
     }
 
+    private var stackY: CGFloat {
+        let band = controller.band
+        let top = band.minY + stackHeight / 2, bottom = band.maxY - stackHeight / 2
+        return top > bottom ? band.midY : min(max(controller.anchorY, top), bottom)
+    }
+
     private func landingOffset(frame: CGRect, row: CGFloat, cardWidth: CGFloat) -> CGSize {
         let bar = controller.composerFrame
         let centre = row - EdgeDictationMetrics.disc - EdgeDictationMetrics.gap - cardWidth / 2
-        return CGSize(width: bar.midX - frame.minX - centre, height: bar.midY - controller.anchorY)
+        return CGSize(width: bar.midX - frame.minX - centre, height: bar.midY - stackY)
     }
 
     private var recognizer: EdgeDictationRecognizer { controller.recognizer }
@@ -251,7 +260,6 @@ private struct EdgeDictationDisc: View {
             .glassEffectTransition(reduceMotion ? .identity : .materialize)
             .transition(.opacity)
             .scaleEffect(reduceMotion ? 1 : 1 + 0.12 * level)
-            .animation(.spring(response: 0.3, dampingFraction: 0.9), value: level)
     }
 }
 
