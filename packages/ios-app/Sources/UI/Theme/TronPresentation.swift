@@ -51,7 +51,7 @@ enum TronTypography {
 
 enum TronLongContentPolicy {
     static let flatSurfaceCharacterThreshold = 8_000
-    static let flatSurfaceLineThreshold = 170
+    static let flatSurfaceLineThreshold = 210
     static let promptVisibleLines = 20
 }
 
