@@ -57,6 +57,7 @@ struct ChatComposerView: View {
     let onCatchUp: () -> Void
     let onComposerHeight: (CGFloat) -> Void
     let onComposerHeightSettled: (CGFloat) -> Void
+    @State private var revealsCaret = false
 
     var body: some View {
         let showsActivity = !extensionRetainedContent.isEmpty
@@ -123,6 +124,10 @@ struct ChatComposerView: View {
                     : nil,
                 value: resourcePicker?.kind
             )
+        }
+        .task(id: revealsCaret) {
+            try? await Task.sleep(for: .seconds(ChatMotion.composerMorphDuration * 0.85))
+            revealsCaret = false
         }
         .background(alignment: .bottom) {
             ChatBottomActivityBlur(isActive: showsAmbientWorkingBlur)
@@ -222,6 +227,7 @@ struct ChatComposerView: View {
                         panelPresented: resourcePicker != nil,
                         keyboardVisible: keyboardVisible
                     ),
+                    showsCaret: !revealsCaret,
                     onPasteImages: attachmentActionsEnabled ? onPasteImages : nil,
                     onReturn: UIDevice.current.userInterfaceIdiom == .pad ? sendFromReturn : nil
                 )
@@ -274,9 +280,10 @@ struct ChatComposerView: View {
 
     private var writeButton: some View {
         Button {
+            revealsCaret = !reduceMotion
             _ = responder.becomeFirstResponder()
         } label: {
-            Image(systemName: "text.bubble")
+            Image(systemName: "bubble")
                 .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
                 .foregroundStyle(Color.tronAccent)
                 .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)

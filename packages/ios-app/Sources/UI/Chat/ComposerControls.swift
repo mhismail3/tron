@@ -39,6 +39,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
     let isEditable: Bool
     let keyboardAppearance: UIKeyboardAppearance
     var maximumLines = 8
+    var showsCaret = true
     var onPasteImages: (@MainActor ([NSItemProvider]) -> Void)? = nil
     var onReturn: (@MainActor () -> Void)? = nil
 
@@ -151,7 +152,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: LayoutAwareTextView, context: Context) {
         view.textColor = UIColor(Color.promptText)
-        view.tintColor = UIColor(Color.tronAccent)
+        view.tintColor = showsCaret ? UIColor(Color.tronAccent) : .clear
         view.scrollsToTop = !context.environment.chatOwnsStatusBar
         context.coordinator.parent.responder?.detach(view)
         context.coordinator.parent = self
