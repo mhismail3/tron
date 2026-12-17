@@ -126,7 +126,6 @@ struct ChatComposerView: View {
             )
         }
         .task(id: revealsCaret) {
-            guard revealsCaret else { return }
             try? await Task.sleep(for: .seconds(ChatMotion.composerMorphDuration * 0.85))
             revealsCaret = false
         }
