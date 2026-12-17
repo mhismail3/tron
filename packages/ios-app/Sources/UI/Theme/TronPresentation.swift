@@ -854,7 +854,10 @@ struct TronSheetTitle: View {
 
 enum TronFloatingActionMetrics {
     static let size: CGFloat = 56
+    static let sideMargin: CGFloat = 20
     static let bottomMargin: CGFloat = 8
+    static let symbolSize: CGFloat = 22
+    static let menuHoldDuration: TimeInterval = 0.2
 }
 
 struct TronSheetSearchField {

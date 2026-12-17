@@ -52,37 +52,87 @@ struct ComposerAttachmentMenuButton: UIViewRepresentable {
         }
 
         func makeMenu() -> UIMenu {
-            var children = [
-                action("Take Photo", systemImage: "camera", destination: .camera),
-                action("Select Photos", systemImage: "photo.on.rectangle", destination: .photos),
-                action("Attach Files", systemImage: "folder", destination: .files),
-            ]
-            if parent.showsSkills {
-                children.append(action("Add Skills", systemImage: "sparkles", destination: .skills))
-            }
-            let prompts = action("Add Prompts", systemImage: "text.quote", destination: .prompts)
-            if !parent.promptsAvailable { prompts.attributes = [.disabled] }
-            children.append(prompts)
-            if parent.showsCommands {
-                let commands = action("Add Commands", systemImage: "command", destination: .commands)
-                if !parent.commandsAvailable { commands.attributes = [.disabled] }
-                children.append(commands)
-            }
-            return UIMenu(children: children)
+            ChatAttachmentMenu.make(
+                showsSkills: parent.showsSkills,
+                promptsAvailable: parent.promptsAvailable,
+                showsCommands: parent.showsCommands,
+                commandsAvailable: parent.commandsAvailable,
+                onSelect: { [weak self] in self?.parent.onSelect($0) }
+            )
         }
+    }
+}
 
-        private func action(
-            _ title: String,
-            systemImage: String,
-            destination: ChatAttachmentDestination
-        ) -> UIAction {
+@MainActor
+enum ChatAttachmentMenu {
+    static func make(
+        showsSkills: Bool,
+        promptsAvailable: Bool,
+        showsCommands: Bool,
+        commandsAvailable: Bool,
+        onSelect: @escaping @MainActor (ChatAttachmentDestination) -> Void
+    ) -> UIMenu {
+        func action(_ title: String, systemImage: String, destination: ChatAttachmentDestination) -> UIAction {
             let image = UIImage(systemName: systemImage)?.withTintColor(
                 UIColor(Color.tronAccent),
                 renderingMode: .alwaysOriginal
             )
-            return UIAction(title: title, image: image) { [weak self] _ in
-                self?.parent.onSelect(destination)
-            }
+            return UIAction(title: title, image: image) { _ in onSelect(destination) }
+        }
+        var children = [
+            action("Take Photo", systemImage: "camera", destination: .camera),
+            action("Select Photos", systemImage: "photo.on.rectangle", destination: .photos),
+            action("Attach Files", systemImage: "folder", destination: .files),
+        ]
+        if showsSkills {
+            children.append(action("Add Skills", systemImage: "sparkles", destination: .skills))
+        }
+        let prompts = action("Add Prompts", systemImage: "text.quote", destination: .prompts)
+        if !promptsAvailable { prompts.attributes = [.disabled] }
+        children.append(prompts)
+        if showsCommands {
+            let commands = action("Add Commands", systemImage: "command", destination: .commands)
+            if !commandsAvailable { commands.attributes = [.disabled] }
+            children.append(commands)
+        }
+        return UIMenu(children: children)
+    }
+}
+
+struct ComposerChatButton: UIViewRepresentable {
+    let menuEnabled: Bool
+    let menu: @MainActor () -> UIMenu
+    let onTap: @MainActor () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.isAccessibilityElement = true
+        button.accessibilityIdentifier = "chat-composer-write"
+        button.accessibilityLabel = "Write a message"
+        button.accessibilityHint = "Touch and hold to add attachments."
+        button.addAction(UIAction { [weak coordinator = context.coordinator] _ in
+            coordinator?.parent.onTap()
+        }, for: .primaryActionTriggered)
+        context.coordinator.holdMenu = TronHoldMenu(on: button) { [weak coordinator = context.coordinator] in
+            coordinator?.parent.menu()
+        }
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.holdMenu?.isEnabled = menuEnabled
+    }
+
+    @MainActor
+    final class Coordinator {
+        var parent: ComposerChatButton
+        var holdMenu: TronHoldMenu?
+
+        init(parent: ComposerChatButton) {
+            self.parent = parent
         }
     }
 }

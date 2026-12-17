@@ -629,6 +629,7 @@ struct ComposerTrailingButton: View {
     let isSending: Bool
     let submissionPending: Bool
     let offersQueueChoices: Bool
+    let side: CGFloat
     let onSend: (String?) -> Void
     let onAbort: () -> Void
 
@@ -639,7 +640,7 @@ struct ComposerTrailingButton: View {
                 case .stopAgent:
                     Image(systemName: "stop.fill")
                         .font(TronTypography.sans(
-                            size: ComposerControlMetrics.symbolSize,
+                            size: symbolSize,
                             weight: .semibold
                         ))
                         .foregroundStyle(Color.tronError)
@@ -647,7 +648,7 @@ struct ComposerTrailingButton: View {
                     ZStack {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(TronTypography.sans(
-                                size: ComposerControlMetrics.symbolSize,
+                                size: symbolSize,
                                 weight: .semibold
                             ))
                             .foregroundStyle(isDisabled ? Color.tronAccent.opacity(0.3) : Color.tronAccent)
@@ -665,10 +666,7 @@ struct ComposerTrailingButton: View {
                     .animation(ChatMotion.controlArrive(reduceMotion: reduceMotion), value: isSending)
                 }
             }
-            .frame(
-                width: ComposerControlMetrics.hitTarget,
-                height: ComposerControlMetrics.hitTarget
-            )
+            .frame(width: side, height: side)
             .contentShape(Rectangle())
         }
         .buttonStyle(ComposerTrailingButtonPressStyle())
@@ -688,6 +686,10 @@ struct ComposerTrailingButton: View {
                 }
             }
         }
+    }
+
+    private var symbolSize: CGFloat {
+        side > ComposerControlMetrics.hitTarget ? TronFloatingActionMetrics.symbolSize : ComposerControlMetrics.symbolSize
     }
 
     private var accessibilityLabel: String {

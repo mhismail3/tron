@@ -77,24 +77,35 @@ struct ChatComposerView: View {
                 attachmentStrip
                 selectedResourceStrip
                 resourcePickerView
-                GlassEffectContainer(spacing: 8) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if showsActivity {
-                            UnifiedActivityButton(
-                                contentCount: extensionRetainedContent.entries.count,
-                                glassNamespace: glassNamespace,
-                                onTap: onActivityTap
-                            )
-                            .id("chat-unified-activity")
+                ZStack(alignment: .bottomTrailing) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            if showsActivity {
+                                UnifiedActivityButton(
+                                    contentCount: extensionRetainedContent.entries.count,
+                                    side: isCompact ? TronFloatingActionMetrics.size : ComposerControlMetrics.hitTarget,
+                                    glassNamespace: glassNamespace,
+                                    onTap: onActivityTap
+                                )
+                                .id("chat-unified-activity")
+                            }
+                            if isCompact { Spacer(minLength: 0) }
+                            inputBar
+                            if showsCatchUp && !isCompact { catchUpButton }
                         }
-                        inputBar
-                        if showsCatchUp { catchUpButton }
+                    }
+                    if showsCatchUp && isCompact {
+                        HStack(spacing: 8) {
+                            catchUpButton
+                            Color.clear.frame(width: compactCapsuleWidth, height: TronFloatingActionMetrics.size)
+                        }
                     }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
-                .padding(.horizontal, 16)
-                .padding(.bottom, isCompact && !keyboardVisible ? max(8 - TronSheetStage.bottomSafeArea, -12) : 8)
+                .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
+                .padding(.horizontal, isCompact ? TronFloatingActionMetrics.sideMargin : 16)
+                .padding(.bottom, isCompact ? TronFloatingActionMetrics.bottomMargin : 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -201,8 +212,9 @@ struct ChatComposerView: View {
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            attachmentButton
+        HStack(alignment: .bottom, spacing: isCompact ? 0 : 4) {
+            if !isCompact { attachmentButton }
+            if isCompact, let trailingMode { trailingButton(trailingMode) }
             ZStack(alignment: .leading) {
                 if text.isEmpty && !isFocused && !isCompact {
                     ComposerPlaceholder()
@@ -232,37 +244,24 @@ struct ChatComposerView: View {
                 .padding(.vertical, 10)
                 .allowsHitTesting(!isCompact)
                 .accessibilityHidden(isCompact)
-                if isCompact { writeButton }
+                if isCompact { chatButton }
             }
-            .frame(width: isCompact ? ComposerControlMetrics.hitTarget : nil)
+            .frame(
+                width: isCompact ? TronFloatingActionMetrics.size : nil,
+                height: isCompact ? TronFloatingActionMetrics.size : nil
+            )
             .frame(minHeight: 40)
 
-            if let trailingMode {
-                ComposerTrailingButton(
-                    mode: trailingMode,
-                    isDisabled: isSendDisabled,
-                    isSending: isSending,
-                    submissionPending: submissionPending,
-                    offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
-                    onSend: onSend,
-                    onAbort: onAbort
-                )
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .scale(scale: 0.78, anchor: .center).combined(with: .opacity)
-                )
-            }
+            if !isCompact, let trailingMode { trailingButton(trailingMode) }
         }
-        .animation(
-            ChatMotion.composerStructuralResize(reduceMotion: reduceMotion),
-            value: trailingMode
-        )
         .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 40)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, isCompact ? 0 : 4)
         .glassEffect(
             .regular.interactive(),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            in: RoundedRectangle(
+                cornerRadius: isCompact ? TronFloatingActionMetrics.size / 2 : 22,
+                style: .continuous
+            )
         )
         .glassEffectID("chat-composer", in: glassNamespace)
         .buttonStyle(.plain)
@@ -273,21 +272,51 @@ struct ChatComposerView: View {
             && annotations.isEmpty && resourcePicker == nil
     }
 
-    private var writeButton: some View {
-        Button {
-            revealsCaret = !reduceMotion
-            _ = responder.becomeFirstResponder()
-        } label: {
+    private var compactCapsuleWidth: CGFloat {
+        TronFloatingActionMetrics.size * (trailingMode == nil ? 1 : 2)
+    }
+
+    private var chatButton: some View {
+        ZStack {
             Image(systemName: "bubble")
-                .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
+                .font(TronTypography.sans(size: TronFloatingActionMetrics.symbolSize, weight: .semibold))
                 .foregroundStyle(Color.tronAccent)
-                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
-                .contentShape(Rectangle())
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            ComposerChatButton(
+                menuEnabled: attachmentActionsEnabled,
+                menu: {
+                    ChatAttachmentMenu.make(
+                        showsSkills: resourcePickerAvailable,
+                        promptsAvailable: promptPickerAvailable,
+                        showsCommands: showsCommandPicker,
+                        commandsAvailable: commandPickerAvailable,
+                        onSelect: onSelectAttachmentDestination
+                    )
+                },
+                onTap: {
+                    revealsCaret = !reduceMotion
+                    _ = responder.becomeFirstResponder()
+                }
+            )
         }
-        .buttonStyle(ComposerTrailingButtonPressStyle())
+        .frame(width: TronFloatingActionMetrics.size, height: TronFloatingActionMetrics.size)
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-        .accessibilityIdentifier("chat-composer-write")
-        .accessibilityLabel("Write a message")
+    }
+
+    private func trailingButton(_ mode: ComposerTrailingMode) -> some View {
+        ComposerTrailingButton(
+            mode: mode,
+            isDisabled: isSendDisabled,
+            isSending: isSending,
+            submissionPending: submissionPending,
+            offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
+            side: isCompact ? TronFloatingActionMetrics.size : ComposerControlMetrics.hitTarget,
+            onSend: onSend,
+            onAbort: onAbort
+        )
+        .matchedGeometryEffect(id: "composer-trailing", in: glassNamespace)
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.78, anchor: .center).combined(with: .opacity))
     }
 
     private var isSendDisabled: Bool {
@@ -340,11 +369,12 @@ struct ChatComposerView: View {
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
+        .matchedGeometryEffect(id: "composer-catch-up", in: glassNamespace)
         .transition(
             reduceMotion
                 ? .opacity
-                : .move(edge: .leading)
-                    .combined(with: .scale(scale: 0.82, anchor: .leading))
+                : .move(edge: isCompact ? .trailing : .leading)
+                    .combined(with: .scale(scale: 0.82, anchor: isCompact ? .trailing : .leading))
                     .combined(with: .opacity)
         )
         .accessibilityLabel("Catch up")
