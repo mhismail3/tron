@@ -9,6 +9,7 @@ enum EdgeDictationMetrics {
     static let disc: CGFloat = 52
     static let lift: CGFloat = 64
     static let notice: Duration = .milliseconds(1600)
+    static let shownCharacters = 160
 
     static func appear(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.8)
@@ -181,8 +182,6 @@ struct EdgeDictationOverlay: View {
         return Text(message.text)
             .font(TronTypography.input)
             .foregroundStyle(message.isPlaceholder ? Color.inputPlaceholder : Color.promptText)
-            .lineLimit(6)
-            .truncationMode(.head)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -195,7 +194,11 @@ struct EdgeDictationOverlay: View {
 
     private var message: (text: String, isPlaceholder: Bool) {
         if case let .unavailable(reason) = recognizer.phase { return (reason, false) }
-        if !recognizer.text.isEmpty { return (recognizer.text, false) }
+        let text = recognizer.text
+        if text.count > EdgeDictationMetrics.shownCharacters {
+            return ("…" + text.suffix(EdgeDictationMetrics.shownCharacters), false)
+        }
+        if !text.isEmpty { return (text, false) }
         if controller.armed { return ("Release to cancel", true) }
         return switch recognizer.phase {
         case .idle, .preparing: ("Starting…", true)
