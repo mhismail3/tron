@@ -27,7 +27,7 @@ PRESENTATION = re.compile(r"\.\s*(sheet|fullScreenCover)\s*\(")
 SEARCH_OWNER = pathlib.PurePosixPath("UI/Theme/TronSheetSearch.swift")
 SEARCH = re.compile(r"\.\s*(searchable|searchScopes|searchSuggestions)\s*\(|\bUISearch(?:Bar|Controller|TextField)\b")
 GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*(?:\.(?:insetGrouped|grouped)\b|(?:Inset)?GroupedListStyle\s*\()|listRowSpacing\s*\(|listSectionSpacing\s*\()")
-SCROLL_SURFACE = re.compile(r"\.\s*tronScrollSurface\s*\(")
+SCROLL_SURFACE = re.compile(r"(?<!func )\btronScrollSurface\s*\(")
 SCROLL_SURFACE_OWNERS = {pathlib.PurePosixPath("UI/Components/TronList.swift"), pathlib.PurePosixPath("UI/Theme/TronPresentation.swift")}
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
 

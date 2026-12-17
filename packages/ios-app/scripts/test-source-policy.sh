@@ -64,7 +64,7 @@ cases += [({"UI/Probe.swift": source}, "shared TronListCard") for source in
           ["list.listStyle(.insetGrouped)", "list.listStyle( .grouped)", "list.listStyle(InsetGroupedListStyle())", "list.listRowSpacing(6)", "list.listSectionSpacing(.compact)"]]
 cases.append(({"UI/Probe.swift": "list.listStyle(.plain)"}, None))
 cases += [({relative: source}, "tronScrollSurface is for TronFeedCard") for relative, source in
-          [("UI/Probe.swift", "text.tronScrollSurface(cornerRadius: 12)"), ("UI/Probe.swift", "text\n .tronScrollSurface ()"),
+          [("UI/Probe.swift", "text.tronScrollSurface(cornerRadius: 12)"), ("UI/Probe.swift", "text\n .tronScrollSurface ()"), ("UI/Probe.swift", "var body: some View { tronScrollSurface() }"),
            ("UI/Components/TronList.swift", "a.tronScrollSurface()\nb.tronScrollSurface()")]]
 cases.append(({"UI/Components/TronList.swift": "a.tronScrollSurface()", "UI/Theme/TronPresentation.swift": "func tronScrollSurface() {}\nb.tronScrollSurface()",
                "UI/Probe.swift": '// .tronScrollSurface()\nlet s = ".tronScrollSurface()"'}, None))

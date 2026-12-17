@@ -824,7 +824,7 @@ private struct WorkspaceCommitDetailSheet: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronLongContentSurface(characters: detail.subject.utf16.count + (messageBody?.utf16.count ?? 0), cornerRadius: 16)
+                    .tronLongContentSurface(characters: detail.subject.count + (messageBody?.count ?? 0), cornerRadius: 16)
 
                     if !detail.changes.isEmpty {
                         Text("CHANGED FILES")

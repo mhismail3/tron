@@ -56,7 +56,7 @@ struct ToolViewBlockView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .tronLongContentSurface(characters: text.utf16.count)
+                    .tronLongContentSurface(characters: text.count)
             }
         case let .code(title, text):
             section(title) { ToolViewFlatText(text: text) }
@@ -91,7 +91,7 @@ struct ToolViewBlockView: View {
                 .padding(.horizontal, TronListMetrics.horizontalPadding)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronLongContentSurface(characters: (command?.utf16.count ?? 0) + preview.utf16.count)
+                .tronLongContentSurface(characters: (command?.count ?? 0) + preview.count)
             }
         case let .table(title, columns, cells):
             card(title) {
