@@ -304,7 +304,7 @@ struct ChatComposerView: View {
                 .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
                 .foregroundStyle(Color.tronAccent)
                 .frame(width: ChatChromeMetrics.control, height: ChatChromeMetrics.control)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(ComposerTrailingButtonPressStyle())
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
