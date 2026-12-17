@@ -154,7 +154,7 @@ def violations(relative_path, text):
         for match in SHOWS_INDICATORS_PARAM.finditer(code)
     ] + [
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "truncationMode is set only at the app root, the managed sheet surface, the notice overlay host and the session row"
+        "truncationMode is set only at the app root, the managed sheet surface, the notice overlay host and DashboardListRow (session rows pass tail)"
         for match in TRUNCATION_MODE.finditer(code)
         if pathlib.PurePosixPath(relative_path) not in TRUNCATION_MODE_OWNERS
     ] + [
