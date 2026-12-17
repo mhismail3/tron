@@ -772,7 +772,7 @@ struct ThinkingTraceDetailSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 ScrollViewReader { proxy in
                     VStack(alignment: .leading, spacing: 12) {
                         ChatStreamingInlineText(

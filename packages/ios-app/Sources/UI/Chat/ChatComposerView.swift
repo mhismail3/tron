@@ -141,7 +141,7 @@ struct ChatComposerView: View {
     @ViewBuilder
     private var selectedResourceStrip: some View {
         if !selectedResources.isEmpty || !annotations.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(selectedResources) { resource in
                         ComposerResourceChip(

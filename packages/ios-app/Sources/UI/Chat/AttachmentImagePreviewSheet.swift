@@ -103,7 +103,6 @@ struct AttachmentImagePreviewSheet: View {
                 .scrollPosition(id: $selection)
                 .scrollDisabled(isZoomed)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .scrollIndicators(.hidden)
                 .scrollEdgeEffectHidden(true, for: .all)
                 .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
             } }

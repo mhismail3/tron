@@ -8,7 +8,7 @@ struct AppearanceSettingsView: View {
     @PresentationState private var iconChangeFailed = false
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: 20, lazy: true, hidesLoneHeading: true) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Color Mode")
@@ -203,7 +203,7 @@ private struct ThemeColorPicker: View {
     private static let spacing: CGFloat = 10
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: Self.spacing) {
                 ForEach(ThemeColor.allCases) { color in
                     tile(color)
@@ -254,7 +254,7 @@ struct FontFamilySelectionView: View {
     let families: [FontFamily]
     let previewsMonospacedVariant: Bool
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronGlassCard {
                 VStack(spacing: 0) {
                     ForEach(Array(families.enumerated()), id: \.element.id) { index, family in

@@ -68,7 +68,7 @@ struct OnboardingPage<Content: View>: View {
     @ViewBuilder let content: Content
     init(subtitle: String, @ViewBuilder content: () -> Content) { self.subtitle = subtitle; self.content = content() }
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
                 Text(subtitle)
                     .font(TronTypography.body)

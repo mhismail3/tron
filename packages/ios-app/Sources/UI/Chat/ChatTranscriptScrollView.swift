@@ -579,6 +579,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                 onExecuteCommand()
             }
         }
+        .scrollIndicators(.automatic)
         .chatTranscriptViewport(orientation, safeAreaInsets: safeAreaInsets)
         .modifier(ChatTranscriptSheetHost(
             routes: transcriptPresentation.sheetRoutes,

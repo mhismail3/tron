@@ -281,7 +281,7 @@ struct ChatOutgoingSubmissionRow: View, Equatable {
     @ViewBuilder
     private var attachmentStrip: some View {
         if !attachments.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(attachments) { attachment in
                         if attachment.mimeType.lowercased().hasPrefix("image/") {

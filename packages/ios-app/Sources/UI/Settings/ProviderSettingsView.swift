@@ -22,7 +22,7 @@ struct ProvidersSettingsView: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .center, spacing: 6, lazy: true, hidesLoneHeading: true) {
                 if let profile = model.profiles.selected {
                     TronSheetCaption("Showing providers for \(profile.label)")

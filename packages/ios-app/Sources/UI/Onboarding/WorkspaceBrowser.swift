@@ -73,7 +73,7 @@ struct WorkspaceBrowser: View {
     }
 
     private var browser: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                 if let errorMessage, !isTransientConnectionError(errorMessage) {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
@@ -86,7 +86,7 @@ struct WorkspaceBrowser: View {
 
                 if !shortcutRows.isEmpty {
                     browserGroup("Shortcuts") {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        ScrollView(.horizontal) {
                             HStack(spacing: TronSpacing.md) {
                                 ForEach(shortcutRows) { shortcut in
                                     Button { Task { await load(path: shortcut.path, navigation: true) } } label: {

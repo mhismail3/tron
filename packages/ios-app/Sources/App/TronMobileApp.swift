@@ -16,6 +16,7 @@ struct TronMobileApp: App {
     var body: some Scene {
         WindowGroup {
             HostedFixtureRoot(hostedModel: hostedModel)
+                .scrollIndicators(.hidden)
         }
     }
     #else
@@ -32,6 +33,7 @@ struct TronMobileApp: App {
     var body: some Scene {
         WindowGroup {
             ProductionSceneRoot(owner: scene, pushDelegate: appDelegate)
+                .scrollIndicators(.hidden)
         }
     }
     #endif

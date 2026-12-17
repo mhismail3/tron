@@ -47,7 +47,7 @@ struct NotificationInboxView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: TronSpacing.lg) {
                     filterControl
                     NotificationInboxRowList(
@@ -276,7 +276,7 @@ private struct NotificationInboxHistoryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: TronSpacing.lg) {
                     TronSegmentedControl(
                         options: NotificationInboxFilter.allCases.map { ($0.label, $0) },
@@ -400,7 +400,7 @@ private struct NotificationInboxDetailView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronGlassCard {
                     VStack(alignment: .leading, spacing: TronSpacing.md) {
                         Label(item.notification.title, systemImage: item.notification.kind.icon)

@@ -48,7 +48,7 @@ struct ToolDiffView: View {
     }
 
     private var diffScroll: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
+        ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

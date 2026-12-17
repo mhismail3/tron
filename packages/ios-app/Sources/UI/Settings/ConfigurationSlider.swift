@@ -184,7 +184,6 @@ struct ConfigurationSliderContainer<Content: View>: View {
             ) {
                 ScrollView { panel(actions).frame(minHeight: target.height) }
                     .scrollBounceBehavior(.basedOnSize)
-                    .scrollIndicatorsFlash(onAppear: true)
                     .allowsHitTesting(expanded && presentation.admitsInput(anchor.session))
             } label: {
                 Text(collapsedTitle)

@@ -208,7 +208,7 @@ struct WorkspaceInspectorSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 ScrollViewReader { proxy in
                     LazyVStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id("workspace-top")
@@ -300,7 +300,7 @@ struct WorkspaceInspectorSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "folder.fill")
                     .foregroundStyle(Color.tronAccent)
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     Text(owner.inspection?.root ?? "Loading workspace…")
                         .font(TronTypography.codeContent)
                         .foregroundStyle(Color.tronPrimary)
@@ -328,7 +328,7 @@ struct WorkspaceInspectorSheet: View {
     }
 
     private func repositoryStatus(_ repository: SessionWorkspaceRepository) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 7) { repositoryPills(repository) }
                 .padding(.vertical, 1)
         }
@@ -582,7 +582,7 @@ struct WorkspaceInspectorSheet: View {
 
     private var historyReferences: some View {
         let references = owner.historyReferences
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return ScrollView(.horizontal) {
             HStack(spacing: 6) {
                 ForEach(references, id: \.self) { reference in
                     TronTagPill(icon: "arrow.triangle.branch", text: reference, accent: .tronAccent)
@@ -761,7 +761,7 @@ private struct WorkspaceGitDiffSheet: View {
                     TronInfoCard(icon: "doc.badge.ellipsis", text: "This binary change does not have a text diff.", accent: .tronAccent)
                         .padding(18)
                 } else if let presentation = route.presentation {
-                    ScrollView(.vertical, showsIndicators: true) {
+                    ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 12) {
                             ToolDiffCountChip(diff: presentation)
                             if route.diff.truncated {
@@ -806,7 +806,7 @@ private struct WorkspaceCommitDetailSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(detail.subject.isEmpty ? "Untitled commit" : detail.subject)

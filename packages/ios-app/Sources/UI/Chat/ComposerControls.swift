@@ -133,6 +133,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
         view.contentInset = .zero
         view.contentInsetAdjustmentBehavior = .never
         view.isScrollEnabled = false
+        view.showsVerticalScrollIndicator = false
         view.alwaysBounceVertical = false
         view.keyboardDismissMode = .interactive
         view.adjustsFontForContentSizeCategory = true

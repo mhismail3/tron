@@ -197,7 +197,7 @@ struct ProviderConfigurationSheet: View {
     }
 
     private var configurationContent: some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                 TronGlassCard {
                     TronSettingsRow(
@@ -635,7 +635,7 @@ struct ModelPicker: View {
     }
 
     private func picker(_ sections: ModelPickerSectioning.Sections, expandsAll: Bool) -> some View {
-        ScrollView(.vertical, showsIndicators: true) {
+        ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 8) {
                 if !sections.recent.isEmpty || !sections.latest.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {

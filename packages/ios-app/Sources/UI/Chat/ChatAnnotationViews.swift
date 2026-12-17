@@ -147,7 +147,7 @@ struct ChatAnnotationSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
                     section("Comment") {
                         Group {
