@@ -359,7 +359,7 @@ struct ChatComposerView: View {
                 .font(TronTypography.buttonSM)
                 .foregroundStyle(Color.tronAccent)
                 .frame(width: controlSide, height: controlSide)
-                .contentShape(isCompact ? AnyShape(Rectangle()) : AnyShape(Circle()))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(
