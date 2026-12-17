@@ -629,6 +629,7 @@ struct ComposerTrailingButton: View {
     let isSending: Bool
     let submissionPending: Bool
     let offersQueueChoices: Bool
+    let side: CGFloat
     let onSend: (String?) -> Void
     let onAbort: () -> Void
 
@@ -665,10 +666,7 @@ struct ComposerTrailingButton: View {
                     .animation(ChatMotion.controlArrive(reduceMotion: reduceMotion), value: isSending)
                 }
             }
-            .frame(
-                width: ComposerControlMetrics.hitTarget,
-                height: ComposerControlMetrics.hitTarget
-            )
+            .frame(width: side, height: side)
             .contentShape(Rectangle())
         }
         .buttonStyle(ComposerTrailingButtonPressStyle())

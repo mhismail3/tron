@@ -77,24 +77,38 @@ struct ChatComposerView: View {
                 attachmentStrip
                 selectedResourceStrip
                 resourcePickerView
-                GlassEffectContainer(spacing: 8) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if showsActivity {
-                            UnifiedActivityButton(
-                                contentCount: extensionRetainedContent.entries.count,
-                                glassNamespace: glassNamespace,
-                                onTap: onActivityTap
-                            )
-                            .id("chat-unified-activity")
+                ZStack(alignment: .bottom) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            if showsActivity {
+                                UnifiedActivityButton(
+                                    contentCount: extensionRetainedContent.entries.count,
+                                    glassNamespace: glassNamespace,
+                                    onTap: onActivityTap
+                                )
+                                .id("chat-unified-activity")
+                            }
+                            if isCompact { Spacer(minLength: 0) }
+                            inputBar
+                            if showsCatchUp { catchUpButton }
                         }
-                        inputBar
-                        if showsCatchUp { catchUpButton }
+                    }
+                    .padding(.leading, isCompact ? ChatChromeMetrics.control + 8 : 0)
+                    .padding(.trailing, isCompact && trailingMode != nil ? ChatChromeMetrics.control + 8 : 0)
+                    if isCompact {
+                        HStack(alignment: .bottom, spacing: 8) {
+                            cornerCircle { plusButton }
+                            Spacer(minLength: 0)
+                            writeButton
+                            if let trailingMode { cornerCircle { trailingButton(trailingMode) } }
+                        }
                     }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
+                .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
                 .padding(.horizontal, 16)
-                .padding(.bottom, isCompact && !keyboardVisible ? max(8 - TronSheetStage.bottomSafeArea, -12) : 8)
+                .padding(.bottom, 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -202,7 +216,7 @@ struct ChatComposerView: View {
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 4) {
-            attachmentButton
+            if !isCompact { plusButton }
             ZStack(alignment: .leading) {
                 if text.isEmpty && !isFocused && !isCompact {
                     ComposerPlaceholder()
@@ -232,34 +246,17 @@ struct ChatComposerView: View {
                 .padding(.vertical, 10)
                 .allowsHitTesting(!isCompact)
                 .accessibilityHidden(isCompact)
-                if isCompact { writeButton }
             }
-            .frame(width: isCompact ? ComposerControlMetrics.hitTarget : nil)
+            .frame(
+                width: isCompact ? ChatChromeMetrics.control : nil,
+                height: isCompact ? ChatChromeMetrics.control : nil
+            )
             .frame(minHeight: 40)
 
-            if let trailingMode {
-                ComposerTrailingButton(
-                    mode: trailingMode,
-                    isDisabled: isSendDisabled,
-                    isSending: isSending,
-                    submissionPending: submissionPending,
-                    offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
-                    onSend: onSend,
-                    onAbort: onAbort
-                )
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .scale(scale: 0.78, anchor: .center).combined(with: .opacity)
-                )
-            }
+            if !isCompact, let trailingMode { trailingButton(trailingMode) }
         }
-        .animation(
-            ChatMotion.composerStructuralResize(reduceMotion: reduceMotion),
-            value: trailingMode
-        )
         .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 40)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, isCompact ? 0 : 4)
         .glassEffect(
             .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -273,6 +270,36 @@ struct ChatComposerView: View {
             && annotations.isEmpty && resourcePicker == nil
     }
 
+    private var controlSide: CGFloat {
+        isCompact ? ChatChromeMetrics.control : ComposerControlMetrics.hitTarget
+    }
+
+    private func cornerCircle<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .frame(width: ChatChromeMetrics.control, height: ChatChromeMetrics.control)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    private var plusButton: some View {
+        attachmentButton.matchedGeometryEffect(id: "composer-plus", in: glassNamespace)
+    }
+
+    private func trailingButton(_ mode: ComposerTrailingMode) -> some View {
+        ComposerTrailingButton(
+            mode: mode,
+            isDisabled: isSendDisabled,
+            isSending: isSending,
+            submissionPending: submissionPending,
+            offersQueueChoices: sessionFacts?.acceptsQueuedPrompts == true && !submissionPending,
+            side: controlSide,
+            onSend: onSend,
+            onAbort: onAbort
+        )
+        .matchedGeometryEffect(id: "composer-trailing", in: glassNamespace)
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.78, anchor: .center).combined(with: .opacity))
+    }
+
     private var writeButton: some View {
         Button {
             revealsCaret = !reduceMotion
@@ -281,7 +308,7 @@ struct ChatComposerView: View {
             Image(systemName: "bubble")
                 .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
                 .foregroundStyle(Color.tronAccent)
-                .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+                .frame(width: ChatChromeMetrics.control, height: ChatChromeMetrics.control)
                 .contentShape(Rectangle())
         }
         .buttonStyle(ComposerTrailingButtonPressStyle())
@@ -317,12 +344,12 @@ struct ChatComposerView: View {
                 commandsAvailable: commandPickerAvailable,
                 onSelect: onSelectAttachmentDestination
             )
-            .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+            .frame(width: controlSide, height: controlSide)
             .id(attachmentMenuState.identity)
             .disabled(!attachmentActionsEnabled)
             .accessibilityLabel("Add attachment")
         }
-        .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
+        .frame(width: controlSide, height: controlSide)
     }
 
     private var catchUpButton: some View {
