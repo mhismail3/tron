@@ -7,7 +7,7 @@ extension HomeSheet {
         let items = groups.flatMap(\.items)
         return TronFeedScroll(identifier: "home-profile-viewport", ordinals: TronFeedOrdinals.of(items.map(\.id)), first: groups.first?.title,
                               total: items.count) {
-            TronSheetInfoCard("About you, organized by area. Confirmed by you and Inferred describe what you have reviewed. Home reads relevant notes; placement grants no execution permission. Unsorted notes await review.")
+            TronSheetCaption("About you, organized by area. Confirmed by you and Inferred describe what you have reviewed. Home reads relevant notes; placement grants no execution permission. Unsorted notes await review.")
             profileEditNotices()
             if items.isEmpty, profileFilter.isEmpty, profileQuery.isEmpty { profileEmptyPlaceholder }
             else if items.isEmpty {
@@ -24,7 +24,7 @@ extension HomeSheet {
                 }
             }
             if groups.contains(where: { $0.title == HomeProfilePresentation.inactiveTitle }) {
-                TronSheetInfoCard("Superseded or retired items stay in Knowledge.")
+                TronSheetCaption("Superseded or retired items stay in Knowledge.")
             }
             if list.unclassified > 0 { profileUnclassifiedCaption(list) }
         }
@@ -49,7 +49,7 @@ extension HomeSheet {
     }
 
     private func profileUnclassifiedCaption(_ list: HomeProfileList) -> some View {
-        TronSheetInfoCard("\(list.unclassified) profile \(list.unclassified == 1 ? "note has" : "notes have") no single kind and \(list.unclassified == 1 ? "is" : "are") not applied.")
+        TronSheetCaption("\(list.unclassified) profile \(list.unclassified == 1 ? "note has" : "notes have") no single kind and \(list.unclassified == 1 ? "is" : "are") not applied.")
     }
 
     func profileItemDetail(_ item: HomeProfileListItem) -> some View {
@@ -72,7 +72,7 @@ extension HomeSheet {
                 profileItemActions(item)
             }
             if item.path == "prior" {
-                TronSheetInfoCard("Prior organization is read-only until its exact placement has been reviewed.")
+                TronSheetCaption("Prior organization is read-only until its exact placement has been reviewed.")
             }
             TronSettingsGroup("Knowledge note") {
                 VStack(spacing: 0) {
@@ -290,7 +290,7 @@ struct HomeProfileItemEditor: View {
                                   accent: accent, isOn: $replaces)
                         .accessibilityIdentifier("home-profile-editor-replace")
                 }
-                TronSheetInfoCard("Your edit is confirmed and applies from Home's next activation. You can undo it.")
+                TronSheetCaption("Your edit is confirmed and applies from Home's next activation. You can undo it.")
             }
             .padding(18)
         }
@@ -340,7 +340,7 @@ struct HomeProfileRetireEditor: View {
                         .frame(minHeight: 52)
                         .accessibilityIdentifier("home-profile-retire-reason")
                 }
-                TronSheetInfoCard("Home stops applying it from its next activation. It stays in Knowledge, and you can undo this.")
+                TronSheetCaption("Home stops applying it from its next activation. It stays in Knowledge, and you can undo this.")
             }
             .padding(18)
         }

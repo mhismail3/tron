@@ -373,7 +373,7 @@ struct TronFeedStateRow: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("feed-error")
         case .end(let text):
-            TronSheetInfoCard(text)
+            TronSheetCaption(text)
                 .accessibilityIdentifier("feed-end")
         }
     }

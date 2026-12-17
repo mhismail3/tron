@@ -301,7 +301,7 @@ private struct AuthEventContent: View {
     @ViewBuilder private var authURLContent: some View {
         Group {
             if let instructions = event.instructions {
-                TronSheetInfoCard(instructions)
+                TronSheetCaption(instructions)
             }
             if let url = event.url {
                 Button { openProviderLogin(url) } label: {
@@ -318,13 +318,13 @@ private struct AuthEventContent: View {
                         .foregroundStyle(Color.tronError)
                 }
                 if event.callbackCapture == nil && !manualTextPromptForEvent {
-                    TronSheetInfoCard("Waiting for this login attempt to request a manual callback…")
+                    TronSheetCaption("Waiting for this login attempt to request a manual callback…")
                 }
                 if let host = url.host() {
                     if event.callbackCapture == nil && manualTextPromptForEvent {
-                        TronSheetInfoCard("Secure login at \(host). After authorization, return here and paste the callback URL or code.")
+                        TronSheetCaption("Secure login at \(host). After authorization, return here and paste the callback URL or code.")
                     } else {
-                        TronSheetInfoCard("Secure login at \(host). Tron returns here after authorization.")
+                        TronSheetCaption("Secure login at \(host). Tron returns here after authorization.")
                     }
                 }
             }
@@ -358,7 +358,7 @@ private struct AuthEventContent: View {
             .buttonStyle(TronActionButtonStyle(role: .primary))
         }
         if let seconds = event.expiresInSeconds {
-            TronSheetInfoCard("The code expires in approximately \(seconds / 60) minute\(seconds / 60 == 1 ? "" : "s").")
+            TronSheetCaption("The code expires in approximately \(seconds / 60) minute\(seconds / 60 == 1 ? "" : "s").")
         }
     }
 
@@ -415,7 +415,7 @@ private struct AuthEventContent: View {
 
     @ViewBuilder private var infoContent: some View {
         if let message = event.message {
-            TronSheetInfoCard(message)
+            TronSheetCaption(message)
         }
         ForEach(event.links) { link in
             Button { openURL(link.url) } label: {

@@ -316,7 +316,7 @@ struct ProviderConfigurationSheet: View {
 
     @ViewBuilder private var connectionControls: some View {
         if provider.authMethods.isEmpty {
-            TronSheetInfoCard("This provider does not advertise a supported connection method.")
+            TronSheetCaption("This provider does not advertise a supported connection method.")
         } else {
             ProviderChoiceGroup(
                 title: "Connection Method",

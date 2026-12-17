@@ -222,7 +222,7 @@ struct AgentInstructionsOverview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                TronSheetInfoCard("The model reads these sections in this order for every turn. Open one to see where it comes from.")
+                TronSheetCaption("The model reads these sections in this order for every turn. Open one to see where it comes from.")
                 TronListSectionHeader(title: "Sections", count: projection.sections.count)
                 ForEach(projection.sections) { section in
                     TronListCard(AgentInstructionsPresentation.rowContent(section), identifier: "agent-instructions-section-\(section.id)") {
@@ -234,7 +234,7 @@ struct AgentInstructionsOverview: View {
                     reading = HomeTextReading(id: "full", title: "Full Prompt", text: projection.text)
                 }
                 .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
-                TronSheetInfoCard("Some model providers add their own text to each request. That text is not part of these instructions.")
+                TronSheetCaption("Some model providers add their own text to each request. That text is not part of these instructions.")
             }
             .tronSheetContentInsets(top: 4)
         }
@@ -271,7 +271,7 @@ private struct AgentInstructionsSectionSheet: View {
 
     var body: some View {
         TronTechnicalDetailsSheet(title: copy.title, accent: accent) {
-            TronSheetInfoCard(copy.purpose)
+            TronSheetCaption(copy.purpose)
                 .accessibilityIdentifier("agent-instructions-purpose")
             if source != nil || section.perTurn {
                 sourceGroup

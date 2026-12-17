@@ -313,7 +313,7 @@ struct WorkspaceInspectorSheet: View {
                 repositoryStatus(repository)
             }
             if owner.inspection != nil, owner.inspection?.repository == nil {
-                TronSheetInfoCard("This workspace is not version controlled by Git.")
+                TronSheetCaption("This workspace is not version controlled by Git.")
             }
             if let error = owner.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")

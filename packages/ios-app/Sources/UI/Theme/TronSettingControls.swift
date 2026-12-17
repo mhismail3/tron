@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct TronSheetInfoCard<Header: View>: View {
+struct TronSheetCaption<Header: View>: View {
     let text: String
     let header: Header
 
@@ -15,9 +15,8 @@ struct TronSheetInfoCard<Header: View>: View {
             TronCaption(text)
         }
         .padding(.horizontal, TronListMetrics.horizontalPadding)
-        .padding(.vertical, TronListMetrics.verticalPadding)
+        .padding(.vertical, TronListMetrics.lineGap)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .containerValue(\.tronSettingsSection, false)
     }
 }
@@ -26,7 +25,7 @@ extension View {
     func tronSettingsCaption(_ text: String?) -> some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             self
-            if let text { TronSheetInfoCard(text) }
+            if let text { TronSheetCaption(text) }
         }
     }
 }

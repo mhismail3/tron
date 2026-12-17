@@ -814,7 +814,7 @@ struct ComposerResourceDetailSheet: View {
     @ViewBuilder
     private var summary: some View {
         if let description = resolvedDescription, !description.isEmpty {
-            TronSheetInfoCard(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
+            TronSheetCaption(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
         }
     }
 
