@@ -6,13 +6,17 @@ enum EdgeDictationMetrics {
     static let holdDuration: TimeInterval = 0.3
     static let slop: CGFloat = 10
     static let armDistance: CGFloat = 72
-    static let disc: CGFloat = 52
+    static let disc: CGFloat = 48
+    static let gap: CGFloat = 10
+    static let leading: CGFloat = 56
+    static let clearance: CGFloat = 64
     static let lift: CGFloat = 64
+    static let cardDelay: Duration = .milliseconds(90)
     static let notice: Duration = .milliseconds(1600)
-    static let shownCharacters = 160
+    static let shownCharacters = 120
 
     static func appear(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.8)
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.88)
     }
     static func arm(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.22)
@@ -28,6 +32,7 @@ final class EdgeDictationController {
 
     let recognizer = EdgeDictationRecognizer()
     private(set) var stage: Stage = .hidden
+    private(set) var showsCard = false
     private(set) var armed = false
     private(set) var anchorY: CGFloat = 0
     private(set) var drag: CGFloat = 0
@@ -55,13 +60,19 @@ final class EdgeDictationController {
     private func begin(at point: CGPoint, reduceMotion: Bool) {
         generation &+= 1
         originX = point.x
-        let margin = min(EdgeDictationMetrics.disc, band.height / 2)
+        let margin = min(EdgeDictationMetrics.clearance, band.height / 2)
         anchorY = min(max(point.y - EdgeDictationMetrics.lift, band.minY + margin), band.maxY - margin)
         TronHaptics.shared.play(.dictationStarted)
         recognizer.start()
         drag = 0
         armed = false
         withAnimation(EdgeDictationMetrics.appear(reduceMotion: reduceMotion)) { stage = .holding }
+        let start = generation
+        Task {
+            try? await Task.sleep(for: EdgeDictationMetrics.cardDelay)
+            guard start == generation, stage == .holding else { return }
+            withAnimation(EdgeDictationMetrics.appear(reduceMotion: reduceMotion)) { showsCard = true }
+        }
     }
 
     private func move(to point: CGPoint, reduceMotion: Bool) {
@@ -93,6 +104,7 @@ final class EdgeDictationController {
             } completion: {
                 guard release == self.generation else { return }
                 self.stage = .hidden
+                self.showsCard = false
             }
         }
     }
@@ -100,6 +112,7 @@ final class EdgeDictationController {
     private func dismiss(reduceMotion: Bool) {
         withAnimation(EdgeDictationMetrics.appear(reduceMotion: reduceMotion)) {
             stage = .hidden
+            showsCard = false
             armed = false
             drag = 0
         }
@@ -138,46 +151,41 @@ struct EdgeDictationStrip: ViewModifier {
 struct EdgeDictationOverlay: View {
     let controller: EdgeDictationController
     let reduceMotion: Bool
-    @State private var cardHeight: CGFloat = 44
+    @Namespace private var glass
 
     var body: some View {
         GeometryReader { proxy in
-            if controller.stage != .hidden {
-                let origin = proxy.frame(in: .global).origin
-                let width = proxy.size.width
-                let landing = controller.stage == .landing && !reduceMotion
-                let bar = controller.composerFrame
-                let discX = width - ChatChromeMetrics.inset - EdgeDictationMetrics.disc / 2
-                    - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5)
-                let cardWidth = max(0, discX - EdgeDictationMetrics.disc / 2 - 8 - 56)
-                let y = controller.anchorY - origin.y
-                let top = controller.band.minY - origin.y + cardHeight / 2
-                let bottom = controller.band.maxY - origin.y - cardHeight / 2
-                let cardY = top > bottom ? (top + bottom) / 2 : min(max(y, top), bottom)
-                ZStack {
-                    card(width: cardWidth)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                        .scaleEffect(landing ? 0.94 : 1)
-                        .position(
-                            x: landing ? bar.midX - origin.x : discX - EdgeDictationMetrics.disc / 2 - 8 - cardWidth / 2,
-                            y: landing ? bar.midY - origin.y : cardY
-                        )
-                    disc
-                        .frame(width: EdgeDictationMetrics.disc, height: EdgeDictationMetrics.disc)
-                        .scaleEffect(landing ? 0.3 : 1)
-                        .position(x: discX, y: y)
+            let frame = proxy.frame(in: .global)
+            let row = frame.width - ChatChromeMetrics.inset
+            let cardWidth = max(0, row - EdgeDictationMetrics.disc - EdgeDictationMetrics.gap - EdgeDictationMetrics.leading)
+            let landing = controller.stage == .landing
+            GlassEffectContainer(spacing: EdgeDictationMetrics.gap) {
+                HStack(spacing: EdgeDictationMetrics.gap) {
+                    if controller.showsCard {
+                        card(width: cardWidth)
+                            .scaleEffect(landing && !reduceMotion ? 0.94 : 1)
+                            .offset(landing && !reduceMotion ? landingOffset(frame: frame, row: row, cardWidth: cardWidth) : .zero)
+                            .opacity(landing ? 0 : 1)
+                    }
+                    if controller.stage != .hidden {
+                        EdgeDictationDisc(controller: controller, reduceMotion: reduceMotion, glass: glass)
+                            .opacity(landing ? 0 : 1)
+                    }
                 }
-                .opacity(controller.stage == .landing ? 0 : 1)
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .scale(scale: 0.5, anchor: .trailing)
-                            .combined(with: .offset(x: 32))
-                            .combined(with: .opacity)
-                )
+                .frame(width: row, alignment: .trailing)
             }
+            .position(
+                x: row / 2 - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5),
+                y: controller.anchorY - frame.minY
+            )
         }
         .allowsHitTesting(false)
+    }
+
+    private func landingOffset(frame: CGRect, row: CGFloat, cardWidth: CGFloat) -> CGSize {
+        let bar = controller.composerFrame
+        let centre = row - EdgeDictationMetrics.disc - EdgeDictationMetrics.gap - cardWidth / 2
+        return CGSize(width: bar.midX - frame.minX - centre, height: bar.midY - controller.anchorY)
     }
 
     private var recognizer: EdgeDictationRecognizer { controller.recognizer }
@@ -185,52 +193,67 @@ struct EdgeDictationOverlay: View {
     private func card(width: CGFloat) -> some View {
         let message = self.message
         return Text(message.text)
-            .font(TronTypography.input)
-            .foregroundStyle(message.isPlaceholder ? Color.inputPlaceholder : Color.promptText)
+            .font(message.alert ? TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold) : TronTypography.input)
+            .foregroundStyle(message.ink)
+            .contentTransition(.opacity)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(minHeight: 44)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .opacity(controller.armed ? 0.5 : 1)
-            .animation(.smooth(duration: 0.18), value: message.text)
-            .frame(width: width, alignment: .trailing)
+            .frame(width: max(0, width - 32), alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: EdgeDictationMetrics.disc)
+            .glassEffect(
+                .regular.tint(Color.tronSurface.opacity(0.62)),
+                in: RoundedRectangle(cornerRadius: EdgeDictationMetrics.disc / 2, style: .continuous)
+            )
+            .glassEffectID("edge-dictation-card", in: glass)
+            .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+            .transition(.opacity)
+            .animation(.smooth(duration: 0.2), value: message.text)
     }
 
-    private var message: (text: String, isPlaceholder: Bool) {
-        if case let .unavailable(reason) = recognizer.phase { return (reason, false) }
+    private var message: (text: String, ink: Color, alert: Bool) {
+        if controller.armed { return ("Release to cancel", .tronError, true) }
+        if case let .unavailable(reason) = recognizer.phase { return (reason, .tronPrimary, false) }
         let text = recognizer.text
         if text.count > EdgeDictationMetrics.shownCharacters {
-            return ("…" + text.suffix(EdgeDictationMetrics.shownCharacters), false)
+            return ("…" + text.suffix(EdgeDictationMetrics.shownCharacters), .promptText, false)
         }
-        if !text.isEmpty { return (text, false) }
-        if controller.armed { return ("Release to cancel", true) }
+        if !text.isEmpty { return (text, .promptText, false) }
         return switch recognizer.phase {
-        case .idle, .preparing: ("Starting…", true)
-        case .downloading: ("Downloading speech model…", true)
-        default: ("Listening…", true)
+        case .idle, .preparing: ("Starting…", .tronTextMuted, false)
+        case .downloading: ("Downloading speech model…", .tronTextMuted, false)
+        default: ("Listening…", .tronTextMuted, false)
         }
     }
+}
 
-    private var disc: some View {
+private struct EdgeDictationDisc: View {
+    let controller: EdgeDictationController
+    let reduceMotion: Bool
+    let glass: Namespace.ID
+
+    var body: some View {
+        let recognizer = controller.recognizer
         let armed = controller.armed
-        let level = controller.stage == .holding ? recognizer.level : 0
+        let listening = recognizer.phase == .listening && controller.stage == .holding && !armed
+        let level = listening ? recognizer.level : 0
         let waiting = recognizer.phase == .preparing || recognizer.phase == .downloading
-        return ZStack {
-            Circle()
-                .fill(Color.tronAccent.opacity(reduceMotion ? 0.1 + 0.3 * level : 0.2))
-                .scaleEffect(reduceMotion ? 1.15 : 1.1 + 0.45 * level)
-                .opacity(armed ? 0 : 1)
-                .animation(.smooth(duration: 0.12), value: level)
-            Image(systemName: armed ? "trash.fill" : "mic.fill")
-                .font(TronTypography.sans(size: 20, weight: .semibold))
-                .foregroundStyle(armed ? Color.white : Color.tronAccent)
-                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                .symbolEffect(.pulse, isActive: waiting && !reduceMotion)
-                .frame(width: EdgeDictationMetrics.disc, height: EdgeDictationMetrics.disc)
-                .glassEffect(armed ? .regular.tint(Color.tronError) : .regular, in: .circle)
-        }
-        .scaleEffect(armed && !reduceMotion ? 1.08 : 1)
+        Image(systemName: armed ? "trash.fill" : "mic.fill")
+            .font(TronTypography.sans(size: 18, weight: .semibold))
+            .foregroundStyle(armed ? Color.white : Color.tronAccent)
+            .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+            .symbolEffect(.pulse, isActive: waiting && !reduceMotion)
+            .symbolEffect(.breathe, isActive: listening && !reduceMotion)
+            .frame(width: EdgeDictationMetrics.disc, height: EdgeDictationMetrics.disc)
+            .glassEffect(
+                .regular.tint(armed ? Color.tronError : Color.tronAccent.opacity(0.08 + 0.3 * level)),
+                in: .circle
+            )
+            .glassEffectID("edge-dictation-disc", in: glass)
+            .glassEffectTransition(reduceMotion ? .identity : .materialize)
+            .transition(.opacity)
+            .scaleEffect(reduceMotion ? 1 : 1 + 0.12 * level)
+            .animation(.spring(response: 0.3, dampingFraction: 0.9), value: level)
     }
 }
 
