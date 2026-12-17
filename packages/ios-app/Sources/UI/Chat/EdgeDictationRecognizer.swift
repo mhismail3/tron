@@ -42,7 +42,6 @@ final class EdgeDictationRecognizer {
         run.stopAudio()
         if let analyzer = run.analyzer {
             if (try? await analyzer.finalizeAndFinishThroughEndOfInput()) != nil { await run.results?.value }
-            run.analyzer = nil
         }
         run.teardown()
         if shown === run { phase = .idle }
@@ -83,7 +82,7 @@ final class EdgeDictationRecognizer {
             try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
             run.sessionActive = true
-            run.observeInterruptions { [weak self] in self?.level = 0 }
+            run.observeInterruptions { [weak self] in self?.interrupted(run) }
             let engine = AVAudioEngine()
             let natural = engine.inputNode.outputFormat(forBus: 0)
             guard natural.sampleRate > 0,
@@ -127,8 +126,14 @@ final class EdgeDictationRecognizer {
         }
     }
 
+    private func interrupted(_ run: Run) {
+        level = 0
+        guard self.run === run, text.isEmpty else { return }
+        fail(run, "Dictation was interrupted. Try again.")
+    }
+
     private func abandoned(_ run: Run) -> Bool {
-        guard self.run !== run else { return false }
+        guard self.run !== run || run.ended else { return false }
         run.teardown()
         return true
     }
@@ -176,6 +181,7 @@ private final class Run {
     var results: Task<Void, Never>?
     var engine: AVAudioEngine?
     var sessionActive = false
+    private(set) var ended = false
     var restore: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var interruptions: (any NSObjectProtocol)?
     private var finalized = ""
@@ -230,6 +236,7 @@ private final class Run {
     }
 
     func teardown() {
+        ended = true
         stopAudio()
         results?.cancel()
         results = nil

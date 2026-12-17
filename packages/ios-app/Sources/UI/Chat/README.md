@@ -165,7 +165,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   model assets download on first use), audio `.record`/`.measurement`, deactivated with
   notify-others and the previous category restored after every path, on an audio interruption and when the scene backgrounds.
   Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
-  release. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
+  release; an audio interruption before any text arrives shows one too, and the card stays inside
+  the band however long the text. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
   crossfades.
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting

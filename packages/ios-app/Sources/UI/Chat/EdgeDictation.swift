@@ -138,6 +138,7 @@ struct EdgeDictationStrip: ViewModifier {
 struct EdgeDictationOverlay: View {
     let controller: EdgeDictationController
     let reduceMotion: Bool
+    @State private var cardHeight: CGFloat = 44
 
     var body: some View {
         GeometryReader { proxy in
@@ -150,12 +151,16 @@ struct EdgeDictationOverlay: View {
                     - (reduceMotion ? 0 : min(controller.drag, 120) * 0.5)
                 let cardWidth = max(0, discX - EdgeDictationMetrics.disc / 2 - 8 - 56)
                 let y = controller.anchorY - origin.y
+                let top = controller.band.minY - origin.y + cardHeight / 2
+                let bottom = controller.band.maxY - origin.y - cardHeight / 2
+                let cardY = top > bottom ? (top + bottom) / 2 : min(max(y, top), bottom)
                 ZStack {
                     card(width: cardWidth)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                         .scaleEffect(landing ? 0.94 : 1)
                         .position(
                             x: landing ? bar.midX - origin.x : discX - EdgeDictationMetrics.disc / 2 - 8 - cardWidth / 2,
-                            y: landing ? bar.midY - origin.y : y
+                            y: landing ? bar.midY - origin.y : cardY
                         )
                     disc
                         .frame(width: EdgeDictationMetrics.disc, height: EdgeDictationMetrics.disc)
