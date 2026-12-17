@@ -111,7 +111,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   collapses into corner buttons the size of the top bar's (44 pt glass circles, 16 pt side insets): +
   bottom-left, and bottom-right a chat bubble (`chat-composer-write`, "Write a message") that focuses
   the input, with Stop to its right while running. With no keyboard they sit 16 pt from the side and
-  bottom edges alike, so each circle's centre lies on the display corner's diagonal; with any keyboard
+  dip 4 pt into the bottom safe area (16 pt from the bottom edge on a home-button phone), clear of the
+  home indicator; with any keyboard
   (also another field's, such as the annotation editor's) they keep the bar's 8 pt inset above it. The
   catch-up arrow is one view: beside the full bar, or centred between the corners on their centre line,
   outside the bar's glass so its arrival never moves the bubble. The bar's

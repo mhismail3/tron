@@ -109,7 +109,7 @@ struct ChatComposerView: View {
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
                 .padding(.horizontal, 16)
-                .padding(.bottom, isCompact && !keyboardVisible ? ChatChromeMetrics.inset - TronSheetStage.bottomSafeArea : 8)
+                .padding(.bottom, isCompact && !keyboardVisible ? max(ChatChromeMetrics.inset - TronSheetStage.bottomSafeArea, -4) : 8)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
