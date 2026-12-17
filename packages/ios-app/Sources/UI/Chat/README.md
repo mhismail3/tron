@@ -107,16 +107,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
   belongs to that host and is not copied from the surrounding transcript. UIKit owns the native
   preview and menu lifetime; mutable actions recheck the live window, item identity and current action.
 - **Composer.** Unfocused with an empty draft (no text, attachments, resources, annotations or
-  picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar
-  collapses into corner buttons the size of the top bar's (44 pt glass circles, 16 pt side insets): +
-  bottom-left, and bottom-right a chat bubble (`chat-composer-write`, "Write a message") that focuses
-  the input, with Stop to its right while running. With no keyboard they sit 16 pt from the side and
-  bottom edges alike, so each circle's centre lies on the display corner's diagonal; with any keyboard
-  (also another field's, such as the annotation editor's) they keep the bar's 8 pt inset above it. The
-  catch-up arrow is one view: beside the full bar, or centred between the corners on their centre line,
-  outside the bar's glass so its arrival never moves the bubble. The bar's
-  glass shape morphs into the bubble's circle and + travels between its corner and the bar alongside
-  the keyboard (`ChatMotion.composerMorph`, a short ease-out
+  picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar is
+  one compact centred pill resting closer to the home indicator: + and a chat bubble
+  (`chat-composer-write`, "Write a message") that focuses the input, and Stop while running. While
+  another field (the annotation editor) holds the keyboard it keeps the normal inset above it. The same
+  glass shape morphs between the two states alongside the keyboard (`ChatMotion.composerMorph`, a short ease-out
   under Reduce Motion) and the transcript inset follows its height; the caret stays clear until 85% of
   the morph (at once under Reduce Motion), while typing works throughout. Drafting works during opening and active turns; only submission waits. Send
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
