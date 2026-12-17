@@ -259,14 +259,12 @@ struct OtherSessionsProjectGroups<RowContent: View>: View {
                 Text(group.name)
                     .font(TronTypography.code(size: TronTypography.sizeBodyLG, weight: .bold))
                     .lineLimit(1)
-                    .truncationMode(.tail)
                 Spacer(minLength: SessionDashboardLayout.iconTextSpacing)
                 if let serverName = group.profileLabel, !serverName.isEmpty {
                     Text(serverName)
                         .font(TronTypography.code(size: TronTypography.sizeBodySM))
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                 }
                 TronDisclosureChevron(isExpanded: isExpanded, size: SessionDashboardLayout.headerChevronSize)
             }

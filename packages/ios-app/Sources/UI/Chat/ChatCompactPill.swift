@@ -362,7 +362,7 @@ struct ChatCompactPillLabel<Trailing: View>: View {
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: titleWeight))
                 .foregroundStyle(foregroundOverride ?? tone.primaryColor)
                 .lineLimit(1)
-                .truncationMode(.tail).tronTitleWidthCap()
+                .tronTitleWidthCap()
                 .background {
                     GeometryReader { proxy in
                         Color.clear.preference(
@@ -399,7 +399,6 @@ struct ChatCompactPillLabel<Trailing: View>: View {
                     .foregroundStyle(detailStyle == .summary
                         ? Color.tronPrimary : (foregroundOverride ?? tone.secondaryColor))
                     .lineLimit(1)
-                    .truncationMode(.tail)
             }
             trailing
         }

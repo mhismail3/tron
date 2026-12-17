@@ -32,9 +32,6 @@ struct TronMetadataValue {
     }
 
     private static func short(_ token: String) -> String {
-        if token.count > 24, token.hasPrefix("/") || token.hasPrefix("~/"), let last = token.split(separator: "/").last {
-            return "…/" + short(String(last))
-        }
         if UUID(uuidString: token) != nil { return String(token.prefix(8)) }
         guard token.count >= 12, token.allSatisfy(\.isHexDigit),
               token.contains(where: \.isNumber), token.contains(where: \.isLetter) else { return token }
@@ -65,7 +62,6 @@ private struct TronMetadataRow: View {
     private static let iconWidth: CGFloat = 16
     let row: TronMetadataTableRow
     let accent: Color
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var feedback = CodeCopyFeedbackLifecycle()
 
     var body: some View {
@@ -101,42 +97,16 @@ private struct TronMetadataRow: View {
     }
 
     private func layout(_ value: TronMetadataValue) -> some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize || value.full.isEmpty {
-                stacked(value)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
-                        label.lineLimit(1)
-                        Spacer(minLength: TronSpacing.md)
-                        text(value).lineLimit(1)
-                        glyph(value)
-                    }
-                    stacked(value)
-                }
-            }
+        HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
+            label.lineLimit(1).layoutPriority(1)
+            Spacer(minLength: TronSpacing.md)
+            text(value).lineLimit(1)
+            glyph(value)
         }
         .padding(.horizontal, TronListMetrics.horizontalPadding)
         .padding(.vertical, TronSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-    }
-
-    private func stacked(_ value: TronMetadataValue) -> some View {
-        VStack(alignment: .leading, spacing: TronSpacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
-                label
-                Spacer(minLength: 0)
-                glyph(value)
-            }
-            if !value.full.isEmpty {
-                text(value)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, row.icon == nil ? 0 : Self.iconWidth + TronSpacing.sm)
-            }
-        }
     }
 
     private var label: some View {

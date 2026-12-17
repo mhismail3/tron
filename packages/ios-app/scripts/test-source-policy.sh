@@ -90,6 +90,15 @@ cases += [
     ({"State/ManagedSheetPresentation.swift": "view.scrollIndicators(.hidden)"}, None),
     ({"UI/Chat/ChatTranscriptScrollView.swift": "view.scrollIndicators(.automatic)"}, None),
     ({"UI/Probe.swift": "ScrollView(.horizontal, showsIndicators: false) {}"}, "legacy"),
+    ({"UI/Probe.swift": "Text(x).lineLimit(1).truncationMode(.tail)"}, "notice overlay host"),
+    ({"UI/Probe.swift": "Text(x).truncationMode(.middle)"}, "UI/Probe.swift:1:"),
+    ({"App/TronMobileApp.swift": "view.truncationMode(.middle)"}, None),
+    ({"State/ManagedSheetPresentation.swift": "view.truncationMode(.middle)"}, None),
+    ({"UI/Components/InAppNoticePresentation.swift": "view.truncationMode(.middle)"}, None),
+    ({"UI/Probe.swift": 'hosted.truncationMode = values.truncationMode\n// .truncationMode(.tail) byTruncatingTail\nlet s = ".truncationMode(.head) byTruncatingHead"'}, None),
+    ({"UI/Probe.swift": "label.lineBreakMode = .byTruncatingTail"}, "byTruncatingMiddle"),
+    ({"UI/Probe.swift": "label.lineBreakMode = .byTruncatingHead"}, "byTruncatingMiddle"),
+    ({"UI/Probe.swift": "label.lineBreakMode = .byTruncatingMiddle"}, None),
 ]
 for sources, expected in cases:
     shutil.rmtree(root)

@@ -821,7 +821,6 @@ struct TronSheetTitle: View {
     let title: String
     var accent: Color = .tronAccent
     var icon: String? = nil
-    var truncationMode: Text.TruncationMode = .tail
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     private var resolvedAccent: Color { TronSheetTint.resolve(accent, theme: settingsTheme) }
@@ -834,7 +833,7 @@ struct TronSheetTitle: View {
                     .foregroundStyle(resolvedAccent)
                     .accessibilityHidden(true)
             }
-            TronTitleLabel(title: title, accent: resolvedAccent, truncationMode: truncationMode)
+            TronTitleLabel(title: title, accent: resolvedAccent)
         }
     }
 }
@@ -1336,7 +1335,6 @@ struct TronReloadToolbarButton: View {
 private struct TronTitleLabel: UIViewRepresentable {
     let title: String
     let accent: Color
-    let truncationMode: Text.TruncationMode
 
     func makeUIView(context: Context) -> UILabel {
         let label = UILabel()
@@ -1352,12 +1350,7 @@ private struct TronTitleLabel: UIViewRepresentable {
         label.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: base)
         label.text = title
         label.textColor = UIColor(accent)
-        label.lineBreakMode = switch truncationMode {
-        case .head: .byTruncatingHead
-        case .middle: .byTruncatingMiddle
-        case .tail: .byTruncatingTail
-        @unknown default: .byTruncatingTail
-        }
+        label.lineBreakMode = .byTruncatingMiddle
         label.accessibilityLabel = title
     }
 
@@ -1593,7 +1586,6 @@ struct TronSettingsRow<Trailing: View>: View {
                         .font(TronTypography.subheadline)
                         .foregroundStyle(subtitleColor)
                         .lineLimit(subtitleLineLimit)
-                        .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: subtitleLineLimit == nil)
                         .tronListMarker(.subtext)
                 }
@@ -1604,7 +1596,6 @@ struct TronSettingsRow<Trailing: View>: View {
                             : TronTypography.settingsSubtext(adjustment: secondaryTextSizeAdjustment))
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
                         .tronListMarker(.metadata)
                 }
             }
@@ -1700,7 +1691,6 @@ struct TronSetupCardLabel: View {
                     .font(TronTypography.sans(size: TronTypography.sizeXL, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
-                    .truncationMode(.middle)
             }
             .foregroundStyle(accent)
             HStack(alignment: .top, spacing: 8) {
@@ -1817,7 +1807,6 @@ struct TronDynamicValue: View {
             .font(TronTypography.code(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment))
             .foregroundStyle(color)
             .lineLimit(1)
-            .truncationMode(.middle)
             .multilineTextAlignment(.trailing)
             .minimumScaleFactor(0.75)
     }

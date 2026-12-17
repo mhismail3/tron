@@ -16,13 +16,11 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
                     .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
                 if let subtitle {
                     Text(subtitle)
                         .font(TronTypography.code(size: TronTypography.sizeCaption))
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

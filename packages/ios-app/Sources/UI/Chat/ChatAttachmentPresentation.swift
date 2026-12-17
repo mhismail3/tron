@@ -117,7 +117,6 @@ struct AttachmentThumbnailSurface: View {
                         .font(TronTypography.secondaryCodeDescription)
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
                         .padding(.horizontal, 5)
                 }
             }

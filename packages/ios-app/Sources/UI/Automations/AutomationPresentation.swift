@@ -217,8 +217,7 @@ struct AutomationFactsGroup<Footer: View>: View {
             Text(fact.value)
                 .font(fact.isIdentifier ? TronTypography.secondaryCodeDescription : TronTypography.settingsRowSubtext)
                 .foregroundStyle(Color.tronPrimary)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
                 .textSelection(.enabled)
         }
     }

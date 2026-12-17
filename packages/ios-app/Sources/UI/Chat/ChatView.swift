@@ -2670,7 +2670,6 @@ struct ChatView: View {
                         .font(TronTypography.headline)
                         .foregroundStyle(Color.tronAccent)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                         .accessibilityLabel(chatTitle)
                         .accessibilityAddTraits(.isHeader)
                         .transition(.opacity)
