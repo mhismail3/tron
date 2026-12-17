@@ -96,16 +96,14 @@ struct ChatComposerView: View {
                     .padding(.leading, isCompact ? ChatChromeMetrics.control + 8 : 0)
                     .padding(.trailing, isCompact && trailingMode != nil ? ChatChromeMetrics.control + 8 : 0)
                     if isCompact {
-                        ZStack(alignment: .bottom) {
-                            HStack(alignment: .bottom, spacing: 8) {
-                                cornerCircle { plusButton }
-                                Spacer(minLength: 0)
-                                writeButton
-                                if let trailingMode { cornerCircle { trailingButton(trailingMode) } }
-                            }
-                            if showsCatchUp { catchUpButton }
+                        HStack(alignment: .bottom, spacing: 8) {
+                            cornerCircle { plusButton }
+                            Spacer(minLength: 0)
+                            writeButton
+                            if let trailingMode { cornerCircle { trailingButton(trailingMode) } }
                         }
                     }
+                    if isCompact && showsCatchUp { catchUpButton }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
@@ -361,7 +359,7 @@ struct ChatComposerView: View {
                 .font(TronTypography.buttonSM)
                 .foregroundStyle(Color.tronAccent)
                 .frame(width: controlSide, height: controlSide)
-                .contentShape(Rectangle())
+                .contentShape(isCompact ? AnyShape(Rectangle()) : AnyShape(Circle()))
         }
         .buttonStyle(.plain)
         .glassEffect(
