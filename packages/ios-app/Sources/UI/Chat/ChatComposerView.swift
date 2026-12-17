@@ -92,7 +92,7 @@ struct ChatComposerView: View {
                         inputBar
                             .overlay(alignment: .leading) {
                                 if showsCatchUp && isCompact {
-                                    catchUpButton.offset(x: -(ComposerControlMetrics.hitTarget + 8))
+                                    catchUpButton.offset(x: -compactArrowGap)
                                 }
                             }
                         if showsCatchUp && !isCompact { catchUpButton }
@@ -141,6 +141,12 @@ struct ChatComposerView: View {
         }
         .frame(height: isCompact && !keyboardVisible ? compactReservedHeight : nil, alignment: .bottom)
         .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
+    }
+
+    private var compactArrowGap: CGFloat { ComposerControlMetrics.hitTarget + 8 }
+
+    private var compactArrowRetreat: CGFloat {
+        compactArrowGap - (ComposerControlMetrics.hitTarget - TronFloatingActionMetrics.chatSize) / 2
     }
 
     private var compactReservedHeight: CGFloat {
@@ -372,9 +378,11 @@ struct ChatComposerView: View {
         .transition(
             reduceMotion
                 ? .opacity
-                : .move(edge: isCompact ? .trailing : .leading)
-                    .combined(with: .scale(scale: isCompact ? 0.5 : 0.82, anchor: isCompact ? .trailing : .leading))
-                    .combined(with: .opacity)
+                : isCompact
+                    ? .offset(x: compactArrowRetreat).combined(with: .scale(scale: 0.3)).combined(with: .opacity)
+                    : .move(edge: .leading)
+                        .combined(with: .scale(scale: 0.82, anchor: .leading))
+                        .combined(with: .opacity)
         )
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
