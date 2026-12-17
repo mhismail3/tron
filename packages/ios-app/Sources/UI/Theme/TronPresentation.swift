@@ -220,15 +220,18 @@ private struct TronScrollSurfaceModifier: ViewModifier {
                 GeometryReader { proxy in
                     let fade = min(0.5, cornerRadius * 0.75 / max(proxy.size.height, 1))
                     let light = Color.white.opacity(dark ? 0.25 : 1)
-                    let rim = { (top: Color, side: Color, bottom: Color) in
-                        LinearGradient(stops: [.init(color: top, location: 0), .init(color: side, location: fade),
-                                               .init(color: side, location: 1 - fade), .init(color: bottom, location: 1)],
-                                       startPoint: .top, endPoint: .bottom)
-                    }
                     let edge = dark ? Color.clear : .black.opacity(0.1)
-                    shape.stroke(rim(edge, .black.opacity(dark ? 0.7 : 0.3), edge), lineWidth: 0.67).padding(-0.33)
-                    shape.stroke(rim(light, .clear, .clear), lineWidth: 1).padding(0.5)
-                    shape.stroke(rim(.clear, .clear, light), lineWidth: 0.75).padding(0.375)
+                    let side = Color.black.opacity(dark ? 0.7 : 0.3)
+                    let glow = { (from: UnitPoint, to: UnitPoint) in
+                        LinearGradient(stops: stride(from: 0.0, through: 1, by: 0.125).map { t in
+                            .init(color: light.opacity(1 - t * t * (3 - 2 * t)), location: fade * t)
+                        }, startPoint: from, endPoint: to)
+                    }
+                    shape.stroke(LinearGradient(stops: [.init(color: edge, location: 0), .init(color: side, location: fade),
+                                                        .init(color: side, location: 1 - fade), .init(color: edge, location: 1)],
+                                                startPoint: .top, endPoint: .bottom), lineWidth: 0.67).padding(-0.33)
+                    shape.stroke(glow(.top, .bottom), lineWidth: 1).padding(0.5)
+                    shape.stroke(glow(.bottom, .top), lineWidth: 0.75).padding(0.375)
                 }
             }
     }
