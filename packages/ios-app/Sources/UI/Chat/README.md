@@ -155,9 +155,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   (the chrome inset) of the transcript's visible band, between the top bar and the composer or keyboard,
   starts it; 10 pt of movement first fails the hold, so a scroll or back swipe starting at the edge
   still scrolls, and taps, selection and the composer are outside the strip. It plays `dictationStarted`,
-  pops a glass mic disc (its halo follows the input level) beside a glass card with the live text
-  (no sound: one would land in the recording). Dragging toward the centre past 72 pt arms a red
-  trash disc with a selection tick; back un-arms. Release while armed discards; release with text
+  and in one `GlassEffectContainer` a 48 pt glass mic disc materialises at the edge and, 90 ms later,
+  a fixed-width glass card with the live text grows out of it (`glassEffectID`, matched geometry; no
+  sound: one would land in the recording). The disc itself pulses while listening: a smoothed
+  scale (up to 12%) and accent tint follow the input level, and the glyph breathes while listening.
+  The card's glass sits over an 88% surface fill so its text reads over any transcript. Dragging toward the centre past 72 pt arms a red
+  trash disc with a selection tick and a semibold red "Release to cancel"; back un-arms. Release while armed discards; release with text
   appends it to the draft (`ComposerDraftTextPolicy.appending`, one space when the draft does not end
   in whitespace, caret at the end, no focus change so the keyboard does not jump in) and the card
   stretches into the composer as it fades; empty text dismisses quietly. Speech is iOS 26
@@ -165,9 +168,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   model assets download on first use), audio `.record`/`.measurement`, deactivated with
   notify-others and the previous category restored after every path, on an audio interruption and when the scene backgrounds.
   Denied, restricted, unsupported-language or failed starts show one line in the card, held 1.6 s after
-  release; an audio interruption before any text arrives shows one too, and the card stays inside
-  the band however long the text. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
-  crossfades.
+  release; an audio interruption before any text arrives shows one too, and the card shows at most the
+  latest 120 characters and is clamped by its measured height to stay inside the band. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
+  crossfades, with no scale pulse (only the tint follows the level).
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
   run tint follows only the latest invocation's error: canonical transcript group order, then finalized

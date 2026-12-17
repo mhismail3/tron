@@ -145,7 +145,7 @@ final class EdgeDictationRecognizer {
 
     private func meter(_ value: Double, from run: Run) {
         guard self.run === run, phase == .listening, run.engine != nil else { return }
-        level = value
+        level += (value - level) * 0.35
     }
 
     private func fail(_ run: Run, _ message: String) {
