@@ -398,11 +398,11 @@ enum GatewayConnectionDetailPresentation {
         let identity = updateStatus?.currentIdentity
         return [
             (info?.sourceRevision ?? identity?.sourceRevision)
-                .map { TronTechnicalMetadataItem(title: "Source revision", value: $0, icon: "number") },
+                .map { TronTechnicalMetadataItem(title: "Source revision", value: $0, icon: "number", isIdentifier: true) },
             (info?.runtimeEpoch ?? identity?.runtimeEpoch)
-                .map { TronTechnicalMetadataItem(title: "Runtime epoch", value: $0, icon: "clock") },
+                .map { TronTechnicalMetadataItem(title: "Runtime epoch", value: $0, icon: "clock", isIdentifier: true) },
             identity?.payloadFingerprint
-                .map { TronTechnicalMetadataItem(title: "Payload identity", value: $0, icon: "number") },
+                .map { TronTechnicalMetadataItem(title: "Payload identity", value: $0, icon: "number", isIdentifier: true) },
         ].compactMap { $0 }
     }
 

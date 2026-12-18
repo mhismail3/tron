@@ -178,7 +178,6 @@ struct PairingInfoStep: View {
                     Text(masked ? maskValue(value) : value)
                         .font(TronTypography.wizardCodeValue)
                         .lineLimit(1)
-                        .truncationMode(masked ? .middle : .tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

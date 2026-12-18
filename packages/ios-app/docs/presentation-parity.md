@@ -13,11 +13,10 @@ otherwise. Feature-specific layouts belong to their module README.
   UIKit scroll views ignore that environment, so the terminal, the read-only text reader and
   `tronTextEditor()` (SwiftUI `TextEditor`, which binds the nearest `UITextView` under it and logs the
   `text-editor.indicators-unpinned` fault if it finds none) turn their own indicators off.
-- Long single-line values truncate in the middle: `.truncationMode(.middle)` is set at the app root,
-  the managed sheet surface and the notice overlay host, and UIKit labels use `.byTruncatingMiddle`.
-  Session rows (`HistoricalSessionRow` through `DashboardListRow`: Home and session dashboard, View All,
-  archived) truncate at the tail; other `DashboardListRow` uses (pinned artifacts) stay middle.
-  Table values (`TronMetadataTable`, Automation facts) stay on one line in place beside their label.
+- Long single-line text truncates at the tail (the system default; paths and URLs are text). Only ID
+  values (session, task, decision, operation and request IDs, commit SHAs, revisions, digests and hashes)
+  truncate in the middle, through `tronIdentifierTruncation`. Table values (`TronMetadataTable`,
+  Automation facts) stay on one line in place beside their label.
 - Every UI/UX change first inspects its neighboring surface owners and this contract. Runtime
   correctness does not authorize a one-off visual pattern: availability explanations use the
   existing information/navigation treatment, and actual in-flight work uses the existing
@@ -197,7 +196,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   chips in one wrapping chip row; markdown, list, table, link and key/value blocks are glass cards.
   The title and pills align with the container's leading edge, not the row text inset.
   Key/value rows (`TronMetadataTable`, shared with Technical details) keep label and value on one
-  line, the value trailing and middle-truncated when long; a token value (no
+  line, the value trailing and truncated when long (middle for an ID row); a token value (no
   spaces, with a digit or one of `/_.:-@#`) is monospaced, a hash or UUID shows short,
   and a token that is shortened or at least 16 characters copies its full value on tap (Decision
   details use the same table). A row with an action opens it on tap instead (Automation Recent

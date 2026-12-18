@@ -361,7 +361,7 @@ private final class MenuBarHeaderView: NSView {
         let addressField = NSTextField(labelWithString: content.endpoint)
         addressField.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
         addressField.textColor = content.hasEndpoint ? .secondaryLabelColor : .tertiaryLabelColor
-        addressField.lineBreakMode = .byTruncatingMiddle
+        addressField.lineBreakMode = .byTruncatingTail
         addressField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let status = diagnosticField(prefix: "Status: ", value: content.status, valueColor: color(for: content.tone))

@@ -37,15 +37,8 @@ SCROLL_INDICATORS_OWNERS = {
     pathlib.PurePosixPath("UI/Chat/ChatTranscriptScrollView.swift"),
 }
 SHOWS_INDICATORS_PARAM = re.compile(r"\bshowsIndicators\s*:")
-TRUNCATION_MODE = re.compile(r"\.\s*truncationMode\s*\(")
-SESSION_ROW_KEEPS_TAIL_TRUNCATION = pathlib.PurePosixPath("UI/Chat/DashboardListRow.swift")
-TRUNCATION_MODE_OWNERS = {
-    pathlib.PurePosixPath("App/TronMobileApp.swift"),
-    OWNER,
-    pathlib.PurePosixPath("UI/Components/InAppNoticePresentation.swift"),
-    SESSION_ROW_KEEPS_TAIL_TRUNCATION,
-}
-UIKIT_END_TRUNCATION = re.compile(r"\bbyTruncating(?:Tail|Head)\b")
+TRUNCATION = re.compile(r"\.\s*truncationMode\s*\(|\btruncationMode\s*:|\bTruncationMode\b|\bbyTruncating(?:Head|Middle|Tail)\b")
+TRUNCATION_OWNER = pathlib.PurePosixPath("UI/Theme/TronIdentifierTruncation.swift")
 
 
 def mask(text):
@@ -154,13 +147,9 @@ def violations(relative_path, text):
         for match in SHOWS_INDICATORS_PARAM.finditer(code)
     ] + [
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "truncationMode is set only at the app root, the managed sheet surface, the notice overlay host and DashboardListRow (session rows pass tail)"
-        for match in TRUNCATION_MODE.finditer(code)
-        if pathlib.PurePosixPath(relative_path) not in TRUNCATION_MODE_OWNERS
-    ] + [
-        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
-        "UIKit labels truncate in the middle (byTruncatingMiddle)"
-        for match in UIKIT_END_TRUNCATION.finditer(code)
+        "text truncates at the tail by default; only tronIdentifierTruncation sets middle, for IDs"
+        for match in TRUNCATION.finditer(code)
+        if pathlib.PurePosixPath(relative_path) != TRUNCATION_OWNER
     ]
 
 

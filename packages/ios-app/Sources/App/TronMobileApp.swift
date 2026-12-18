@@ -17,7 +17,6 @@ struct TronMobileApp: App {
         WindowGroup {
             HostedFixtureRoot(hostedModel: hostedModel)
                 .scrollIndicators(.hidden)
-                .truncationMode(.middle)
         }
     }
     #else
@@ -35,7 +34,6 @@ struct TronMobileApp: App {
         WindowGroup {
             ProductionSceneRoot(owner: scene, pushDelegate: appDelegate)
                 .scrollIndicators(.hidden)
-                .truncationMode(.middle)
         }
     }
     #endif

@@ -4,6 +4,7 @@ struct TronTechnicalMetadataItem: Identifiable, Equatable {
     let title: String
     let value: String
     let icon: String
+    var isIdentifier = false
 
     var id: String { title }
 }
@@ -14,6 +15,7 @@ struct TronMetadataTableRow: Identifiable {
     let value: String
     var icon: String?
     var tint: Color?
+    var isIdentifier = false
     var action: (() -> Void)?
 }
 
@@ -100,7 +102,7 @@ private struct TronMetadataRow: View {
         HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
             label.lineLimit(1).layoutPriority(1)
             Spacer(minLength: TronSpacing.md)
-            text(value).lineLimit(1)
+            text(value).lineLimit(1).tronIdentifierTruncation(row.isIdentifier)
             glyph(value)
         }
         .padding(.horizontal, TronListMetrics.horizontalPadding)
@@ -157,7 +159,7 @@ struct TronTechnicalMetadataSection: View {
             title: title,
             accent: accent,
             rows: items.map {
-                TronMetadataTableRow(id: $0.id, title: $0.title, value: $0.value, icon: $0.icon)
+                TronMetadataTableRow(id: $0.id, title: $0.title, value: $0.value, icon: $0.icon, isIdentifier: $0.isIdentifier)
             }
         )
     }

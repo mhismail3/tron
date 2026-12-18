@@ -180,7 +180,7 @@ struct AutomationDetailView: View {
     private func table(_ section: AutomationFactSection) -> some View {
         TronSettingsGroup(section.title, surfaceStyle: .uncontained) {
             TronMetadataTable(accent: .tronAccent, rows: section.facts.map {
-                TronMetadataTableRow(id: $0.id, title: $0.title, value: $0.value)
+                TronMetadataTableRow(id: $0.id, title: $0.title, value: $0.value, isIdentifier: $0.isIdentifier)
             })
         }
     }

@@ -33,7 +33,7 @@ struct ChangeReviewPresentation {
         }
         change = [
             TronTechnicalMetadataItem(title: "Title", value: review.title, icon: "text.alignleft"),
-            TronTechnicalMetadataItem(title: "Digest", value: review.digest, icon: "number"),
+            TronTechnicalMetadataItem(title: "Digest", value: review.digest, icon: "number", isIdentifier: true),
         ]
         technical = review.items.map { item in
             var facts = [
