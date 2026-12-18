@@ -27,6 +27,8 @@ struct HostedSessionConfigurationFixture: View {
             phase: .running, acceptsQueuedPrompts: true, configurationBlocker: .nonNull(.running), name: "Configuration fixture", cwd: "/workspace",
             parentSessionId: nil, model: ModelRef(provider: "fixture", id: "model"),
             thinkingLevel: "off", availableThinkingLevels: ["off", "high"], contextUsage: HostedManageSessionReview.contextUsage,
+            contextWindowPolicy: ContextWindowPolicy(model: ModelRef(provider: "fixture", id: "model"), minimum: 38_432, maximum: 200_000,
+                default: 200_000, effective: 200_000, override: .null, source: .model),
             stats: SessionStats(userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: 0,
                 tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
             queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [], transcriptStart: 0,
@@ -198,7 +200,8 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 "applied": .bool(false), "badges": .array([]),
                 "layers": .array([.object(["layer": .string("session")]), .object(["layer": .string("global")])]),
             ]), HostedSettingsReviewSchema.key("model.ref[role=chat]", "model", try snapshot.model.map { try JSONValue.wire($0.encode()) } ?? .null, snapshot.model?.id == "alternative" ? "Alternative Model" : "Fixture Model", layer: "session"),
-                HostedSettingsReviewSchema.key("model.contextWindow", "model", .number(200_000), "200K tokens", qualifiers: ["model": "\(snapshot.model?.provider ?? "fixture")/\(snapshot.model?.id ?? "model")"]),
+                HostedSettingsReviewSchema.key("model.contextWindow", "model", snapshot.contextWindowPolicy?.override.value.map { .number(Double($0)) } ?? .null,
+                    snapshot.contextWindowPolicy?.override.value.map { "\($0) tokens" } ?? "Not set", qualifiers: ["model": "\(snapshot.model?.provider ?? "fixture")/\(snapshot.model?.id ?? "model")"]),
                 HostedSettingsReviewSchema.key("model.queue[role=background]", "workers", .array([.string("fixture/memory-a"), .string("fixture/memory-b")]), "2 models")
             ] + HostedSettingsReviewSchema.additionalKeys.filter {
                 !["model.thinking[role=chat]", "context.compaction.enabled"].contains($0.objectValue?["key"]?.stringValue ?? "")
@@ -264,6 +267,19 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                     try enqueue(scenario == "-model-ack-receipt-first" ? projection : response)
                 }
                 return
+            }
+            if change?["key"]?.stringValue == "model.contextWindow", let tokens = change?["value"]?.intValue, var policy = snapshot.contextWindowPolicy {
+                guard params["fence"]?.objectValue?["revision"]?.intValue != nil,
+                      change?["qualifiers"]?.objectValue?["model"]?.stringValue == "fixture/model" else {
+                    throw GatewayFailure(code: "invalid_request", message: "Context window change lacked its session fence", retryable: false, details: nil)
+                }
+                policy.override = .nonNull(tokens); policy.effective = tokens; policy.source = .session
+                snapshot.contextWindowPolicy = policy
+                snapshot.revision += 1; snapshot.eventSequence += 1
+                try enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
+                    "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())]))
+                result = fixtureSettingsChangeResult(key: "model.contextWindow", revision: snapshot.revision)
+                break
             }
             if change?["op"]?.stringValue == "unset" {
                 guard params["target"]?.objectValue?["sessionId"]?.stringValue == snapshot.sessionId,

@@ -106,24 +106,41 @@ struct ManageModelConfigurationCard: View {
             return (model.sessionContextPresentation(for: sessionID)?.availableThinkingLevels ?? []).map {
                 SettingsOption(value: .string($0), label: ThinkingLevelPresentation.title($0), detail: nil, disabledReason: nil, resource: nil)
             }
+        case "model.contextWindow":
+            guard let policy = contextWindowPolicy else { return [] }
+            var stops: [String: Int] = [:]
+            for tokens in [16_000, 32_000, 64_000, 128_000, 256_000, 512_000, 1_000_000, 2_000_000, policy.minimum, policy.default, policy.effective, policy.maximum]
+            where (policy.minimum...policy.maximum).contains(tokens) {
+                stops[ModelCardFacts.contextLabel(tokens) ?? "\(tokens)"] = tokens
+            }
+            return stops.sorted { $0.value < $1.value }.map {
+                SettingsOption(value: .number(Double($0.value)), label: $0.key, detail: nil, disabledReason: nil, resource: nil)
+            }
         default:
             return []
         }
     }
 
-    private var lockReason: String? {
-        if case .blocked(let reason) = availability { return reason }
-        return nil
+    private var contextWindowPolicy: ContextWindowPolicy? {
+        guard let policy = model.sessionContextPresentation(for: sessionID)?.contextWindowPolicy,
+              "\(policy.model.provider)/\(policy.model.id)" == modelKey else { return nil }
+        return policy
+    }
+
+    private func currentChoice(_ setting: ResolvedSetting) -> (value: JSONValue, display: String) {
+        guard setting.key == "model.contextWindow", let policy = contextWindowPolicy else { return (setting.value ?? .null, setting.display) }
+        return (.number(Double(policy.effective)), ModelCardFacts.contextLabel(policy.effective) ?? setting.display)
     }
 
     private func choiceRow(_ setting: ResolvedSetting, title: String, icon: String) -> some View {
         let options = choiceOptions(for: setting)
+        let current = currentChoice(setting)
         return Group {
             if options.isEmpty {
-                TronSettingsRow(icon: icon, title: title) { TronInlineActionLabel(setting.display, accent: .tronAccent) }
+                TronSettingsRow(icon: icon, title: title) { TronInlineActionLabel(current.display, accent: .tronAccent) }
             } else {
-                SettingsChoiceSelectionRow(title: title, icon: icon, value: setting.value ?? .null, display: setting.display,
-                                           options: options, information: lockReason, onChange: { change(setting, $0) })
+                SettingsChoiceSelectionRow(title: title, icon: icon, value: current.value, display: current.display,
+                                           options: options, onChange: { change(setting, $0) })
             }
         }
         .disabled(availability.isApplying || (!options.isEmpty && !availability.canSelect))
