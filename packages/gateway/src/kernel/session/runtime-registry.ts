@@ -757,9 +757,7 @@ export class RuntimeRegistry implements SessionOperations {
         void this.sessionCatalog.refresh(this.slots.get(summary.sessionId)?.persistedSessionFile);
       },
       changed: (sessionId: string) => {
-        this.invalidateCatalogAcquisition();
         void this.sessionCatalog.refresh(this.slots.get(sessionId)?.persistedSessionFile);
-        this.revision += 1;
         this.options.sessionListChanged();
       },
       settled: (sessionId: string) => { this.interrupted.delete(sessionId); },

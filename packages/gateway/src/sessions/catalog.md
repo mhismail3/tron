@@ -119,7 +119,12 @@ change advances only the projections that can list it, so a change to a Home ses
 to one with no live runtime whose rows are all delegated, leaves the `user` tokens valid
 while `all` goes stale, and one to an archived session advances only the `only` tokens.
 Archive-state changes move the archive revision and catalog-wide changes advance all
-four.
+four. A rename keeps `listRevision` and the catalog acquisition: the refreshed row
+facts and the published summary carry it, so a Home row (always named "Home") or a
+row outside `user` leaves the `user` tokens valid. A row shows `interrupted` from the
+recovered marker set only without a live runtime or published summary; a runtime that
+settles or closes has published a summary, which carries the phase and advances the
+tokens.
 
 ## Read attention
 
