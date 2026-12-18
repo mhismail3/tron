@@ -38,8 +38,8 @@ services available. Retirement seals startup, closes the pipe, and shares one
 retained wait for actual child exit across every caller; it does not equate a
 proxy's exit with native completion.
 
-The shipped driver is pinned to Cua0.56.9, revision
-`72f5415fe8c229aebc1bc647655c92fb9f5956e2`. GitHub marks this release prerelease.
+The shipped driver is pinned to Cua0.76.7, revision
+`7c2380af8973b8359ef0691e505696370fcb0272`. GitHub marks this release prerelease.
 Sheet controls belong to their addressed parent window only when AX proves that
 attachment; unrelated windows and stale element tokens remain refused.
 `cua-driver-release.json` is the single release pin used by staging, composition
@@ -70,7 +70,8 @@ Only explicit observation can establish or refresh an endpoint. Before that read
 the adapter confirms Cua’s owner-bound `start_session`: an idle-expired CLI session
 may be revived, but its old observation proofs are discarded. Actions never revive
 an expired session, silently reconnect to a successor, or replay after refusal. Caller-supplied session, endpoint, environment,
-private protocol fields, and screenshot paths are refused. The adapter injects
+private protocol fields, screenshot paths and Cua's `locked_input` are refused: a locked console
+is the Gateway's to refuse or unlock, never the driver's. The adapter injects
 its load identity and bounds argument/output size, AX traversal and image bytes.
 Images are returned as actual model image blocks after bounded PNG header/size
 admission, not as dead temporary-file references. Temporary image files are

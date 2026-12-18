@@ -1,9 +1,9 @@
 {
-  "version": "0.56.9",
-  "revision": "72f5415fe8c229aebc1bc647655c92fb9f5956e2",
+  "version": "0.76.7",
+  "revision": "7c2380af8973b8359ef0691e505696370fcb0272",
   "githubPrerelease": true,
   "upstreamSigner": "YCK386LBJ7",
   "architectures": ["arm64", "x86_64"],
-  "archiveSHA256": "0ba9da18c5b782fd1ef6d30c64674a349a188dcc5fa2dffc8b52fbabfc511bdf",
-  "binarySHA256": "71cc29a412bd7720258d87240ca3497556d9b0b4dedce7dd744ff8cb257c5b5c"
+  "archiveSHA256": "71958881656f428ef9eb868fc7ef5add47199fdfe432fb942b557714dff6a7da",
+  "binarySHA256": "93d5af0cc36180a37d5a537a668e1e1fb0218cb91e5e25cf6770e496084215d0"
 }
