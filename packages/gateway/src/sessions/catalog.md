@@ -107,15 +107,19 @@ without changing `listRevision`.
 
 ## Catalog pagination
 
-Each traversal is one disposable materialization: every page shares `listRevision`
-and an opaque cursor bound to connection, scope, filter, materialization, offset and
-revision; leases expire after 30 s or at disconnect, with per-client and global row
-and byte quotas. Additions and removals advance `listRevision`. An uncursored list may
-send its retained token (runtime epoch plus page-source generation, covering summaries,
-attention and archive); an equal token gets `notModified: true`. Each scope and archive
-filter keeps its own projection generation: a session's change advances only the
-projections that can list it, so a Home, delegated or archived session leaves the `user`
-unarchived token valid while `all` goes stale.
+Each traversal is one disposable materialization: every page shares `listRevision` and
+an opaque cursor bound to connection, scope, filter, materialization, offset and
+revision; leases expire after 30 s or at disconnect, with per-client and global row and
+byte quotas. Additions and removals advance `listRevision`. An uncursored list may send
+its retained token (runtime epoch plus page-source generation: `listRevision`, row
+facts, the scope and archive filter, archive revision and a projection generation
+covering summaries and attention); an equal token gets `notModified: true`. Each scope
+and archive filter keeps its own projection generation: a session's summary or attention
+change advances only the projections that can list it, so a change to a Home session, or
+to one with no live runtime whose rows are all delegated, leaves the `user` tokens valid
+while `all` goes stale, and one to an archived session advances only the `only` tokens.
+Archive-state changes move the archive revision and catalog-wide changes advance all
+four.
 
 ## Read attention
 
