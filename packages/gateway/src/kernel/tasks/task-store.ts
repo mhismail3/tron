@@ -386,7 +386,7 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     const state = await this.inspectAuthority();
     if (!state) return undefined;
     for await (const name of this.taskNames()) {
-      const task = await this.readNamedTask(name, scan);
+      const task = await this.readNamedTask(name, undefined, scan);
       validateAuthorityReferences(task, state);
     }
     return state;
@@ -424,24 +424,25 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     return task;
   }
 
-  private async readNamedTask(name: TaskName, scan?: ByteBoundedFifo<RememberedTask>): Promise<TaskRecord<P>> {
+  private async readNamedTask(name: TaskName, from?: ByteBoundedFifo<RememberedTask>, into?: ByteBoundedFifo<RememberedTask>): Promise<TaskRecord<P>> {
     const path = this.taskPath(name);
     const identity = await fileIdentity(path);
     const child = this.parentSessionId !== undefined;
-    const cached = (child ? childTasks : homeTasks).get(path);
+    const tier = child ? childTasks : homeTasks;
+    const cached = tier.get(path);
     if (cached && cached.identity === identity?.key) return structuredClone(cached.task) as TaskRecord<P>;
-    const scanned = scan?.take(path);
+    const scanned = from?.take(path);
     if (scanned && scanned.identity === identity?.key) return scanned.task as TaskRecord<P>;
     const read = await readSecureJson<unknown>(path, TASK_BYTES);
     if (!read.present) throw new TaskStoreError("missing-state");
     const task = this.validate(read.value);
     if (task.taskId !== name.taskId || task.createdAt !== name.createdAt) invalid();
     if (identity && identity.key === (await fileIdentity(path))?.key) {
-      const entry = { identity: identity.key, bytes: identity.bytes };
-      if (!child || cached || seenChildTasks.get(path)?.identity === identity.key) rememberTask(path, { ...entry, task: structuredClone(task) }, child);
-      else {
-        seenChildTasks.set(path, entry);
-        scan?.set(path, { ...entry, task });
+      if (!child || cached || seenChildTasks.get(path)?.identity === identity.key) {
+        rememberTask(tier, path, { identity: identity.key, bytes: identity.bytes, task: structuredClone(task) });
+      } else {
+        seenChildTasks.set(path, { identity: identity.key, bytes: identity.bytes });
+        into?.set(path, { identity: identity.key, bytes: identity.bytes, task });
       }
     }
     return task;
@@ -541,8 +542,7 @@ class ByteBoundedFifo<V extends { bytes: number }> {
 const seenChildTasks = new ByteBoundedFifo<{ identity: string; bytes: number }>();
 const homeTasks = new Map<string, RememberedTask>(), childTasks = new Map<string, RememberedTask>();
 let rememberedTaskBytes = 0;
-function rememberTask(path: string, entry: RememberedTask, child: boolean): void {
-  const tier = child ? childTasks : homeTasks;
+function rememberTask(tier: Map<string, RememberedTask>, path: string, entry: RememberedTask): void {
   const previous = tier.get(path);
   if (previous) { tier.delete(path); rememberedTaskBytes -= previous.bytes; }
   tier.set(path, entry);

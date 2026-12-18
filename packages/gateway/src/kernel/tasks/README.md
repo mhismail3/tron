@@ -27,8 +27,11 @@ the full task contract.
   or a mode or owner change reads and validates the file again. A record is remembered only when its identity is the same
   before and after the read. Session records share the 64 MiB but are dropped before any Home record, and one is
   remembered only when read again at an identity already seen (a second parse) or when it replaces a remembered copy, so
-  a one-pass read of every parent's children retains nothing. A full scan hands each record its inspection validated to
-  its own yield (up to 64 MiB per scan) when the identity is unchanged, so it parses each child once.
+  a one-pass read of every parent's children retains no record. The seen identities (path and identity only) are bounded
+  by the same 64 MiB of the files they stand for, the most the remembered tiers could hold; past it the oldest are
+  forgotten and those children parse on each read, as an evicted record would. A full scan hands each record its
+  inspection validated to its own yield when the identity is unchanged, so it parses each child once; that handoff is
+  bounded at 64 MiB of file bytes per running scan.
   The namespace checks run on every operation as before. A session namespace is
   created on that parent's first child start, never before. A session record's wake route
   generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
