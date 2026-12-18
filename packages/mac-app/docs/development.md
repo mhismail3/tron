@@ -326,8 +326,8 @@ Replace, which this section never changes. Only the maintainer publishes the DMG
    ```bash
    packages/mac-app/scripts/package-dmg.sh \
      --app packages/mac-app/build/DerivedData-Release/Build/Products/Release/Tron.app \
-     --output packages/mac-app/build/Tron-<MARKETING_VERSION>.dmg --volume-name Tron --layout release --notary-profile tron-notary
-   spctl -a -vv -t open --context context:primary-signature packages/mac-app/build/Tron-<MARKETING_VERSION>.dmg  # source=Notarized Developer ID
+     --output packages/mac-app/build/Tron-<release>.dmg --volume-name Tron --layout release --notary-profile tron-notary
+   spctl -a -vv -t open --context context:primary-signature packages/mac-app/build/Tron-<release>.dmg  # source=Notarized Developer ID
    ```
 
    It verifies the bundle (signatures, payload fingerprint, Node runtimes and entitlements, native
@@ -336,8 +336,9 @@ Replace, which this section never changes. Only the maintainer publishes the DMG
    signatures carry a secure timestamp and no `get-task-allow`. Without `--notary-profile` the DMG
    is unsigned (local use only).
 
-3. **Publish** (maintainer): a GitHub Release tagged `mac-v<MARKETING_VERSION>` with the asset
-   `Tron-<MARKETING_VERSION>.dmg` and these notes:
+3. **Publish** (maintainer): a GitHub Release, marked latest, tagged `mac-v<release>` with the
+   asset `Tron-<release>.dmg` and these notes. `<release>` is `MARKETING_VERSION`, or
+   `<MARKETING_VERSION>-<TRON_APPLE_BUILD>` when that marketing version already has a published release:
 
    ```markdown
    Tron <version> for Mac. Apple Silicon only (M1 or later).
