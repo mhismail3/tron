@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, truncate, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -173,6 +173,75 @@ it("only Home records a miss; it survives a restart, counts in metrics and block
   expect(metrics.patterns.find(row => row.key === "land")).toMatchObject({ posted: 5, tookRecommended: 5, missed: 2 });
   expect(metrics.categories.find(row => row.key === "land")?.missed).toBe(2);
   expect(ruleCandidates(reopened.all(), reopened.misses(), now())).toEqual([]);
+});
+
+it("an approved delete card removes exactly its listed workspace paths, once, only after the maintainer's own Delete answer", async () => {
+  const root = await home();
+  const files = join(root, "workspace", "files");
+  const outside = join(root, "outside");
+  await mkdir(join(files, "dir"), { recursive: true });
+  await mkdir(outside);
+  for (const name of ["a.txt", "kept.txt", "dir/c.txt", "moved.txt"]) await writeFile(join(files, name), name);
+  await writeFile(join(outside, "secret.txt"), "secret");
+  await symlink(outside, join(files, "link"));
+  await symlink(outside, join(files, "escape"));
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  const other = { sessionId: "worker-2", toolCallId: "call-2", home: false };
+  const card = (key: string, deletes: string[], extra: Partial<DecisionPostInput> = {}) => post(key, { category: "delete", deletes, summary: deletes.join("\n"),
+    options: [{ id: "delete", label: "Delete", consequence: "The paths are removed" }, { id: "keep", label: "Keep", consequence: "Nothing changes" }], recommended: "delete", ...extra });
+  const answered = async (key: string, deletes: string[], optionId: string, text?: string) => {
+    const { decision } = await store.post(poster, card(key, deletes), [], CODE);
+    await store.answer({ by: "maintainer", deviceId: "phone", commandId: `answer-${key}` }, decision.id, 1, optionId, text);
+    return decision.id;
+  };
+  for (const [deletes, extra, problem] of [
+    [["files/a.txt"], { category: "scope" }, /deletes needs category delete/u], [["files/a.txt"], { audience: "home" }, /deletes needs category delete/u],
+    [["files/a.txt"], { options: [{ id: "delete", label: "Archive", consequence: "x" }, { id: "keep", label: "Keep", consequence: "y" }] }, /labelled Delete/u],
+    [["files/a.txt"], { summary: "files/a.txt and more" }, /line of its own in summary/u], [["files"], {}, /not a normalized path/u], [["files/../files/a.txt"], {}, /not a normalized path/u],
+    [[join(files, "a.txt")], {}, /not a normalized path/u], [["tmp/x"], {}, /not a normalized path/u], [["files/*.txt"], {}, /does not exist/u],
+    [["files/link/secret.txt"], {}, /symlinked parent/u], [["files/a.txt", "files/a.txt"], {}, /distinct paths/u],
+  ] as const) await expect(store.post(poster, card(`bad-${problem.source}-${deletes[0]}`, [...deletes], extra as Partial<DecisionPostInput>), [], CODE)).rejects.toThrow(problem);
+
+  const open = (await store.post(poster, card("open", ["files/a.txt"]), [], CODE)).decision.id;
+  await expect(store.delete(poster, open)).rejects.toThrow(/not a delete card the maintainer answered delete/u);
+  await expect(store.answer({ by: "agent", caller: homeCaller, commandId: "home-answer" }, open, 1, "delete", undefined)).rejects.toThrow(/may not answer/u);
+  await store.withdraw(poster, open, "Moot", () => false);
+  await expect(store.delete(poster, open)).rejects.toThrow(/not a delete card/u);
+  for (const id of [await answered("keep", ["files/a.txt"], "keep"), await answered("text", ["files/a.txt"], "delete", "but only the first")]) {
+    await expect(store.delete(poster, id)).rejects.toThrow(/not a delete card/u);
+  }
+  const reversed = await answered("reversed", ["files/a.txt"], "delete");
+  await store.reverse(homeCaller, reversed, "Undone", [], [root]);
+  await expect(store.delete(homeCaller, reversed)).rejects.toThrow(/not a delete card/u);
+  const plain = (await store.post(poster, post("plain"), [], CODE)).decision.id;
+  await store.answer({ by: "maintainer", deviceId: "phone", commandId: "plain" }, plain, 1, "alone", undefined);
+  await expect(store.delete(poster, plain)).rejects.toThrow(/not a delete card/u);
+
+  const swapped = await answered("swapped", ["files/dir/c.txt"], "delete");
+  await rename(join(files, "dir"), join(outside, "dir"));
+  await symlink(join(outside, "dir"), join(files, "dir"));
+  await expect(store.delete(poster, swapped)).rejects.toThrow(/symlinked parent/u);
+  expect(store.get(swapped).deleted).toBeUndefined();
+
+  const approved = await answered("approved", ["files/a.txt", "files/escape"], "delete");
+  await expect(store.delete(other, approved)).rejects.toThrow(/poster or Home/u);
+  expect(await store.delete(poster, approved)).toEqual({ id: approved, deleted: ["files/a.txt", "files/escape"], failed: [] });
+  await expect(lstat(join(files, "a.txt"))).rejects.toThrow(/ENOENT/u);
+  await expect(lstat(join(files, "escape"))).rejects.toThrow(/ENOENT/u);
+  expect(await readFile(join(files, "kept.txt"), "utf8")).toBe("kept.txt");
+  expect(await readFile(join(outside, "secret.txt"), "utf8")).toBe("secret");
+  expect(await readFile(join(outside, "dir", "c.txt"), "utf8")).toBe("dir/c.txt");
+  await writeFile(join(files, "a.txt"), "recreated");
+  await expect(store.delete(homeCaller, approved)).rejects.toThrow(/already ran/u);
+  expect(await readFile(join(files, "a.txt"), "utf8")).toBe("recreated");
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.get(approved)).toMatchObject({ deletes: ["files/a.txt", "files/escape"], deleted: { sessionId: poster.sessionId, toolCallId: poster.toolCallId } });
+  await expect(reopened.delete(poster, approved)).rejects.toThrow(/already ran/u);
 });
 
 it("posting an open key again with new content replaces the poster session's card in place, survives a restart, and is refused for another session of the same task", async () => {

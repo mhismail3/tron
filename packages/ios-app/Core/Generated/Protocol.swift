@@ -8282,6 +8282,30 @@ package struct DecisionReversal: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct DecisionDeletion: Hashable, Sendable {
+  package var at: String
+  package var sessionId: String
+  package var toolCallId: String
+  package init(at: String, sessionId: String, toolCallId: String) {
+    self.at = at
+    self.sessionId = sessionId
+    self.toolCallId = toolCallId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionDeletion {
+    let o = try wObj(v, p)
+    let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
+    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+    let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+    return DecisionDeletion(at: f_at, sessionId: f_sessionId, toolCallId: f_toolCallId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"at\":" + wEscape(self.at)
+    s += ",\"sessionId\":" + wEscape(self.sessionId)
+    s += ",\"toolCallId\":" + wEscape(self.toolCallId)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package struct DecisionWaitingTask: Hashable, Sendable {
   package var taskId: String
   package var title: String
@@ -8337,8 +8361,10 @@ package struct Decision: Hashable, Sendable {
   package var reason: String?
   package var closedAt: String?
   package var reversed: DecisionReversal?
+  package var deletes: [String]?
+  package var deleted: DecisionDeletion?
   package var waitingTask: DecisionWaitingTask?
-  package init(id: String, revision: Int, key: String, kind: DecisionKind, audience: DecisionAudience, category: DecisionCategory, pattern: String, title: String, question: String, context: String, evidence: [DecisionEvidence], options: [DecisionOption], recommended: String, why: String, blocks: DecisionBlocks, proceeding: Bool? = nil, summary: String? = nil, steps: [DecisionStep]? = nil, sources: [DecisionSource], poster: DecisionPoster, tap: DecisionTap? = nil, state: DecisionState, expiresAt: String? = nil, supersedes: String? = nil, createdAt: String, answer: DecisionAnswer? = nil, delivery: DecisionDelivery? = nil, reason: String? = nil, closedAt: String? = nil, reversed: DecisionReversal? = nil, waitingTask: DecisionWaitingTask? = nil) {
+  package init(id: String, revision: Int, key: String, kind: DecisionKind, audience: DecisionAudience, category: DecisionCategory, pattern: String, title: String, question: String, context: String, evidence: [DecisionEvidence], options: [DecisionOption], recommended: String, why: String, blocks: DecisionBlocks, proceeding: Bool? = nil, summary: String? = nil, steps: [DecisionStep]? = nil, sources: [DecisionSource], poster: DecisionPoster, tap: DecisionTap? = nil, state: DecisionState, expiresAt: String? = nil, supersedes: String? = nil, createdAt: String, answer: DecisionAnswer? = nil, delivery: DecisionDelivery? = nil, reason: String? = nil, closedAt: String? = nil, reversed: DecisionReversal? = nil, deletes: [String]? = nil, deleted: DecisionDeletion? = nil, waitingTask: DecisionWaitingTask? = nil) {
     self.id = id
     self.revision = revision
     self.key = key
@@ -8369,6 +8395,8 @@ package struct Decision: Hashable, Sendable {
     self.reason = reason
     self.closedAt = closedAt
     self.reversed = reversed
+    self.deletes = deletes
+    self.deleted = deleted
     self.waitingTask = waitingTask
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Decision {
@@ -8403,8 +8431,10 @@ package struct Decision: Hashable, Sendable {
     let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
     let f_closedAt: String? = wAbsent(o.value("closedAt")) ? nil : try wStr(o.value("closedAt")!, p + ".closedAt")
     let f_reversed: DecisionReversal? = wAbsent(o.value("reversed")) ? nil : try DecisionReversal.decode(o.value("reversed")!, p + ".reversed")
+    let f_deletes: [String]? = wAbsent(o.value("deletes")) ? nil : try wSeq(o.value("deletes")!, p + ".deletes") { x, q in try wStr(x, q) }
+    let f_deleted: DecisionDeletion? = wAbsent(o.value("deleted")) ? nil : try DecisionDeletion.decode(o.value("deleted")!, p + ".deleted")
     let f_waitingTask: DecisionWaitingTask? = wAbsent(o.value("waitingTask")) ? nil : try DecisionWaitingTask.decode(o.value("waitingTask")!, p + ".waitingTask")
-    return Decision(id: f_id, revision: f_revision, key: f_key, kind: f_kind, audience: f_audience, category: f_category, pattern: f_pattern, title: f_title, question: f_question, context: f_context, evidence: f_evidence, options: f_options, recommended: f_recommended, why: f_why, blocks: f_blocks, proceeding: f_proceeding, summary: f_summary, steps: f_steps, sources: f_sources, poster: f_poster, tap: f_tap, state: f_state, expiresAt: f_expiresAt, supersedes: f_supersedes, createdAt: f_createdAt, answer: f_answer, delivery: f_delivery, reason: f_reason, closedAt: f_closedAt, reversed: f_reversed, waitingTask: f_waitingTask)
+    return Decision(id: f_id, revision: f_revision, key: f_key, kind: f_kind, audience: f_audience, category: f_category, pattern: f_pattern, title: f_title, question: f_question, context: f_context, evidence: f_evidence, options: f_options, recommended: f_recommended, why: f_why, blocks: f_blocks, proceeding: f_proceeding, summary: f_summary, steps: f_steps, sources: f_sources, poster: f_poster, tap: f_tap, state: f_state, expiresAt: f_expiresAt, supersedes: f_supersedes, createdAt: f_createdAt, answer: f_answer, delivery: f_delivery, reason: f_reason, closedAt: f_closedAt, reversed: f_reversed, deletes: f_deletes, deleted: f_deleted, waitingTask: f_waitingTask)
   }
   package func encode() -> String {
     var s = ""
@@ -8438,6 +8468,8 @@ package struct Decision: Hashable, Sendable {
     s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
     s += (self.closedAt == nil ? "" : ",\"closedAt\":" + wEscape(self.closedAt!))
     s += (self.reversed == nil ? "" : ",\"reversed\":" + self.reversed!.encode())
+    s += (self.deletes == nil ? "" : ",\"deletes\":" + "[" + self.deletes!.map { wEscape($0) }.joined(separator: ",") + "]")
+    s += (self.deleted == nil ? "" : ",\"deleted\":" + self.deleted!.encode())
     s += (self.waitingTask == nil ? "" : ",\"waitingTask\":" + self.waitingTask!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }

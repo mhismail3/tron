@@ -21,7 +21,7 @@ const SOURCES = [
   Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
 ];
 const parameters = (patterns: DecisionPatterns) => Type.Object({
-  action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics", "reverse", "miss"] as const),
+  action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics", "reverse", "miss", "delete"] as const),
   id: Type.Optional(text(64, "The decision id, or a prefix unique among your decisions.")),
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw, reverse, miss: why.")),
@@ -52,8 +52,9 @@ const parameters = (patterns: DecisionPatterns) => Type.Object({
     description: "Every step they run, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs them to run." })),
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
   expiresAt: Type.Optional(text(64, "ISO expiry time.")),
+  deletes: Type.Optional(Type.Array(text(1024), { maxItems: B.deletes })),
 }, { additionalProperties: false });
-type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" | "miss" };
+type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" | "miss" | "delete" };
 
 const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so they can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
@@ -87,12 +88,13 @@ function postInput(request: Request, caller: DecisionCaller, base?: Decision): D
   const summary = (request.summary ?? base?.summary) as string | undefined;
   const steps = (request.steps ?? base?.steps) as DecisionPostInput["steps"];
   const expiresAt = (request.expiresAt ?? base?.expiresAt) as string | undefined;
+  const deletes = (request.deletes ?? base?.deletes) as string[] | undefined;
   return {
     key: field("key", ""), kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: field("category", "" as DecisionPostInput["category"]),
     pattern: field("pattern", ""), title: field("title", ""), question: field("question", ""), context: field("context", ""), evidence,
     options: field<DecisionOption[]>("options", []), recommended: field("recommended", ""), why: field("why", ""),
     blocks: { ...blocks, ...(!blocks.taskId && !proceeding && caller.taskId ? { taskId: caller.taskId } : {}) },
-    ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), ...(steps ? { steps } : {}), sources, ...(expiresAt ? { expiresAt } : {}),
+    ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), ...(steps ? { steps } : {}), sources, ...(expiresAt ? { expiresAt } : {}), ...(deletes ? { deletes } : {}),
   };
 }
 
@@ -155,6 +157,9 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
         case "miss":
           result = await owner.miss(who, { reason: required(request, "reason"), category: request.category as Decision["category"] | undefined, pattern: request.pattern as string | undefined,
             decisionId: request.id === undefined ? undefined : target(), sources: labelled(request) ?? [] }, roots(), patterns);
+          break;
+        case "delete":
+          result = await owner.delete(who, target());
           break;
         case "metrics": {
           owner.homeOnly(who, "metrics");

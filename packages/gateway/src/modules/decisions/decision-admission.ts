@@ -1,5 +1,5 @@
-import { readFile, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { join, posix, resolve } from "node:path";
 import { GatewayError } from "../../errors.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { containedWithin } from "../../machine/path-containment.js";
@@ -7,7 +7,7 @@ import { decodeDecision, type Decision, type DecisionAudience, type DecisionBloc
 
 export const DECISION_BUDGET = {
   title: 70, question: 160, context: 120, why: 280, blocks: 60, label: 48, consequence: 110,
-  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, videos: 2, sources: 12, logLines: 40,
+  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, videos: 2, sources: 12, deletes: 12, logLines: 40,
   imageBytes: 640 * 1024, videoBytes: 16 * 1024 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
@@ -31,6 +31,7 @@ export interface DecisionPostInput {
   steps?: DecisionStep[];
   sources: DecisionSource[];
   expiresAt?: string;
+  deletes?: string[];
 }
 
 const chars = (value: string) => [...value].length;
@@ -119,11 +120,31 @@ export function admitPost(input: DecisionPostInput, now: number, patterns: Patte
     }
   }
   if (input.sources.length > DECISION_BUDGET.sources) problems.push(`at most ${DECISION_BUDGET.sources} sources`);
+  if (input.deletes !== undefined) {
+    if (input.category !== "delete" || input.audience !== "maintainer" || input.options.find(option => option.id === "delete")?.label !== "Delete") problems.push("deletes needs category delete, audience maintainer and an option with id delete labelled Delete");
+    if (!input.deletes.length || input.deletes.length > DECISION_BUDGET.deletes || new Set(input.deletes).size !== input.deletes.length) problems.push(`deletes needs 1–${DECISION_BUDGET.deletes} distinct paths`);
+    const lines = new Set((input.summary ?? "").split("\n").map(line => line.trim()));
+    for (const path of input.deletes) if (!lines.has(path)) problems.push(`deletes path ${path} must be a line of its own in summary`);
+  }
   if (input.expiresAt !== undefined) {
     const at = Date.parse(input.expiresAt);
     if (!Number.isFinite(at) || at <= now || at > now + DECISION_BUDGET.expiryMs) problems.push(`expiresAt must be an ISO time in the next ${DECISION_BUDGET.expiryMs / 86_400_000} days`);
   }
   return problems;
+}
+
+const DELETION_ROOTS: readonly string[] = ["artifacts", "reports", "files", "state"];
+
+export async function deletionTarget(workspace: string, path: string): Promise<{ target: string } | { problem: string }> {
+  const parts = path.split("/");
+  if (posix.normalize(path) !== path || parts.length < 2 || !DELETION_ROOTS.includes(parts[0]!) || parts.some(part => !part || part === "." || part === "..")) {
+    return { problem: `deletes path ${path} is not a normalized path inside artifacts/, reports/, files/ or state/ of the internal workspace` };
+  }
+  const root = await realpath(workspace).catch(() => undefined);
+  const parent = root === undefined ? undefined : await realpath(join(root, posix.dirname(path))).catch(() => undefined);
+  if (root === undefined || parent !== join(root, posix.dirname(path))) return { problem: `deletes path ${path} has a missing or symlinked parent` };
+  const target = join(parent, posix.basename(path));
+  return await lstat(target).then(() => true, () => false) ? { target } : { problem: `deletes path ${path} does not exist` };
 }
 
 export const VIDEO = /\.(?:mp4|mov)$/iu;

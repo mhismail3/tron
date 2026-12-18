@@ -22,7 +22,7 @@ const REFUSAL = {
   freeze: "Never OS-freeze a process (SIGSTOP); use its owner's soft interrupt or stop.",
   broad: "No broad kills: stop only the processes you started, by pid.",
   stash: "git stash is refused: commit on your own branch or worktree instead.",
-  workspace: "Nothing is deleted or moved out of the internal workspace's artifacts/, reports/, files/ or state/ without the maintainer's approval; post a decision.",
+  workspace: "Nothing is deleted or moved out of the internal workspace's artifacts/, reports/, files/ or state/ without the maintainer's approval: post a category delete decision with an option id delete labelled Delete, and deletes listing each workspace-relative path (files/…), each also a line of its summary; after he answers Delete, decision action delete removes exactly those paths, once.",
   approvals: "state/context-approvals.json (the Approvals pin) changes only through the maintainer's tap on its card; edit context/APPROVALS.md and Home's card asks them.",
   browser: "Web work uses agent_browser, or chrome for the user's own Chrome; computer never operates a browser.",
 };
