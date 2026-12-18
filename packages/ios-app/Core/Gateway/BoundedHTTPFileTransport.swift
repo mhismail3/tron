@@ -134,7 +134,7 @@ package final class BoundedHTTPFileStaging: @unchecked Sendable {
             guard let oldest = candidates.first else { throw URLError(.cannotCreateFile) }
             candidates.removeFirst()
             try? FileManager.default.removeItem(at: oldest.url)
-            retainedBytes -= oldest.size
+            if !FileManager.default.fileExists(atPath: oldest.url.path) { retainedBytes -= oldest.size }
         }
         guard active.count < maximumFiles,
               !Self.exceeds(retainedBytes, adding: incomingBytes, limit: maximumTotalBytes) else {

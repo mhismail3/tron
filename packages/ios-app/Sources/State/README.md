@@ -82,7 +82,13 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   ≤ 256 KiB text plus the 10-item / 25 MiB attachment budget under a 24-draft / 256 MiB disk LRU
   (metadata manifest, digest-verified payload files, atomic swap: the manifest is replaced by one
   `rename(2)` beside the draft directories, so an interrupted write keeps the previous complete
-  manifest; typing rewrites only the manifest and never rehashes payloads). Text above the Gateway's
+  manifest; typing rewrites only the manifest and never rehashes payloads). Restore hashes only the
+  restored draft's payloads; a process's first load or save checks every draft's structure once,
+  removes the corrupt ones and keeps the LRU clock and byte index in memory. Only corruption (a
+  failed bound, digest, decode or missing file) removes a draft; any other read or write error is
+  logged as `composer.draft.<load|save|scan>` and keeps it. A failed load leaves the scope unrestored
+  and unsaved; the next flush retries the restore first. As with any restore, text typed before it
+  lands wins over the stored text, and stored attachments are kept beside live ones. Text above the Gateway's
   192 KiB limit is rejected before any clearing. Staged upload IDs survive remount and reconnect to
   the same Mac (#916) and are never persisted. The hosted composer upload journey verifies
   exact user-entered text after an awaited checkpoint and a new app process, using a UUID-owned

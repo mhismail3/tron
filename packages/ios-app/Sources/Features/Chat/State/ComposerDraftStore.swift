@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TronMobileCore
 
 enum ComposerDraftStorePolicy {
     static let version = 1
@@ -52,7 +53,7 @@ actor ComposerDraftStore {
 
     private let root: URL
     private var logicalClock: UInt64 = 0
-    private var hasRecoveredLogicalClock = false
+    private var entries: [URL: Entry]?
     private var persistedAttachments: PersistedAttachments?
 
     init(root: URL? = nil) {
@@ -66,11 +67,11 @@ actor ComposerDraftStore {
         }
     }
 
-    func load(_ scope: ComposerDraftScope) async -> Value? {
+    func load(_ scope: ComposerDraftScope) async throws -> Value? {
         let directory = path(for: scope)
         do {
             try prepareRoot()
-            absorbRecoveredClock(try validatedEntries(cleaningInvalid: true, verifyingPayloads: true))
+            try recoverIfNeeded()
             let manifestURL = directory.appending(path: "manifest.json", directoryHint: .notDirectory)
             let manifestData = try readBounded(
                 manifestURL,
@@ -128,6 +129,7 @@ actor ComposerDraftStore {
                 throw CocoaError(.fileWriteOutOfSpace)
             }
             try replaceManifest(refreshedData, in: directory)
+            entries?[directory] = Entry(url: directory, updatedAt: logicalClock, bytes: refreshedData.count + totalBytes)
             rememberPersistedAttachments(
                 attachments,
                 manifests: manifest.attachments,
@@ -135,9 +137,12 @@ actor ComposerDraftStore {
                 for: scope
             )
             return Value(text: manifest.text, attachments: attachments)
-        } catch {
+        } catch where Self.isCorruption(error) {
             remove(scope)
             return nil
+        } catch {
+            Self.log("load", error)
+            throw error
         }
     }
 
@@ -154,19 +159,19 @@ actor ComposerDraftStore {
         )
         do {
             try prepareRoot()
-            if !hasRecoveredLogicalClock {
-                absorbRecoveredClock(try validatedEntries(cleaningInvalid: true, verifyingPayloads: true))
-            }
+            try recoverIfNeeded()
             logicalClock = try nextLogicalClock()
-            if try !replaceManifestKeepingPayloads(value, scope: scope, directory: directory) {
-                try writeDraftDirectory(value, scope: scope, directory: directory, staging: staging)
-            }
-            try enforceGlobalBounds(preserving: directory)
+            let bytes = try replaceManifestKeepingPayloads(value, scope: scope, directory: directory)
+                ?? writeDraftDirectory(value, scope: scope, directory: directory, staging: staging)
+            entries?[directory] = Entry(url: directory, updatedAt: logicalClock, bytes: bytes)
+            enforceGlobalBounds(preserving: directory)
         } catch {
+            entries = nil
             if persistedAttachments?.scope == scope { persistedAttachments = nil }
             if ownsProfileDirectory(scope.profileID) {
                 try? FileManager.default.removeItem(at: staging)
             }
+            Self.log("save", error)
         }
     }
 
@@ -175,7 +180,7 @@ actor ComposerDraftStore {
         scope: ComposerDraftScope,
         directory: URL,
         staging: URL
-    ) throws {
+    ) throws -> Int {
         let profileDirectory = directory.deletingLastPathComponent()
         Self.removeNonDirectoryEntry(at: profileDirectory)
         try FileManager.default.createDirectory(
@@ -238,6 +243,7 @@ actor ComposerDraftStore {
             },
             for: scope
         )
+        return manifestData.count + value.attachments.reduce(0) { $0 + $1.data.count }
     }
 
     private func rememberPersistedAttachments(
@@ -261,7 +267,7 @@ actor ComposerDraftStore {
         _ value: Value,
         scope: ComposerDraftScope,
         directory: URL
-    ) throws -> Bool {
+    ) throws -> Int? {
         guard let persisted = persistedAttachments,
               persisted.scope == scope,
               persisted.attachments == value.attachments,
@@ -274,7 +280,7 @@ actor ComposerDraftStore {
                   Self.payloadIdentity(
                       directory.appending(path: persisted.manifests[index].payload, directoryHint: .notDirectory)
                   ) == persisted.payloadIdentities[index]
-              }) else { return false }
+              }) else { return nil }
         let manifestData = try JSONEncoder().encode(Manifest(
             version: ComposerDraftStorePolicy.version,
             updatedAt: logicalClock,
@@ -285,7 +291,7 @@ actor ComposerDraftStore {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         try replaceManifest(manifestData, in: directory)
-        return true
+        return manifestData.count + persisted.manifests.reduce(0) { $0 + $1.size }
     }
 
     private func replaceManifest(_ data: Data, in directory: URL) throws {
@@ -311,17 +317,26 @@ actor ComposerDraftStore {
     func remove(_ scope: ComposerDraftScope) {
         if persistedAttachments?.scope == scope { persistedAttachments = nil }
         guard ownsProfileDirectory(scope.profileID) else { return }
-        try? FileManager.default.removeItem(at: path(for: scope))
+        let directory = path(for: scope)
+        if Self.removed(directory) { entries?[directory] = nil }
     }
 
     func removeProfile(_ profileID: String) {
         if persistedAttachments?.scope.profileID == profileID { persistedAttachments = nil }
         guard Self.isOwnedDirectory(root) else { return }
-        try? FileManager.default.removeItem(at: profilePath(profileID))
+        let profile = profilePath(profileID)
+        if Self.removed(profile) {
+            entries = entries?.filter { $0.key.deletingLastPathComponent().lastPathComponent != profile.lastPathComponent }
+        }
     }
 
     private func ownsProfileDirectory(_ profileID: String) -> Bool {
         Self.isOwnedDirectory(root) && Self.isOwnedDirectory(profilePath(profileID))
+    }
+
+    private static func removed(_ url: URL) -> Bool {
+        try? FileManager.default.removeItem(at: url)
+        return !FileManager.default.fileExists(atPath: url.path)
     }
 
     private static func isOwnedDirectory(_ url: URL) -> Bool {
@@ -392,27 +407,25 @@ actor ComposerDraftStore {
         return data
     }
 
-    private func enforceGlobalBounds(preserving preserved: URL) throws {
-        var entries = try validatedEntries(cleaningInvalid: true, verifyingPayloads: false)
-        entries.sort {
-            if $0.updatedAt != $1.updatedAt { return $0.updatedAt < $1.updatedAt }
-            return $0.url.path < $1.url.path
+    private func enforceGlobalBounds(preserving preserved: URL) {
+        guard var entries else { return }
+        var ordered = entries.values.sorted { ($0.updatedAt, $0.url.path) < ($1.updatedAt, $1.url.path) }
+        var total = ordered.reduce(0) { sum, entry in
+            let (next, overflow) = sum.addingReportingOverflow(entry.bytes)
+            return overflow ? Int.max : next
         }
-        var total = 0
-        for entry in entries {
-            let (next, overflow) = total.addingReportingOverflow(entry.bytes)
-            total = overflow ? Int.max : next
-        }
-        while entries.count > ComposerDraftStorePolicy.maximumDraftCount
+        while ordered.count > ComposerDraftStorePolicy.maximumDraftCount
                 || total > ComposerDraftStorePolicy.maximumDiskBytes {
-            guard let index = entries.firstIndex(where: { $0.url != preserved }) else { break }
-            let removed = entries.remove(at: index)
+            guard let index = ordered.firstIndex(where: { $0.url != preserved }) else { break }
+            let removed = ordered.remove(at: index)
+            guard Self.removed(removed.url) else { continue }
             total = max(0, total - removed.bytes)
+            entries[removed.url] = nil
             if let persisted = persistedAttachments, path(for: persisted.scope) == removed.url {
                 persistedAttachments = nil
             }
-            try? FileManager.default.removeItem(at: removed.url)
         }
+        self.entries = entries
     }
 
     private struct Entry {
@@ -421,9 +434,11 @@ actor ComposerDraftStore {
         let bytes: Int
     }
 
-    private func absorbRecoveredClock(_ entries: [Entry]) {
-        logicalClock = max(logicalClock, entries.map(\.updatedAt).max() ?? 0)
-        hasRecoveredLogicalClock = true
+    private func recoverIfNeeded() throws {
+        guard entries == nil else { return }
+        let recovered = try scannedEntries()
+        logicalClock = max(logicalClock, recovered.map(\.updatedAt).max() ?? 0)
+        entries = Dictionary(uniqueKeysWithValues: recovered.map { ($0.url, $0) })
     }
 
     private func nextLogicalClock() throws -> UInt64 {
@@ -431,46 +446,47 @@ actor ComposerDraftStore {
         return logicalClock + 1
     }
 
-    private func validatedEntries(cleaningInvalid: Bool, verifyingPayloads: Bool) throws -> [Entry] {
-        let profileURLs = try FileManager.default.contentsOfDirectory(
+    private func scannedEntries() throws -> [Entry] {
+        var entries: [Entry] = []
+        for profileURL in try FileManager.default.contentsOfDirectory(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: []
-        )
-        var entries: [Entry] = []
-        for profileURL in profileURLs {
-            let profileValues = try? profileURL.resourceValues(forKeys: [.isDirectoryKey])
-            guard profileValues?.isDirectory == true,
-                  Self.isHashedComponent(profileURL.lastPathComponent) else {
-                if cleaningInvalid { try? FileManager.default.removeItem(at: profileURL) }
+        ) {
+            guard let isDirectory = try? profileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory else { continue }
+            guard isDirectory, Self.isHashedComponent(profileURL.lastPathComponent) else {
+                try? FileManager.default.removeItem(at: profileURL)
                 continue
             }
-            let urls = (try? FileManager.default.contentsOfDirectory(
-                at: profileURL,
+            let profile = root.appending(path: profileURL.lastPathComponent, directoryHint: .isDirectory)
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: profile,
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: []
-            )) ?? []
+            ) else { continue }
             for url in urls {
-                let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
-                guard values?.isDirectory == true,
-                      Self.isHashedComponent(url.lastPathComponent) else {
-                    if cleaningInvalid { try? FileManager.default.removeItem(at: url) }
+                guard let isDirectory = try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory else { continue }
+                guard isDirectory, Self.isHashedComponent(url.lastPathComponent) else {
+                    try? FileManager.default.removeItem(at: url)
                     continue
                 }
+                let directory = profile.appending(path: url.lastPathComponent, directoryHint: .isDirectory)
                 do {
-                    entries.append(try validatedEntry(at: url, verifyingPayloads: verifyingPayloads))
+                    entries.append(try validatedEntry(at: directory))
+                } catch where Self.isCorruption(error) {
+                    try? FileManager.default.removeItem(at: directory)
                 } catch {
-                    if cleaningInvalid { try? FileManager.default.removeItem(at: url) }
+                    Self.log("scan", error)
                 }
             }
-            if ((try? FileManager.default.contentsOfDirectory(atPath: profileURL.path)) ?? []).isEmpty {
-                try? FileManager.default.removeItem(at: profileURL)
+            if (try? FileManager.default.contentsOfDirectory(atPath: profile.path))?.isEmpty == true {
+                try? FileManager.default.removeItem(at: profile)
             }
         }
         return entries
     }
 
-    private func validatedEntry(at directory: URL, verifyingPayloads: Bool) throws -> Entry {
+    private func validatedEntry(at directory: URL) throws -> Entry {
         let manifestData = try readBounded(
             directory.appending(path: "manifest.json", directoryHint: .notDirectory),
             maximumBytes: ComposerDraftStorePolicy.maximumManifestBytes
@@ -484,7 +500,7 @@ actor ComposerDraftStore {
         }
         var expectedNames: Set<String> = ["manifest.json"]
         var bytes = manifestData.count
-        for (index, item) in manifest.attachments.enumerated() {
+        for item in manifest.attachments {
             guard item.size > 0,
                   item.size <= ComposerAttachmentPolicy.maximumTotalBytes,
                   item.name.utf8.count <= ComposerDraftStorePolicy.maximumNameBytes,
@@ -495,18 +511,10 @@ actor ComposerDraftStore {
                     + ComposerDraftStorePolicy.maximumManifestBytes - item.size else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            let payloadURL = directory.appending(path: item.payload)
-            if verifyingPayloads {
-                let data = try readBounded(payloadURL, maximumBytes: item.size)
-                guard data.count == item.size,
-                      item.payload == "\(Self.digest(prefix: Data("\(index)\u{0}".utf8), body: data)).payload" else {
-                    throw CocoaError(.fileReadCorruptFile)
-                }
-            } else {
-                let values = try payloadURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-                guard values.isRegularFile == true, values.fileSize == item.size else {
-                    throw CocoaError(.fileReadCorruptFile)
-                }
+            let values = try directory.appending(path: item.payload)
+                .resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true, values.fileSize == item.size else {
+                throw CocoaError(.fileReadCorruptFile)
             }
             bytes += item.size
         }
@@ -517,6 +525,17 @@ actor ComposerDraftStore {
         ).map(\.lastPathComponent))
         guard actualNames == expectedNames else { throw CocoaError(.fileReadCorruptFile) }
         return Entry(url: directory, updatedAt: manifest.updatedAt, bytes: bytes)
+    }
+
+    private static func isCorruption(_ error: Error) -> Bool {
+        guard let code = (error as? CocoaError)?.code else { return error is DecodingError }
+        return [.fileReadCorruptFile, .fileReadTooLarge, .fileReadNoSuchFile, .fileNoSuchFile].contains(code)
+    }
+
+    private static func log(_ operation: String, _ error: Error) {
+        let error = error as NSError
+        let details = "domain=\(error.domain) code=\(error.code)"
+        Task { await AppLog.shared.recordCausal(name: "composer.draft.\(operation)", outcome: "failure", details: details) }
     }
 
     private static func admits(_ value: Value) -> Bool {

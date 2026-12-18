@@ -28,8 +28,10 @@ struct ArtifactsListing: Decodable {
     }
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let storedPinsReadable: Bool
     private var pins: [Pin] {
         didSet {
+            guard storedPinsReadable else { return }
             let stored = pins.map { var entry = $0.entry; entry.shareUrl = nil; return Pin(profileID: $0.profileID, entry: entry) }
             if pins != oldValue, let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Self.key) }
         }
@@ -37,7 +39,13 @@ struct ArtifactsListing: Decodable {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        pins = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
+        let data = defaults.data(forKey: Self.key)
+        let stored = data.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) }
+        storedPinsReadable = data == nil || stored != nil
+        pins = stored ?? []
+        if !storedPinsReadable {
+            Task { await AppLog.shared.recordCausal(name: "artifacts.pins", outcome: "failure", details: "unreadable") }
+        }
     }
 
     func entries(profileID: String) -> [ArtifactEntry] { pins.filter { $0.profileID == profileID }.map(\.entry) }

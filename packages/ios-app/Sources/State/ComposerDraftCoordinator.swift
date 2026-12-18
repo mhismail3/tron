@@ -105,7 +105,7 @@ final class ComposerDraftCoordinator {
     private var settledQueueHandoffs: [ComposerDraftScope: SettledQueueHandoff] = [:]
     @ObservationIgnored private var loadedScopes: Set<ComposerDraftScope> = []
     @ObservationIgnored private var textMutationRevisionByScope: [ComposerDraftScope: UInt64] = [:]
-    @ObservationIgnored private var restoreTasks: [ComposerDraftScope: Task<ComposerDraftStore.Value?, Never>] = [:]
+    @ObservationIgnored private var restoreTasks: [ComposerDraftScope: Task<ComposerDraftStore.Value?, Error>] = [:]
     @ObservationIgnored private var restoredUploadTasks: [SessionPresentationIdentity: Task<Void, Never>] = [:]
     @ObservationIgnored private var dirtyScopes: Set<ComposerDraftScope> = []
     @ObservationIgnored private var storageGenerationByScope: [ComposerDraftScope: UInt64] = [:]
@@ -1092,17 +1092,18 @@ extension ComposerDraftCoordinator {
     private func restoreDraftIfNeeded(_ scope: ComposerDraftScope) async {
         guard !loadedScopes.contains(scope) else { return }
         let startingStorageGeneration = storageGenerationByScope[scope, default: 0]
-        let task: Task<ComposerDraftStore.Value?, Never>
+        let task: Task<ComposerDraftStore.Value?, Error>
         if let existing = restoreTasks[scope] {
             task = existing
         } else {
             let store = draftStore
-            task = Task { await store.load(scope) }
+            task = Task { try await store.load(scope) }
             restoreTasks[scope] = task
         }
-        let value = await task.value
+        let result = await task.result
         restoreTasks[scope] = nil
-        guard !loadedScopes.contains(scope),
+        guard case .success(let value) = result,
+              !loadedScopes.contains(scope),
               storageGenerationByScope[scope, default: 0] == startingStorageGeneration else { return }
 
         var restoredAttachments: [PendingAttachment] = []
