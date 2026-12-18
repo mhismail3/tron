@@ -68,7 +68,7 @@ actor GatewayEventHub {
         let queuedAt: ContinuousClock.Instant
     }
 
-    private let policy: GatewayEventBufferPolicy
+    private let policy = GatewayEventBufferPolicy.default
     private let clock: MonotonicClock
     private var buffered: [BufferedDelivery] = []
     private var bufferedBytes = 0
@@ -86,11 +86,7 @@ actor GatewayEventHub {
     private var dequeuedTopic: String?
     private var dequeuedConnectionID: Int?
 
-    init(
-        policy: GatewayEventBufferPolicy = .default,
-        clock: MonotonicClock = .continuous
-    ) {
-        self.policy = policy
+    init(clock: MonotonicClock = .continuous) {
         self.clock = clock
     }
 

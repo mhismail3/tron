@@ -464,15 +464,6 @@ package enum GatewayTokenAdmissionPolicy {
             && !token.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
     }
 }
-package struct GatewayFrameDecoder: Sendable {
-    package let decode: @Sendable (Data) throws -> GatewayInboundFrame
-
-    package static let gateway = GatewayFrameDecoder { data in
-        try GatewayFramePolicy.validateInboundBytes(data)
-        return try GatewayInboundFrame(admitted: data) ?? JSONDecoder.gateway.decode(GatewayInboundFrame.self, from: data)
-    }
-}
-
 package struct GatewayEventDelivery: Sendable, Equatable {
     package let connectionID: Int
     package let event: GatewayEvent

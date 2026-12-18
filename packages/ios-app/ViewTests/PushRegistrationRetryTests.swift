@@ -135,7 +135,7 @@ final class PushRegistrationRetryTests: XCTestCase {
             ),
             appAttest: appAttest,
             configuration: try XCTUnwrap(PushProductConfiguration.admit(URL(string: "https://push.example.com")!)),
-            transport: BoundedHTTPDataTransport(dataForRequest: { request, _ in try ledger.respond(request) }),
+            transport: BoundedHTTPDataTransport(dataForRequest: { request, _, _ in try ledger.respond(request) }),
             log: log
         )
         let connection = ConnectionBox()

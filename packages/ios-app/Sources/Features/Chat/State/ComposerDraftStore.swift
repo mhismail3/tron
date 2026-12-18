@@ -54,10 +54,6 @@ actor ComposerDraftStore {
     private var logicalClock: UInt64 = 0
     private var hasRecoveredLogicalClock = false
     private var persistedAttachments: PersistedAttachments?
-    #if HOSTED_TEST
-    private let hostedBlocksLoads: Bool
-    private var hostedLoadWaiters: [CheckedContinuation<Void, Never>] = []
-    #endif
 
     init(root: URL? = nil) {
         if let root {
@@ -68,25 +64,9 @@ actor ComposerDraftStore {
                 in: .userDomainMask
             )[0].appending(path: "ComposerDrafts", directoryHint: .isDirectory)
         }
-        #if HOSTED_TEST
-        hostedBlocksLoads = false
-        #endif
     }
-
-    #if HOSTED_TEST
-    init(root: URL, hostedBlocksLoads: Bool) {
-        self.root = root
-        self.hostedBlocksLoads = hostedBlocksLoads
-    }
-
-    #endif
 
     func load(_ scope: ComposerDraftScope) async -> Value? {
-        #if HOSTED_TEST
-        if hostedBlocksLoads {
-            await withCheckedContinuation { hostedLoadWaiters.append($0) }
-        }
-        #endif
         let directory = path(for: scope)
         do {
             try prepareRoot()

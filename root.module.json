@@ -43,7 +43,6 @@
       "scripts/install-hooks.sh",
       "scripts/ios-gateway-e2e-fixture.sh",
       "scripts/ios-gateway-e2e-test",
-      "scripts/ios-mac-terminal-journey",
       "scripts/ios-share-publish.py",
       "scripts/ios-share-server.py",
       "scripts/ios-test-build-identity.py",

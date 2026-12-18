@@ -27,7 +27,6 @@ enum TronTypography {
         TronFont.mono(size, weight: weight)
     }
 
-    static var display: Font { sans(size: sizeDisplay, weight: .semibold) }
     static var largeTitle: Font { sans(size: sizeLargeTitle, weight: .bold) }
     static var headline: Font { sans(size: sizeTitle, weight: .semibold) }
     static var summaryHeadline: Font { sans(size: sizeXL, weight: .bold) }
@@ -40,7 +39,6 @@ enum TronTypography {
     static var secondaryCodeDescription: Font { code(size: sizeSecondary) }
     static var sheetSectionHeader: Font { sans(size: sizeBodySM, weight: .semibold) }
     static var caption: Font { sans(size: sizeCaption) }
-    static var caption2: Font { sans(size: sizeSM) }
     static var input: Font { sans(size: sizeBodyLG) }
     static var button: Font { sans(size: sizeTitle, weight: .semibold) }
     static var buttonSM: Font { sans(size: sizeBody, weight: .semibold) }

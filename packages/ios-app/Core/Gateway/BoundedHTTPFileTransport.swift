@@ -21,12 +21,6 @@ package struct BoundedHTTPFileTransport: Sendable {
         self.downloadForRequest = downloadForRequest
     }
 
-    package init(
-        downloadForRequest: @escaping @Sendable (URLRequest, Int) async throws -> BoundedHTTPDownloadedFile
-    ) {
-        self.init { request, maximumBytes, _ in try await downloadForRequest(request, maximumBytes) }
-    }
-
     func download(
         for request: URLRequest,
         maximumBytes: Int,

@@ -915,12 +915,6 @@ enum ChatTranscriptPresentationStoreError: Error, Equatable, Sendable, Localized
     }
 }
 
-#if HOSTED_TEST
-typealias ChatTextPreparationWorkRecorder = @Sendable () -> Void
-
-typealias ChatTranscriptProjectionWorkGate = @Sendable (ChatTranscriptProjectionTag) -> Void
-#endif
-
 private struct BuiltChatTranscript: Sendable {
     let installed: InstalledChatTranscript
     let isInternallyConsistent: Bool
@@ -1017,41 +1011,16 @@ private actor ChatTranscriptProjectionWorker {
     }
 
     private let performanceSignposts: any PerformanceSignposting
-    private let workRecorder: ChatTranscriptProjectionWorkRecorder?
-    #if HOSTED_TEST
-    private let textPreparationWorkRecorder: ChatTextPreparationWorkRecorder?
-    #endif
     private let textPreparationCache = ChatTextPreparationCache()
-    #if HOSTED_TEST
-    private let workGate: ChatTranscriptProjectionWorkGate?
-    #endif
     private var basis: Basis?
     private var textPreparationScope: Scope?
     private var textPreparationGeneration = 0
     private var retiredBeforeEpoch = 0
     private var newestCacheEpoch = 0
 
-    #if HOSTED_TEST
-    init(
-        performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?,
-        textPreparationWorkRecorder: ChatTextPreparationWorkRecorder?,
-        workGate: ChatTranscriptProjectionWorkGate?
-    ) {
+    init(performanceSignposts: any PerformanceSignposting) {
         self.performanceSignposts = performanceSignposts
-        self.workRecorder = workRecorder
-        self.textPreparationWorkRecorder = textPreparationWorkRecorder
-        self.workGate = workGate
     }
-    #else
-    init(
-        performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?
-    ) {
-        self.performanceSignposts = performanceSignposts
-        self.workRecorder = workRecorder
-    }
-    #endif
 
     func retire(before cacheEpoch: Int) async {
         retiredBeforeEpoch = max(retiredBeforeEpoch, cacheEpoch)
@@ -1129,9 +1098,6 @@ private actor ChatTranscriptProjectionWorker {
             )
         }
 
-        #if HOSTED_TEST
-        workGate?(tag)
-        #endif
         guard !Task.isCancelled else { return nil }
         let candidate: ChatTranscriptProjectionCandidate
         if let basis, basis.scope == scope {
@@ -1140,15 +1106,13 @@ private actor ChatTranscriptProjectionWorker {
                 durationAnchors: durationAnchors,
                 previous: basis.candidate,
                 canonicalSourceUnchanged: basis.canonicalKey == canonicalKey,
-                performanceSignposts: performanceSignposts,
-                workRecorder: workRecorder
+                performanceSignposts: performanceSignposts
             )
         } else {
             candidate = ChatTranscriptProjectionKernel.coldForWorker(
                 snapshot: snapshot,
                 durationAnchors: durationAnchors,
-                performanceSignposts: performanceSignposts,
-                workRecorder: workRecorder
+                performanceSignposts: performanceSignposts
             )
         }
 
@@ -1169,7 +1133,7 @@ private actor ChatTranscriptProjectionWorker {
             )
         }
         let admittedTextPreparationGeneration = textPreparationGeneration
-        let canReusePreparedText = candidate.workReport.mode == .toolPayloadPatch
+        let canReusePreparedText = candidate.mode == .toolPayloadPatch
             && basis?.scope == scope
             && basis?.textPreparationKey == projectionKey.textPreparationKey
             && basis?.preparedTextAvailable == true
@@ -1179,9 +1143,6 @@ private actor ChatTranscriptProjectionWorker {
             preparedText = basis.preparedText
             slices = basis.preparedTextByRenderedID
         } else {
-            #if HOSTED_TEST
-            textPreparationWorkRecorder?()
-            #endif
             let prepared = await textPreparationCache.prepare(
                 ChatTextPreparationPolicy.sources(in: snapshot),
                 cacheEpoch: cacheEpoch
@@ -1298,39 +1259,15 @@ final class ChatTranscriptPresentationStore {
     @ObservationIgnored private var waiters: [Waiter] = []
     @ObservationIgnored private var nextWaiterID: UInt64 = 0
 
-    #if HOSTED_TEST
     init(
         maximumWaiters: Int = 32,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        workRecorder: ChatTranscriptProjectionWorkRecorder? = nil,
-        installationFrameScheduler: DisplayFrameScheduler? = nil,
-        workGate: ChatTranscriptProjectionWorkGate? = nil,
-        textPreparationWorkRecorder: ChatTextPreparationWorkRecorder? = nil
-    ) {
-        self.maximumWaiters = max(1, maximumWaiters)
-        self.installationFrameScheduler = installationFrameScheduler
-        projectionWorker = ChatTranscriptProjectionWorker(
-            performanceSignposts: performanceSignposts,
-            workRecorder: workRecorder,
-            textPreparationWorkRecorder: textPreparationWorkRecorder,
-            workGate: workGate
-        )
-    }
-    #else
-    init(
-        maximumWaiters: Int = 32,
-        performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        workRecorder: ChatTranscriptProjectionWorkRecorder? = nil,
         installationFrameScheduler: DisplayFrameScheduler? = nil
     ) {
         self.maximumWaiters = max(1, maximumWaiters)
         self.installationFrameScheduler = installationFrameScheduler
-        projectionWorker = ChatTranscriptProjectionWorker(
-            performanceSignposts: performanceSignposts,
-            workRecorder: workRecorder
-        )
+        projectionWorker = ChatTranscriptProjectionWorker(performanceSignposts: performanceSignposts)
     }
-    #endif
 
 
     @discardableResult
