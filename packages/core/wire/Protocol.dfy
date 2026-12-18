@@ -2289,6 +2289,10 @@ module Protocol {
   // @wire
   datatype DecisionReversal = DecisionReversal(at: string, reason: string, sources: seq<DecisionSource>)
 
+  /// The one run of a delete card's approved deletion (`decision` action `delete`), recorded before any path is removed.
+  // @wire
+  datatype DecisionDeletion = DecisionDeletion(at: string, sessionId: string, toolCallId: string)
+
   /// Home's record of a correction the maintainer made outside any card (`state/decisions/misses/<id>.json`).
   // @wire
   datatype DecisionMiss = DecisionMiss(id: string, at: string, reason: string, category: DecisionCategory, pattern: string,
@@ -2301,6 +2305,7 @@ module Protocol {
 
   /// One Decision Center item (`gateway/decisions`). Evidence is named, never inlined; `reason` and
   /// `closedAt` are set when it is withdrawn, superseded or expires; `reversed` when Home records an answer undone.
+  /// `deletes` are the internal-workspace paths a category `delete` card removes after his Delete answer; `deleted` marks that run.
   // @wire
   datatype Decision = Decision(
       id: string,
@@ -2333,6 +2338,8 @@ module Protocol {
       reason: Option<string>,
       closedAt: Option<string>,
       reversed: Option<DecisionReversal>,
+      deletes: Option<seq<string>>,
+      deleted: Option<DecisionDeletion>,
       waitingTask: Option<DecisionWaitingTask>
     )
 

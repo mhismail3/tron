@@ -10,7 +10,7 @@ import { core, type Answerer, type Event } from "../../core/home/decisions/facad
 import { decodeDecisionMiss, type ChangeReview, type Decision, type DecisionAnswerReceipt, type DecisionCategory, type DecisionEvidence, type DecisionListPage, type DecisionMiss, type DecisionPoster, type DecisionSource } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, ONE_OFF, patternProblem, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, deletionTarget, ONE_OFF, patternProblem, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -74,6 +74,7 @@ interface Prepared { id: string; input: DecisionPostInput; evidence: DecisionEvi
 
 export class DecisionStore {
   private readonly directory: string;
+  private readonly workspace: string;
   private readonly mutex = new AsyncMutex();
   private readonly records = new Map<string, Envelope>();
   private readonly missed = new Map<string, DecisionMiss>();
@@ -85,6 +86,7 @@ export class DecisionStore {
 
   constructor(tronHome: string, private readonly log: Log = () => {}) {
     this.directory = tronHomePath(tronHome, "state/decisions");
+    this.workspace = tronHomePath(tronHome, "workspace");
   }
 
   private locked<T>(operation: () => Promise<T>): Promise<T> {
@@ -235,6 +237,27 @@ export class DecisionStore {
     });
   }
 
+  async delete(caller: DecisionCaller, id: string): Promise<{ id: string; deleted: string[]; failed: string[] }> {
+    const targets = await this.locked(async () => {
+      const item = this.record(id);
+      if (!byPoster(caller, item) && !caller.home) refuse("invalid_request", `only decision ${id}'s poster or Home runs its deletion`);
+      if (!item.deletes || item.state !== "answered" || item.answer?.by !== "maintainer" || item.answer.optionId !== "delete" || item.answer.text || item.reversed) {
+        refuse("conflict", `decision ${id} is not a delete card the maintainer answered delete, without text and not reversed`);
+      }
+      if (item.deleted) refuse("conflict", `decision ${id}'s deletion already ran at ${item.deleted.at}`);
+      const checked = await Promise.all(item.deletes!.map(path => deletionTarget(this.workspace, path)));
+      refuseProblems(checked.flatMap(entry => "problem" in entry ? [entry.problem] : []));
+      await this.write([{ ...item, deleted: { at: new Date().toISOString(), sessionId: caller.sessionId, toolCallId: caller.toolCallId } }]);
+      return item.deletes!.map((path, index) => ({ path, target: (checked[index] as { target: string }).target }));
+    });
+    const deleted: string[] = [], failed: string[] = [];
+    for (const { path, target } of targets) {
+      await rm(target, { recursive: true }).then(() => deleted.push(path), (error: unknown) => failed.push(`${path}: ${error instanceof Error ? error.message : String(error)}`));
+    }
+    this.log("Decision deletion ran", { event: "decision.deleted", id, sessionId: caller.sessionId, deleted, failed });
+    return { id, deleted, failed };
+  }
+
   homeOnly(caller: DecisionCaller, action: string): void { if (!caller.home) refuse("invalid_request", `${action} is for Home`); }
 
   private async homeNote(caller: DecisionCaller, action: string, reason: string, sources: readonly DecisionSource[], roots: readonly string[]): Promise<DecisionSource[]> {
@@ -338,6 +361,10 @@ export class DecisionStore {
     const input = redactInput(raw);
     const found = admitPost(input, Date.now(), patterns);
     input.sources = await admitSources(input.sources, roots, found);
+    for (const path of input.deletes ?? []) {
+      const checked = await deletionTarget(this.workspace, path);
+      if ("problem" in checked) found.push(checked.problem);
+    }
     const files: string[] = [];
     for (const item of input.evidence) {
       if (item.kind === "image" || item.kind === "video") files.push(await admitPath(item.path, roots, `an evidence ${item.kind}`, found) ?? "");
@@ -387,7 +414,7 @@ export class DecisionStore {
       recommended: input.recommended, why: input.why, blocks: input.blocks, ...(input.proceeding ? { proceeding: true } : {}),
       ...(input.summary ? { summary: input.summary } : {}), ...(input.steps ? { steps: input.steps } : {}), sources: input.sources, poster: poster(caller), state: "open",
       ...(input.expiresAt ? { expiresAt: new Date(Date.parse(input.expiresAt)).toISOString() } : {}),
-      ...(supersedes ? { supersedes } : {}), createdAt: new Date().toISOString(),
+      ...(supersedes ? { supersedes } : {}), createdAt: new Date().toISOString(), ...(input.deletes ? { deletes: input.deletes } : {}),
     });
   }
 

@@ -35,7 +35,7 @@ iPhone, and whose answers wake whoever waits.
   <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and
   a path's resolved form and the allowed roots.
 
-- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics, reverse, miss) in ordinary,
+- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics, reverse, miss, delete) in ordinary,
   worker and Home sessions. Answer and supersede add the item's `title` and `question` (answer also the chosen option's label as `choice`) to `details` for the iPhone sheet only; the model text is unchanged. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
   which fields post requires; the schema refuses a value over its bound first, then a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind
@@ -48,6 +48,14 @@ iPhone, and whose answers wake whoever waits.
   a second reverse returns it unchanged and any other state is refused. `miss` is Home's too: it records a correction the maintainer
   made outside any card (`{id, at, reason, category, pattern, decisionId?, sources}`); the pattern defaults to the
   given decision's, else `one-off`, the category to the pattern's or the decision's, and the pair is admitted like a post's.
+  `delete` is the one path for an approved internal-workspace deletion (the agent guard refuses shell `rm`/`mv` there). A post
+  may carry `deletes`: 1–12 distinct normalized workspace-relative paths under `artifacts/`, `reports/`, `files/` or `state/`
+  (never a root itself, no `.`/`..`, no glob), each existing, with no symlink in its parent chain, and each a line of its own in
+  `summary`; only on category `delete`, audience `maintainer`, with an option `delete` labelled `Delete`. The poster or Home then
+  runs `delete` on it, admitted only when the maintainer answered `delete` from a device (never Home), without free text and not
+  reversed, and only once: the store re-checks every path and writes `deleted {at, sessionId, toolCallId}` before removing them
+  (a symlink is removed itself, never followed), then logs `decision.deleted` with what was removed and what failed. A failed
+  removal is reported, not retried; the record stays the audit trail.
   Reverse and miss share the reason check, source admission and Home-only check, all the store's, outside the
   proven block, because no item's state changes. `supersede` takes the replaced
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
