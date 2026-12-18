@@ -158,7 +158,7 @@ transcript paging and session-keyed context/tree/commands.
   (phase, name, counts, attention, `activeSince`, `foregroundPhase`,
   `waitingForUser`). An unknown summary requests discovery and never fabricates a row; once a
   load begun after it still lacks the session, its later summaries are retained without
-  another discovery until a load lists it or the connection drops.
+  another discovery until a load lists it, the connection drops or loads are invalidated.
   `session.listChanged` marks the shared catalog traversal dirty; a traversal may revalidate its
   previous projection token and receive `notModified`.
 - Home status is re-read (never carried) on a summary for Home's current or open chapter and on

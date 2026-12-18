@@ -731,6 +731,8 @@ struct SessionCatalogCoordinator: Equatable {
     mutating func invalidateLoads() {
         loadGeneration &+= 1
         dropProjectionToken()
+        unknownSince.removeAll()
+        unlistedSessionIDs.removeAll()
     }
 
     mutating func markLoadUnavailable() {
@@ -787,6 +789,7 @@ struct SessionCatalogCoordinator: Equatable {
     }
 
     private mutating func confirmUnlisted(_ admission: LoadAdmission) {
+        unlistedSessionIDs = unlistedSessionIDs.filter { indicesByID[$0] == nil }
         for (sessionID, generation) in unknownSince where generation < admission.generation {
             unknownSince[sessionID] = nil
             guard indicesByID[sessionID] == nil else { continue }
