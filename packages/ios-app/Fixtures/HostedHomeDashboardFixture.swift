@@ -1159,7 +1159,7 @@ enum HostedHomeDashboardWorkers {
         }
         func snapshot(_ id: String, _ windows: [JSONValue]) -> JSONValue {
             .object(["providerId": .string(id), "status": .string("available"), "updatedAt": .string(iso(60)),
-                     "stale": .bool(false), "windows": .array(windows), "balances": .array([])])
+                     "windows": .array(windows), "balances": .array([])])
         }
         return .object(["providers": .array([
             snapshot("anthropic", [window("five-hour", "5h", 42, 18_000), window("weekly", "Weekly", 18, 604_800)]),
