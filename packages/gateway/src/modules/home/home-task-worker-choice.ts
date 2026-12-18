@@ -3,7 +3,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels, type ModelThinkingLevel
 import { GatewayError } from "../../errors.js";
 import { sampleHostMemory, type HostMemory } from "../../foundation/host-memory.js";
 import { isVirtualModel } from "../../providers/virtual-model.js";
-import { admitQueueModel, ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
+import { admitQueueModel, isUnguardedModel, ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
 import { splitModelRef, type ConfirmChange, type modelQueueKey } from "../../kernel/settings/tool-contract.js";
 import type { QueueModelState } from "../../providers/model-queue-extension.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
@@ -68,7 +68,8 @@ export interface HomeWorkerChoicePort {
   settings(): Pick<SettingsModel, "resolve"> | undefined;
   homeRuntime(sessionId: string): Promise<Pick<SessionSnapshot, "model" | "thinkingLevel">>;
   modelQueues(): Promise<{ worker: string[]; subagent: string[] }>;
-  availability(role: "worker" | "subagent", signal: AbortSignal | undefined, queue: string[]): ReturnType<ModelQueueOwner["availability"]> | undefined;
+  availability(role: "worker" | "subagent", signal: AbortSignal | undefined, queue: string[], admitUnguarded?: boolean): ReturnType<ModelQueueOwner["availability"]> | undefined;
+  maintainerTurn(sessionId: string): boolean;
   runtime: WorkerModelCatalog | undefined;
 }
 
@@ -85,7 +86,8 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
   const modelQueues = await ports.modelQueues();
   const fixed = request.model ?? (modelQueues.worker.length ? undefined : home.model);
   const candidates = fixed ? [`${fixed.provider}/${fixed.id}`] : modelQueues.worker;
-  const states = (await ports.availability("worker", signal, candidates))?.models;
+  const admitUnguarded = request.model !== undefined && ports.maintainerTurn(sessionId);
+  const states = (await ports.availability("worker", signal, candidates, admitUnguarded))?.models;
   if (!states?.length) throw new GatewayError("unsupported", "Cannot check worker model availability");
   const first = states.find(entry => entry.available);
   if (!first) {
@@ -111,7 +113,8 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
     .map(entry => `${entry.model} skipped: ${entry.reason ?? "unavailable"}`);
   const thinkingText = choice.thinking ?? "Gateway default";
   const explicitReason = request.model || request.thinking ? request.reason!.trim() : undefined;
-  const modelSource = request.model ? `explicit: ${explicitReason}`
+  const unguarded = model && isUnguardedModel(model) ? "; runs its own tools outside Tron's guards, so read-only and tool limits are not enforced" : "";
+  const modelSource = request.model ? `explicit: ${explicitReason}${unguarded}`
     : queued ? ["worker queue", ...skipped(queued.slice(0, queued.indexOf(first)))].join("; ") : "same as Home";
   const thinkingSource = request.thinking ? `explicit: ${explicitReason}`
     : typeof profileThinking === "string" ? "Home profile" : "same as Home";

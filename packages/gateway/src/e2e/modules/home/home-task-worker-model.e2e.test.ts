@@ -276,11 +276,46 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     }
     const create = vi.spyOn(f.registry, "create");
     const { refusals } = await delegateThroughHome(f, { taskId: "blocked", intent: "Finite work", target: f.cwd,
-      ...(route === "inherited" ? {} : { model, reason: "Use this route" }) });
+      ...(route === "inherited" || unguarded ? {} : { model, reason: "Use this route" }) });
     const reason = metered ? "metered: no daily limit approved" : unguarded ? "runs its own tools outside Tron's guards" : "Weekly usage 100%";
     expect(create).not.toHaveBeenCalled();
     expect(refusals).toEqual([expect.stringContaining(`${model.provider}/${model.id} — ${reason}`)]);
     expect((await homeOwnerOf(f.registry).taskList({})).items).toEqual([]);
+  });
+
+  it("admits an unguarded model only when the maintainer's turn names it for that delegation, and says read-only is not enforced", async () => {
+    const neon = fauxProvider({ provider: "antigravity-acp", api: "antigravity-acp", models: [{ id: "gemini" }] });
+    const f = await fixture(false, undefined, undefined, { providers: [neon.provider] });
+    const model = { provider: "antigravity-acp", id: "gemini" };
+    const ref = `${model.provider}/${model.id}`, refused = `${ref} — runs its own tools outside Tron's guards`;
+    let neonRequests = 0;
+    neon.setResponses(Array.from({ length: 4 }, () => () => { neonRequests += 1; return fauxAssistantMessage([reportCall("named")], { stopReason: "toolUse" }); }));
+    const results: Record<string, string> = {};
+    f.faux.setResponses(Array.from({ length: 8 }, () => (context: TranscriptContext) => {
+      const messages = droppingAnyTurnFrame(context.messages);
+      const current = messages.slice(messages.findLastIndex(message => message.role === "user"));
+      const taskId = textOf(current[0]!).includes("Delegate the finite work") ? "named" : "woken";
+      const result = current.find(message => message.role === "toolResult" && message.toolName === "delegate");
+      if (result) { results[taskId] = textOf(result); return fauxAssistantMessage("Done."); }
+      return fauxAssistantMessage([fauxToolCall("delegate", { taskId, intent: "Read-only audit", target: f.cwd, model, reason: "Named by the maintainer" }, { id: `call-${taskId}` })], { stopReason: "toolUse" });
+    }));
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    await home.prompt("Delegate the finite work");
+    await waitFor(() => results.named !== undefined, "the maintainer turn's delegation answered");
+    expect(results.named).toContain(`Worker: ${ref} (explicit: Named by the maintainer; runs its own tools outside Tron's guards, so read-only and tool limits are not enforced)`);
+    await waitFor(() => results.woken !== undefined, "the wake activation's delegation answered");
+    await waitFor(() => home.snapshot().phase === "idle" && home.snapshot().configurationBlocker === null, "Home settled");
+    expect((await homeOwnerOf(f.registry).taskStatus("named")).workerModel).toEqual(model);
+    expect(neonRequests).toBe(1);
+    expect(results.woken).toContain(refused);
+    await expect(homeOwnerOf(f.registry).taskStatus("woken")).rejects.toThrow();
+    const create = vi.spyOn(f.registry, "create");
+    expect((await refusalOf(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: "named" }))).message).toContain(refused);
+    const parent = await f.registry.acquire(f.home.sessionId);
+    expect((await refusalOf(childTasksOf(f.registry).start(parent.id, { taskId: "neon-child", intent: "Finite work", tools: "read-only", model, wake: true }))).message).toContain(refused);
+    expect(neonRequests).toBe(1);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it.each(["resume", "child"])("refuses a %s on a model whose usage is now full before any model request", async route => {
