@@ -72,7 +72,6 @@ struct SettingsChoiceSelectionRow: View {
     let value: JSONValue
     let display: String
     let options: [SettingsOption]
-    var information: String? = nil
     var accent: Color = .tronPurple
     var identifier = "settings-choice-control"
     var sliderIdentifier = "settings-choice-slider"
@@ -88,7 +87,7 @@ struct SettingsChoiceSelectionRow: View {
     private var canEdit: Bool { options.contains { $0.disabledReason == nil && $0.value != value } }
 
     var body: some View {
-        TronValueRow(icon: icon, title: title, detail: information, accent: accent) {
+        TronValueRow(icon: icon, title: title, accent: accent) {
             Button {
                 guard canEdit, isEnabled, activity.allowsPresentationPublication, sliderPresentation?.session == nil else { return }
                 sliderPresentation?.open(owner: ownerID, surface: surfaceToken)
@@ -118,7 +117,7 @@ struct SettingsChoiceSelectionRow: View {
         .onChange(of: isEnabled) { _, enabled in if !enabled { cancel() } }
         .onDisappear { cancel() }
         .accessibilityLabel(title)
-        .accessibilityHint(!isEnabled ? information ?? editHint : editHint)
+        .accessibilityHint(editHint)
     }
 
     private var editHint: String { canEdit ? "Opens a slider of available choices. Dismiss to save." : "No alternative choices are available." }

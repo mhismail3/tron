@@ -319,32 +319,6 @@ final class SessionMutationService {
         }
     }
 
-    @discardableResult
-    func setContextWindow(
-        _ contextWindow: Int?,
-        for model: ModelRef,
-        sessionID: String,
-        expectedRevision: Int,
-        expectedRuntimeGeneration: String,
-        sendAdmission: @escaping @MainActor () -> Bool
-    ) async throws -> Int {
-        let commandID = uuidSource.next().uuidString
-        let params = Self.chatChange(
-            sessionID: sessionID, commandID: commandID, key: "model.contextWindow",
-            op: contextWindow == nil ? "unset" : "set", value: contextWindow.map { .number(Double($0)) },
-            qualifiers: ["model": .string("\(model.provider)/\(model.id)")],
-            fence: ["runtimeGeneration": .string(expectedRuntimeGeneration), "revision": .number(Double(expectedRevision))]
-        )
-        let response: SettingsChangeResponse = try await executor.perform(
-            method: "settings.change",
-            commandID: commandID, replayAdmission: sendAdmission
-        ) {
-            try Self.requireConfigurationSend(sendAdmission)
-            return try await client.request("settings.change", params)
-        }
-        return try response.revision
-    }
-
     func rename(_ sessionID: String, name: String) async throws {
         struct Params: Codable { let sessionId, name, commandId: String }
         let commandID = uuidSource.next().uuidString
