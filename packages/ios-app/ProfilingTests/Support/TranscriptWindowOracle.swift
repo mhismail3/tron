@@ -9,7 +9,7 @@ enum TranscriptWindowOracle {
     static let profilingTolerance: CGFloat = 24
     static let pinnedTolerance: CGFloat = 6
 
-    struct Row: Sendable, Equatable {
+    private struct Row {
         let windowFrame: CGRect
         let isInBottomBand: Bool
     }
@@ -27,22 +27,14 @@ enum TranscriptWindowOracle {
         }
     }
 
-    struct State: Sendable, Equatable {
-        let rows: [Row]
-        let bottom: Bottom
-        let contentHeight: CGFloat?
-    }
-
-    static func bottom(in root: UIView) -> Bottom { state(in: root).bottom }
-
     static func isPinned(in root: UIView, tolerance: CGFloat) -> Bool {
         guard let pinnedError = bottom(in: root).pinnedError else { return false }
         return abs(pinnedError) <= tolerance
     }
 
-    static func state(in root: UIView) -> State {
+    static func bottom(in root: UIView) -> Bottom {
         guard let window = root.window, let scroll = transcriptScrollView(in: root) else {
-            return State(rows: [], bottom: emptyBottom, contentHeight: nil)
+            return emptyBottom
         }
         let windowLayer = window.layer
         let composerTop = markers(in: root)
@@ -80,7 +72,7 @@ enum TranscriptWindowOracle {
         let clearance = composerTop.flatMap { top in
             newestRowBottomEdge.map { top - $0 }
         }
-        let bottom = Bottom(
+        return Bottom(
             composerTop: composerTop,
             newestRowBottomEdge: newestRowBottomEdge,
             visibleRowFraction: hasVisibleArea
@@ -88,7 +80,6 @@ enum TranscriptWindowOracle {
             isBandCovered: rows.contains { $0.isInBottomBand },
             pinnedError: clearance.map(Self.pinnedError(forClearance:))
         )
-        return State(rows: rows, bottom: bottom, contentHeight: scroll.contentSize.height)
     }
 
     static func transcriptScrollView(in root: UIView) -> UIScrollView? {
@@ -122,4 +113,3 @@ enum TranscriptWindowOracle {
         (view as? ChatHostedNativeRowMarker).map { [$0] } ?? view.subviews.flatMap { markers(in: $0) }
     }
 }
-

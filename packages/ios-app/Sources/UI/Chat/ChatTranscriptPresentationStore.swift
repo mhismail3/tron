@@ -788,17 +788,6 @@ struct InstalledChatTranscript: Hashable, Sendable {
         if runtimeIDSet.contains(id) { return id }
         return nil
     }
-
-    #if HOSTED_TEST
-    var hostedRenderedIDBySemanticID: [String: String] {
-        var result = timeline.renderedIDBySemanticID.canonical
-        for (semanticID, renderedID) in timeline.renderedIDBySemanticID.live {
-            result[semanticID] = renderedID
-        }
-        for runtimeID in runtimeIDSet { result[runtimeID] = runtimeID }
-        return result
-    }
-    #endif
 }
 
 enum ChatTranscriptTransitionPolicy {

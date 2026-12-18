@@ -1,17 +1,6 @@
 import SwiftUI
 import TronMobileCore
 
-@MainActor
-protocol ChatTranscriptHostedRecording: AnyObject {
-    func updateGeometry(_ value: ChatTranscriptGeometry)
-    func recordScrollSettle(distanceFromBottom: CGFloat)
-    func updateRowFrame(id: String, frame: CGRect, generation: Int?)
-}
-
-#if HOSTED_TEST
-extension ChatHostedProbe: ChatTranscriptHostedRecording {}
-#endif
-
 private struct ChatScrollGeometryObservation: Equatable {
     let geometry: ScrollGeometry
     let viewportActivation: Int
@@ -545,7 +534,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
     let onReleaseCommandTarget: () -> Void
     let onApplyViewportMode: (ChatViewportMode) -> Void
     let onAutomaticProjectionIntakeAvailable: () -> Void
-    let hostedRecorder: (any ChatTranscriptHostedRecording)?
 
     var body: some View {
         ChatTranscriptViewport(sheetTop: revealSheetTop) { insets in
@@ -667,10 +655,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         phase: ChatOpenPresentationPhase
     ) {
         let (prior, current) = change
-        hostedRecorder?.updateGeometry(current)
-        if isReady, current.isAtCatchUpBoundary {
-            hostedRecorder?.recordScrollSettle(distanceFromBottom: current.distanceFromBottom)
-        }
         guard admitsNativeCallbacks else { return }
         if phase == .opening { return }
         guard phase == .positioning || phase == .revealing || phase == .presenting
@@ -1113,10 +1097,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                         )
                     }
                 }
-                hostedRecorder?.updateRowFrame(
-                    id: semanticID, frame: sample.frame,
-                    generation: installedTag?.timelineGeneration
-                )
             }
     }
 
@@ -1140,10 +1120,6 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                     renderedID: "transcript-bottom",
                     layoutEpoch: sample.layoutEpoch,
                     frame: sample.frame
-                )
-                hostedRecorder?.updateRowFrame(
-                    id: "transcript-bottom", frame: sample.frame,
-                    generation: transcriptPresentation.installed?.tag.timelineGeneration
                 )
             }
     }
