@@ -165,6 +165,12 @@ interface ShardFileIdentity {
   mtimeMs: number;
 }
 
+interface SavedCut {
+  root: string;
+  shards: Map<string, { digest: string; rows: number }>;
+  shardOf: Map<string, string>;
+}
+
 interface BoundedFile {
   bytes: Buffer;
   ino: number;
@@ -209,6 +215,7 @@ export class CatalogMetadataIndex {
   private readonly writeMutex = new AsyncMutex();
   private readonly shardFiles = new Map<string, ShardFileIdentity>();
   private readonly pressureReported = new Set<string>();
+  private saved: SavedCut | undefined;
   private closed = false;
 
   constructor(
@@ -231,11 +238,11 @@ export class CatalogMetadataIndex {
     return store.complete ? store.rows.map((row) => ({ ...row })) : undefined;
   }
 
-  async save(catalogRoot: string, rows: readonly CatalogMetadataIndexRow[]): Promise<boolean> {
+  async save(catalogRoot: string, rows: readonly CatalogMetadataIndexRow[], changedPaths?: ReadonlySet<string>): Promise<boolean> {
     return this.writeMutex.run(async () => {
       if (this.closed) return false;
       const root = await realpath(catalogRoot).catch(() => resolve(catalogRoot));
-      return this.writeStore(root, rows);
+      return this.writeStore(root, rows, changedPaths);
     });
   }
 
@@ -483,25 +490,46 @@ export class CatalogMetadataIndex {
     } catch { return undefined; }
   }
 
-  private async writeStore(root: string, rows: readonly CatalogMetadataIndexRow[]): Promise<boolean> {
+  private async writeStore(root: string, rows: readonly CatalogMetadataIndexRow[], changedPaths?: ReadonlySet<string>): Promise<boolean> {
     const stage = "save";
     const started = Date.now();
+    const prior = this.saved?.root === root ? this.saved : undefined;
+    this.saved = undefined;
     if (rows.length > CATALOG_METADATA_INDEX_MAX_ENTRIES) {
       this.failed(stage, started, { reason: "entries", rows: rows.length, limit: CATALOG_METADATA_INDEX_MAX_ENTRIES });
       return false;
-    }
-    const groups = new Map<string, CatalogMetadataIndexRow[]>();
-    for (const row of rows) {
-      const shard = catalogMetadataShard(root, row.path);
-      const group = groups.get(shard);
-      if (group) group.push({ ...row });
-      else groups.set(shard, [{ ...row }]);
     }
     try {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
       const existing = await readdir(this.directory);
       for (const name of existing) {
         if (TEMPORARY_FILE.test(name)) await rm(join(this.directory, name), { force: true });
+      }
+      const shards = new Map<string, string>();
+      const counts = new Map<string, number>();
+      const dirty = new Set<string>();
+      for (const row of rows) {
+        const known = prior?.shardOf.get(row.path);
+        const shard = known ?? catalogMetadataShard(root, row.path);
+        if (known === undefined) dirty.add(shard);
+        shards.set(row.path, shard);
+        counts.set(shard, (counts.get(shard) ?? 0) + 1);
+      }
+      const reused = new Map<string, string>();
+      if (prior && changedPaths) {
+        for (const path of changedPaths) dirty.add(prior.shardOf.get(path) ?? catalogMetadataShard(root, path));
+        await Promise.all([...prior.shards].map(async ([shard, { digest, rows }]) => {
+          if (!dirty.has(shard) && counts.get(shard) === rows
+            && await this.shardInPlace(shard, join(this.directory, shardFileName(shard)), digest)) reused.set(shard, digest);
+        }));
+      }
+      const groups = new Map<string, CatalogMetadataIndexRow[]>();
+      for (const row of rows) {
+        const shard = shards.get(row.path)!;
+        if (reused.has(shard)) continue;
+        const group = groups.get(shard);
+        if (group) group.push(row);
+        else groups.set(shard, [row]);
       }
       const manifest: CatalogMetadataManifest = { version: CATALOG_METADATA_INDEX_VERSION, root, shards: [], refused: [] };
       const changed: Array<{ shard: string; path: string; encoded: string; digest: string }> = [];
@@ -522,6 +550,8 @@ export class CatalogMetadataIndex {
         const path = join(this.directory, shardFileName(shard));
         if (!(await this.shardInPlace(shard, path, digest))) changed.push({ shard, path, encoded, digest });
       }
+      for (const [shard, digest] of reused) manifest.shards.push({ shard, digest });
+      manifest.shards.sort((a, b) => a.shard.localeCompare(b.shard));
       await this.publishShards(changed);
       if (rows.length > CATALOG_METADATA_INDEX_WARN_ENTRIES) {
         this.pressure("rows", { rows: rows.length, limit: CATALOG_METADATA_INDEX_MAX_ENTRIES });
@@ -533,7 +563,11 @@ export class CatalogMetadataIndex {
         this.shardFiles.delete(shard);
         await durableRemove(join(this.directory, name));
       }
-      return manifest.refused.length === 0;
+      if (manifest.refused.length > 0) return false;
+      if (changedPaths) {
+        this.saved = { root, shardOf: shards, shards: new Map(manifest.shards.map(({ shard, digest }) => [shard, { digest, rows: counts.get(shard)! }])) };
+      }
+      return true;
     } catch (error) {
       this.failed(stage, started, { reason: "write", rows: rows.length });
       throw error;

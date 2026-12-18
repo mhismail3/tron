@@ -203,6 +203,7 @@ export class SessionCatalog {
   private reportFirstReconcile: (() => void) | undefined;
   private changeGeneration = 0;
   private durableGeneration = 0;
+  private readonly dirtyPaths = new Map<string, number>();
   private closed = false;
 
   constructor(private readonly options: SessionCatalogOptions) {
@@ -308,7 +309,7 @@ export class SessionCatalog {
     if (this.closed) return;
     const key = resolve(path);
     this.removalGenerations.set(key, (this.removalGeneration += 1));
-    if (this.rowsByPath.delete(key)) this.markChanged();
+    if (this.deleteRow(key)) this.markChanged();
     void this.enqueue(async () => { this.removalGenerations.delete(key); });
   }
 
@@ -710,7 +711,7 @@ export class SessionCatalog {
     const existing = this.rowsByPath.get(rowPath);
     if (await pathMissing(rowPath)) {
       if (!existing || !(await this.catalogRootIsDirectory(catalogRoot))) return false;
-      if (!this.rowsByPath.delete(resolve(existing.path))) return false;
+      if (!this.deleteRow(resolve(existing.path))) return false;
       this.markChanged();
       if (fromWatcher) this.reportChanged(existing, "removed", startedAt);
       return true;
@@ -795,8 +796,17 @@ export class SessionCatalog {
       const previous = this.rowsByPath.get(path);
       if (!previous) diff.added += 1;
       else if (!rowFactsEqual(previous, row)) diff.modified += 1;
+      else {
+        next.set(path, previous);
+        continue;
+      }
+      this.dirty(path);
     }
-    for (const path of this.rowsByPath.keys()) if (!next.has(path)) diff.removed += 1;
+    for (const path of this.rowsByPath.keys()) {
+      if (next.has(path)) continue;
+      diff.removed += 1;
+      this.dirty(path);
+    }
     this.rowsByPath.clear();
     for (const [path, row] of next) this.rowsByPath.set(path, row);
     return diff;
@@ -808,8 +818,19 @@ export class SessionCatalog {
     const previous = this.rowsByPath.get(path);
     if (previous && rowFactsEqual(previous, row)) return false;
     this.rowsByPath.set(path, row);
+    this.dirty(path);
     this.markChanged();
     return true;
+  }
+
+  private deleteRow(path: string): boolean {
+    if (!this.rowsByPath.delete(path)) return false;
+    this.dirty(path);
+    return true;
+  }
+
+  private dirty(path: string): void {
+    this.dirtyPaths.set(path, this.changeGeneration + 1);
   }
 
   private indexed(canonicalPath: string): SessionCatalogRow | undefined {
@@ -841,9 +862,10 @@ export class SessionCatalog {
     const catalogRoot = this.publishedRoot;
     const rows: CatalogMetadataIndexRow[] = [...this.rowsByPath.values()]
       .map(({ delegated: _delegated, ...row }) => row);
-    const write = this.options.index.save(catalogRoot, rows)
-      .then(() => {
+    const write = this.options.index.save(catalogRoot, rows, new Set(this.dirtyPaths.keys()))
+      .then((saved) => {
         this.durableGeneration = Math.max(this.durableGeneration, generation);
+        if (saved) for (const [path, at] of this.dirtyPaths) if (at <= generation) this.dirtyPaths.delete(path);
       })
       .catch(() => {});
     this.persistRun = write;
