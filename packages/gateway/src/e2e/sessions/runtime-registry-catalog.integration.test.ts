@@ -1153,6 +1153,24 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(duplicateFixture.runtimeFactory).not.toHaveBeenCalled();
   });
 
+  it("admits a session whose header cwd is not canonical under its resolved workspace", async () => {
+    let headerCwd = "";
+    const fixture = await coldFixture("noncanonical-cwd", {
+      beforeInitialize: async (sessionFile) => {
+        const lines = (await readFile(sessionFile, "utf8")).split("\n");
+        const header = JSON.parse(lines[0]!) as { cwd: string };
+        headerCwd = `${header.cwd}/../${basename(header.cwd)}/`;
+        lines[0] = JSON.stringify({ ...header, cwd: headerCwd });
+        await writeFile(sessionFile, lines.join("\n"));
+      },
+    });
+    const sessionId = fixture.manager.getSessionId();
+    expect(resolve(headerCwd)).toBe(fixture.cwd);
+    expect(await fixture.registry.workspaceForSession(sessionId)).toBe(await realpath(fixture.cwd));
+    expect((await fixture.registry.acquire(sessionId)).id).toBe(sessionId);
+    expect(fixture.runtimeFactory).toHaveBeenCalledTimes(1);
+  });
+
   it("opens a cold session while unrelated catalog files appear in the admission gap", async () => {
     const fixture = await coldFixture("unrelated-open-churn");
     await fixture.registry.catalog("all");
