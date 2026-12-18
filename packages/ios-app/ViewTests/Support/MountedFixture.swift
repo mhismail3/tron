@@ -14,19 +14,16 @@ final class MountedFixture {
     let window: UIWindow
     private let host: UIHostingController<AnyView>
     private let savedArguments: [String]
-    private let savedTheme: ThemeColor
     private let savedFilter: DashboardServerFilterState
 
-    init(_ arguments: [String], theme: ThemeColor = .emerald) throws {
+    init(_ arguments: [String]) throws {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
             throw FixtureNotReady(description: "the hosted app has no window scene")
         }
         Self.enableAccessibility()
         UIView.setAnimationsEnabled(false)
         savedArguments = HostedLaunch.arguments
-        savedTheme = AppearanceSettings.shared.themeColor
         HostedLaunch.arguments = ["TronMobile"] + arguments
-        AppearanceSettings.shared.themeColor = theme
         savedFilter = AppLocalBehaviorSettings.shared.dashboardFilter
         HostedFixtureRoot.prepareLaunch()
         AppLocalBehaviorSettings.shared.dashboardFilter = DashboardServerFilterPreferences.load()
@@ -45,7 +42,6 @@ final class MountedFixture {
         window.isHidden = true
         window.rootViewController = nil
         HostedLaunch.arguments = savedArguments
-        AppearanceSettings.shared.themeColor = savedTheme
         AppLocalBehaviorSettings.shared.dashboardFilter = savedFilter
         UIView.setAnimationsEnabled(true)
     }
@@ -62,8 +58,6 @@ final class MountedFixture {
         while let controller = next, !controller.isBeingDismissed { chain.append(controller); next = controller.presentedViewController }
         return chain
     }
-
-    var sheetFrame: CGRect { top.convert(top.bounds, to: nil) }
 
     var settled: Bool {
         var controller: UIViewController? = host
@@ -89,15 +83,9 @@ final class MountedFixture {
         throw FixtureNotReady(description: "\(what)\n\(tree())")
     }
 
-    func element(_ key: String, in root: UIView? = nil) -> NSObject? {
-        Self.elements(in: root ?? top).last { node in
-            Self.identifier(node) == key || node.accessibilityLabel == key
-        }
-    }
-
-    func element(containing key: String) -> NSObject? {
+    func element(_ key: String) -> NSObject? {
         Self.elements(in: top).last { node in
-            Self.identifier(node)?.contains(key) == true || node.accessibilityLabel?.contains(key) == true
+            Self.identifier(node) == key || node.accessibilityLabel == key
         }
     }
 
@@ -110,52 +98,6 @@ final class MountedFixture {
         guard target?.accessibilityActivate() == true else { throw FixtureNotReady(description: "\(key) refused activation") }
     }
 
-    func reveal(_ node: NSObject) async throws {
-        let frame = node.accessibilityFrame
-        let scrolls = Self.views(UIScrollView.self, in: top).filter {
-            $0.convert($0.bounds, to: nil).contains(CGPoint(x: frame.midX, y: $0.convert($0.bounds, to: nil).midY))
-                && $0.contentSize.height > $0.bounds.height
-        }
-        guard let scroll = scrolls.max(by: { $0.bounds.height < $1.bounds.height }) else { return }
-        let visible = scroll.convert(scroll.bounds, to: nil).inset(by: scroll.adjustedContentInset)
-        guard !visible.contains(frame) else { return }
-        let maximum = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-        let offset = scroll.contentOffset.y + frame.midY - visible.midY
-        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: min(max(offset, -scroll.adjustedContentInset.top), maximum)),
-                                animated: false)
-        await Self.nextFrame()
-        await Self.nextFrame()
-    }
-
-    func waitForTopSheetToSettle() async throws {
-        var controller: UIViewController = host
-        while let next = controller.presentedViewController { controller = next }
-        guard controller !== host else { throw FixtureNotReady(description: "no sheet is presented") }
-        try await until("the top sheet rests on the bottom edge") {
-            let frame = controller.view.convert(controller.view.bounds, to: nil)
-            return frame.minY > 0 && frame.maxY <= window.bounds.maxY + 0.5 && window.bounds.maxY - frame.maxY <= 12
-        }
-    }
-
-    func render(_ area: CGRect? = nil) -> UIImage {
-        let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
-        return UIGraphicsImageRenderer(bounds: area ?? window.bounds, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
-        }
-    }
-
-    func labelled(_ prefix: String) -> NSObject? {
-        Self.elements(in: top).last {
-            $0.isAccessibilityElement && $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel?.hasPrefix(prefix) == true
-        }
-    }
-
-    func button(_ key: String) -> NSObject? {
-        Self.elements(in: top).last {
-            ($0.accessibilityLabel == key || Self.identifier($0) == key) && $0.accessibilityTraits.contains(.button)
-        }
-    }
-
     func animations() -> [String] {
         var found: [String] = []
         func visit(_ layer: CALayer) {
@@ -166,18 +108,6 @@ final class MountedFixture {
         }
         visit(window.layer)
         return found
-    }
-
-    func still(_ what: String, _ sample: () -> [Double]?) async throws -> [Double] {
-        var previous: [Double]?
-        var found: [Double]?
-        try await until("\(what) is drawn and still") {
-            previous = found
-            found = sample()
-            guard let found, let previous else { return false }
-            return zip(found, previous).allSatisfy { abs($0 - $1) < 0.002 }
-        }
-        return found!
     }
 
     func tree() -> String {
@@ -257,9 +187,8 @@ private final class FrameWaiter: NSObject {
 
 extension XCTestCase {
     @MainActor
-    func mounted(_ arguments: [String], theme: ThemeColor = .emerald,
-                 _ body: (MountedFixture) async throws -> Void) async throws {
-        let fixture = try MountedFixture(arguments, theme: theme)
+    func mounted(_ arguments: [String], _ body: (MountedFixture) async throws -> Void) async throws {
+        let fixture = try MountedFixture(arguments)
         defer { fixture.close() }
         do { try await body(fixture) } catch let error as FixtureNotReady {
             XCTFail(error.description)

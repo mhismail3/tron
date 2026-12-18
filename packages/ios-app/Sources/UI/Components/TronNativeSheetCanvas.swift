@@ -5,10 +5,6 @@ import UIKit
 @MainActor enum HostedPresentationProbe {
     static var record: (@MainActor (String, String) -> Void)?
     static var nativeView: (@MainActor (String) -> AnyView)?
-    static var sheetDrag: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
-    static var sheetDragBegins: (@MainActor (UIViewController, CGPoint) -> Bool)?
-    static var sheetScrubBegins: (@MainActor (UIViewController, CGPoint) -> Bool)?
-    static var sheetScrub: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> CGFloat?)?
 }
 #endif
 

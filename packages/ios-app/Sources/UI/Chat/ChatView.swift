@@ -15,17 +15,8 @@ struct ChatView: View {
     private let displayFrameScheduler: DisplayFrameScheduler
     private let performanceSignposts: any PerformanceSignposting
     private let transcriptOrientation: ChatTranscriptOrientation
-    #if HOSTED_TEST
-    let hostedProbe: ChatHostedProbe?
-    #endif
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    private var reduceMotion: Bool {
-        #if HOSTED_TEST
-        if hostedProbe?.reducesMotion == true { return true }
-        #endif
-        return systemReduceMotion
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -74,7 +65,6 @@ struct ChatView: View {
         onForkCreated: @escaping (AppModel.SessionNavigationRoute) -> Void = { _ in },
         onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil,
         initialHomeSheet: HomeSheetRoute? = nil,
-        hostedProbe: ChatHostedProbe? = nil,
         displayFrameScheduler: DisplayFrameScheduler = .displayLink,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
         transcriptOrientation: ChatTranscriptOrientation = .newestAtOrigin
@@ -88,7 +78,6 @@ struct ChatView: View {
         self.onForkCreated = onForkCreated
         self.onOpenFromHomeSheet = onOpenFromHomeSheet
         _homeSheet = State(initialValue: initialHomeSheet)
-        self.hostedProbe = hostedProbe
         self.displayFrameScheduler = displayFrameScheduler
         self.performanceSignposts = performanceSignposts
         self.transcriptOrientation = transcriptOrientation
@@ -659,15 +648,6 @@ struct ChatView: View {
                 )
             }
         }
-        #if HOSTED_TEST
-        if let installed {
-            hostedProbe?.recordProjectionInstall(
-                rowCount: installed.timeline.items.count,
-                sourceOrdinal: installed.tag.timelineGeneration,
-                nextRenderedIDBySemanticID: installed.hostedRenderedIDBySemanticID
-            )
-        }
-        #endif
     }
 
     @discardableResult
@@ -1254,17 +1234,8 @@ struct ChatView: View {
             onExecuteCommand: executePendingScrollCommand,
             onReleaseCommandTarget: releaseScrollPositionTarget,
             onApplyViewportMode: applyViewportMode,
-            onAutomaticProjectionIntakeAvailable: intakeLatestTranscriptProjectionIfNeeded,
-            hostedRecorder: transcriptHostedRecorder
+            onAutomaticProjectionIntakeAvailable: intakeLatestTranscriptProjectionIfNeeded
         )
-    }
-
-    private var transcriptHostedRecorder: (any ChatTranscriptHostedRecording)? {
-        #if HOSTED_TEST
-        hostedProbe
-        #else
-        nil
-        #endif
     }
 
     @ViewBuilder
@@ -2208,9 +2179,6 @@ struct ChatView: View {
 
     @MainActor
     private func openModelPresentation() async throws -> Int {
-        #if HOSTED_TEST
-        if let open = hostedProbe?.fixtureOpenPresentation { return try await open() }
-        #endif
         return try await model.openSessionPresentation(sessionID, composerScope: composerScope)
     }
 
@@ -2325,11 +2293,6 @@ struct ChatView: View {
                 for _ in 0..<120 where !Task.isCancelled {
                     try? await displayFrameScheduler.nextFrame()
                 }
-            }
-            hostedProbe?.markReady()
-            let geometry = scrollCoordinator.latestGeometry
-            if geometry.isAtCatchUpBoundary {
-                hostedProbe?.recordScrollSettle(distanceFromBottom: geometry.distanceFromBottom)
             }
             #endif
             return true
@@ -3220,8 +3183,10 @@ struct ChatView: View {
                     runtimeGeneration: selectedAuthoritativeSnapshot?.runtimeGeneration
                 )
                 composerResourcePicker = nil
+                let promptBehavior = ChatPromptBehavior(rawValue: submission.behavior)
+                let tracksPrompt = promptBehavior == .ordinary || promptBehavior == .steer
                 scrollCoordinator.submitted(
-                    promptID: submission.isExtensionCommand || submission.behavior != nil ? nil : submission.presentationID
+                    promptID: tracksPrompt && !submission.isExtensionCommand ? submission.presentationID : nil
                 )
                 let layoutGeneration = layoutTransaction.join(.submission)
                 _ = layoutTransaction.join(.transcriptGrowth)

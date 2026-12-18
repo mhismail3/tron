@@ -324,7 +324,8 @@ extension ChatScrollCoordinator {
         physicalRowPositions: [String: Int] = [:],
         physicalTerminalPosition: Int? = nil
     ) {
-        if let submittedPromptID, submissionLift > 0, physicalRowPositions[submittedPromptID] == nil {
+        if let submittedPromptID, installedPhysicalRowPositions[submittedPromptID] != nil,
+           physicalRowPositions[submittedPromptID] == nil {
             self.submittedPromptID = nil
             submissionLift = 0
         }
@@ -545,6 +546,10 @@ extension ChatScrollCoordinator {
         submissionLift = 0
         reduceViewport(.submitted)
         traceGeometry(.submissionBaseline)
+    }
+
+    func queuedSteerPresented(_ id: String) {
+        submittedPromptID = id
     }
 
     func submittedPromptMoved(_ id: String, lift: CGFloat) {
