@@ -110,6 +110,10 @@ the full task contract.
   `ChildTasks.resume` (its marker names the parent); the result waits in the parent's inbox. A parent
   that has ended (missing or a settled Home task worker) refuses the message and names the parent.
 
+  A parent's snapshot projects `liveCount` as `runningChildTasks` (absent at zero); a child's start
+  and settlement republish the parent's live snapshot, so the iPhone's Manage Session Tasks row and
+  chat button follow it without a read.
+
   A parent that is a Home task worker: its `report` is refused while `liveCount` is above zero, a
   turn that ends with a running child parks the task like a `checkin waitFor`, a wake result is
   admitted as a wake (`subagentWake` ownership, which leaves the task's own `waitFor` in place) into

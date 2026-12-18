@@ -121,13 +121,52 @@ struct UnifiedActivityButton: View {
     let onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
+        ComposerCircleButton(side: side, glassID: "chat-unified-activity", glassNamespace: glassNamespace, onTap: onTap) {
             Image(systemName: "square.on.square.dashed")
                 .font(TronTypography.sans(
                     size: ComposerControlMetrics.symbolSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(Color.tronAccent)
+        }
+        .accessibilityLabel("Extension content")
+        .accessibilityValue("\(contentCount) available")
+        .accessibilityHint("Shows activity details")
+    }
+}
+
+struct RunningChildTasksButton: View {
+    let count: Int
+    let side: CGFloat
+    let glassNamespace: Namespace.ID
+    let onTap: () -> Void
+
+    var body: some View {
+        ComposerCircleButton(side: side, glassID: "chat-running-child-tasks", glassNamespace: glassNamespace, onTap: onTap) {
+            HStack(spacing: 2) {
+                TronPulseLoadingIndicator(size: 14)
+                Text(count.formatted())
+                    .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.tronAccent)
+            }
+        }
+        .accessibilityLabel("Child tasks")
+        .accessibilityValue("\(count) running")
+        .accessibilityHint("Opens this session's tasks")
+    }
+}
+
+private struct ComposerCircleButton<Label: View>: View {
+    let side: CGFloat
+    let glassID: String
+    let glassNamespace: Namespace.ID
+    let onTap: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button(action: onTap) {
+            label
                 .frame(width: side, height: side)
                 .contentShape(Circle())
         }
@@ -136,11 +175,8 @@ struct UnifiedActivityButton: View {
             .regular.interactive(),
             in: .circle
         )
-        .glassEffectID("chat-unified-activity", in: glassNamespace)
+        .glassEffectID(glassID, in: glassNamespace)
         .glassEffectTransition(.matchedGeometry)
         .transition(.opacity)
-        .accessibilityLabel("Extension content")
-        .accessibilityValue("\(contentCount) available")
-        .accessibilityHint("Shows activity details")
     }
 }

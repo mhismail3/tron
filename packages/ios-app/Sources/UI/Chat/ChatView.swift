@@ -220,6 +220,7 @@ struct ChatView: View {
             onForkCreated: onForkCreated,
             onOpenFromHomeSheet: onOpenFromHomeSheet,
             showContext: $sessionPresentation.showContext,
+            contextOpensTasks: sessionPresentation.contextOpensTasks,
             queuedMessageEditor: $sessionPresentation.queuedMessageEditor,
             queueCommit: queueEditorCommit,
             mutatingQueuedMessageIDs: sessionPresentation.mutatingQueuedMessageIDs,
@@ -2505,6 +2506,7 @@ struct ChatView: View {
         ChatComposerView(
             sessionFacts: visibleSessionFacts,
             extensionRetainedContent: extensionRetainedContent,
+            runningChildTasks: model.sessionContextPresentation(for: sessionID)?.runningChildTasks ?? 0,
             pendingAttachments: pendingAttachments,
             selectedResources: selectedComposerResources,
             annotations: composerAnnotations,
@@ -2542,6 +2544,10 @@ struct ChatView: View {
             glassNamespace: composerGlassNamespace,
             onActivityTap: {
                 sessionPresentation.showActivity = true
+            },
+            onChildTasksTap: {
+                sessionPresentation.contextOpensTasks = true
+                sessionPresentation.showContext = true
             },
             onRemoveAttachment: { id in
                 guard let target = presentationTarget else { return }
@@ -2626,7 +2632,11 @@ struct ChatView: View {
             onBack: { dismiss() },
             context: contextProgressPresentation,
             opensManageHome: manageHomeContext != nil,
-            onContext: { if !presentManageHome() { sessionPresentation.showContext = true } }
+            onContext: {
+                guard !presentManageHome() else { return }
+                sessionPresentation.contextOpensTasks = false
+                sessionPresentation.showContext = true
+            }
         ) {
             ZStack {
                 if let status = retainedRecoveryStatus {

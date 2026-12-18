@@ -80,6 +80,7 @@ final class ChatSessionPresentation {
     var queuedAttachmentDestination: ChatAttachmentDestination?
 
     var showContext = false
+    var contextOpensTasks = false
     var showActivity = false
     var queuedMessageEditor: QueuedMessageEditorRoute?
     var displaySheet: DisplayRoute?

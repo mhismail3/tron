@@ -24,6 +24,7 @@ struct ChatRoutes: ViewModifier {
     let onForkCreated: (AppModel.SessionNavigationRoute) -> Void
     var onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil
     @Binding var showContext: Bool
+    var contextOpensTasks = false
     @Binding var queuedMessageEditor: QueuedMessageEditorRoute?
     let queueCommit: QueuedMessageManagementCommit?
     let mutatingQueuedMessageIDs: Set<String>
@@ -71,7 +72,7 @@ struct ChatRoutes: ViewModifier {
                 identity: "chat.\(sessionID).context",
                 onDismiss: completeStagedNavigationAfterDismissal
             ) {
-                SessionContextSheet(sessionID: sessionID, initialHistoryEntryID: initialHistoryEntryID) { route in
+                SessionContextSheet(sessionID: sessionID, initialHistoryEntryID: initialHistoryEntryID, opensTasks: contextOpensTasks) { route in
                     forkNavigation.stage(route)
                     showContext = false
                 }

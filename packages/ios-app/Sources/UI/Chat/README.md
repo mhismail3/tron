@@ -113,7 +113,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
-  in the bottom-left corner. The compact controls spring up once after both the navigation transition
+  in the bottom-left corner; while the session has running child tasks (the snapshot's
+  `runningChildTasks`) a matching circle left of it shows a pulse and the count and opens Manage
+  Session › Tasks. The compact controls spring up once after both the navigation transition
   and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
   still allows drafting.
   Without a keyboard the compact composer reserves 16 pt above the safe area. After a pinned
@@ -256,7 +258,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   Context Window), read from `settings.resolve`, the model catalog and the session's thinking levels; writes
   go through `settings.change`; the shared approval sheet owns request review.
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
-  History (`session-history-pages.v1`), Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks);
+  History (`session-history-pages.v1`), Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks; its subtitle reads "N running" with a pulse while any run);
   Terminal and Export as HTML/JSON, then an **All Settings** card (`manage-session-settings`) opening Settings over it. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history

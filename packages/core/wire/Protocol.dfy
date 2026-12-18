@@ -1483,6 +1483,9 @@ module Protocol {
       /// change it, and a subscribed client sees the field appear or disappear on
       /// the snapshot published for the archive change.
       archivedAt: Option<string>,
+      /// Child tasks this session started that are still running; absent when none. A subscribed
+      /// client sees it change on the snapshot published when a child starts or settles.
+      runningChildTasks: Option<int>,
       /// The Gateway's key for this exact transcript window (session, runtime, window, leaf and items). A
       /// client returns it to `session.open`, which answers with a `SessionTranscriptDelta` from that window
       /// while the Gateway still remembers it; absent on a snapshot no key states.
