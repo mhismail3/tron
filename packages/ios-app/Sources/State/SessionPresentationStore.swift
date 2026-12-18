@@ -703,38 +703,6 @@ extension SessionPresentationStore {
             let expectedRuntimeGeneration: String
             let expectedLeafEntryId: String?
         }
-        struct Response: Decodable {
-            let items: [TranscriptItem]
-            let start: Int
-            let end: Int?
-            let total: Int
-            let nextEntryId: String?
-            let runtimeGeneration: String?
-            let leafEntryId: String?
-            let forkBoundary: TranscriptForkBoundary?
-            let leafEntryIdPresent: Bool
-
-            private enum CodingKeys: String, CodingKey {
-                case items, start, end, total, nextEntryId, runtimeGeneration, leafEntryId, forkBoundary
-            }
-
-            init(from decoder: Decoder) throws {
-                let values = try decoder.container(keyedBy: CodingKeys.self)
-                items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
-                start = try values.decode(Int.self, forKey: .start)
-                end = try values.decodeIfPresent(Int.self, forKey: .end)
-                total = try values.decode(Int.self, forKey: .total)
-                nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
-                runtimeGeneration = try values.decodeIfPresent(String.self, forKey: .runtimeGeneration)
-                leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
-                forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
-                    .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
-                leafEntryIdPresent = values.contains(.leafEntryId)
-                guard items.allSatisfy(\.admitted), forkBoundary?.admitted ?? true else {
-                    throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid transcript page")
-                }
-            }
-        }
         let maximumAttempt = optional ? 0 : 2
         for attempt in 0...maximumAttempt {
             guard let target,
@@ -771,17 +739,19 @@ extension SessionPresentationStore {
                 expectedNextEntryID: visibleTranscript.first?.id
             )
             do {
-                let response: Response = try await client.request(
-                    "session.transcript",
-                    Params(
-                        sessionId: sessionID,
-                        before: before,
-                        expectedNextEntryId: visibleTranscript.first?.id,
-                        expectedRuntimeGeneration: current.runtimeGeneration,
-                        expectedLeafEntryId: current.leafEntryId
+                let response = try GatewayResponseDecoding.decode(
+                    try await client.requestValue(
+                        "session.transcript",
+                        Params(
+                            sessionId: sessionID,
+                            before: before,
+                            expectedNextEntryId: visibleTranscript.first?.id,
+                            expectedRuntimeGeneration: current.runtimeGeneration,
+                            expectedLeafEntryId: current.leafEntryId
+                        ),
+                        timeout: optional ? ChatTranscriptPageRequest.optionalOpeningPageDeadline : .seconds(30)
                     ),
-                    timeout: optional ? ChatTranscriptPageRequest.optionalOpeningPageDeadline : .seconds(30)
-                )
+                    method: "session.transcript", GatewaySessionTranscriptPage.decode)
                 guard !Task.isCancelled,
                       let currentTarget = self.mountedTarget,
                       currentTarget == leasedTarget,

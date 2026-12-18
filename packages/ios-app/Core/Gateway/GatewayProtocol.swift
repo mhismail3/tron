@@ -572,6 +572,46 @@ package struct EmptyParams: Codable, Sendable {
     package init() {}
 }
 
+package struct GatewaySessionTranscriptPage: Sendable {
+    package let items: [TranscriptItem]
+    package let start: Int
+    package let end: Int?
+    package let total: Int
+    package let nextEntryId: String?
+    package let runtimeGeneration: String?
+    package let leafEntryId: String?
+    package let leafEntryIdPresent: Bool
+    package let forkBoundary: TranscriptForkBoundary?
+
+    package static func decode(_ v: WireJSON, _ p: String) throws -> Self {
+        let o = try wObj(v, p)
+        func required(_ key: String) throws -> WireJSON {
+            guard let value = o.value(key), value != .null else { throw WireError(path: p + "." + key, message: "missing") }
+            return value
+        }
+        func optional<T>(_ key: String, _ decode: (WireJSON, String) throws -> T) throws -> T? {
+            guard let value = o.value(key), value != .null else { return nil }
+            return try decode(value, p + "." + key)
+        }
+        let integer = { (value: WireJSON, path: String) in try wInt(value, path, nat: false) }
+        let page = Self(
+            items: try wSeq(required("items"), p + ".items", TranscriptItem.decode),
+            start: try integer(required("start"), p + ".start"),
+            end: try optional("end", integer),
+            total: try integer(required("total"), p + ".total"),
+            nextEntryId: try optional("nextEntryId", wStr),
+            runtimeGeneration: try optional("runtimeGeneration", wStr),
+            leafEntryId: try optional("leafEntryId", wStr),
+            leafEntryIdPresent: o.value("leafEntryId") != nil,
+            forkBoundary: try optional("forkBoundary", TranscriptForkBoundary.decode)
+        )
+        guard page.items.allSatisfy(\.admitted), page.forkBoundary?.admitted ?? true else {
+            throw WireError(path: p + ".items", message: "Invalid transcript page")
+        }
+        return page
+    }
+}
+
 package struct GatewaySessionOpenResponse: Sendable {
     package let session: SessionSnapshot
     package let syncToken: String
