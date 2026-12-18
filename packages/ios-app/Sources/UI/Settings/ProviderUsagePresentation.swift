@@ -82,10 +82,9 @@ enum ProviderUsagePresentation {
         }
         var parts = windowParts(snapshot)
         guard !parts.isEmpty else {
-            return [WindowPart(text: snapshot.stale ? "Usage unavailable · Last known data is stale" : statusCopy(snapshot.status), usedPercent: nil)]
+            return [WindowPart(text: statusCopy(snapshot.status), usedPercent: nil)]
         }
         if snapshot.status == .rateLimited { parts.insert(WindowPart(text: statusCopy(snapshot.status), usedPercent: nil), at: 0) }
-        if snapshot.stale { parts.append(WindowPart(text: "Stale", usedPercent: nil)) }
         return parts
     }
 
@@ -127,7 +126,6 @@ enum ProviderUsagePresentation {
     static func windowPartsNote(_ snapshot: ProviderUsageSnapshot) -> String? {
         var notes: [String] = []
         if snapshot.status == .rateLimited { notes.append(statusCopy(snapshot.status)) }
-        if snapshot.stale { notes.append("Stale") }
         return notes.isEmpty ? nil : notes.joined(separator: " · ")
     }
 
@@ -198,7 +196,7 @@ enum ProviderUsagePresentation {
     static func updatedCopy(_ snapshot: ProviderUsageSnapshot) -> String? {
         guard let updatedAt = snapshot.updatedAt, let date = GatewayTimestamp.parse(updatedAt) else { return nil }
         let lender = lenderName(snapshot).map { " · From your \($0) sign-in" } ?? ""
-        return "Updated \(date.formatted(date: .abbreviated, time: .shortened))\(snapshot.stale ? " · Stale" : "")\(lender)"
+        return "Updated \(date.formatted(date: .abbreviated, time: .shortened))\(lender)"
     }
 
     static func retryCopy(_ snapshot: ProviderUsageSnapshot) -> String? {
