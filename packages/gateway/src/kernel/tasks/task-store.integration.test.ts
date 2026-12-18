@@ -684,6 +684,21 @@ describe("TaskStore operation cost", () => {
     } finally { await stream.return(undefined); }
   });
 
+  it("yields a child record rewritten after its scan validated it, not the scan's earlier parse", async () => {
+    const f = await fixture();
+    const store = new TaskStore<SessionParent>(f.root, f.workspace, "session:parent-1");
+    await store.initialize();
+    const { homeId: _homeId, generation: _generation, routeGeneration: _routeGeneration, ...body } = task();
+    for (const taskId of ["task-a", "task-b"]) await store.put({ ...body, taskId, parent: { sessionId: "parent-1" } }, null);
+    const stream = store.records();
+    try {
+      const first = (await stream.next()).value as TaskRecord<SessionParent>;
+      const other = first.taskId === "task-a" ? "task-b" : "task-a";
+      await store.update(other, current => ({ ...current, spend: { sourceDigest: "a".repeat(64), inputTokens: 1, outputTokens: 0 } }));
+      expect((await stream.next()).value).toMatchObject({ taskId: other, revision: 2, spend: { inputTokens: 1 } });
+    } finally { await stream.return(undefined); }
+  });
+
   it("refuses an authority save that removes a scope a task references", async () => {
     const f = await fixture(); await f.store.initialize();
     const scope = await authorization(f.store).enableInitialScope("epoch-1");

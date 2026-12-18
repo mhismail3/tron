@@ -25,7 +25,9 @@ the full task contract.
   lstats the file; a validated record is remembered per path (process-wide, oldest dropped past 64 MiB of file bytes) and
   served as a copy only while its dev, inode, size, mtime and ctime are unchanged, so a write by any process, a replacement
   or a mode or owner change reads and validates the file again. A record is remembered only when its identity is the same
-  before and after the read. The namespace checks run on every operation as before. A session namespace is
+  before and after the read. A session record is remembered only when it is read again at an identity already seen (or
+  replaces a remembered one), so one cold pass over every parent's children cannot evict Home's records; a full scan hands
+  its first validation to its own yield instead, under the same identity check. The namespace checks run on every operation as before. A session namespace is
   created on that parent's first child start, never before. A session record's wake route
   generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
   `generation`.
