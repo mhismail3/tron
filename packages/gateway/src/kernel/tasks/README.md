@@ -68,8 +68,8 @@ the full task contract.
   child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
   scope reaches only what the parent itself may touch. Child owners record no Home worker
   attribution or attention and run no stall or command sweep timer: a stall wake is Home's
-  attention signal, settlement reaps a child's commands, and `recover` reaps the scopes of children
-  that settled while the Gateway was down. Home's command sweep reads only Home's records, so it
+  attention signal, settlement reaps a child's commands, and a parent's completed record recovery
+  reaps the scopes of children that settled while the Gateway was down. Home's command sweep reads only Home's records, so it
   skips a running child's command scope: a child's commands are not reaped mid-run and its CPU
   counts as non-task in the host-load flag. `hostMemory` is the composition's sampler, as Home's is.
 
