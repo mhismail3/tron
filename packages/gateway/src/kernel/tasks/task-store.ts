@@ -217,7 +217,7 @@ export class TaskStore<P extends TaskParent = HomeParent> {
   }
 
   async *records(): AsyncGenerator<TaskRecord<P>> {
-    const scan: ScanRecords<P> = new Map();
+    const scan = new ByteBoundedFifo<RememberedTask>();
     let authority = await this.run(() => this.inspect(scan));
     if (!authority) return;
     for await (const name of this.taskNames()) {
@@ -382,7 +382,7 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     return validateAuthorization(auth.value);
   }
 
-  private async inspect(scan?: ScanRecords<P>): Promise<TaskAuthorizationState | undefined> {
+  private async inspect(scan?: ByteBoundedFifo<RememberedTask>): Promise<TaskAuthorizationState | undefined> {
     const state = await this.inspectAuthority();
     if (!state) return undefined;
     for await (const name of this.taskNames()) {
@@ -424,25 +424,24 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     return task;
   }
 
-  private async readNamedTask(name: TaskName, scan?: ScanRecords<P>): Promise<TaskRecord<P>> {
+  private async readNamedTask(name: TaskName, scan?: ByteBoundedFifo<RememberedTask>): Promise<TaskRecord<P>> {
     const path = this.taskPath(name);
     const identity = await fileIdentity(path);
-    const cached = validatedTasks.get(path);
+    const child = this.parentSessionId !== undefined;
+    const cached = (child ? childTasks : homeTasks).get(path);
     if (cached && cached.identity === identity?.key) return structuredClone(cached.task) as TaskRecord<P>;
-    const scanned = scan?.get(path);
-    scan?.delete(path);
-    if (scanned && scanned.identity === identity?.key) return scanned.task;
+    const scanned = scan?.take(path);
+    if (scanned && scanned.identity === identity?.key) return scanned.task as TaskRecord<P>;
     const read = await readSecureJson<unknown>(path, TASK_BYTES);
     if (!read.present) throw new TaskStoreError("missing-state");
     const task = this.validate(read.value);
     if (task.taskId !== name.taskId || task.createdAt !== name.createdAt) invalid();
     if (identity && identity.key === (await fileIdentity(path))?.key) {
       const entry = { identity: identity.key, bytes: identity.bytes };
-      if (this.parentSessionId === undefined || cached || seenChildTasks.get(path)?.identity === identity.key) {
-        validatedTasks.set(path, { ...entry, task: structuredClone(task) });
-      } else {
+      if (!child || cached || seenChildTasks.get(path)?.identity === identity.key) rememberTask(path, { ...entry, task: structuredClone(task) }, child);
+      else {
         seenChildTasks.set(path, entry);
-        scan?.set(path, { identity: identity.key, task });
+        scan?.set(path, { ...entry, task });
       }
     }
     return task;
@@ -519,14 +518,18 @@ export class TaskStore<P extends TaskParent = HomeParent> {
 
 }
 
-type ScanRecords<P extends TaskParent> = Map<string, { identity: string; task: TaskRecord<P> }>;
+interface RememberedTask { identity: string; bytes: number; task: unknown }
 class ByteBoundedFifo<V extends { bytes: number }> {
   private readonly entries = new Map<string, V>();
   private bytes = 0;
   get(path: string): V | undefined { return this.entries.get(path); }
+  take(path: string): V | undefined {
+    const value = this.entries.get(path);
+    if (value) { this.entries.delete(path); this.bytes -= value.bytes; }
+    return value;
+  }
   set(path: string, value: V): void {
-    const previous = this.entries.get(path);
-    if (previous) { this.entries.delete(path); this.bytes -= previous.bytes; }
+    this.take(path);
     this.entries.set(path, value);
     this.bytes += value.bytes;
     for (const [oldest, entry] of this.entries) {
@@ -535,8 +538,20 @@ class ByteBoundedFifo<V extends { bytes: number }> {
     }
   }
 }
-const validatedTasks = new ByteBoundedFifo<{ identity: string; bytes: number; task: unknown }>();
 const seenChildTasks = new ByteBoundedFifo<{ identity: string; bytes: number }>();
+const homeTasks = new Map<string, RememberedTask>(), childTasks = new Map<string, RememberedTask>();
+let rememberedTaskBytes = 0;
+function rememberTask(path: string, entry: RememberedTask, child: boolean): void {
+  const tier = child ? childTasks : homeTasks;
+  const previous = tier.get(path);
+  if (previous) { tier.delete(path); rememberedTaskBytes -= previous.bytes; }
+  tier.set(path, entry);
+  rememberedTaskBytes += entry.bytes;
+  for (const evicted of [childTasks, homeTasks]) for (const [oldest, old] of evicted) {
+    if (rememberedTaskBytes <= VALIDATED_TASK_BYTES) return;
+    evicted.delete(oldest); rememberedTaskBytes -= old.bytes;
+  }
+}
 async function fileIdentity(path: string): Promise<{ key: string; bytes: number } | undefined> {
   const info = await lstat(path, { bigint: true }).catch(() => undefined);
   return info?.isFile() ? { key: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`, bytes: Number(info.size) } : undefined;

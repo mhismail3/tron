@@ -14,7 +14,7 @@ vi.mock("../../foundation/secure-json.js", async (importOriginal) => {
   return {
     ...actual,
     readSecureJson: (async (path: string, maximumBytes: number) => {
-      if (fileReads.active && path.includes("/state/home/tasks/")) {
+      if (fileReads.active && /\/state\/(?:home|session-tasks\/[^/]+)\/tasks\//u.test(path)) {
         if (path.endsWith("/authorization.json")) fileReads.authority += 1;
         else fileReads.tasks += 1;
       }
@@ -660,11 +660,18 @@ describe("TaskStore operation cost", () => {
     expect(await collectRecords(f.store)).toEqual([]);
   });
 
-  it("reads authorization once per full scan, not once per record", async () => {
+  it("reads authorization once per full scan, not once per record, and parses each child once per scan", async () => {
     const f = await fixture(); await f.store.initialize();
     for (let index = 1; index <= 300; index++) await f.store.put({ ...task(), taskId: `task-${index}` }, null);
     const cost = await fileReadsDuring(async () => { for await (const _record of f.store.records()) { } });
     expect(cost.authority).toBe(1);
+    const children = new TaskStore<SessionParent>(f.root, f.workspace, "session:parent-1");
+    await children.initialize();
+    const { homeId: _homeId, generation: _generation, routeGeneration: _routeGeneration, ...body } = task();
+    for (let index = 1; index <= 30; index++) await children.put({ ...body, taskId: `child-${index}`, parent: { sessionId: "parent-1" } }, null);
+    const scans = [];
+    for (let pass = 0; pass < 3; pass++) scans.push(await fileReadsDuring(async () => { for await (const _record of children.records()) { } }));
+    expect(scans).toEqual([{ tasks: 30, authority: 1 }, { tasks: 30, authority: 1 }, { tasks: 0, authority: 1 }]);
   }, 60_000);
 
   it("yields a record that cites authority published after the scan's authority read", async () => {
