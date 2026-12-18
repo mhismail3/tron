@@ -397,7 +397,7 @@ export class RuntimeRegistry implements SessionOperations {
   private catalogUserFingerprint: string | undefined;
   private catalogAcquisitionInvalidationGeneration = 0;
   private catalogStructuralGeneration = 0;
-  private catalogProjectionGeneration = 0;
+  private readonly catalogProjectionGenerations = new Map<string, number>();
   private readonly catalogPageSources = new Map<string, WeakRef<CatalogPageSource>>();
   private readonly pendingSlotStarts = new Map<string, PendingColdLoad>();
   private reservedSlotStarts = 0;
@@ -685,7 +685,7 @@ export class RuntimeRegistry implements SessionOperations {
     const changed = recovered.size !== this.interrupted.size || [...recovered].some((id) => !this.interrupted.has(id));
     this.interrupted = recovered;
     if (changed) {
-      this.catalogProjectionGeneration += 1;
+      this.advanceCatalogProjection();
       this.options.sessionListChanged();
     }
   }
@@ -865,8 +865,27 @@ export class RuntimeRegistry implements SessionOperations {
       ? { background: true } : {};
   }
 
+  private advanceCatalogProjection(sessionId?: string): void {
+    const scopes = sessionId === undefined || this.inUserCatalog(sessionId) ? ["user", "all"] : ["all"];
+    const filters = sessionId === undefined ? ["exclude", "only"]
+      : [this.archivedAt(sessionId) === undefined ? "exclude" : "only"];
+    for (const scope of scopes) {
+      for (const archived of filters) {
+        const key = `${scope}:${archived}`;
+        this.catalogProjectionGenerations.set(key, (this.catalogProjectionGenerations.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
+  private inUserCatalog(sessionId: string): boolean {
+    if (this.lineage().state(sessionId).lineageId !== undefined) return false;
+    if (this.slots.get(sessionId)?.isDisposed === false) return true;
+    const rows = this.sessionCatalog.rowsWithId(sessionId);
+    return rows.length === 0 || rows.some((row) => !row.delegated);
+  }
+
   private publishRevisionedSummary(summary: SessionSummaryUpdate): void {
-    this.catalogProjectionGeneration += 1;
+    this.advanceCatalogProjection(summary.sessionId);
     const summaryRevision = (this.summaryRevisions.get(summary.sessionId) ?? 0) + 1;
     this.summaryRevisions.set(summary.sessionId, summaryRevision);
     const revisioned = { ...summary, summaryRevision };
@@ -1092,7 +1111,7 @@ export class RuntimeRegistry implements SessionOperations {
           const latest = this.latestSummaries.get(sessionId);
           if (latest) this.publishRevisionedSummary({ ...latest, sessionId, ...result.projection });
           else {
-            this.catalogProjectionGeneration += 1;
+            this.advanceCatalogProjection(sessionId);
             this.options.sessionListChanged();
           }
         }
@@ -1246,7 +1265,7 @@ export class RuntimeRegistry implements SessionOperations {
   private invalidateCatalogAcquisition(): void {
     this.invalidateCatalogAdmission();
     this.catalogStructuralGeneration += 1;
-    this.catalogProjectionGeneration += 1;
+    this.advanceCatalogProjection();
   }
 
   private catalogIndex(scope: "user" | "all"): CatalogIndexCut {
@@ -1448,7 +1467,7 @@ export class RuntimeRegistry implements SessionOperations {
 
   private noteRecoveredMarkerCleared(sessionId: string): void {
     if (!this.interrupted.delete(sessionId)) return;
-    this.catalogProjectionGeneration += 1;
+    this.advanceCatalogProjection(sessionId);
     this.options.sessionListChanged();
   }
 
@@ -1562,7 +1581,7 @@ export class RuntimeRegistry implements SessionOperations {
     archived: SessionArchiveFilter = "exclude",
   ): Promise<CatalogPageSource> {
     const materialized = await this.sharedCatalogMaterialization(scope);
-    const projectionGeneration = this.catalogProjectionGeneration;
+    const projectionGeneration = this.catalogProjectionGenerations.get(`${scope}:${archived}`) ?? 0;
     const generation = `${materialized.listRevision}:${materialized.factsDigest}:${projectionGeneration}:${scope}:${archived}:${this.archive.revision}`;
     const existing = this.catalogPageSources.get(generation)?.deref();
     if (existing) return existing;
@@ -1597,38 +1616,15 @@ export class RuntimeRegistry implements SessionOperations {
   async catalog(scope: "user" | "all" = "user"): Promise<{
     sessions: SessionSummary[];
     listRevision: number;
-    generation?: string;
-  }> {
-    const snapshot = await this.catalogSnapshot(scope);
-    return {
-      sessions: snapshot.sessions,
-      listRevision: snapshot.listRevision,
-      generation: snapshot.generation,
-    };
-  }
-
-  private async catalogSnapshot(scope: "user" | "all"): Promise<{
-    infos: CatalogSessionInfo[];
-    sessions: SessionSummary[];
-    ambiguousIDs: ReadonlySet<string>;
-    listRevision: number;
-    generation: string;
   }> {
     const materialized = await this.sharedCatalogMaterialization(scope);
-    const projectionGeneration = this.catalogProjectionGeneration;
     const seeds = this.buildCatalogPageSeeds(materialized.infos, scope, materialized.ambiguousIDs);
     const source = this.createCatalogPageSource(
-      `${materialized.listRevision}:${materialized.factsDigest}:${projectionGeneration}:${scope}`,
+      `${materialized.listRevision}:${materialized.factsDigest}:${scope}`,
       materialized.listRevision,
       seeds,
     );
-    return {
-      infos: materialized.infos,
-      sessions: await source.page(0, seeds.length),
-      ambiguousIDs: materialized.ambiguousIDs,
-      listRevision: materialized.listRevision,
-      generation: source.generation,
-    };
+    return { sessions: await source.page(0, seeds.length), listRevision: materialized.listRevision };
   }
 
   private async sharedCatalogMaterialization(
@@ -2949,20 +2945,24 @@ export class RuntimeRegistry implements SessionOperations {
     const acknowledge: string[] = [];
     for (const [sessionId, taskId] of workers) {
       if (!this.delegation.registerWorkerAttribution(sessionId, taskId)) continue;
+      this.advanceCatalogProjection(sessionId);
       changed = true;
       if (this.attention.hasUnacknowledgedCompletion(sessionId)) acknowledge.push(sessionId);
     }
     if (acknowledge.length > 0) void this.acknowledgeTaskWorkers(acknowledge);
     if (!changed) return;
-    this.catalogProjectionGeneration += 1;
     this.options.sessionListChanged();
   }
 
   recordChildTaskSessions(sessionIds: Iterable<string>): void {
-    const size = this.childTaskSessions.size;
-    for (const sessionId of sessionIds) this.childTaskSessions.add(sessionId);
-    if (this.childTaskSessions.size === size) return;
-    this.catalogProjectionGeneration += 1;
+    let changed = false;
+    for (const sessionId of sessionIds) {
+      if (this.childTaskSessions.has(sessionId)) continue;
+      this.childTaskSessions.add(sessionId);
+      this.advanceCatalogProjection(sessionId);
+      changed = true;
+    }
+    if (!changed) return;
     this.options.sessionListChanged();
   }
 
@@ -2975,15 +2975,15 @@ export class RuntimeRegistry implements SessionOperations {
           if (!result.changed) continue;
           const latest = this.latestSummaries.get(sessionId);
           if (latest) this.publishRevisionedSummary({ ...latest, sessionId, ...result.projection });
-          else cold = true;
+          else {
+            this.advanceCatalogProjection(sessionId);
+            cold = true;
+          }
         } catch {
           this.options.persistenceDiagnostic?.(sessionId, "home-worker-attention-failed");
         }
       }
-      if (cold) {
-        this.catalogProjectionGeneration += 1;
-        this.options.sessionListChanged();
-      }
+      if (cold) this.options.sessionListChanged();
     });
   }
 
@@ -2994,7 +2994,7 @@ export class RuntimeRegistry implements SessionOperations {
       const latest = this.latestSummaries.get(sessionId);
       if (latest) this.publishRevisionedSummary({ ...latest, sessionId, ...result.projection });
       else {
-        this.catalogProjectionGeneration += 1;
+        this.advanceCatalogProjection(sessionId);
         this.options.sessionListChanged();
       }
     });
