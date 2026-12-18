@@ -120,7 +120,11 @@ whether each running, unparked operation made progress: a canonical entry, runni
 check-in or CPU time of the task's commands (summed from the command sweep's `ps time=` sample).
 One silent on all four for `PROGRESS_SILENCE_MS` stores a `stall` outbox (`task-stall-<digest>`: operation,
 silent since, running tool) and wakes Home once per silent span (`home.task.stall`); a new entry
-re-arms it.
+re-arms it. An operation that keeps making progress but sends no check-in for `CHECKIN_SILENCE_MS`
+(30 minutes from its last check-in, else its task start, counting only unparked time) stores the same
+outbox with that check-in time (or the task start) as silent since, and Home's wake names the task, the
+minutes since that check-in and its step. Each sweep checks both conditions; each silent since wakes once
+and neither hides the other; a new check-in re-arms the check-in clock.
 
 ## Dispatch and workers
 
