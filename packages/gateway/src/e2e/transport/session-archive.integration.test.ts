@@ -446,7 +446,23 @@ describe("session archive over the real Gateway", () => {
     const session = await f.rawSession("revision", "revision-session");
     const other = await f.rawSession("revision-other", "revision-other-session");
     const third = await f.rawSession("revision-third", "revision-third-session");
+    const delegatedId = "revision-delegated-session";
+    const delegatedFile = join(session.file.slice(0, -".jsonl".length), "w", "run-1", "session.jsonl");
+    await mkdir(dirname(delegatedFile), { recursive: true });
+    await writeFile(delegatedFile, `${JSON.stringify({ type: "session", version: 3, id: delegatedId, timestamp: new Date().toISOString(), cwd: f.cwd })}\n`, "utf8");
+    await f.settle();
     const first = await list(client, "exclude");
+    expect(first.sessions.map((row) => row.id)).not.toContain(delegatedId);
+    const all = await list(client, "exclude", { scope: "all" });
+    expect(all.sessions.map((row) => row.id)).toContain(delegatedId);
+    const delegatedAttention = await phone.request("attention-delegated", "session.attention.set", {
+      commandId: "revision-delegated-attention-command", sessionId: delegatedId, unread: true,
+    });
+    expect(delegatedAttention.ok, JSON.stringify(delegatedAttention)).toBe(true);
+    expect((await list(client, "exclude", { projectionToken: first.projectionToken })).notModified).toBe(true);
+    const allAfter = await list(client, "exclude", { scope: "all", projectionToken: all.projectionToken });
+    expect(allAfter.notModified).toBeUndefined();
+    expect(allAfter.projectionToken).not.toBe(all.projectionToken);
     expect(first.sessions.map((row) => row.id)).toEqual(expect.arrayContaining([session.id, other.id, third.id]));
     const token = first.projectionToken;
     expect(token).toContain(":");
