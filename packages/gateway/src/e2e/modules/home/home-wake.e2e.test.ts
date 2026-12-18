@@ -722,7 +722,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
       const cpu = dispatcher(f).commands.reading()!.cpuSeconds;
       return runs.every(run => (cpu.get(run.taskId) ?? 0) !== (first.get(run.taskId) ?? 0));
     }, "task command CPU time moves");
-    await dispatcher(f).sweepStalls(t0 + 46 * 60 * 1000);
+    await dispatcher(f).sweepStalls(t0 + 25 * 60 * 1000);
     for (const run of runs) expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
     expect(homeTurns).toBe(0);
     for (const run of runs) {
@@ -762,5 +762,70 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });
     await run.completion;
     checkinEvidence.push({ case: "stall-wake-once", delivered: delivered[0] });
+  });
+
+  it("wakes Home once when a worker keeps calling tools but sends no check-in for 30 minutes, and a check-in re-arms it (#2998)", async () => {
+    const f = await fixture();
+    await configure(f);
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    try {
+      const advance = async (minutes: number) => { vi.setSystemTime(Date.now() + minutes * 60_000); await dispatcher(f).sweepStalls(Date.now()); };
+      let step = gate();
+      let calls = 0;
+      let waiting = false;
+      let checkIn = false;
+      let homeTurns = 0;
+      const respond: FauxResponseFactory = async (context, options) => {
+        if (!isWorker(context)) { homeTurns++; return fauxAssistantMessage("Leaving it."); }
+        const current = step;
+        waiting = true;
+        const go = await new Promise<boolean>(resolve => {
+          void current.wait.then(() => resolve(true));
+          options?.signal?.addEventListener("abort", () => resolve(false), { once: true });
+        });
+        if (!go) return fauxAssistantMessage("stopped");
+        calls++;
+        if (checkIn) { checkIn = false; return fauxAssistantMessage([fauxToolCall("checkin", { step: "Wiring the wake", done: "Read the sweep", next: "Write the test" })], { stopReason: "toolUse" }); }
+        return fauxAssistantMessage([fauxToolCall("bash", { command: "echo tick" })], { stopReason: "toolUse" });
+      };
+      const tick = async () => {
+        const before = calls;
+        const released = step;
+        waiting = false;
+        step = gate();
+        released.open();
+        await waitFor(() => calls > before && waiting, "the worker calls a tool and asks its model again");
+      };
+      f.faux.setResponses(Array.from({ length: 40 }, () => respond));
+      const run = await start(f, "no-checkin", "Finite busy work");
+      await waitFor(() => waiting, "worker waiting on its model");
+      await dispatcher(f).sweepStalls(Date.now());
+      const wakes = async () => results((await f.registry.acquire(f.home.sessionId)).canonicalSessionEntries() as Entry[]) as Array<Entry & { content: string }>;
+      for (const minutes of [10, 10, 9]) { await tick(); await advance(minutes); }
+      expect((await settledTask(f, run.taskId)).stall, "busy for 29 minutes without a check-in").toBeUndefined();
+      await tick(); await advance(2);
+      await waitFor(async () => (await settledTask(f, run.taskId)).stall?.wake.state === "acknowledged", "no-check-in wake delivered");
+      await tick(); await advance(10);
+      await tick(); await advance(10);
+      const first = await wakes();
+      expect(first).toHaveLength(1);
+      expect(first[0]!.content).toMatch(/^\[from: worker; kind: checkin; authority: none\]\nHome worker no-checkin has not checked in for 31 minutes but is still working \(not a final report\)\. Last step: none; no check-in since it started\./u);
+      expect((first[0] as { details?: { inbound?: unknown } }).details?.inbound).toEqual({ kind: "task-silent", taskId: run.taskId, title: "Finite busy work",
+        idleSince: new Date((await settledTask(f, run.taskId)).createdAt).toISOString() });
+      checkIn = true;
+      await tick();
+      await tick(); await advance(20);
+      expect(await wakes(), "a check-in re-arms the clock").toHaveLength(1);
+      await tick(); await advance(11);
+      await waitFor(async () => (await wakes()).length === 2, "second no-check-in wake delivered");
+      expect((await wakes())[1]!.content).toContain("Home worker no-checkin has not checked in for 31 minutes but is still working (not a final report). Last step: \"Wiring the wake\".");
+      await tick(); await advance(30);
+      expect(await wakes()).toHaveLength(2);
+      expect(homeTurns).toBe(2);
+      expect((await settledTask(f, run.taskId)).lifecycle).toBe("active");
+      await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });
+      await run.completion;
+      checkinEvidence.push({ case: "no-checkin-wake-once", delivered: await wakes() });
+    } finally { vi.useRealTimers(); }
   });
 });
