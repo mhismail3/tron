@@ -27,24 +27,14 @@ with open(sys.argv[2], "rb") as source:
 assert not any(key.startswith("UISupportedInterfaceOrientations") for key in extension)
 PY
 
-generated_root="$(mktemp -d "${TMPDIR:-/tmp}/tron-ios-source-policy.XXXXXX")"
-cleanup() { rm -rf "$generated_root"; }
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/tron-ios-source-policy.XXXXXX")"
+cleanup() { rm -rf "$scratch"; }
 trap cleanup EXIT
-"$ROOT/../../scripts/generate-xcode-project" ios \
-  --spec "$PROJECT" --project "$generated_root" --project-root "$ROOT" --quiet \
-  || fail "pinned XcodeGen could not render the iOS project"
-generated_project="$generated_root/TronMobile.xcodeproj/project.pbxproj"
-[[ -f "$generated_project" ]] || fail "xcodegen did not produce a project build-settings file"
-
-! grep -Fq 'INFOPLIST_KEY_UISupportedInterfaceOrientations' "$generated_project" \
-  || fail "generated project reintroduced competing orientation settings"
-grep -Fq 'tron-notification.caf' "$generated_project" \
-  || fail "generated project omitted the notification sound"
 
 /usr/bin/python3 "$ROOT/scripts/presentation-source-policy.py" "$ROOT/Sources" \
   || fail "raw native sheet escaped its managed owner"
 
-/usr/bin/python3 - "$ROOT/scripts/presentation-source-policy.py" "$generated_root" <<'PY'
+/usr/bin/python3 - "$ROOT/scripts/presentation-source-policy.py" "$scratch" <<'PY'
 import pathlib, shutil, subprocess, sys
 policy, root = sys.argv[1], pathlib.Path(sys.argv[2]) / "confirmation-policy"
 root.mkdir()

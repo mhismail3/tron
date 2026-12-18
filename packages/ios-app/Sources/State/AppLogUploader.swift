@@ -20,15 +20,13 @@ final class AppLogUploader {
     static let capability = "device-logs.v1"
 
     private let log: AppLog
-    private let interval: Duration
     private let connection: @MainActor () -> Connection?
     private var owner: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
     private var wakes: AsyncStream<Void>.Continuation?
 
-    init(log: AppLog, interval: Duration = .seconds(60), connection: @escaping @MainActor () -> Connection?) {
+    init(log: AppLog, connection: @escaping @MainActor () -> Connection?) {
         self.log = log
-        self.interval = interval
         self.connection = connection
     }
 
@@ -36,10 +34,9 @@ final class AppLogUploader {
         guard owner == nil else { return }
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         wakes = continuation
-        let interval = interval
         ticker = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
+                try? await Task.sleep(for: .seconds(60))
                 continuation.yield(())
             }
         }
