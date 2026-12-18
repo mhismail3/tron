@@ -825,8 +825,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const tool = [...this.sessions.liveRuntime(op.sessionId)?.toolExecutions.values() ?? []].filter(call => call.status === "running")
         .map(call => `${call.toolCallId}:${call.progressSequence}`).join(",");
       const idleSince = this.liveness.silentSince(op.operationId,
-        { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now);
-      if (!idleSince || op.stalled.has(idleSince)) continue;
+        { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now)
+        .find(at => !op.stalled.has(at));
+      if (!idleSince) continue;
       const runningTool = activity.runningTool?.name ?? null;
       const saved = await this.store.update(op.taskId, current => current.lifecycle !== "active" || current.operationId !== op.operationId
         || (current.stall && !["acknowledged", "blocked", "outcome-unknown"].includes(current.stall.wake.state)) ? current
