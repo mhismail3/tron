@@ -66,7 +66,9 @@ labelled visuals and prefer `inline` for bounded images; that is guidance, not a
 **Artifact store.** `DisplayOwner` coordinates one durable store constructed by
 composition, separate from the transient `BlobStore`. Its traced lane admits reads and
 session removal; Core supplies live deletion/membership facts and one exact-leaf reference
-cut. Storage initialization remains parallel with blob initialization, then loaded-runtime
+cut. Storage initialization remains parallel with blob initialization; it runs read-only artifact
+checks up to four ahead and applies their outcomes in directory order, rechecking an entry when an
+earlier deletion or permission repair followed its check, and removes orphan objects last. Then loaded-runtime
 ownership reconciliation is awaited through the projection policy. Maintenance reads fresh
 catalog membership, and rekey grants complete before identity commit. Store internals own: random logical IDs over immutable SHA-256 objects, session
 owner links that survive restart and pass to a fork before its identity commit.
