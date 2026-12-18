@@ -98,9 +98,9 @@ private struct CommandLifecycleDetailsSheet: View {
     }
     private var identity: [TronTechnicalMetadataItem] {
         [
-            .init(title: "Invocation", value: item.semantic?.invocationId ?? "Unavailable", icon: "point.3.connected.trianglepath.dotted"),
-            .init(title: "Operation", value: item.semantic?.operationId ?? "Unavailable", icon: "number"),
-            .init(title: "Entry", value: item.id, icon: "doc.text"),
+            .init(title: "Invocation", value: item.semantic?.invocationId ?? "Unavailable", icon: "point.3.connected.trianglepath.dotted", isIdentifier: true),
+            .init(title: "Operation", value: item.semantic?.operationId ?? "Unavailable", icon: "number", isIdentifier: true),
+            .init(title: "Entry", value: item.id, icon: "doc.text", isIdentifier: true),
             .init(title: "Timestamp", value: item.timestamp, icon: "clock"),
         ]
     }

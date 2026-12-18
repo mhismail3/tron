@@ -1076,8 +1076,7 @@ struct HistoricalSessionRow: View {
         let trailingStatus = activity == .waitingForUser ? "Waiting for you" : relativeActivity
         return DashboardListRow(
             title: session.title,
-            subtitle: showsContext ? projectServerContext : nil,
-            truncation: .tail
+            subtitle: showsContext ? projectServerContext : nil
         ) {
             DashboardIndicatorSwap(state: indicatorState) { _ in sessionIndicator }
         } trailing: {

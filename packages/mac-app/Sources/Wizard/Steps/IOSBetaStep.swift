@@ -116,7 +116,6 @@ struct IOSBetaStep: View {
                             .font(TronTypography.wizardCodeValue)
                             .foregroundStyle(Color.tronEmerald)
                             .lineLimit(1)
-                            .truncationMode(.middle)
                             .underline()
                     }
                     .buttonStyle(.plain)

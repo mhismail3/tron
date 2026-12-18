@@ -130,7 +130,6 @@ final class HotReload: @unchecked Sendable {
             label.backgroundColor = color.withAlphaComponent(0.9)
             label.layer.cornerRadius = 11
             label.clipsToBounds = true
-            label.lineBreakMode = .byTruncatingMiddle
             label.sizeToFit()
             label.frame.size = CGSize(width: min(label.frame.width + 20, window.bounds.width - 32), height: 22)
             label.center = CGPoint(x: window.bounds.midX, y: window.safeAreaInsets.top + 15)

@@ -471,7 +471,7 @@ struct ToolDetailSheet: View {
         var items = [
             TronTechnicalMetadataItem(title: "Tool", value: tool.toolName ?? tool.title, icon: ToolDetailPresentation.icon(for: tool.toolName ?? tool.title)),
             TronTechnicalMetadataItem(title: "Status", value: tool.subtitle, icon: tool.error ? "exclamationmark.triangle.fill" : "waveform.path.ecg"),
-            TronTechnicalMetadataItem(title: "Call ID", value: tool.id, icon: "number"),
+            TronTechnicalMetadataItem(title: "Call ID", value: tool.id, icon: "number", isIdentifier: true),
         ]
         if let view = tool.view { items.append(.init(title: "Sheet", value: sourceLabel(view.source), icon: "rectangle.stack")) }
         if tool.outputTruncated { items.append(.init(title: "Output", value: "Bounded by Gateway", icon: "text.badge.minus")) }

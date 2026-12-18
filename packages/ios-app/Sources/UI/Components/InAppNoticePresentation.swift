@@ -426,7 +426,6 @@ struct InAppNoticeWindowInstaller: UIViewRepresentable {
                 .environment(\.noticeOverlayInteractionRegistry, interactionRegistry)
                 .environment(\.tronPresentationActivityCoordinator, presentationActivity)
                 .tronPresentation()
-                .truncationMode(.middle)
                 .preferredColorScheme(colorScheme)
             )
             overlayWindow?.model = model

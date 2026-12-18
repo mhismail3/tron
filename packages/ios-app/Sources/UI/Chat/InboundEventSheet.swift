@@ -73,8 +73,8 @@ struct InboundEventSheet: View {
 
     private var technicalMetadata: [TronTechnicalMetadataItem] {
         let base = [("Entry", item.id, "number"), ("Type", item.customType, "tag"), ("Time", item.timestamp, "clock")].compactMap { title, value, icon in
-            value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: icon) }
+            value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: icon, isIdentifier: title == "Entry") }
         }
-        return base + (presentation.envelope?.refs ?? []).map { TronTechnicalMetadataItem(title: $0.label, value: $0.value, icon: "number") }
+        return base + (presentation.envelope?.refs ?? []).map { TronTechnicalMetadataItem(title: $0.label, value: $0.value, icon: "number", isIdentifier: true) }
     }
 }

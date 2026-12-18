@@ -224,6 +224,7 @@ struct AutomationFactsGroup<Footer: View>: View {
                 .font(fact.isIdentifier ? TronTypography.secondaryCodeDescription : TronTypography.settingsRowSubtext)
                 .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
+                .tronIdentifierTruncation(fact.isIdentifier)
                 .textSelection(.enabled)
         }
         .padding(.horizontal, TronListMetrics.horizontalPadding)
@@ -303,7 +304,7 @@ extension AutomationFactSection {
         default: record.provenance.kind
         }
         var items = [
-            TronTechnicalMetadataItem(title: "Automation ID", value: record.id, icon: "number"),
+            TronTechnicalMetadataItem(title: "Automation ID", value: record.id, icon: "number", isIdentifier: true),
             TronTechnicalMetadataItem(title: "Revision", value: "\(record.revision)", icon: "number"),
             TronTechnicalMetadataItem(title: "Created", value: AutomationDateFormatting.date(record.createdAt), icon: "calendar"),
             TronTechnicalMetadataItem(title: "Updated", value: AutomationDateFormatting.date(record.updatedAt), icon: "pencil"),
@@ -311,7 +312,7 @@ extension AutomationFactSection {
         ]
         switch record.target {
         case let .workspace(cwd, _): items.append(TronTechnicalMetadataItem(title: "Workspace", value: cwd, icon: "folder"))
-        case let .existingSession(sessionID): items.append(TronTechnicalMetadataItem(title: "Session ID", value: sessionID, icon: "bubble.left.and.bubble.right"))
+        case let .existingSession(sessionID): items.append(TronTechnicalMetadataItem(title: "Session ID", value: sessionID, icon: "bubble.left.and.bubble.right", isIdentifier: true))
         case .home: break
         }
         return items

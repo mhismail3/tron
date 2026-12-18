@@ -1368,7 +1368,6 @@ private struct TronTitleLabel: UIViewRepresentable {
         label.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: base)
         label.text = title
         label.textColor = UIColor(accent)
-        label.lineBreakMode = .byTruncatingMiddle
         label.accessibilityLabel = title
     }
 

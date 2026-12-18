@@ -25,8 +25,8 @@ extension ChatProviderErrorRun {
 
     @MainActor var technicalDetails: ToolTechnicalDetails {
         let metadata = occurrences.flatMap { occurrence in
-            [TronTechnicalMetadataItem(title: "Entry", value: occurrence.semanticID, icon: "number")]
-                + (occurrence.info?.requestId.map { [TronTechnicalMetadataItem(title: "Request ID", value: $0, icon: "number")] } ?? [])
+            [TronTechnicalMetadataItem(title: "Entry", value: occurrence.semanticID, icon: "number", isIdentifier: true)]
+                + (occurrence.info?.requestId.map { [TronTechnicalMetadataItem(title: "Request ID", value: $0, icon: "number", isIdentifier: true)] } ?? [])
         }
         return ToolTechnicalDetails(metadataTitle: "Errors", metadata: metadata,
                                     sections: occurrences.map { ToolTechnicalSection(title: "Raw · \($0.timeLabel)", text: $0.raw) },
