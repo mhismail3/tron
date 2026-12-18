@@ -1,4 +1,4 @@
-import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
+import { displayOwnerOf, createTestRegistry, homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -291,7 +291,7 @@ const list = async (client: Client, archived: "exclude" | "only", extra: Record<
   const response = await client.request(`list-${archived}-${Math.random().toString(36).slice(2, 8)}`, "session.list", { scope: "user", archived, ...extra });
   expect(response.ok, JSON.stringify(response)).toBe(true);
   return response.result as {
-    sessions: Array<{ id: string; archivedAt?: string; phase?: string; updatedAt?: string; isUnread?: boolean; attentionRevision?: number }>;
+    sessions: Array<{ id: string; name?: string; archivedAt?: string; phase?: string; updatedAt?: string; isUnread?: boolean; attentionRevision?: number }>;
     listRevision: number;
     projectionToken: string;
     notModified?: boolean;
@@ -450,8 +450,11 @@ describe("session archive over the real Gateway", () => {
     const delegatedFile = join(session.file.slice(0, -".jsonl".length), "w", "run-1", "session.jsonl");
     await mkdir(dirname(delegatedFile), { recursive: true });
     await writeFile(delegatedFile, `${JSON.stringify({ type: "session", version: 3, id: delegatedId, timestamp: new Date().toISOString(), cwd: f.cwd })}\n`, "utf8");
+    const model = { provider: f.faux.getModel().provider, id: f.faux.getModel().id };
+    const homeId = (await homeOwnerOf(f.current().registry).designate({ model }, () => model)).sessionId;
     await f.settle();
     const first = await list(client, "exclude");
+    expect(first.sessions.map((row) => row.id)).not.toContain(homeId);
     expect(first.sessions.map((row) => row.id)).not.toContain(delegatedId);
     const all = await list(client, "exclude", { scope: "all" });
     expect(all.sessions.map((row) => row.id)).toContain(delegatedId);
@@ -463,6 +466,13 @@ describe("session archive over the real Gateway", () => {
     const allAfter = await list(client, "exclude", { scope: "all", projectionToken: all.projectionToken });
     expect(allAfter.notModified).toBeUndefined();
     expect(allAfter.projectionToken).not.toBe(all.projectionToken);
+    const homeRename = await phone.request("rename-home", "session.rename", {
+      commandId: "revision-home-rename-command", sessionId: homeId, name: "Home renamed",
+    });
+    expect(homeRename.ok, JSON.stringify(homeRename)).toBe(true);
+    await f.settle();
+    expect((await list(client, "exclude", { projectionToken: first.projectionToken })).notModified).toBe(true);
+    expect((await list(client, "exclude", { scope: "all", projectionToken: allAfter.projectionToken })).notModified).toBe(true);
     expect(first.sessions.map((row) => row.id)).toEqual(expect.arrayContaining([session.id, other.id, third.id]));
     const token = first.projectionToken;
     expect(token).toContain(":");
@@ -510,6 +520,14 @@ describe("session archive over the real Gateway", () => {
 
     await f.restart();
     const replacement = await f.connect();
+    const beforeRename = await list(replacement, "exclude");
+    const userRename = await replacement.request("rename-user", "session.rename", {
+      commandId: "revision-user-rename-command", sessionId: other.id, name: "Other renamed",
+    });
+    expect(userRename.ok, JSON.stringify(userRename)).toBe(true);
+    const afterRename = await list(replacement, "exclude", { projectionToken: beforeRename.projectionToken });
+    expect(afterRename.notModified).toBeUndefined();
+    expect(afterRename.sessions.find((row) => row.id === other.id)?.name).toBe("Other renamed");
     const restarted = await list(replacement, "exclude", { projectionToken: archivedToken });
     expect(restarted.notModified).toBeUndefined();
     expect(restarted.sessions.length).toBeGreaterThan(0);
