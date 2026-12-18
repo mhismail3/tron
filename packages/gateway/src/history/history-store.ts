@@ -16,6 +16,7 @@ const TOTAL_CAP = 1000;
 const SLICE_MS = 20;
 const STAT_BATCH = 256;
 const DROP_BATCH = 100;
+const COUNT_IDS = 8192;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
 const SEARCH_PAGE = 20;
@@ -238,9 +239,16 @@ export class HistoryStore {
 
   private countSources(): Promise<void> {
     this.counting ??= (async () => {
+      this.counts.clear();
+      const sources = new Map((this.sql("SELECT id, path, scope FROM source").all() as Array<{ id: number; path: string; scope: string }>).map(row => [row.id, row]));
+      const last = (this.sql("SELECT max(id) AS id FROM message").get() as { id: number | null }).id ?? 0;
       let slice = performance.now();
-      for (const { id } of this.sql("SELECT id FROM source").all() as Array<{ id: number }>) {
-        this.count(id);
+      for (let from = 0; from < last; from += COUNT_IDS) {
+        for (const row of this.sql(`SELECT source, count(*) AS n, min(NULLIF(ts, '')) AS first, max(NULLIF(ts, '')) AS last, max(origin = 'tron-home') AS worker
+          FROM message WHERE id > ? AND id <= ? GROUP BY source`).all(from, from + COUNT_IDS) as Array<{ source: number; n: number; first: string | null; last: string | null; worker: number }>) {
+          const source = sources.get(row.source);
+          if (source) this.tally(row.source, source.path, source.scope, row.n, row.worker === 1, row.first, row.last);
+        }
         if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
       }
     })().catch((error: unknown) => { this.counting = undefined; throw error; });
@@ -409,12 +417,16 @@ export class HistoryStore {
       .run(sourceId, lineOffset, part.index, entry, ts, part.role, part.origin, docId);
     if (!added.changes) return;
     this.sql("UPDATE doc SET refs = refs + 1 WHERE id = ?").run(docId);
+    this.tally(sourceId, path, scope, 1, part.origin === "tron-home", ts, ts);
+  }
+
+  private tally(sourceId: number, path: string, scope: string, n: number, worker: boolean, first: string | null, last: string | null): void {
     let count = this.counts.get(sourceId);
     if (!count) this.counts.set(sourceId, count = { path, scope, n: 0, worker: false });
-    count.n += 1;
-    if (part.origin === "tron-home") count.worker = true;
-    if (ts && (!count.first || ts < count.first)) count.first = ts;
-    if (ts && (!count.last || ts > count.last)) count.last = ts;
+    count.n += n;
+    if (worker) count.worker = true;
+    if (first && (!count.first || first < count.first)) count.first = first;
+    if (last && (!count.last || last > count.last)) count.last = last;
   }
 
   private async dropSource(sourceId: number): Promise<boolean> {
