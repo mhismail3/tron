@@ -78,14 +78,13 @@ export function turnFrameStream(source: TurnFrameSource, stream: StreamFn): Stre
     const changed = previous ? changedLayers(previous.sections, sections) : [];
     const resources = loadedResources(source.resources());
     const reported = resourceChanges(previous?.resources, resources);
-    previous = { tools, sections, resources };
     const facts = await source.facts();
     const frame = ["<turn-frame>", `Date: ${localDate(new Date())}.`, `Model: ${model.provider}/${model.id}. Thinking: ${options?.reasoning ?? "off"}.`,
       `Activation: ${source.activation()}.`, ...(enabled.length ? [`Tools enabled: ${enabled.join(", ")}.`] : []),
       ...(changed.length ? [`Context changed: ${changed.join(", ")}.`] : []), ...reported, ...(facts ? [facts] : []), "</turn-frame>"].join("\n");
-    if (context.messages.map(frameText).findLast(Boolean) === frame) return stream(model, context, options);
-    source.persist(frame);
-    const framed = { ...context, messages: [...context.messages, { role: "user" as const, content: [{ type: "text" as const, text: frame }], timestamp: Date.now() }] };
-    return stream(model, framed, options);
+    const seen = context.messages.map(frameText).findLast(Boolean) === frame;
+    if (!seen) source.persist(frame);
+    previous = { tools, sections, resources };
+    return stream(model, seen ? context : { ...context, messages: [...context.messages, { role: "user" as const, content: [{ type: "text" as const, text: frame }], timestamp: Date.now() }] }, options);
   };
 }

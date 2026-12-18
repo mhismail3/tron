@@ -129,7 +129,8 @@ order on the K3 host; native frames do not select product modules or keep anothe
   newest frame already in context is not written or sent again. Transcripts, Home's recent window and
   the history index leave it out; compaction and branch summaries see it as a user line. It carries the Gateway host's local date and timezone, model and thinking, activation (`user`,
   `wake`, `automation`, `task`, `subagent`), tools
-  declared since the runtime's previous request, context layers whose system sections or project
+  declared since the runtime's previous framed request (a request that fails before its frame is written
+  leaves its changes for the next framed request), context layers whose system sections or project
   files changed since then (none on a runtime's first request), skills and prompt templates the
   resource loader added or removed since then (name and path), load warnings and errors it newly reports
   for skills, prompts or extensions (path and message; all current ones on a runtime's first request,
