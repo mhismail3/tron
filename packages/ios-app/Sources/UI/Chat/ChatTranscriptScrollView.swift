@@ -257,6 +257,11 @@ enum ChatPromptReplacementHeightPolicy {
 }
 
 private extension ChatPhysicalTranscriptRow {
+    var isQueuedSteer: Bool {
+        if case .queued(let entry) = content { return entry.message.behavior == .steer }
+        return false
+    }
+
     var usesQueuedCardVisual: Bool {
         switch content {
         case .pending(let pending): pending.usesQueuedCardVisual
@@ -348,6 +353,7 @@ private struct ChatPhysicalTranscriptReplacementHost<Content: View>: View {
     private var replacementContent: some View {
         ReplacementHeightLayout(
             progress: promptReplacementProgress,
+            anchorsBottom: outgoingPrompt?.isQueuedSteer == true,
             reduceMotion: reduceMotion,
             surfaceActive: presentationActivity.allowsContinuousAnimation
         ) {
@@ -355,7 +361,10 @@ private struct ChatPhysicalTranscriptReplacementHost<Content: View>: View {
                 .opacity(promptReplacementProgress)
             if let outgoingPrompt {
                 content(outgoingPrompt, true, true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(
+                        maxWidth: .infinity, maxHeight: .infinity,
+                        alignment: outgoingPrompt.isQueuedSteer ? .bottomLeading : .topLeading
+                    )
                     .padding(.horizontal, ChatEntranceGrowthPolicy.effectOverflow)
                     .clipShape(Rectangle())
                     .padding(.horizontal, -ChatEntranceGrowthPolicy.effectOverflow)
@@ -410,6 +419,7 @@ private struct ChatPhysicalTranscriptReplacementHost<Content: View>: View {
 
 private struct ReplacementHeightLayout: Layout, Animatable {
     var progress: CGFloat
+    var anchorsBottom: Bool
     var reduceMotion: Bool
     var surfaceActive: Bool
 
@@ -448,8 +458,8 @@ private struct ReplacementHeightLayout: Layout, Animatable {
     ) {
         let measured = measure(width: bounds.width, subviews: subviews, cache: &cache)
         subviews[0].place(
-            at: CGPoint(x: bounds.minX, y: bounds.minY),
-            anchor: .topLeading,
+            at: CGPoint(x: bounds.minX, y: anchorsBottom ? bounds.maxY : bounds.minY),
+            anchor: anchorsBottom ? .bottomLeading : .topLeading,
             proposal: ProposedViewSize(width: bounds.width, height: measured.incoming)
         )
         guard subviews.count > 1 else { return }
@@ -549,7 +559,10 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                 canonicalAliases: canonicalSubmissionAliases
             )
         }
-        let terminalPhysicalID = physicalRows?.newest?.id
+        let terminal = physicalRows?.newest
+        let terminalPhysicalID = terminal?.id
+        let queuedSteerID = terminal?.isQueuedSteer == true && scrollCoordinator.canAutomaticallyFollow
+            ? terminalPhysicalID : nil
         let terminalMaterializationID = terminalPhysicalID ?? installed.flatMap {
             guard physicalRows?.isEmpty == true,
                   ($0.sourceWindow.originalStart ?? 0) > 0 else { return nil }
@@ -591,6 +604,9 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             position: $scrollPosition
         )
         .chatTranscriptEdgeChrome(orientation)
+        .onChange(of: queuedSteerID, initial: true) { _, id in
+            if let id { scrollCoordinator.queuedSteerPresented(id) }
+        }
         .onChange(of: scrollPosition.isPositionedByUser) { _, positionedByUser in
             guard scrollCoordinator.admitsViewportCallback(capturedActivation: viewportActivation),
                   admitsNativeCallbacks else { return }
