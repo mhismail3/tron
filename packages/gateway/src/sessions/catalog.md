@@ -70,7 +70,9 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 ## Acquisition and startup
 
 `RuntimeRegistry` reads membership, classification and duplicates from the owner's
-rows with no filesystem read; live-slot admission and the attention commit read the
+rows with no filesystem read. The owner keeps an ID → paths index and the duplicate set
+current at every publish, row change and removal, so ID, claimant and duplicate lookups
+never scan or sort rows. Live-slot admission and the attention commit read the
 current duplicate set, so a later duplicate refuses `conflict`. Before SDK open the
 selected file must still be the indexed file (path, stat, header); an unfinished
 tail fails retryably; only a live slot's own inode may grow. Malformed files under
