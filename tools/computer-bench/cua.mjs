@@ -216,7 +216,7 @@ export function cua(options) {
         const held = () => { if (idle < IDLE_SECONDS && lockedUseLease() !== lease) throw new Error(`Locked use lease ${lease} ended; no further foreground input`); };
         const before = frontmostApp();
         held();
-        const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled", { include_screenshot: true, max_image_dimension: 0 }), keys: ["cmd", "a"], delivery_mode: "foreground" });
+        const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), keys: ["cmd", "a"], delivery_mode: "foreground" });
         held();
         const type = await act("type_text", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), text: "fg value", delivery_mode: "foreground" });
         await delay(300);
