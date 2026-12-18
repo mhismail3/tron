@@ -1274,9 +1274,8 @@ export class RuntimeRegistry implements SessionOperations {
 
   private indexAmbiguousSessionIds(): Set<string> {
     const ambiguous = new Set(this.sessionCatalog.duplicateSessionIds());
-    const indexedIDs = new Set(this.sessionCatalog.rows().map((row) => row.id));
     for (const [id, slot] of this.slots) {
-      if (!slot.isDisposed && slot.persistedSessionFile === undefined && indexedIDs.has(id)) {
+      if (!slot.isDisposed && slot.persistedSessionFile === undefined && this.sessionCatalog.hasSessionId(id)) {
         ambiguous.add(id);
       }
     }
@@ -1331,7 +1330,7 @@ export class RuntimeRegistry implements SessionOperations {
     const entry = acquisition.entriesByID.get(sessionId);
     if (entry) return { acquisition, entry };
     await this.sessionCatalog.awaitQueuedChanges();
-    if (this.sessionCatalog.rows().some((row) => row.id === sessionId)) {
+    if (this.sessionCatalog.hasSessionId(sessionId)) {
       const refreshed = await this.catalogAcquisition();
       return { acquisition: refreshed, entry: refreshed.entriesByID.get(sessionId) };
     }
@@ -1530,11 +1529,11 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   private async attentionLiveOnlyStillAdmitted(sessionId: string): Promise<boolean> {
-    return !this.sessionCatalog.rows().some((row) => row.id === sessionId);
+    return !this.sessionCatalog.hasSessionId(sessionId);
   }
 
   private async attentionEntryStillAdmitted(entry: CatalogAcquisitionEntry): Promise<boolean> {
-    const claimants = this.sessionCatalog.rows().filter((row) => row.id === entry.id);
+    const claimants = this.sessionCatalog.rowsWithId(entry.id);
     if (claimants.length !== 1 || resolve(claimants[0]!.path) !== entry.path) return false;
     if (claimants[0]!.fileIdentity !== entry.fileIdentity
       || resolve(claimants[0]!.cwd || process.cwd()) !== entry.canonicalCwd) return false;
@@ -2167,8 +2166,7 @@ export class RuntimeRegistry implements SessionOperations {
     const persistedPath = slot.persistedSessionFile;
     const removedLiveOnlySession = removed && persistedPath === undefined;
     const persistedPathWasIndexed = persistedPath !== undefined
-      && this.sessionCatalog.rows().some((row) => row.id === sessionId
-        && resolve(row.path) === resolve(persistedPath));
+      && this.sessionCatalog.rowsWithId(sessionId).some((row) => resolve(row.path) === resolve(persistedPath));
     if (removed) {
       this.slots.delete(sessionId);
       this.recordRuntimeEviction(sessionId, "closed");
@@ -2249,7 +2247,7 @@ export class RuntimeRegistry implements SessionOperations {
         || resolve(manager.getCwd()) !== entry.canonicalCwd) {
         throw new GatewayError("conflict", "Tron session identity changed after catalog discovery", true);
       }
-      const claimants = this.sessionCatalog.rows().filter((row) => row.id === sessionId);
+      const claimants = this.sessionCatalog.rowsWithId(sessionId);
       if (claimants.length !== 1
         || resolve(claimants[0]!.path) !== canonicalPath
         || (entry.fileIdentity !== undefined && claimants[0]!.fileIdentity !== entry.fileIdentity)) {

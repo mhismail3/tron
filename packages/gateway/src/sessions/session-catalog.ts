@@ -166,6 +166,8 @@ interface RowDiff { added: number; removed: number; modified: number; }
 
 export class SessionCatalog {
   private readonly rowsByPath = new Map<string, SessionCatalogRow>();
+  private readonly pathsById = new Map<string, string[]>();
+  private readonly duplicateIds = new Set<string>();
   private readonly pendingPaths = new Map<string, boolean>();
   private readonly persistDebounceMs: number;
   private readonly persistMaxWaitMs: number;
@@ -251,7 +253,11 @@ export class SessionCatalog {
   }
 
   rowsWithId(sessionId: string): SessionCatalogRow[] {
-    return [...this.rowsByPath.values()].filter(row => row.id === sessionId);
+    return (this.pathsById.get(sessionId) ?? []).map((path) => this.rowsByPath.get(path)!);
+  }
+
+  hasSessionId(sessionId: string): boolean {
+    return this.pathsById.has(sessionId);
   }
 
   row(path: string): SessionCatalogRow | undefined {
@@ -259,9 +265,7 @@ export class SessionCatalog {
   }
 
   duplicateSessionIds(): ReadonlySet<string> {
-    const counts = new Map<string, number>();
-    for (const row of this.rowsByPath.values()) counts.set(row.id, (counts.get(row.id) ?? 0) + 1);
-    return new Set([...counts].filter(([, count]) => count > 1).map(([id]) => id));
+    return this.duplicateIds;
   }
 
   start(): void {
@@ -800,11 +804,13 @@ export class SessionCatalog {
         next.set(path, previous);
         continue;
       }
+      this.reindex(path, previous, row);
       this.dirty(path);
     }
-    for (const path of this.rowsByPath.keys()) {
+    for (const [path, row] of this.rowsByPath) {
       if (next.has(path)) continue;
       diff.removed += 1;
+      this.reindex(path, row, undefined);
       this.dirty(path);
     }
     this.rowsByPath.clear();
@@ -818,15 +824,34 @@ export class SessionCatalog {
     const previous = this.rowsByPath.get(path);
     if (previous && rowFactsEqual(previous, row)) return false;
     this.rowsByPath.set(path, row);
+    this.reindex(path, previous, row);
     this.dirty(path);
     this.markChanged();
     return true;
   }
 
   private deleteRow(path: string): boolean {
-    if (!this.rowsByPath.delete(path)) return false;
+    const row = this.rowsByPath.get(path);
+    if (!row) return false;
+    this.rowsByPath.delete(path);
+    this.reindex(path, row, undefined);
     this.dirty(path);
     return true;
+  }
+
+  private reindex(path: string, previous: SessionCatalogRow | undefined, next: SessionCatalogRow | undefined): void {
+    if (previous?.id === next?.id) return;
+    if (previous) {
+      const paths = this.pathsById.get(previous.id)!;
+      paths.splice(paths.indexOf(path), 1);
+      if (paths.length === 0) this.pathsById.delete(previous.id);
+      if (paths.length < 2) this.duplicateIds.delete(previous.id);
+    }
+    if (next) {
+      const paths = this.pathsById.get(next.id);
+      if (!paths) this.pathsById.set(next.id, [path]);
+      else if (paths.push(path) > 1) this.duplicateIds.add(next.id);
+    }
   }
 
   private dirty(path: string): void {
