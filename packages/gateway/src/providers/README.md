@@ -105,8 +105,12 @@ and before worker controls, reading canonical fixed settings and the worker fact
   The provider policy remains the sole owner of budgets and canonical overrides.
 - **Unguarded execution.** A model whose API runs its own tools and shell outside Tron's guards
   (`UNGUARDED_APIS` in `model-queue.ts`: `antigravity-acp`) is never available to a queue: worker and
-  subagent queues, background completions, explicit and inherited delegation, resume, explicit child
-  and fallback all read the same availability, which skips it with that reason. A chat the
+  subagent queues, background completions, inherited delegation, resume, explicit child and fallback
+  all read the same availability, which skips it with that reason. The one exception is a Home
+  `delegate` that names that model explicitly while Home's activation is the maintainer's turn
+  (`HomeRequestPolicy` kind `user`, not a wake): availability admits it for that one task, the
+  launch queue holds only it so nothing falls back onto or off it, and the admission's model source
+  says read-only and tool limits are not enforced. Resuming that task refuses. A chat the
   maintainer points at such a model directly is unaffected. Pi's model catalog carries no
   execution attribute, so the API list is the classification until a provider declares it.
 - **Metered spend brake.** Each usage adapter declares its `billing` (`metered` or `overage`);

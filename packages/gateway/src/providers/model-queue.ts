@@ -18,6 +18,7 @@ const MODEL_QUEUE_SKIP_PERCENT = 95;
 const METERED_READING_MS = 5_000;
 const SPEND_BYTES = 64 * 1024;
 const UNGUARDED_APIS: ReadonlySet<string> = new Set(["antigravity-acp"]);
+export const isUnguardedModel = (model: Pick<Model<Api>, "api">) => UNGUARDED_APIS.has(model.api);
 
 type Spend = { day: string; kind: "balance" | "extra"; last: number; spent: number };
 type Skip = { reason: string; until?: number };
@@ -116,12 +117,12 @@ export class ModelQueueOwner {
 
   queue(role: ModelQueueRole): Promise<readonly string[]> { return this.options.queue(role); }
 
-  async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[]): Promise<QueueAvailability> {
-    const models = await this.states(role, signal, selected);
+  async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<QueueAvailability> {
+    const models = await this.states(role, signal, selected, admitUnguarded);
     return { role, models: models.map(({ until: _until, ...entry }) => entry) };
   }
 
-  private async states(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[]): Promise<Array<QueueModelState & { until?: number }>> {
+  private async states(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<Array<QueueModelState & { until?: number }>> {
     const queue = selected ?? await this.options.queue(role);
     const usage = new Map<string, Promise<{ reason: string; until?: number } | undefined>>();
     const at = this.now();
@@ -134,7 +135,7 @@ export class ModelQueueOwner {
       const registered = ref ? this.options.runtime.getModel(ref.provider, ref.id) : undefined;
       const skip = !ref || !registered ? { reason: "not registered" }
         : isVirtualModel(registered) ? { reason: "virtual model" }
-          : UNGUARDED_APIS.has(registered.api) ? { reason: "runs its own tools outside Tron's guards" }
+          : !admitUnguarded && isUnguardedModel(registered) ? { reason: "runs its own tools outside Tron's guards" }
           : !await this.hasAuth(ref.provider) ? { reason: "no credentials" }
             : this.recordFor(model, at) ?? await usageSkip(ref.provider);
       return skip ? { model, available: false, ...skip } : { model, available: true };
