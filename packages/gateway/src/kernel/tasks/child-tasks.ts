@@ -32,7 +32,7 @@ interface ChildTaskStarted { taskId: string; sessionId: string; operationId: str
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
 interface Admission { stopped: boolean }
-interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string> }
+interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string>; changed: () => void }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const ranOn = async (sessions: SessionOperations, task: Task) => {
@@ -224,8 +224,9 @@ export class ChildTasks {
     catch (error) { if (!wake) release(owner, [held]); throw error; }
     const { taskId, sessionId, operationId, completion } = handle;
     owner.running.set(taskId, completion);
+    owner.changed();
     void completion.catch(() => {}).finally(() => {
-      if (owner.running.get(taskId) === completion) owner.running.delete(taskId);
+      if (owner.running.get(taskId) === completion) { owner.running.delete(taskId); owner.changed(); }
       if (owner.stopped.has(taskId)) void owner.inbox.publish(taskId);
     });
     const stop = () => void owner.tasks.stop({ taskId, operationId }).catch(() => {});
@@ -280,7 +281,7 @@ export class ChildTasks {
         },
         admitModel: this.options.admitModel,
       });
-      owner = { tasks, inbox, held, running, cascaded, stopped };
+      owner = { tasks, inbox, held, running, cascaded, stopped, changed: () => sessions.childTasksChanged(parentSessionId) };
       this.owners.set(parentSessionId, owner);
     }
     const status = await owner.tasks.recover();

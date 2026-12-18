@@ -283,6 +283,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let diagnostics: [SessionSnapshotDiagnosticsItem]
     package let contextWindowPolicy: ContextWindowPolicy?
     package let archivedAt: String?
+    package let runningChildTasks: Int
 
     package init(_ snapshot: SessionSnapshot) {
         runtimeGeneration = snapshot.runtimeGeneration
@@ -303,6 +304,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
         diagnostics = snapshot.diagnostics
         contextWindowPolicy = snapshot.contextWindowPolicy
         archivedAt = snapshot.archivedAt
+        runningChildTasks = snapshot.runningChildTasks ?? 0
     }
 }
 

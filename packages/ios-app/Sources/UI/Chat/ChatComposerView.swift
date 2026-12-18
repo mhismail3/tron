@@ -5,6 +5,7 @@ import UIKit
 struct ChatComposerView: View {
     let sessionFacts: ChatVisibleSessionFacts?
     let extensionRetainedContent: ExtensionRetainedContent
+    let runningChildTasks: Int
     let pendingAttachments: [PendingAttachment]
     let selectedResources: [ComposerResourceEntry]
     let annotations: [ChatAnnotation]
@@ -39,6 +40,7 @@ struct ChatComposerView: View {
     let glassNamespace: Namespace.ID
 
     let onActivityTap: () -> Void
+    let onChildTasksTap: () -> Void
     let onRemoveAttachment: (String) -> Void
     let onRemoveResource: (ComposerResourceEntry) -> Void
     let onUpdateAnnotation: (String, String) -> Void
@@ -94,6 +96,17 @@ struct ChatComposerView: View {
                 resourcePickerView
                 GlassEffectContainer(spacing: 8) {
                     HStack(alignment: .bottom, spacing: 8) {
+                        if runningChildTasks > 0 {
+                            RunningChildTasksButton(
+                                count: runningChildTasks,
+                                side: isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget,
+                                glassNamespace: glassNamespace,
+                                onTap: onChildTasksTap
+                            )
+                            .id("chat-running-child-tasks")
+                            .offset(y: entryOffset)
+                            .opacity(entering && reduceMotion ? 0 : 1)
+                        }
                         if showsActivity {
                             UnifiedActivityButton(
                                 contentCount: extensionRetainedContent.entries.count,
@@ -117,6 +130,7 @@ struct ChatComposerView: View {
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
+                .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: runningChildTasks)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
                 .padding(.horizontal, isCompact ? TronFloatingActionMetrics.sideMargin : 16)
                 .padding(.bottom, bottomMargin)

@@ -23,7 +23,7 @@ interface SnapshotSource {
   streamAnchorId: string | null | undefined;
   streamStartedAt: string | undefined;
   finalizedStreamPresentationId: string | undefined;
-  dependencies: { blobs: BlobStore; archivedAt(sessionId: string): string | undefined };
+  dependencies: { blobs: BlobStore; archivedAt(sessionId: string): string | undefined; liveChildren?(sessionId: string): number };
   toolLabels(): ReadonlyMap<string, string>;
   activeToolSegmentId(): string | undefined;
   transcriptPage(before?: number, next?: string, generation?: string, leaf?: string, branch?: import("../pi/coding-agent.js").SessionEntry[]): TranscriptPage;
@@ -136,6 +136,7 @@ export class SnapshotProjection {
       ? source.activeToolSegmentId()
       : undefined;
     const archivedAt = source.dependencies.archivedAt(source.id);
+    const runningChildTasks = source.dependencies.liveChildren?.(source.id) ?? 0;
     return fitSessionSnapshot({
       sessionId: session.sessionId,
       runtimeGeneration: source.runtimeGeneration,
@@ -174,6 +175,7 @@ export class SnapshotProjection {
       ...(streaming ? { streaming } : {}),
       ...(session.sessionManager.getLeafId() ? { leafEntryId: session.sessionManager.getLeafId()! } : {}),
       ...(archivedAt === undefined ? {} : { archivedAt }),
+      ...(runningChildTasks > 0 ? { runningChildTasks } : {}),
       ...(source.operation ? { operation: source.operation } : {}),
       ...(source.retry ? { retry: source.retry } : {}),
       ...(canonicalTranscriptPage.forkBoundary ? { forkBoundary: canonicalTranscriptPage.forkBoundary } : {}),

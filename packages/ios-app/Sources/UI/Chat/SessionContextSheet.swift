@@ -139,6 +139,7 @@ private struct SessionWorkspaceRefreshIdentity: Hashable {
 struct SessionContextSheet: View {
     let sessionID: String
     let initialHistoryEntryID: String?
+    let opensTasks: Bool
     let onForkCreated: (AppModel.SessionNavigationRoute) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -166,9 +167,11 @@ struct SessionContextSheet: View {
     @PresentationState private var sliderPresentation = ConfigurationSliderPresentation()
     @PresentationState private var forkNavigation = ChatForkNavigationOwner()
 
-    init(sessionID: String, initialHistoryEntryID: String? = nil, onForkCreated: @escaping (AppModel.SessionNavigationRoute) -> Void) {
+    init(sessionID: String, initialHistoryEntryID: String? = nil, opensTasks: Bool = false,
+         onForkCreated: @escaping (AppModel.SessionNavigationRoute) -> Void) {
         self.sessionID = sessionID
         self.initialHistoryEntryID = initialHistoryEntryID
+        self.opensTasks = opensTasks
         self.onForkCreated = onForkCreated
     }
 
@@ -361,6 +364,8 @@ struct SessionContextSheet: View {
         .onAppear {
             if initialHistoryEntryID != nil, destination == nil {
                 destination = .history
+            } else if opensTasks, destination == nil {
+                destination = .childTasks
             }
             if capturedNoticeScope == nil {
                 capturedNoticeScope = model.presentationTarget(for: sessionID).map {
@@ -448,10 +453,7 @@ struct SessionContextSheet: View {
                     accent: .tronAccent
                 ) { destination = .history }
                 divider()
-                manageRow(icon: "checklist", title: "Tasks", subtitle: "Workers this session starts", accent: .tronAccent) {
-                    destination = .childTasks
-                }
-                .accessibilityIdentifier("manage-session-tasks")
+                tasksRow(running: snapshot.runningChildTasks)
                 ForEach(Array(snapshot.diagnostics.enumerated()), id: \.offset) { _, diagnostic in
                     divider()
                     TronSettingsRow(
@@ -463,6 +465,19 @@ struct SessionContextSheet: View {
                 }
             }
         }
+    }
+
+    private func tasksRow(running: Int) -> some View {
+        Button { destination = .childTasks } label: {
+            TronSettingsRow(icon: "checklist", title: "Tasks",
+                            subtitle: running > 0 ? "\(running.formatted()) running" : "Workers this session starts", accent: .tronAccent) {
+                if running > 0 { TronPulseLoadingIndicator(size: 18) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tasks")
+        .accessibilityValue(running > 0 ? "\(running) running" : "")
+        .accessibilityIdentifier("manage-session-tasks")
     }
 
     private var exportSection: some View {

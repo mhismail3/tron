@@ -340,6 +340,7 @@ export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, Owne
   serializeSessionMutation<T>(sessionId: string, operation: () => Promise<T>): Promise<T>;
   replaceRuntimeForProfile(sessionId: string, commit: () => Promise<void>): Promise<void>;
   noteSessionListChanged(): void;
+  childTasksChanged(sessionId: string): void;
   modelQueueOf(role: Parameters<typeof modelQueueKey>[0], scope?: "global" | "home"): Promise<string[]>;
 }
 
@@ -520,6 +521,10 @@ export class RuntimeRegistry implements SessionOperations {
   noteSessionListChanged(): void {
     this.revision += 1;
     this.options.sessionListChanged();
+  }
+
+  childTasksChanged(sessionId: string): void {
+    this.slots.get(sessionId)?.refreshProjection();
   }
 
   setSettings(model: import("../settings/settings-model.js").SettingsModel, changes: import("../settings/settings-change.js").SettingsChangePath, inventory: import("../settings/tool-contract.js").SettingsInventorySource): void {
@@ -914,7 +919,7 @@ export class RuntimeRegistry implements SessionOperations {
   private archiveChanged(sessionIds: readonly string[] = []): void {
     this.revision += 1;
     this.options.sessionListChanged();
-    for (const sessionId of sessionIds) this.slots.get(sessionId)?.refreshArchiveProjection();
+    for (const sessionId of sessionIds) this.slots.get(sessionId)?.refreshProjection();
   }
 
   private archivePersistFailed(stage: "set" | "remove" | "auto-unarchive"): void {
@@ -953,7 +958,7 @@ export class RuntimeRegistry implements SessionOperations {
       this.revision += 1;
       this.options.sessionListChanged();
       const slot = this.slots.get(sessionId);
-      if (slot) queueMicrotask(() => slot.refreshArchiveProjection());
+      if (slot) queueMicrotask(() => slot.refreshProjection());
     }
     if (this.archiveRestorationAttempts.has(sessionId)) return;
     const attempt = this.clearArchivedRecord(sessionId).finally(() => {

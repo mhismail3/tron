@@ -3296,7 +3296,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       }
   }
 
-  refreshArchiveProjection(): void {
+  refreshProjection(): void {
     this.revision += 1;
     this.publishSnapshot();
   }
