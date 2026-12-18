@@ -826,7 +826,8 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         .map(call => `${call.toolCallId}:${call.progressSequence}`).join(",");
       const idleSince = this.liveness.silentSince(op.operationId,
         { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now);
-      if (!idleSince || op.stalled.has(idleSince)) continue;
+      const covered = idleSince === new Date(op.checkedInAt).toISOString() && [...op.stalled].some(at => Date.parse(at) > op.checkedInAt);
+      if (!idleSince || op.stalled.has(idleSince) || covered) continue;
       const runningTool = activity.runningTool?.name ?? null;
       const saved = await this.store.update(op.taskId, current => current.lifecycle !== "active" || current.operationId !== op.operationId
         || (current.stall && !["acknowledged", "blocked", "outcome-unknown"].includes(current.stall.wake.state)) ? current
