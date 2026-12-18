@@ -12,12 +12,12 @@ export function withoutTurnFrame<T>(messages: readonly T[], framed = true): T[] 
     if (holders.length > 0) throw new Error(`expected no turn frame in a non-turn request, found ${holders.length} at ${JSON.stringify(holders)}`);
     return [...messages];
   }
-  if (holders.length !== 1 || holders[0] !== messages.length - 1 || !isFrame(messages.at(-1) as Shape)) {
-    throw new Error(`expected exactly one trailing request-only turn frame, found ${holders.length} at ${JSON.stringify(holders)} of ${messages.length}`);
+  if (holders.length === 0 || holders.some(index => !isFrame(messages[index] as Shape))) {
+    throw new Error(`expected at least one turn frame, each a whole message, found ${holders.length} at ${JSON.stringify(holders)} of ${messages.length}`);
   }
-  return messages.slice(0, -1);
+  return droppingAnyTurnFrame(messages);
 }
 
 export function droppingAnyTurnFrame<T>(messages: readonly T[]): T[] {
-  return messages.length > 0 && isFrame(messages.at(-1) as Shape) ? messages.slice(0, -1) : [...messages];
+  return messages.filter(message => !isFrame(message as Shape));
 }

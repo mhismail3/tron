@@ -633,7 +633,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     };
     item.record("C1", row);
     expect(row.providerRequests).toBe(2);
-    expect(row.roleSequences).toEqual([["system", "user", "user"], ["system", "user", "assistant", "user", "user"]]);
+    expect(row.roleSequences).toEqual([["system", "user", "user"], ["system", "user", "user", "assistant", "user"]]);
     expect(row.secondIncludesPriorActivation).toBe(true);
     expect(row.policyInstalled).toBe(false);
   }, 30_000);
@@ -962,7 +962,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     };
     item.record("C11", row);
     expect(row.ordinaryPolicy).toBeNull();
-    expect(row.roleSequences).toEqual([["system", "user", "user"], ["system", "user", "assistant", "user", "user"]]);
+    expect(row.roleSequences).toEqual([["system", "user", "user"], ["system", "user", "user", "assistant", "user"]]);
     expect(row.secondIncludesPrior).toBe(true);
   }, 30_000);
 

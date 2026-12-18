@@ -225,16 +225,20 @@ describe("compaction operation admission and authoritative reconciliation", { co
     const diagnostics: Array<Record<string, unknown>> = [];
     const item = await boundaryFixture(8_000, undefined, diagnostics);
     await item.update({ enabled: true });
-    const summaryFailure = async () => { throw new Error(`summary provider failed API_KEY=top-secret ${"x".repeat(2_000)}`); };
-    item.faux.setResponses([
-      summaryFailure, fauxAssistantMessage("The agent continued after the first compaction failure."),
-      summaryFailure, fauxAssistantMessage("The agent continued after the second compaction failure."),
-      summaryFailure, fauxAssistantMessage("The agent continued after the third compaction failure."),
-    ]);
+    let failing = true;
+    const respond = async (context: { messages: unknown[] }) => {
+      if (!/<conversation>|# Conversation/u.test(JSON.stringify(context.messages))) return fauxAssistantMessage("The agent continued.");
+      if (failing) throw new Error(`summary provider failed API_KEY=top-secret ${"x".repeat(2_000)}`);
+      return fauxAssistantMessage("Summary of the earlier work.");
+    };
+    item.faux.setResponses(Array.from({ length: 40 }, () => respond));
 
     await item.slot.prompt("Trigger automatic compaction once.");
     await waitFor(() => !item.slot.isBusy, "the slot to go idle");
     await item.slot.prompt("Trigger automatic compaction again.");
+    await waitFor(() => !item.slot.isBusy, "the slot to go idle");
+    failing = false;
+    await item.slot.prompt("Trigger automatic compaction after the provider recovers.");
     await waitFor(() => !item.slot.isBusy, "the slot to go idle");
 
     const failures = diagnostics.filter(entry => entry.outcome === "failure");

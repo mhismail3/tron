@@ -144,7 +144,7 @@ describe("gateway/run kernel locks", () => {
     expect(results(trace, "session.sync")).toEqual([{ synchronized: true }]);
     expect(results(trace, "session.prompt")).toEqual([{ operationId: expect.any(String) }]);
     expect(canonicalRoles(trace)).toEqual(["user", "assistant", "toolResult", "assistant"]);
-    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "message", "message", "message", RECEIPT]);
+    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "custom_message", "message", "message", "message", RECEIPT]);
     expect(receipts(trace, ["read the notes"])).toEqual(ONE_TURN);
     expect(transcriptRows(trace)).toEqual([
       "modelChange | [visible none tron-lock-run-prompt-stream]",
@@ -159,6 +159,7 @@ describe("gateway/run kernel locks", () => {
       ["user:read the notes"],
       ["user:read the notes", "assistant:Reading notes.[read]", "toolResult:lock notes\n(read)"],
     ]);
+    expect(trace.providerRequests[1]!.messages.slice(0, 2), "the reply's creation request, frame included, is the next request's prefix").toEqual(trace.providerRequests[0]!.messages);
     
   });
 
@@ -192,7 +193,7 @@ describe("gateway/run kernel locks", () => {
     expect(receipts(trace, ["hold a turn open", "steer the run", "then follow up"])).toEqual(["start:staged", "transition:accepted", "binding:", "start:staged", "transition:accepted",
       "start:staged", "transition:accepted", "binding:", "terminal:completed", "terminal:completed", "binding:", "terminal:completed"]);
     expect(results(trace, "session.prompt")).toEqual([0, 1, 2].map(() => ({ operationId: expect.any(String) })));
-    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, RECEIPT, RECEIPT, RECEIPT, RECEIPT,
+    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "custom_message", RECEIPT, RECEIPT, RECEIPT, RECEIPT,
       "message", "message", "message", RECEIPT, RECEIPT, "message", RECEIPT, "message", RECEIPT, "message", RECEIPT]);
     expect(transcriptRows(trace)).toEqual([
       "modelChange | [visible none tron-lock-run-steer]",
@@ -235,7 +236,7 @@ describe("gateway/run kernel locks", () => {
     expect((assistant as { message: { stopReason?: string } }).message.stopReason).toBe("aborted");
     expect(receipts(trace, ["start a turn to abort"])).toEqual(["start:staged", "transition:accepted", "binding:", "terminal:interrupted"]);
     expect(receiptData(trace)[3]).toMatchObject({ operationId: admitted.result.operationId, errorCode: "user-abort" });
-    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "message", RECEIPT]);
+    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "custom_message", "message", RECEIPT]);
     expect(transcriptRows(trace)).toEqual([
       "modelChange | [visible none tron-lock-run-abort]",
       "thinkingChange | [visible none off]",
@@ -251,7 +252,7 @@ describe("gateway/run kernel locks", () => {
     const { compacted } = await compactionScenario(session);
     expect(compacted.result).toEqual({ compacted: true, queued: false });
     const trace = await finish(session);
-    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "message", RECEIPT, RECEIPT, RECEIPT,
+    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "custom_message", "message", RECEIPT, RECEIPT, RECEIPT,
       "message", RECEIPT, "message", RECEIPT, "compaction"]);
     const compaction = trace.canonicalJsonl.find((entry) => (entry as { type?: unknown }).type === "compaction") as
       { summary?: string; firstKeptEntryId?: string; details?: unknown };
@@ -272,7 +273,7 @@ describe("gateway/run kernel locks", () => {
     const long = "lock context ".repeat(80);
     expect(requestMessages(trace, [2, 3]).slice(0, 2)).toEqual([["user:first question"], ["user:first question", `assistant:First answer. ${long}`, "user:second question"]]);
     const [summaryRequest, prefixRequest] = requestMessages(trace, [2, 3]).slice(2);
-    expect(summaryRequest![0]).toMatch(/^user:<conversation>\n\[User\]: first question\n\n\[Assistant\]: First answer\. lock context/);
+    expect(summaryRequest![0]).toMatch(/^user:<conversation>\n\[User\]: first question\n\n\[User\]: <turn-frame>\n[^[]*<\/turn-frame>\n\n\[Assistant\]: First answer\. lock context/);
     expect(prefixRequest![0]).toMatch(/^user:# Conversation\n\[User\]: second question\n\n# Instructions\n/);
     expect(JSON.stringify(trace.providerRequests)).not.toContain("Unscripted lock response");
   });
@@ -290,7 +291,7 @@ describe("gateway/run kernel locks", () => {
     expect(receipts(trace, ["ask me which path"])).toEqual(ONE_TURN);
     expect(pending).toMatchObject({ invocationId: receiptData(trace)[0]!.invocationId, operationId: receiptData(trace)[0]!.operationId });
     expect(results(trace, "extension.respond")).toEqual([{ answered: true }]);
-    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "message", "message", "message", RECEIPT]);
+    expect(canonicalTypes(trace)).toEqual([...SESSION_PREAMBLE, RECEIPT, RECEIPT, "message", "message", RECEIPT, "custom_message", "message", "message", "message", RECEIPT]);
     expect(transcriptRows(trace)).toEqual([
       "modelChange | [visible none tron-lock-run-extension-ui]",
       "thinkingChange | [visible none off]",

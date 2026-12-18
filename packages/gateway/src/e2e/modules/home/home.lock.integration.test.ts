@@ -269,7 +269,7 @@ describe("gateway/home scenario lock", () => {
         { id: "<id>", tokens: "<size>" }, { count: 0, id: "<id>", tokens: "<size>" }, { count: 1, id: "<id>", tokens: "<size>" },
         { count: 0, id: "<id>", tokens: 0 }, { count: 0, id: "<id>", tokens: 0 }, { id: "<id>", tokens: "<size>" }] } };
     expect(answers[11], "status after the wake: the chapter grew").toEqual({ error: null, ok: true, result: {
-      activation: CONTEXT, available: true, bindingRevision: 1, chapter: { count: 1, currentBytes: "<size>", currentEntries: 23, recoveryDecision: "none" },
+      activation: CONTEXT, available: true, bindingRevision: 1, chapter: { count: 1, currentBytes: "<size>", currentEntries: 25, recoveryDecision: "none" },
       enabled: true, generation: 1, homeId: "<id>", hostPressure: HOST, live: true,
       paused: false,
       openSessionId: "<id>", phase: "ready", readiness: { gaps: [], ready: true }, recovery: { action: "none" }, routeGeneration: 1, sessionId: "<id>",
@@ -365,9 +365,9 @@ describe("gateway/home scenario lock", () => {
     const kind = (entry: any) => [entry.type, entry.customType ?? entry.message?.role ?? ""].join(" ").trim();
     expect(homeSessionJsonl.map(kind), "Home's chapter entries").toEqual(["session", "model_change", "thinking_level_change", "custom tron.context-window.v1",
       "custom tron.settings.v1", "custom tron.settings.v1", "model_change", "custom tron.settings.v1", "custom tron.chat-invocation.v1", "custom tron.chat-invocation.v1",
-      "message system", "message user", "custom tron.chat-invocation.v1", "message assistant", "message toolResult", "message assistant", "custom tron.chat-invocation.v1",
+      "message system", "message user", "custom tron.chat-invocation.v1", "custom_message tron.turn-frame.v1", "message assistant", "message toolResult", "message assistant", "custom tron.chat-invocation.v1",
       "custom tron.chat-invocation.v1", "custom_message tron.home-task-result.v1", "custom tron.chat-invocation.v1", "custom tron.chat-invocation.v1",
-      "custom tron.context-delivery.v4", "message assistant", "custom tron.chat-invocation.v1"]);
+      "custom tron.context-delivery.v4", "custom_message tron.turn-frame.v1", "message assistant", "custom tron.chat-invocation.v1"]);
     expect(workerSessionJsonl.map(kind), "the worker's entries").toEqual(["session", "custom tron.context-pin.v1", "model_change", "thinking_level_change", "custom tron.context-window.v1",
       "custom tron.settings.v1", "custom tron.settings.v1", "session_info", "custom tron.settings.v1", "model_change", "custom tron.settings.v1", "custom tron.settings.v1",
       "custom tron-home-task", "custom tron.chat-invocation.v1", "custom tron.inbound-event.v1", "custom tron.chat-invocation.v1", "message system", "message user", "custom tron.chat-invocation.v1",

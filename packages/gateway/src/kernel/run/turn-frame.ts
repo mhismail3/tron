@@ -1,5 +1,5 @@
 import type { StreamFn } from "../pi/agent-core.js";
-import { getCurrentSystemMessage, getCurrentTools } from "../pi/ai.js";
+import { getCurrentSystemMessage, getCurrentTools, type Context } from "../pi/ai.js";
 import type { ResourceLoader } from "../pi/coding-agent.js";
 import { escapeIndexValue } from "../resources/context-index.js";
 
@@ -10,6 +10,7 @@ export interface TurnFrameSource {
   activation(): TurnActivation;
   facts(): Promise<string | undefined>;
   resources(): ResourceLoader;
+  persist(frame: string): void;
 }
 
 interface LoadedResources { loaded: Map<string, string>; warnings: Set<string> }
@@ -23,6 +24,11 @@ const PROJECT_FILE = /<project_instructions path="([^"]*)">\n([\s\S]*?)\n<\/proj
 function localDate(now: Date): string {
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-");
   return `${day} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`;
+}
+
+function frameText(message: Context["messages"][number]): string | undefined {
+  const [block, ...rest] = message.role === "user" && Array.isArray(message.content) ? message.content : [];
+  return block?.type === "text" && rest.length === 0 && block.text.startsWith("<turn-frame>") ? block.text : undefined;
 }
 
 function projectFiles(section: string | null | undefined): Map<string, string> {
@@ -77,23 +83,9 @@ export function turnFrameStream(source: TurnFrameSource, stream: StreamFn): Stre
     const frame = ["<turn-frame>", `Date: ${localDate(new Date())}.`, `Model: ${model.provider}/${model.id}. Thinking: ${options?.reasoning ?? "off"}.`,
       `Activation: ${source.activation()}.`, ...(enabled.length ? [`Tools enabled: ${enabled.join(", ")}.`] : []),
       ...(changed.length ? [`Context changed: ${changed.join(", ")}.`] : []), ...reported, ...(facts ? [facts] : []), "</turn-frame>"].join("\n");
+    if (context.messages.map(frameText).findLast(Boolean) === frame) return stream(model, context, options);
+    source.persist(frame);
     const framed = { ...context, messages: [...context.messages, { role: "user" as const, content: [{ type: "text" as const, text: frame }], timestamp: Date.now() }] };
     return stream(model, framed, options);
   };
-}
-
-type Block = Record<string, unknown>;
-
-export function unmarkTurnFrame(payload: unknown): unknown {
-  const messages = (payload as { messages?: Array<{ content?: unknown }> }).messages;
-  if (!Array.isArray(messages)) return payload;
-  const blocks = messages.flatMap(message => Array.isArray(message.content) ? message.content as Block[] : []);
-  const frame = blocks.at(-1);
-  if (typeof frame?.text !== "string" || !frame.text.startsWith("<turn-frame>") || frame.cache_control === undefined) return payload;
-  const next = structuredClone(payload) as { messages: Array<{ content: Block[] }> };
-  const all = next.messages.flatMap(message => Array.isArray(message.content) ? message.content : []);
-  const control = all.at(-1)!.cache_control;
-  delete all.at(-1)!.cache_control;
-  if (all.length > 1) all.at(-2)!.cache_control = control;
-  return next;
 }

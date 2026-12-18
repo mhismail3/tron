@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { redactCredentials, redactCredentialUrls } from "../util/credential-redaction.js";
 import { yieldToEventLoop } from "../util/event-loop-yield.js";
-import { INJECTED_TEXT_ENVELOPE } from "../kernel/host/injected-text.js";
+import { INJECTED_TEXT_ENVELOPE, TURN_FRAME_MESSAGE } from "../kernel/host/injected-text.js";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryActor, HomeHistoryContext, HomeHistoryEvent, HomeHistoryEventKind, HomeHistorySearchPage, HomeHistorySourceKind } from "../protocol/types.js";
 
 const SCHEMA = "history-v2";
@@ -139,6 +139,7 @@ function originOf(role: string, text: string, home: boolean): string {
 
 function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_CHARS): Part[] {
   if (entry.type === "custom_message") {
+    if (entry.customType === TURN_FRAME_MESSAGE) return [];
     const content = entry.content;
     const text = typeof content === "string" ? content : Array.isArray(content)
       ? content.flatMap((part: { type?: unknown; text?: unknown }) => part?.type === "text" && typeof part.text === "string" ? [part.text] : []).join("")

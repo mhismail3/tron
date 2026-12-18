@@ -5,7 +5,7 @@ import { installAgentPipeline, wrapModelRuntimeStream, type AgentPipelineStages 
 import { getSystemMessageText, lazyStream, type Api, type AssistantMessageEvent, type Model, type AssistantMessageEventStream, type Context } from "../pi/ai.js";
 import { recordingStream, type RequestOutcome } from "./request-record.js";
 import { projectInjectedMessages } from "../host/injected-text.js";
-import { turnFrameStream, unmarkTurnFrame, type TurnFrameSource } from "./turn-frame.js";
+import { turnFrameStream, type TurnFrameSource } from "./turn-frame.js";
 
 async function* abortAwareEvents(
   source: AssistantMessageEventStream,
@@ -68,7 +68,7 @@ function anthropicMarksStream(stream: StreamFn): StreamFn {
     return stream(model, context, {
       ...options,
       onPayload: async (payload, requestModel) => {
-        const next = unmarkTurnFrame(await options?.onPayload?.(payload, requestModel) ?? payload);
+        const next = await options?.onPayload?.(payload, requestModel) ?? payload;
         return prefix === undefined ? next : markSharedPrefix(next, prefix);
       },
     });
