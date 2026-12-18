@@ -113,8 +113,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
-  in the bottom-left corner. The compact controls spring up once when the transcript is ready
-  (fade under Reduce Motion); waiting for connection or a failed open still allows drafting.
+  in the bottom-left corner. The compact controls spring up once after both the navigation transition
+  and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
+  still allows drafting.
   Without a keyboard, the compact inset accounts for the transcript tail and row spacing so the
   last line can reach the chat button's centre. The hold menu takes the button's own element order
   (the dashboard's is fixed; the chat button's matches the + menu). The catch-up arrow is a separate
