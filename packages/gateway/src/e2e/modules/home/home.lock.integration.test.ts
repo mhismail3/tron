@@ -371,7 +371,7 @@ describe("gateway/home scenario lock", () => {
     expect(workerSessionJsonl.map(kind), "the worker's entries").toEqual(["session", "custom tron.context-pin.v1", "model_change", "thinking_level_change", "custom tron.context-window.v1",
       "custom tron.settings.v1", "custom tron.settings.v1", "session_info", "custom tron.settings.v1", "model_change", "custom tron.settings.v1", "custom tron.settings.v1",
       "custom tron-home-task", "custom tron.chat-invocation.v1", "custom tron.inbound-event.v1", "custom tron.chat-invocation.v1", "message system", "message user", "custom tron.chat-invocation.v1",
-      "message assistant", "custom tron-home-task-report", "message toolResult", "custom tron.chat-invocation.v1"]);
+      "custom_message tron.turn-frame.v1", "message assistant", "custom tron-home-task-report", "message toolResult", "custom tron.chat-invocation.v1"]);
     expect(homeSessionJsonl[0], "Home's chapter runs in Home's workspace").toMatchObject({ type: "session", cwd: "<tmp>/tron/state/home/workspace" });
     expect(workerSessionJsonl[0], "the worker runs in the task's target").toMatchObject({ type: "session", cwd: "<tmp>/workspace" });
     expect(workerSessionJsonl.find((entry) => entry.type === "session_info")?.name, "the worker session is named for the task").toBe("Lock task");
