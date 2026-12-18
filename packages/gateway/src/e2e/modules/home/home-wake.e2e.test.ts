@@ -819,7 +819,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
       await waitFor(async () => (await wakes()).length === 2 && (await settledTask(f, run.taskId)).stall?.wake.state === "acknowledged", "silence wake delivered");
       expect((await wakes())[1]!.content).toContain("Home worker has written nothing since");
       await tick(); await advance(10);
-      expect(await wakes(), "29 minutes after the check-in").toHaveLength(2);
+      expect(await wakes(), "22 minutes after the check-in").toHaveLength(2);
       await tick(); await advance(9);
       await waitFor(async () => (await wakes()).length === 3, "no-check-in wake 31 minutes after the check-in, past the silence wake");
       expect((await wakes())[2]!.content).toContain("Home worker no-checkin has not checked in for 31 minutes but is still working (not a final report). Last step: \"Wiring the wake\".");
