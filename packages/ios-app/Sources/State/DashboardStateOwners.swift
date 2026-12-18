@@ -714,6 +714,8 @@ struct SessionCatalogCoordinator: Equatable {
     private var indicesByID: [String: Int] = [:]
     private var liveUpdates: [String: SessionSummaryUpdate] = [:]
     private var liveSessionIDs: Set<String> = []
+    private var unknownSince: [String: Int] = [:]
+    private var unlistedSessionIDs: Set<String> = []
     private var loadGeneration = 0
     private(set) var projectionToken: String?
 
@@ -729,6 +731,8 @@ struct SessionCatalogCoordinator: Equatable {
     mutating func invalidateLoads() {
         loadGeneration &+= 1
         dropProjectionToken()
+        unknownSince.removeAll()
+        unlistedSessionIDs.removeAll()
     }
 
     mutating func markLoadUnavailable() {
@@ -773,13 +777,25 @@ struct SessionCatalogCoordinator: Equatable {
         self.archivedCount = archivedCount
         self.projectionToken = projectionToken
         freshness = .live
+        confirmUnlisted(admission)
         return true
     }
 
     mutating func confirmUnchanged(admission: LoadAdmission) -> Bool {
         guard admits(admission, key: admission.key), projectionToken != nil else { return false }
         freshness = .live
+        confirmUnlisted(admission)
         return true
+    }
+
+    private mutating func confirmUnlisted(_ admission: LoadAdmission) {
+        unlistedSessionIDs = unlistedSessionIDs.filter { indicesByID[$0] == nil }
+        for (sessionID, generation) in unknownSince where generation < admission.generation {
+            unknownSince[sessionID] = nil
+            guard indicesByID[sessionID] == nil else { continue }
+            if unlistedSessionIDs.count == 256 { unlistedSessionIDs.removeAll() }
+            unlistedSessionIDs.insert(sessionID)
+        }
     }
 
     mutating func apply(_ update: SessionSummaryUpdate) -> SummaryUpdateAdmission {
@@ -796,6 +812,10 @@ struct SessionCatalogCoordinator: Equatable {
         liveUpdates[update.sessionId] = admitted
         liveSessionIDs.insert(update.sessionId)
         guard let index = indicesByID[update.sessionId], sessions.indices.contains(index) else {
+            if unlistedSessionIDs.contains(update.sessionId) { return .stale }
+            if unknownSince[update.sessionId] == nil, unknownSince.count < 256 {
+                unknownSince[update.sessionId] = loadGeneration
+            }
             return .unknownSession
         }
         sessions[index] = applying(admitted, to: sessions[index])
@@ -873,6 +893,8 @@ struct SessionCatalogCoordinator: Equatable {
         loadGeneration &+= 1
         liveUpdates.removeAll()
         liveSessionIDs.removeAll()
+        unknownSince.removeAll()
+        unlistedSessionIDs.removeAll()
         freshness = .stale
     }
 
