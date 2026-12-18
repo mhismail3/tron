@@ -200,12 +200,7 @@ export class ChildTasks {
     });
     const refused: string[] = [];
     for (const parentSessionId of parents) {
-      try {
-        const { tasks } = await this.owner(parentSessionId);
-        for await (const task of tasks.store.records()) {
-          if (task.lifecycle === "terminal" && task.sessionId) await tasks.commands.settle(task.sessionId, task.taskId);
-        }
-      } catch { refused.push(parentSessionId); }
+      try { await this.owner(parentSessionId); } catch { refused.push(parentSessionId); }
     }
     return { parents: parents.length, refused };
   }

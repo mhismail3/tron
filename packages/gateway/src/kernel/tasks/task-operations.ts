@@ -262,6 +262,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       if (sessions.length > 0 && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers(sessions);
       else if (sessions.length > 0) this.sessions.recordChildTaskSessions(sessions.map(([sessionId]) => sessionId));
     }
+    if (this.store.parentSessionId !== undefined) for (const [sessionId, taskId] of [...workers, ...successors]) await this.commands.settle(sessionId, taskId);
   }
 
   private async recoverTask(task: TaskRecord<P>): Promise<void> {
