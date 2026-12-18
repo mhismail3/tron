@@ -41,7 +41,6 @@ extension Color {
     static let tronBlue = Color(lightHex: "#2563EB", darkHex: "#3B82F6")
     static let tronCyan = Color(lightHex: "#0891B2", darkHex: "#06B6D4")
     static let tronIndigo = Color(lightHex: "#6366F1", darkHex: "#818CF8")
-    static let tronTeal = Color(lightHex: "#0D9488", darkHex: "#2DD4BF")
     static let tronSubagent = Color(lightHex: "#007D6C", darkHex: "#03C3A8")
     static let tronAutomation = Color(lightHex: "#31889A", darkHex: "#74CBDC")
     static let tronAutomationText = Color(lightHex: "#1F6675", darkHex: "#8BD8E4")
@@ -49,7 +48,6 @@ extension Color {
     static let tronSteel = Color(lightHex: "#36566F", darkHex: "#9BBAD0")
 
     static let tronBackground = Color(lightHex: "#F7F8FA", darkHex: "#0D0E0F")
-    static let tronPhthaloGreen = Color(lightHex: "#FFFFFF", darkHex: "#111827")
     static let tronSurface = Color(lightHex: "#FFFFFF", darkHex: "#16181D")
     static let tronSurfaceElevated = Color(lightHex: "#EEF2F6", darkHex: "#252A32")
     static let tronBorder = Color(lightHex: "#D8DEE6", darkHex: "#3B424D")
@@ -108,7 +106,6 @@ enum TronSpacing {
     static let section: CGFloat = 16
     static let large: CGFloat = 20
     static let xlarge: CGFloat = 24
-    static let inputHorizontal: CGFloat = 14
     static let cornerMD: CGFloat = 10
 }
 

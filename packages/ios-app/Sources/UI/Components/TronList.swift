@@ -27,8 +27,6 @@ struct TronListRowContent: Equatable {
     var tags: [TronListTag] = []
     var timestamp: String?
     var accessibilityHint: String?
-    var accessibilityValueHoldsDetails = false
-    var detailLines: [String] = []
     var accessibilityValueOverride: String?
 
     private var details: [String] {
@@ -36,10 +34,10 @@ struct TronListRowContent: Equatable {
             .compactMap { $0 }.filter { !$0.isEmpty }
     }
     var accessibilityLabelText: String {
-        accessibilityValueHoldsDetails ? title : ([title] + details).joined(separator: ", ")
+        ([title] + details).joined(separator: ", ")
     }
     var accessibilityValueText: String {
-        accessibilityValueOverride ?? (accessibilityValueHoldsDetails ? details.joined(separator: ", ") : "")
+        accessibilityValueOverride ?? ""
     }
 }
 
@@ -68,14 +66,6 @@ struct TronListRow: View {
             if let leading = content.leading { TronListLeadingView(leading: leading) }
             VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
                 titleLine
-                ForEach(content.detailLines, id: \.self) { line in
-                    Text(line)
-                        .font(TronTypography.subheadline)
-                        .foregroundStyle(Color.tronPrimary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
                 if !tagsBesideText { subtitle }
                 if !tagsOnTitleLine && !timeOnTitleLine && (!content.tags.isEmpty || content.timestamp != nil) { metadataLine }
             }
@@ -112,8 +102,7 @@ struct TronListRow: View {
 
     private var tagsOnTitleLine: Bool { content.status == nil && content.timestamp == nil && !content.tags.isEmpty }
     private var timeOnTitleLine: Bool {
-        content.status == nil && content.tags.isEmpty && content.timestamp != nil && (content.subtext ?? "").isEmpty
-            && content.detailLines.isEmpty && !dynamicTypeSize.isAccessibilitySize
+        content.status == nil && content.tags.isEmpty && content.timestamp != nil && (content.subtext ?? "").isEmpty && !dynamicTypeSize.isAccessibilitySize
     }
 
     @ViewBuilder private var titleLine: some View {

@@ -34,8 +34,6 @@ package struct ToolDurationSampleAnchor: Hashable, Sendable {
     }
 }
 
-private let compactionThinkingLevels: Set<String> = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-
 private func admitsCompaction(reserveTokens: Int, keepRecentTokens: Int, instructions: String,
                               model: ModelRef?, effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>) -> Bool {
     (1_024...1_000_000).contains(reserveTokens) && (0...1_000_000).contains(keepRecentTokens)

@@ -204,24 +204,6 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         scrubPan.addTarget(self, action: #selector(scrubbed(_:)))
         scrubPan.delegate = self
         backdrop.addGestureRecognizer(scrubPan)
-        #if HOSTED_TEST
-        HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
-            TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
-        }
-        HostedPresentationProbe.sheetDragBegins = { controller, point in
-            guard let stage = TronSheetStage.stage(of: controller) else { return false }
-            return stage.beginsDrag(at: stage.card.convert(point, from: nil))
-        }
-        HostedPresentationProbe.sheetScrubBegins = { controller, point in
-            guard let stage = TronSheetStage.stage(of: controller) else { return false }
-            return stage.beginsScrub(at: stage.backdrop.convert(point, from: nil))
-        }
-        HostedPresentationProbe.sheetScrub = { controller, state, translation, velocity in
-            guard let stage = TronSheetStage.stage(of: controller) else { return nil }
-            stage.scrub(state, translation: translation, velocity: velocity)
-            return stage.scrubbing?.position
-        }
-        #endif
     }
 
     func presentationDidEnd() {

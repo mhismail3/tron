@@ -2756,26 +2756,6 @@ extension SessionPresentationStore {
     static let sessionCatchUpNotice = "Live session view is catching up; the run continues on your Mac."
 
     #if HOSTED_TEST
-
-    func installHostedSecondaryProjection(
-        context: JSONValue?,
-        tree: [SessionTreeNode],
-        commands: [CommandInfo]
-    ) {
-        self.context = context
-        sessionTree = tree
-        self.commands = commands
-    }
-
-    func installHostedSnapshotWithoutPresentation(_ snapshot: SessionSnapshot) {
-        target = nil
-        pendingTarget = nil
-        self.snapshot = snapshot
-        mountedTranscriptWindow = nil
-        advanceChatProjection(canonical: true)
-        isAuthoritative = false
-    }
-
     func installHostedSubscription(
         snapshot: SessionSnapshot,
         token: String

@@ -227,10 +227,7 @@ package struct GatewayPairer: Sendable {
 
     private struct PairingFailureEnvelope: Decodable { let error: GatewayFailure }
 
-    private let transport: HTTPDataTransport
-
-    package init(transport: HTTPDataTransport = .urlSession, uuidSource: @escaping @Sendable () -> String = { UUID().uuidString }) {
-        self.transport = transport
+    package init(uuidSource: @escaping @Sendable () -> String = { UUID().uuidString }) {
         self.uuidSource = uuidSource
     }
 
@@ -247,7 +244,10 @@ package struct GatewayPairer: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         request.httpBody = try encoder.encode(PairingRequest(code: invitation.code, deviceName: deviceName))
-        let (data, response) = try await transport.data(for: request)
+        let (data, response) = try await BoundedURLSessionDataLoader.load(
+            request,
+            maximumBytes: GatewayPairingPolicy.maximumResponseBytes
+        )
         guard data.count <= GatewayPairingPolicy.maximumResponseBytes else {
             throw URLError(.dataLengthExceedsMaximum)
         }

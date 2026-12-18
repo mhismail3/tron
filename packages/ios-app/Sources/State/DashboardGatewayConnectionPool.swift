@@ -130,7 +130,6 @@ final class DashboardGatewayConnectionPool {
         token: @escaping (GatewayProfile) -> String?
     ) {
         generation &+= 1
-        let profileIDs = Set(profiles.map(\.id))
         let selectedProfile = profiles.first(where: { $0.id == selectedProfileID })
         let admittedIDs = Self.admittedProfileIDs(
             profiles,

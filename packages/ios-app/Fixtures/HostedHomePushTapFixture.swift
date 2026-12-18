@@ -1,3 +1,4 @@
+#if HOSTED_TEST
 import SwiftUI
 
 struct HostedHomePushTap: ViewModifier {
@@ -35,3 +36,4 @@ struct HostedHomePushTap: ViewModifier {
         }
     }
 }
+#endif

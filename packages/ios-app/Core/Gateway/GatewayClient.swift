@@ -252,7 +252,6 @@ package actor GatewayClient {
     private let clock: MonotonicClock
     private let networkPath: @Sendable () -> String?
     private let uuidSource: UUIDSource
-    private let frameDecoder: GatewayFrameDecoder
     private let boundedHTTPDataTransport: BoundedHTTPDataTransport
     private let liveViewTransport: BoundedHTTPDataTransport
     private let boundedHTTPUploadTransport: BoundedHTTPUploadTransport
@@ -454,13 +453,11 @@ package actor GatewayClient {
         socketFactory: GatewaySocketFactory = .urlSession,
         clock: MonotonicClock = .continuous,
         uuidSource: UUIDSource = .random,
-        frameDecoder: GatewayFrameDecoder = .gateway,
         boundedHTTPDataTransport: BoundedHTTPDataTransport = .urlSession,
         liveViewTransport: BoundedHTTPDataTransport = .noRedirects,
         boundedHTTPUploadTransport: BoundedHTTPUploadTransport = .urlSession,
         boundedHTTPFileTransport: BoundedHTTPFileTransport = .urlSession,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        eventBufferPolicy: GatewayEventBufferPolicy = .default,
         diagnosticStore: IOSClientDiagnosticStore? = nil,
         appLog: AppLog? = nil,
         lanPermission: GatewayLanPermissionRecord = GatewayLanPermissionRecord(),
@@ -472,14 +469,13 @@ package actor GatewayClient {
         self.socketFactory = socketFactory
         self.clock = clock
         self.uuidSource = uuidSource
-        self.frameDecoder = frameDecoder
         self.boundedHTTPDataTransport = boundedHTTPDataTransport
         self.liveViewTransport = liveViewTransport
         self.boundedHTTPUploadTransport = boundedHTTPUploadTransport
         self.boundedHTTPFileTransport = boundedHTTPFileTransport
         self.performanceSignposts = performanceSignposts
         self.appLog = appLog
-        let eventHub = GatewayEventHub(policy: eventBufferPolicy, clock: clock)
+        let eventHub = GatewayEventHub(clock: clock)
         self.eventHub = eventHub
         events = GatewayEventStream(hub: eventHub)
     }
@@ -1904,7 +1900,8 @@ package actor GatewayClient {
         try requireEpoch(epochID)
         let frame: GatewayInboundFrame
         do {
-            frame = try frameDecoder.decode(data)
+            try GatewayFramePolicy.validateInboundBytes(data)
+            frame = try GatewayInboundFrame(admitted: data) ?? JSONDecoder.gateway.decode(GatewayInboundFrame.self, from: data)
         } catch let violation as JSONValueDecodingLimitViolation {
             guard let current = connection, current.id == epochID else { throw violation }
             recordDiagnostic(

@@ -1,52 +1,21 @@
-# Phase 0 chat performance baseline
+# Chat performance bounds
 
-A reproducible comparison point for chat opening and preparation, diagnostic rather than a
-release budget. Physical-device evidence is authoritative for frame hitches. Never add device
-identifiers, profile data or fixture content to this report or to signposts.
+The safety bounds chat opening, text preparation and media keep, and how to measure them. Numbers
+are diagnostic, never a release budget or gate. Physical-device evidence is authoritative for
+frame hitches. Never add device identifiers, profile data or fixture content to this document or
+to signposts.
 
-## Fixture and method
+## Method
 
-Seed `401`: 10,000 deterministic mixed transcript entries installed through the hosted
-authoritative-snapshot gate (deliberately beyond the production 512-item tail, to characterize
-cold assembly; it does not redefine that bound). The boundary mounts the production
-`ChatView`/`LazyVStack` and waits for the latest semantic row, first ready frame and tail settle,
-with a fresh empty cache per iteration; one discarded warm-up, five measured samples. Metrics:
-monotonic time, process CPU, physical and peak memory, malloc-zone live deltas (high-variance,
-never a gate) and reserved bytes. Results are `.xcresult` bundles
-(`xcresulttool get test-results metrics`).
+`scripts/tron-profile ios` runs the `ProfilingTests` scenarios in `DevicePerformance`, the
+optimized hosted-test configuration (Swift `-O`, whole module, optimized Clang, with
+`ENABLE_TESTABILITY` and `HOSTED_TEST`; provisioned identity; no archive), and compares runs
+([development](development.md#ios-scenario-profiler)). Release-like normal-use profiling uses the
+`Tron Device` / `LocalDevice` Profile action; `Release` is the `Tron Release` scheme's.
 
-`DevicePerformance` is the optimized hosted-test configuration (Swift `-O`, whole module,
-optimized Clang, with `ENABLE_TESTABILITY` and `HOSTED_TEST`; provisioned identity; no archive)
-behind `scripts/tron-profile ios`. Release-like normal-use profiling uses the `Tron Device` /
-`LocalDevice` Profile action; `Release` is the `Tron Release` scheme's.
+## Bounds
 
-## Results
-
-Five-sample averages; simulator iPhone 17 Pro, iOS 26.4.1, `Test`, 60 Hz; pinned `iPhone18,2`,
-iOS 27.0, `DevicePerformance` (recorded while it was still unoptimized), 120 Hz; nominal thermal,
-Low Power off.
-
-| Metric | Simulator | Pinned device |
-|---|---:|---:|
-| Fixture boundary time | 1.037 s | 0.692 s |
-| Scroll-command settle | 0.350 s | 0.477 s |
-| Peak physical memory | 107,082 kB | 110,027 kB |
-| Allocator reserved | 85,691,597 B | 91,324,416 B |
-| Animation hitches | not emitted | 0 (0 ms/s) |
-
-The device's XCTest frame-rate estimate was internally inconsistent and is not a cadence gate;
-simulator cadence evidence is the hosted `CADisplayLink` recorder. A real scrolling cadence
-threshold still needs calibration on the pinned device.
-
-| Simulator workload (five samples) | Clock | Peak physical | Allocator reserved |
-|---|---:|---:|---:|
-| 180 Markdown revisions, one max-size source cold/warm, one thinking segment | 0.044 s | 33,085 kB | 65,945,600 B |
-| Sixteen 2,048 × 1,536 thumbnail decodes plus one full preview | 1.317 s | 81,054 kB | 44,613,632 B |
-
-## Provisional ratchets
-
-Safety bounds, not measured release targets; pinned-device displayed-frame, thermal and
-peak-memory acceptance is still pending.
+Safety bounds, not measured release targets.
 
 - **Text preparation cache:** 4 MiB shared by Markdown sources and presentation, 512 Markdown
   revisions (the Gateway page ceiling), 4,096 thinking segments; each source ≤ 320,000 bytes
@@ -65,26 +34,6 @@ peak-memory acceptance is still pending.
   with priority on the single shared preparation slot; ≤ 32 thumbnail flights; memory pressure
   cancels. Inline display cards keep one flight per artifact (≤ 4) and retain ≤ 8 prepared
   documents or 4 MiB (values over 1 MiB are not retained).
-
-## Reproduction
-
-The baseline tests skip unless the test process sees `TRON_PERFORMANCE_BASELINE=1`; xcodebuild
-forwards a caller variable only with the `TEST_RUNNER_` prefix. `scripts/tron-ios-test` builds only
-UI-validation products, so the pinned device run is the baseline of record (from
-`packages/ios-app`, under the device's host-wide lease; exit 73 names the holder):
-
-```bash
-DEVICE_ID=<pinned-device-coredevice-id>
-TEST_RUNNER_TRON_PERFORMANCE_BASELINE=1 python3 ../../scripts/ios-test-lock.py \
-  --lock "$HOME/.tron/internal/run/ios-device-$DEVICE_ID.lease.lock" \
-  --resource "physical iOS device $DEVICE_ID" --worktree "$(git rev-parse --show-toplevel)" -- \
-  xcodebuild test-without-building \
-  -project TronMobile.xcodeproj -scheme 'Tron Device Performance' \
-  -configuration DevicePerformance -destination "platform=iOS,id=$DEVICE_ID" \
-  -derivedDataPath /tmp/tron-perf-device-derived \
-  -only-testing:TronMobileProfiling/ChatPerformanceBaselineTests \
-  -resultBundlePath /tmp/tron-perf-device.xcresult
-```
 
 ## Multi-surface workload
 
