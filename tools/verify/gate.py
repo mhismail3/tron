@@ -251,7 +251,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
                           'scripts/tron-home-environment-preflight.integration.test.mjs', '../../scripts/tron-ios-device-bind.test.mjs'], gateway),
         ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(tests["PROCESS_TESTS"])}',
                      *tests['PROCESS_TESTS']], gateway),
-        ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *tests['GATEWAY_TESTS']], gateway),
+        ('gateway', [*vitest, f'--maxWorkers={len(tests["GATEWAY_TESTS"])}', '--passWithNoTests=false', *tests['GATEWAY_TESTS']], gateway),
     ]
     for _, command, cwd in commands:
         missing = [part for part in command if part.startswith('src/') and not (cwd / part).is_file()]
