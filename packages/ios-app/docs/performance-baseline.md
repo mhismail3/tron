@@ -31,9 +31,12 @@ Safety bounds, not measured release targets.
 - **Media:** 192-pixel thumbnails (64-point chip at 3×), 4 MiB decoded (28 full squares) and 64
   items; one fetch/decode per identity; 25 MiB encoded admission; full previews downsampled by
   ImageIO to ≤ 4,096 px and 64 MiB of rows, never inserted in the thumbnail LRU, one at a time
-  with priority on the single shared preparation slot; ≤ 32 thumbnail flights; memory pressure
-  cancels. Inline display cards keep one flight per artifact (≤ 4) and retain ≤ 8 prepared
-  documents or 4 MiB (values over 1 MiB are not retained).
+  with priority on the single shared decode slot; blob fetches share two slots (≤ 2 × 25 MiB
+  compressed in flight) and a thumbnail or image preview holds its slot until its decode ends, so
+  a slow response holds one slot while the other proceeds; ≤ 32 thumbnail flights; memory
+  pressure cancels. Inline
+  display cards keep one flight per artifact (≤ 4) and retain ≤ 8 prepared documents or 4 MiB
+  (values over 1 MiB are not retained).
 
 ## Multi-surface workload
 

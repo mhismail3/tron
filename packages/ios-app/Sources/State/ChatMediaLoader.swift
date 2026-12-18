@@ -52,6 +52,7 @@ enum ChatMediaPolicy {
     static let maximumFullPreviewPixelDimension = 4_096
     static let maximumDecodedFullPreviewBytes = 64 * 1_024 * 1_024
     static let maximumConcurrentPreparations = 1
+    static let maximumConcurrentFetches = 2
     static let maximumThumbnailFlights = 32
     static let maximumRetainedInlineArtifacts = 8
     static let maximumRetainedInlineArtifactBytes = 4 * 1_024 * 1_024
@@ -252,7 +253,11 @@ final class ChatMediaLoader {
     private let thumbnailDecode: ChatMediaThumbnailDecode
     private let fullPreviewDecode: ChatMediaFullPreviewDecode
     private let admits: ChatMediaAdmission
-    private let workLimiter = ChatMediaWorkLimiter(
+    private let fetchLimiter = ChatMediaWorkLimiter(
+        maximumConcurrent: ChatMediaPolicy.maximumConcurrentFetches,
+        maximumWaiters: ChatMediaPolicy.maximumThumbnailFlights
+    )
+    private let preparationLimiter = ChatMediaWorkLimiter(
         maximumConcurrent: ChatMediaPolicy.maximumConcurrentPreparations,
         maximumWaiters: ChatMediaPolicy.maximumThumbnailFlights
     )
@@ -363,12 +368,9 @@ final class ChatMediaLoader {
         let token = ordinal
         let invalidationGeneration = self.invalidationGeneration
         let fetch = self.fetch
-        let workLimiter = self.workLimiter
+        let fetchLimiter = self.fetchLimiter
         let task = Task<any ChatInlineArtifact, Error> { [weak self] in
-            let payload = try await workLimiter.run {
-                let payload = try await fetch(identity)
-                return payload
-            }
+            let payload = try await fetchLimiter.run { try await fetch(identity) }
             try Task.checkCancellation()
             let artifact = try await prepare(payload)
             guard let self, !Task.isCancelled,
@@ -504,11 +506,12 @@ final class ChatMediaLoader {
             let token = ordinal
             let invalidationGeneration = self.invalidationGeneration
             let fetch = self.fetch
-            let workLimiter = self.workLimiter
+            let fetchLimiter = self.fetchLimiter
+            let preparationLimiter = self.preparationLimiter
             let task = Task {
-                try await workLimiter.run {
+                try await fetchLimiter.run {
                     let payload = try await fetch(identity)
-                    return try await decode(payload.data)
+                    return try await preparationLimiter.run { try await decode(payload.data) }
                 }
             }
             flight = ThumbnailFlight(
@@ -578,7 +581,7 @@ final class ChatMediaLoader {
 
     func prepareLocalFullPreview(_ data: Data) async throws -> UIImage {
         let fullPreviewDecode = self.fullPreviewDecode
-        return try await workLimiter.run(priority: true) {
+        return try await preparationLimiter.run(priority: true) {
             try await fullPreviewDecode(data)
         }
     }
@@ -643,12 +646,16 @@ final class ChatMediaLoader {
                 let previewGeneration = self.previewGeneration
                 let fetch = self.fetch
                 let fullPreviewDecode = self.fullPreviewDecode
-                let workLimiter = self.workLimiter
+                let fetchLimiter = self.fetchLimiter
+                let preparationLimiter = self.preparationLimiter
                 let task = Task<PreviewValue, Error> {
-                    try await workLimiter.run(priority: true) {
+                    try await fetchLimiter.run(priority: true) {
                         let payload = try await fetch(identity)
                         switch kind {
-                        case .image: return .image(try await fullPreviewDecode(payload.data))
+                        case .image:
+                            return .image(try await preparationLimiter.run(priority: true) {
+                                try await fullPreviewDecode(payload.data)
+                            })
                         case .file: return .file(payload)
                         }
                     }
