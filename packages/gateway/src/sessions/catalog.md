@@ -40,7 +40,11 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   name and first-message previews),
   root-bound, 0600. Rows hash by root-relative path into 64 `shard-XX.json` files
   (each ≤ 8 MiB, warned once per process past 2 MiB; ~160 KiB each at 6,500
-  sessions) and ≤ 25,000 rows (warned past 20,000). A save writes changed shards
+  sessions) and ≤ 25,000 rows (warned past 20,000). The owner passes the paths changed
+  since its last successful save; the index re-encodes only their shards and reuses the
+  digest of every other shard its own last successful save under the same root wrote,
+  when that file is still in place with the same row count (otherwise, or after a refused
+  or failed save, it encodes every shard). A save writes changed shards
   (temporary file, fsync, rename, directory fsync), then commits `manifest.json`
   naming each shard's SHA-256, then removes shards that became empty. Only a
   manifest whose shards all read back with their digests and that refused nothing

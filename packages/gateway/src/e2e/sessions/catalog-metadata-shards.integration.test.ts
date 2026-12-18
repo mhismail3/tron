@@ -16,6 +16,7 @@ import { realisticCatalogRow, realisticCatalogRows, sortedCatalogRows } from "..
 import { catalogOwner, createColdRegistryFixture, settleCatalog, temporaryRoot } from "../../../test-support/runtime-registry-fixture.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import type { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
+import type { AsyncMutex } from "../../util/async-mutex.js";
 
 const MIB = 1_024 * 1_024;
 const LEGACY_BOUND = 8 * MIB;
@@ -157,6 +158,37 @@ describe("catalog metadata store (#2164)", () => {
 
     expect(await ids()).toEqual(["child-session", "kept-session", parentId, "unprovable-session"].sort());
     expect((await reader.load(sessionRoot))!.find((row) => row.id === "unprovable-session")).toEqual(unprovableRow);
+  });
+
+  it("keeps a change made while an earlier save is queued dirty for the next save", async () => {
+    const fixture = await createColdRegistryFixture(registries, "catalog-dirty-generation");
+    const workspace = join(fixture.sessionFile, "..");
+    const time = Date.parse("2026-10-01T00:00:00.000Z");
+    const message = (text: string) => `${JSON.stringify({ type: "message", message: { role: "user", content: text, timestamp: time } })}\n`;
+    const [first, second] = await Promise.all(["first", "second"].map(async (id) => {
+      const path = join(workspace, `${id}.jsonl`);
+      await writeFile(path, `${JSON.stringify({ type: "session", version: 3, id, cwd: fixture.cwd, timestamp: new Date(time).toISOString() })}\n${message(id)}`);
+      return realpath(path);
+    }));
+    await settleCatalog(fixture.registry);
+    const owner = catalogOwner(fixture.registry);
+    const index = (fixture.registry as unknown as { catalogMetadataIndex: CatalogMetadataIndex }).catalogMetadataIndex;
+    let release!: () => void;
+    const holding = (index as unknown as { writeMutex: AsyncMutex }).writeMutex.run(() => new Promise<void>((resolve) => { release = resolve; }));
+
+    await appendFile(first!, message("more"));
+    await owner.refresh(first);
+    const settling = owner.settled();
+    await appendFile(second!, message("more"));
+    await owner.refresh(second);
+    release();
+    await holding;
+    await settling;
+
+    expect(owner.rows().filter((row) => row.path === first || row.path === second).map((row) => row.messageCount)).toEqual([2, 2]);
+    const sessionRoot = await realpath(join(fixture.agentDir, "sessions"));
+    expect(sortedCatalogRows(await new CatalogMetadataIndex(join(fixture.root, "tron", "cache")).load(sessionRoot)))
+      .toEqual(sortedCatalogRows(owner.rows().map(({ delegated: _delegated, ...row }) => row)));
   });
 
   it("keeps the last accepted copy of a shard over its ceiling, reports its size and still writes the others", async () => {
