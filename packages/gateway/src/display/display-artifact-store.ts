@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, createReadStream, createWriteStream, type ReadStream } from "node:fs";
+import { constants, createReadStream, createWriteStream, type Dirent, type ReadStream } from "node:fs";
 import {
   chmod, link, lstat, mkdir, open, readFile, readdir, realpath, rm, stat, statfs,
 } from "node:fs/promises";
@@ -23,6 +23,7 @@ const DEFAULT_MAXIMUM_ITEMS = 16_384;
 const DEFAULT_MINIMUM_FREE_BYTES = 1 * 1_024 * 1_024 * 1_024;
 const MAXIMUM_ACTIVE_READERS = 4;
 const MAXIMUM_ACTIVE_INGESTS = 2;
+const MAXIMUM_STARTUP_VALIDATIONS = 4;
 
 export function isDisplayArtifactKind(value: unknown): value is DisplayArtifactKind {
   return (DISPLAY_ARTIFACT_KINDS as readonly string[]).includes(String(value));
@@ -33,6 +34,12 @@ interface DisplayArtifactMetadata extends DisplayArtifactDescriptor {
   digest: string;
   owners: string[];
   createdAt: string;
+}
+
+interface ValidatedArtifact {
+  metadata: DisplayArtifactMetadata;
+  object: string;
+  mode: number;
 }
 
 interface DisplayArtifactStoreOptions {
@@ -200,43 +207,50 @@ export class DisplayArtifactStore {
       this.unavailableArtifacts.clear();
       this.logicalBytes = 0;
       const entries = await readdir(this.artifactDirectory, { withFileTypes: true });
-      for (const entry of entries) {
+      const admissible = (entry: Dirent) => entry.isDirectory() && DISPLAY_ARTIFACT_ID_PATTERN.test(entry.name);
+      const validations = new Map<number, { result: Promise<ValidatedArtifact | undefined>; mutations: number }>();
+      let mutations = 0;
+      const validate = (position: number) => {
+        const entry = entries[position];
+        if (!entry || !admissible(entry) || this.index.size >= this.maximumItems) return;
+        const result = this.validateArtifact(entry.name);
+        result.catch(() => {});
+        validations.set(position, { result, mutations });
+      };
+      const remove = async (folder: string) => {
+        mutations += 1;
+        await rm(folder, { recursive: true, force: true });
+      };
+      for (let position = 0; position < MAXIMUM_STARTUP_VALIDATIONS - 1; position += 1) validate(position);
+      for (const [position, entry] of entries.entries()) {
+        validate(position + MAXIMUM_STARTUP_VALIDATIONS - 1);
+        const validation = validations.get(position);
+        validations.delete(position);
+        await validation?.result.catch(() => {});
         const folder = join(this.artifactDirectory, entry.name);
-        if (!entry.isDirectory() || !DISPLAY_ARTIFACT_ID_PATTERN.test(entry.name)) {
-          await rm(folder, { recursive: true, force: true });
+        if (!admissible(entry)) {
+          await remove(folder);
           continue;
         }
         try {
           if (this.index.size >= this.maximumItems) {
-            await rm(folder, { recursive: true, force: true });
+            await remove(folder);
             continue;
           }
-          const metadata = await readJson<unknown>(join(folder, "metadata.json"), undefined, METADATA_MAX_BYTES);
-          if (!isMetadata(metadata, entry.name, this.maximumItemBytes)) {
-            throw new GatewayError("conflict", "Display artifact metadata is invalid");
-          }
-          if (metadata.owners.length === 0) {
-            await rm(folder, { recursive: true, force: true });
+          const validated = await (validation?.mutations === mutations
+            ? validation.result : this.validateArtifact(entry.name));
+          if (!validated) {
+            await remove(folder);
             continue;
           }
-          const [ownedFolder, ownedObjectDirectory] = await Promise.all([
-            realpath(folder), realpath(this.objectDirectory),
-          ]);
-          const content = await realpath(join(folder, "content"));
-          const info = await stat(content);
-          const object = await realpath(this.objectPath(metadata.digest));
-          const objectInfo = await stat(object);
-          if (!inside(ownedFolder, content) || !info.isFile() || info.size !== metadata.size
-            || !inside(ownedObjectDirectory, object) || !objectInfo.isFile()
-            || info.dev !== objectInfo.dev || info.ino !== objectInfo.ino) {
-            throw new GatewayError("conflict", "Display artifact object is invalid");
-          }
+          const { metadata, object, mode } = validated;
+          if ((mode & 0o7777) !== 0o400) mutations += 1;
           await chmod(object, 0o400);
           this.index.set(metadata.id, metadata);
           this.logicalBytes += metadata.size;
         } catch (error) {
           if (isConfirmedArtifactCorruption(error)) {
-            await rm(folder, { recursive: true, force: true });
+            await remove(folder);
           } else {
             this.unavailableArtifacts.add(entry.name);
           }
@@ -245,6 +259,28 @@ export class DisplayArtifactStore {
       this.initialized = true;
       await this.removeOrphanObjects();
     });
+  }
+
+  private async validateArtifact(id: string): Promise<ValidatedArtifact | undefined> {
+    const folder = join(this.artifactDirectory, id);
+    const metadata = await readJson<unknown>(join(folder, "metadata.json"), undefined, METADATA_MAX_BYTES);
+    if (!isMetadata(metadata, id, this.maximumItemBytes)) {
+      throw new GatewayError("conflict", "Display artifact metadata is invalid");
+    }
+    if (metadata.owners.length === 0) return undefined;
+    const [ownedFolder, ownedObjectDirectory] = await Promise.all([
+      realpath(folder), realpath(this.objectDirectory),
+    ]);
+    const content = await realpath(join(folder, "content"));
+    const info = await stat(content);
+    const object = await realpath(this.objectPath(metadata.digest));
+    const objectInfo = await stat(object);
+    if (!inside(ownedFolder, content) || !info.isFile() || info.size !== metadata.size
+      || !inside(ownedObjectDirectory, object) || !objectInfo.isFile()
+      || info.dev !== objectInfo.dev || info.ino !== objectInfo.ino) {
+      throw new GatewayError("conflict", "Display artifact object is invalid");
+    }
+    return { metadata, object, mode: objectInfo.mode };
   }
 
   async ingest(workspace: string, requestedPath: string, sessionID: string): Promise<DisplayArtifactDescriptor> {
