@@ -2,25 +2,6 @@ import UIKit
 import UniformTypeIdentifiers
 import TronMobileCore
 
-@MainActor
-protocol ShareAppOpening {
-    func openShareApp(from responder: UIResponder)
-}
-
-struct ResponderChainShareAppOpener: ShareAppOpening {
-    func openShareApp(from responder: UIResponder) {
-        guard let url = URL(string: "tron://share") else { return }
-        var current: UIResponder? = responder
-        while let next = current?.next {
-            if let application = next as? UIApplication {
-                application.open(url)
-                return
-            }
-            current = next
-        }
-    }
-}
-
 final class ShareViewController: UIViewController {
     private enum ExtractionResult {
         case fragment(SharedContentFragment)
@@ -28,29 +9,7 @@ final class ShareViewController: UIViewController {
         case rejected
     }
 
-    private let pendingShares: any PendingShareStoring
-    private let appOpener: any ShareAppOpening
-
-    init(
-        pendingShares: any PendingShareStoring,
-        appOpener: any ShareAppOpening
-    ) {
-        self.pendingShares = pendingShares
-        self.appOpener = appOpener
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
-        pendingShares = UserDefaultsPendingShareStore()
-        appOpener = ResponderChainShareAppOpener()
-        super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
-    }
-
-    required init?(coder: NSCoder) {
-        pendingShares = UserDefaultsPendingShareStore()
-        appOpener = ResponderChainShareAppOpener()
-        super.init(coder: coder)
-    }
+    private let pendingShares = UserDefaultsPendingShareStore()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -95,8 +54,20 @@ final class ShareViewController: UIViewController {
                 return
             }
 
-            appOpener.openShareApp(from: self)
+            openShareApp()
             complete()
+        }
+    }
+
+    private func openShareApp() {
+        guard let url = URL(string: "tron://share") else { return }
+        var current: UIResponder? = self
+        while let next = current?.next {
+            if let application = next as? UIApplication {
+                application.open(url)
+                return
+            }
+            current = next
         }
     }
 

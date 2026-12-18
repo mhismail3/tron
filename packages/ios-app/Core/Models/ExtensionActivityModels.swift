@@ -20,14 +20,11 @@ extension ExtensionRunStatus {
     }
 }
 
-extension ExtensionRunChild: Identifiable {
-    var displayStateName: String { lifecycle.displayName }
-}
+extension ExtensionRunChild: Identifiable {}
 
 extension ExtensionRunActivity: Identifiable {
     package var id: String { activityId }
     package var isLive: Bool { lifecycle?.state.isCurrent ?? (status == .running) }
-    var displayStateName: String { lifecycle?.state.displayName ?? status.displayName }
 }
 
 extension ExtensionToolOrigin {

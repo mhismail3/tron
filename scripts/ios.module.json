@@ -1,10 +1,9 @@
 {
   "layer": "L5",
-  "purpose": "iOS test and device tooling: leased simulators and host slots, the xcodebuild wrapper, the real-Gateway E2E and Mac Terminal harnesses, device install and over-the-air share, and artifact and push-config validation.",
+  "purpose": "iOS test and device tooling: leased simulators and host slots, the xcodebuild wrapper, the real-Gateway E2E harness, device install and over-the-air share, and artifact and push-config validation.",
   "owns": [
     "ios-gateway-e2e-test",
     "ios-gateway-e2e-fixture.sh",
-    "ios-mac-terminal-journey",
     "ios-share-publish.py",
     "ios-share-server.py",
     "ios-test-build-identity.py",

@@ -7,10 +7,6 @@ package struct BoundedHTTPDataTransport: Sendable {
         self.dataForRequest = dataForRequest
     }
 
-    package init(dataForRequest: @escaping @Sendable (URLRequest, Int) async throws -> (Data, HTTPURLResponse)) {
-        self.init { request, maximumBytes, _ in try await dataForRequest(request, maximumBytes) }
-    }
-
     package func data(
         for request: URLRequest,
         maximumBytes: Int,
@@ -41,14 +37,6 @@ package struct BoundedHTTPUploadTransport: Sendable {
         dataForFileRequest: @escaping @Sendable (URLRequest, URL, Int, String?) async throws -> (Data, HTTPURLResponse)
     ) {
         self.dataForFileRequest = dataForFileRequest
-    }
-
-    package init(
-        dataForFileRequest: @escaping @Sendable (URLRequest, URL, Int) async throws -> (Data, HTTPURLResponse)
-    ) {
-        self.init { request, fileURL, maximumBytes, _ in
-            try await dataForFileRequest(request, fileURL, maximumBytes)
-        }
     }
 
     package func data(

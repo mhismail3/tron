@@ -757,28 +757,9 @@ extension AppModel {
         )
     }
 
-    var selectedSnapshot: SessionSnapshot? { sessionPresentation.snapshot }
-
     #if HOSTED_TEST
+    var selectedSnapshot: SessionSnapshot? { sessionPresentation.snapshot }
     var selectedSessionID: String? { sessionPresentation.selectedSessionID }
-
-
-    func installHostedSecondaryProjection(
-        context: JSONValue?,
-        tree: [SessionTreeNode],
-        commands: [CommandInfo] = []
-    ) {
-        sessionPresentation.installHostedSecondaryProjection(
-            context: context,
-            tree: tree,
-            commands: commands
-        )
-    }
-
-    func installHostedSnapshotWithoutPresentation(_ snapshot: SessionSnapshot) {
-        sessionPresentation.installHostedSnapshotWithoutPresentation(snapshot)
-    }
-
 
     func invalidateHostedPendingPresentation() {
         sessionPresentation.invalidateHostedPendingPresentation()
@@ -1574,11 +1555,13 @@ extension AppModel {
         await sessionPresentation.reconnectMountedPresentation()
     }
 
+    #if HOSTED_TEST
     @discardableResult
     func refreshSessions() async -> SessionCatalogRefreshOutcome {
         guard let task = scheduleCatalogRefresh() else { return .retained }
         return await task.value.outcome
     }
+    #endif
 
     func resumeDeferredSessionCatalogRead() {
         guard sessionCatalog.freshness == .stale else { return }

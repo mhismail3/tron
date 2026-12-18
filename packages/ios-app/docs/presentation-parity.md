@@ -487,8 +487,7 @@ separate:
 content may not declare `@State` unless the line says `// view-local: <reason>`. Native focus
 behavior is not overridden. `RealGatewayPairAndChatUITests/testForegroundAndReconnectKeepSheetsAndTheirContent`
 checks Mac Terminal setup-panel and nested MCP-form retention on the paired-Gateway
-path. Real SSH/tmux shell and output continuity is exercised through
-`scripts/ios-mac-terminal-journey`; reconnect repaints a fresh emulator attachment.
+path. Reconnect repaints a fresh emulator attachment.
 
 ## Presentation activity
 

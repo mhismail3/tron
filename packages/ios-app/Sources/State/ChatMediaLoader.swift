@@ -190,16 +190,6 @@ private actor ChatMediaWorkLimiter {
     }
 }
 
-struct ChatMediaMetrics: Equatable, Sendable {
-    let thumbnailCount: Int
-    let decodedThumbnailBytes: Int
-    let thumbnailFlights: Int
-    let hasFullPreviewFlight: Bool
-    let retainedInlineArtifactCount: Int
-    let retainedInlineArtifactBytes: Int
-    let inlineArtifactFlights: Int
-}
-
 @MainActor
 @Observable
 final class ChatMediaLoader {
@@ -279,14 +269,6 @@ final class ChatMediaLoader {
     private var ordinal: UInt64 = 0
     private var invalidationGeneration: UInt64 = 0
     private var previewGeneration: UInt64 = 0
-    #if HOSTED_TEST
-    private var hostedThumbnailFlightWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
-    var hostedBeforePreviewCancellationCleanup: (@MainActor () async -> Void)?
-    var hostedAfterPreviewCancellationCleanup: (@MainActor () async -> Void)?
-    private var hostedPreviewLeaseWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
-    private var hostedFilePreviewWaiters: [CheckedContinuation<Void, Never>] = []
-    private var hostedInlineArtifactFlightWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
-    #endif
 
     init(
         fetch: @escaping ChatMediaFetch,
@@ -397,7 +379,6 @@ final class ChatMediaLoader {
         }
         let flight = InlineArtifactFlight(token: token, task: task)
         inlineArtifactFlights[identity] = flight
-        hostedNotifyMediaCounts()
         return try await inlineArtifact(joining: flight, identity: identity)
     }
 
@@ -443,7 +424,6 @@ final class ChatMediaLoader {
         guard inlineArtifactFlights[identity]?.token == token else { return }
         inlineArtifactFlights[identity] = nil
         releaseInlineArtifactSlot()
-        hostedNotifyMediaCounts()
     }
 
     private func retainInlineArtifact(_ artifact: any ChatInlineArtifact, for identity: ChatMediaIdentity) {
@@ -542,7 +522,6 @@ final class ChatMediaLoader {
                 _ = await task.result
                 self?.retireCompletedThumbnailFlight(identity: identity, token: token)
             }
-            hostedNotifyMediaCounts()
         }
 
         var taskCompleted = false
@@ -571,7 +550,6 @@ final class ChatMediaLoader {
                 else { removeCancelledThumbnailWaiter(identity: identity, token: flight.token) }
             } else if thumbnailFlights[identity]?.token == flight.token {
                 thumbnailFlights[identity] = nil
-                hostedNotifyMediaCounts()
             }
             throw error
         }
@@ -588,7 +566,6 @@ final class ChatMediaLoader {
         flight.waiters = max(0, flight.waiters - 1)
         if flight.waiters == 0 {
             thumbnailFlights[identity] = nil
-            hostedNotifyMediaCounts()
         } else {
             thumbnailFlights[identity] = flight
         }
@@ -597,7 +574,6 @@ final class ChatMediaLoader {
     private func retireCompletedThumbnailFlight(identity: ChatMediaIdentity, token: UInt64) {
         guard let flight = thumbnailFlights[identity], flight.token == token, flight.waiters == 0 else { return }
         thumbnailFlights[identity] = nil
-        hostedNotifyMediaCounts()
     }
 
     func prepareLocalFullPreview(_ data: Data) async throws -> UIImage {
@@ -682,7 +658,6 @@ final class ChatMediaLoader {
                     task: task, requests: [requestToken: request])
                 previewFlight = flight
             }
-            hostedNotifyMediaCounts()
             defer { releasePreviewRequest(flightToken: flight.token, requestToken: requestToken) }
             guard !cancellation.isCancelled else { throw CancellationError() }
             let value = try await flight.task.value
@@ -698,15 +673,9 @@ final class ChatMediaLoader {
             cancellation.cancel()
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                #if HOSTED_TEST
-                await self.hostedBeforePreviewCancellationCleanup?()
-                #endif
                 if let flight = self.previewFlight, flight.requests[requestToken] != nil {
                     self.releasePreviewRequest(flightToken: flight.token, requestToken: requestToken)
                 }
-                #if HOSTED_TEST
-                await self.hostedAfterPreviewCancellationCleanup?()
-                #endif
             }
         }
     }
@@ -733,7 +702,6 @@ final class ChatMediaLoader {
             flight.task.cancel()
             previewFlight = nil
         } else { previewFlight = flight }
-        hostedNotifyMediaCounts()
     }
 
     func removeAll() {
@@ -749,19 +717,6 @@ final class ChatMediaLoader {
         inlineArtifacts.removeAll(keepingCapacity: false)
         retainedInlineArtifactBytes = 0
         decodedThumbnailBytes = 0
-        hostedNotifyMediaCounts()
-    }
-
-    func metrics() -> ChatMediaMetrics {
-        ChatMediaMetrics(
-            thumbnailCount: thumbnails.count,
-            decodedThumbnailBytes: decodedThumbnailBytes,
-            thumbnailFlights: thumbnailFlights.count,
-            hasFullPreviewFlight: previewFlight != nil,
-            retainedInlineArtifactCount: inlineArtifacts.count,
-            retainedInlineArtifactBytes: retainedInlineArtifactBytes,
-            inlineArtifactFlights: inlineArtifactFlights.count
-        )
     }
 
     private nonisolated static func decodeImage(
@@ -815,26 +770,6 @@ final class ChatMediaLoader {
                         maximumBytes: ChatMediaPolicy.maximumDecodedThumbnailBytes)
     }
 
-    private func hostedNotifyMediaCounts() {
-        #if HOSTED_TEST
-        let readyThumbnail = hostedThumbnailFlightWaiters.filter { thumbnailFlights.count >= $0.0 }
-        hostedThumbnailFlightWaiters.removeAll { thumbnailFlights.count >= $0.0 }
-        readyThumbnail.forEach { $0.1.resume() }
-        let readyInline = hostedInlineArtifactFlightWaiters.filter { inlineArtifactFlights.count >= $0.0 }
-        hostedInlineArtifactFlightWaiters.removeAll { inlineArtifactFlights.count >= $0.0 }
-        readyInline.forEach { $0.1.resume() }
-        let previewCount = previewFlight?.requests.count ?? 0
-        let readyPreview = hostedPreviewLeaseWaiters.filter { previewCount >= $0.0 }
-        hostedPreviewLeaseWaiters.removeAll { previewCount >= $0.0 }
-        readyPreview.forEach { $0.1.resume() }
-        if previewFlight?.kind == .file {
-            let readyFile = hostedFilePreviewWaiters
-            hostedFilePreviewWaiters.removeAll()
-            readyFile.forEach { $0.resume() }
-        }
-        #endif
-    }
-
     private func releasePreviewRequest(flightToken: UInt64, requestToken: UInt64) {
         guard var flight = previewFlight, flight.token == flightToken,
               flight.requests.removeValue(forKey: requestToken) != nil else { return }
@@ -842,7 +777,6 @@ final class ChatMediaLoader {
             flight.task.cancel()
             previewFlight = nil
         } else { previewFlight = flight }
-        hostedNotifyMediaCounts()
     }
 
     private func admitThumbnail(

@@ -64,11 +64,9 @@ neither Tron.app nor the Gateway owns its process or connection.
 
 ```bash
 scripts/tron-ios-test build
-scripts/ios-mac-terminal-journey
 scripts/tron test gateway --config vitest.mac-terminal.config.ts
 ```
 
-The journey uses real sshd and the app's SSH client. Physical-device Secure
-Enclave and radio interruption remain separate device boundaries; same-host
-LAN/Tailnet destination checks and simulator captures are not physical-peer
-network-ingress or device proof.
+Physical-device Secure Enclave and radio interruption remain separate device
+boundaries; same-host LAN/Tailnet destination checks and simulator captures are
+not physical-peer network-ingress or device proof.

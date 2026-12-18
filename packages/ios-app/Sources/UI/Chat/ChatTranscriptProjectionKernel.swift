@@ -8,19 +8,6 @@ enum ChatTranscriptProjectionMode: String, Hashable, Sendable {
     case isolatedStreamingSuffix
 }
 
-struct ChatTranscriptProjectionWorkReport: Hashable, Sendable {
-    let mode: ChatTranscriptProjectionMode
-    let sourceEntriesExamined: Int
-    let fragmentsReused: Int
-    let fragmentsRebuilt: Int
-    let toolsInspected: Int
-    let toolsPatched: Int
-    let atomsAssembled: Int
-    let renderedItemCount: Int
-}
-
-typealias ChatTranscriptProjectionWorkRecorder = @Sendable (ChatTranscriptProjectionWorkReport) -> Void
-
 enum ChatTranscriptProjectionRawAtom: Hashable, Sendable {
     case conversationStart
     case configuration
@@ -94,7 +81,7 @@ struct ChatTranscriptProjectionCandidate: Sendable {
     let fragments: [ChatTranscriptProjectionFragment]
     let streamingFragment: ChatTranscriptProjectionFragment?
     let runtimeItems: [ChatTranscriptRenderItem]
-    let workReport: ChatTranscriptProjectionWorkReport
+    let mode: ChatTranscriptProjectionMode
     fileprivate let phase: SessionPhase
     fileprivate let acceptsQueuedPrompts: Bool?
     fileprivate let activeToolSegmentId: String?
@@ -120,15 +107,6 @@ struct ChatTranscriptProjectionCandidate: Sendable {
 struct ChatReadOnlyTranscriptProjection: Hashable, Sendable {
     let timeline: ChatTranscriptTimeline
     let toolPayloads: ChatToolPayloadIndex
-
-    static let empty = ChatReadOnlyTranscriptProjection(
-        timeline: ChatTranscriptTimeline(
-            items: ChatTranscriptItems(canonical: []),
-            preferredSemanticIDByRenderedID: ChatSemanticIndex(canonical: [:]),
-            renderedIDBySemanticID: ChatSemanticIndex(canonical: [:])
-        ),
-        toolPayloads: ChatToolPayloadIndex()
-    )
 
     var isValid: Bool {
         guard timeline.isInternallyConsistent else { return false }
@@ -300,70 +278,26 @@ enum ChatTranscriptProjectionKernel {
         return (hasSegmentMetadata, activeSegmentId)
     }
 
-    static func cold(
-        snapshot: SessionSnapshot,
-        durationAnchors: [String: ToolDurationSampleAnchor],
-        performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        workRecorder: ChatTranscriptProjectionWorkRecorder? = nil
-    ) -> ChatTranscriptProjectionCandidate {
-        cold(
-            snapshot: snapshot,
-            durationAnchors: durationAnchors,
-            isolatesStreamingSuffix: false,
-            performanceSignposts: performanceSignposts,
-            workRecorder: workRecorder
-        )
-    }
-
     static func coldForWorker(
         snapshot: SessionSnapshot,
         durationAnchors: [String: ToolDurationSampleAnchor],
-        performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?
+        performanceSignposts: any PerformanceSignposting
     ) -> ChatTranscriptProjectionCandidate {
-        cold(
-            snapshot: snapshot,
-            durationAnchors: durationAnchors,
-            isolatesStreamingSuffix: true,
-            performanceSignposts: performanceSignposts,
-            workRecorder: workRecorder
-        )
-    }
-
-    private static func cold(
-        snapshot: SessionSnapshot,
-        durationAnchors: [String: ToolDurationSampleAnchor],
-        isolatesStreamingSuffix: Bool,
-        performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?
-    ) -> ChatTranscriptProjectionCandidate {
-        measured(performanceSignposts: performanceSignposts, workRecorder: workRecorder) {
+        measured(performanceSignposts: performanceSignposts) {
             let fragments = snapshot.transcript.map(fragment)
             let streamingFragment = snapshot.streaming.map(fragment)
-            let projection: AssembledProjection
-            projection = assembledProjection(
+            let projection = assembledProjection(
                 snapshot: snapshot,
                 durationAnchors: durationAnchors,
                 fragments: fragments,
-                streamingFragment: streamingFragment,
-                allowsIsolatedStreamingSuffix: isolatesStreamingSuffix
-            )
-            let report = ChatTranscriptProjectionWorkReport(
-                mode: .cold,
-                sourceEntriesExamined: fragments.count,
-                fragmentsReused: 0,
-                fragmentsRebuilt: fragments.count,
-                toolsInspected: projection.toolsInspected,
-                toolsPatched: 0,
-                atomsAssembled: atomCount(fragments, streamingFragment),
-                renderedItemCount: projection.timeline.items.count
+                streamingFragment: streamingFragment
             )
             return candidate(
                 snapshot: snapshot,
                 fragments: fragments,
                 streamingFragment: streamingFragment,
                 projection: projection,
-                report: report
+                mode: .cold
             )
         }
     }
@@ -373,8 +307,7 @@ enum ChatTranscriptProjectionKernel {
         durationAnchors: [String: ToolDurationSampleAnchor],
         previous: ChatTranscriptProjectionCandidate,
         canonicalSourceUnchanged: Bool,
-        performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        workRecorder: ChatTranscriptProjectionWorkRecorder? = nil
+        performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared
     ) -> ChatTranscriptProjectionCandidate {
         if canonicalSourceUnchanged,
            snapshot.phase == previous.phase,
@@ -389,25 +322,15 @@ enum ChatTranscriptProjectionKernel {
                 ? previous.streamingFragment!
                 : fragment(for: streaming)
             if let live = isolatedStreamingTimeline(fragment: streamingFragment) {
-                return measured(performanceSignposts: performanceSignposts, workRecorder: workRecorder) {
+                return measured(performanceSignposts: performanceSignposts) {
                 let timeline = previous.timeline.appendingLive(live)
-                let report = ChatTranscriptProjectionWorkReport(
-                    mode: .isolatedStreamingSuffix,
-                    sourceEntriesExamined: 1,
-                    fragmentsReused: 0,
-                    fragmentsRebuilt: 0,
-                    toolsInspected: 0,
-                    toolsPatched: 0,
-                    atomsAssembled: streamingFragment.atoms.count,
-                    renderedItemCount: timeline.items.count
-                )
                 return ChatTranscriptProjectionCandidate(
                     timeline: timeline,
                     toolPayloads: previous.toolPayloads,
                     fragments: previous.fragments,
                     streamingFragment: streamingFragment,
                     runtimeItems: runtimeItems(in: snapshot),
-                    workReport: report,
+                    mode: .isolatedStreamingSuffix,
                     phase: snapshot.phase,
                     acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
                     activeToolSegmentId: snapshot.activeToolSegmentId,
@@ -425,13 +348,12 @@ enum ChatTranscriptProjectionKernel {
                 snapshot: snapshot,
                 durationAnchors: durationAnchors,
                 previous: previous,
-                performanceSignposts: performanceSignposts,
-                workRecorder: workRecorder
+                performanceSignposts: performanceSignposts
            ) {
             return patched
         }
 
-        return measured(performanceSignposts: performanceSignposts, workRecorder: workRecorder) {
+        return measured(performanceSignposts: performanceSignposts) {
             let reuse = reusableFragments(snapshot: snapshot, previous: previous)
             let streamingFragment: ChatTranscriptProjectionFragment?
             if let incoming = snapshot.streaming {
@@ -449,31 +371,15 @@ enum ChatTranscriptProjectionKernel {
                 fragments: reuse.fragments,
                 streamingFragment: streamingFragment
             )
-            let report = ChatTranscriptProjectionWorkReport(
-                mode: reuse.reused > 0 ? .fragmentReuse : .cold,
-                sourceEntriesExamined: snapshot.transcript.count,
-                fragmentsReused: reuse.reused,
-                fragmentsRebuilt: reuse.fragments.count - reuse.reused,
-                toolsInspected: projection.toolsInspected,
-                toolsPatched: 0,
-                atomsAssembled: atomCount(reuse.fragments, streamingFragment),
-                renderedItemCount: projection.timeline.items.count
-            )
             return candidate(
                 snapshot: snapshot,
                 fragments: reuse.fragments,
                 streamingFragment: streamingFragment,
                 projection: projection,
-                report: report
+                mode: reuse.reused > 0 ? .fragmentReuse : .cold
             )
         }
     }
-
-    #if HOSTED_TEST
-    static func isolatedStreamingTimeline(_ item: TranscriptItem) -> ChatTranscriptTimeline? {
-        isolatedStreamingTimeline(fragment: fragment(for: item))
-    }
-    #endif
 
     private static func isolatedStreamingTimeline(
         fragment: ChatTranscriptProjectionFragment
@@ -488,9 +394,8 @@ enum ChatTranscriptProjectionKernel {
         }) else { return nil }
 
         guard (item.errorMessage ?? "").isEmpty else { return nil }
-        let hasFooter = false
         let rendered: [ChatTranscriptRenderItem]
-        if parts.isEmpty, !hasFooter {
+        if parts.isEmpty {
             rendered = []
         } else {
             let semanticID = ChatTranscriptRowIdentity.messageSlice(item, parts: parts, slice: 0)
@@ -505,11 +410,10 @@ enum ChatTranscriptProjectionKernel {
         }
         let semanticID = rendered.first?.id
         let preferred = semanticID.map { [$0: $0] } ?? [:]
-        let reverse = preferred
         return ChatTranscriptTimeline(
             items: ChatTranscriptItems(canonical: [], live: rendered),
             preferredSemanticIDByRenderedID: ChatSemanticIndex(canonical: [:], live: preferred),
-            renderedIDBySemanticID: ChatSemanticIndex(canonical: [:], live: reverse)
+            renderedIDBySemanticID: ChatSemanticIndex(canonical: [:], live: preferred)
         )
     }
 
@@ -607,7 +511,6 @@ enum ChatTranscriptProjectionKernel {
     private struct AssembledProjection {
         let timeline: ChatTranscriptTimeline
         let toolPayloads: ChatToolPayloadIndex
-        let toolsInspected: Int
         let patchMetadata: ChatToolPatchMetadata
         let usesIsolatedStreamingSuffix: Bool
     }
@@ -616,8 +519,7 @@ enum ChatTranscriptProjectionKernel {
         snapshot: SessionSnapshot,
         durationAnchors: [String: ToolDurationSampleAnchor],
         fragments: [ChatTranscriptProjectionFragment],
-        streamingFragment: ChatTranscriptProjectionFragment?,
-        allowsIsolatedStreamingSuffix: Bool = true
+        streamingFragment: ChatTranscriptProjectionFragment?
     ) -> AssembledProjection {
         let canonicalToolCallIDs = Set(fragments.flatMap(\.toolCallIDs))
         if let streamingFragment,
@@ -638,13 +540,11 @@ enum ChatTranscriptProjectionKernel {
             return AssembledProjection(
                 timeline: base.timeline,
                 toolPayloads: base.toolPayloads,
-                toolsInspected: base.toolsInspected,
                 patchMetadata: base.patchMetadata,
                 usesIsolatedStreamingSuffix: false
             )
         }
-        if allowsIsolatedStreamingSuffix,
-           snapshot.toolExecutions.allSatisfy({ $0.status != .running }),
+        if snapshot.toolExecutions.allSatisfy({ $0.status != .running }),
            let streamingFragment,
            let live = isolatedStreamingTimeline(fragment: streamingFragment) {
             var baseSnapshot = snapshot
@@ -660,7 +560,6 @@ enum ChatTranscriptProjectionKernel {
                 return AssembledProjection(
                     timeline: overlapsCanonical ? base.timeline : base.timeline.appendingLive(live),
                     toolPayloads: base.toolPayloads,
-                    toolsInspected: base.toolsInspected,
                     patchMetadata: base.patchMetadata,
                     usesIsolatedStreamingSuffix: true
                 )
@@ -675,7 +574,6 @@ enum ChatTranscriptProjectionKernel {
         return AssembledProjection(
             timeline: assembly.timeline,
             toolPayloads: assembly.toolPayloads,
-            toolsInspected: assembly.toolsInspected,
             patchMetadata: assembly.patchMetadata,
             usesIsolatedStreamingSuffix: false
         )
@@ -686,7 +584,7 @@ enum ChatTranscriptProjectionKernel {
         fragments: [ChatTranscriptProjectionFragment],
         streamingFragment: ChatTranscriptProjectionFragment?,
         projection: AssembledProjection,
-        report: ChatTranscriptProjectionWorkReport
+        mode: ChatTranscriptProjectionMode
     ) -> ChatTranscriptProjectionCandidate {
         ChatTranscriptProjectionCandidate(
             timeline: projection.timeline,
@@ -694,7 +592,7 @@ enum ChatTranscriptProjectionKernel {
             fragments: fragments,
             streamingFragment: streamingFragment,
             runtimeItems: runtimeItems(in: snapshot),
-            workReport: report,
+            mode: mode,
             phase: snapshot.phase,
             acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
             activeToolSegmentId: snapshot.activeToolSegmentId,
@@ -711,7 +609,6 @@ enum ChatTranscriptProjectionKernel {
 
     private static func measured(
         performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?,
         operation: () -> ChatTranscriptProjectionCandidate
     ) -> ChatTranscriptProjectionCandidate {
         let interval = performanceSignposts.begin(.chatProjection)
@@ -719,25 +616,16 @@ enum ChatTranscriptProjectionKernel {
         performanceSignposts.end(
             interval,
             result: .success,
-            metrics: PerformanceMetrics(itemCount: result.workReport.renderedItemCount)
+            metrics: PerformanceMetrics(itemCount: result.timeline.items.count)
         )
-        workRecorder?(result.workReport)
         return result
-    }
-
-    private static func atomCount(
-        _ fragments: [ChatTranscriptProjectionFragment],
-        _ streamingFragment: ChatTranscriptProjectionFragment?
-    ) -> Int {
-        fragments.reduce(0) { $0 + $1.atoms.count } + (streamingFragment?.atoms.count ?? 0)
     }
 
     private static func toolPayloadPatch(
         snapshot: SessionSnapshot,
         durationAnchors: [String: ToolDurationSampleAnchor],
         previous: ChatTranscriptProjectionCandidate,
-        performanceSignposts: any PerformanceSignposting,
-        workRecorder: ChatTranscriptProjectionWorkRecorder?
+        performanceSignposts: any PerformanceSignposting
     ) -> ChatTranscriptProjectionCandidate? {
         guard previous.isValid,
               snapshot.phase == previous.phase,
@@ -766,7 +654,7 @@ enum ChatTranscriptProjectionKernel {
         for callID in changed {
             guard previous.patchMetadata.sitesByCallID[callID]?.count == 1 else { return nil }
         }
-        return measured(performanceSignposts: performanceSignposts, workRecorder: workRecorder) {
+        return measured(performanceSignposts: performanceSignposts) {
             struct PatchLocation: Hashable {
                 let region: ChatTranscriptRowOrigin
                 let index: Int
@@ -840,23 +728,13 @@ enum ChatTranscriptProjectionKernel {
             let timeline = previous.timeline
                 .replacingCanonicalRows(canonicalReplacements)
                 .replacingLiveRows(liveReplacements)
-            let report = ChatTranscriptProjectionWorkReport(
-                mode: .toolPayloadPatch,
-                sourceEntriesExamined: 0,
-                fragmentsReused: 0,
-                fragmentsRebuilt: 0,
-                toolsInspected: newStates.count,
-                toolsPatched: changed.count,
-                atomsAssembled: 0,
-                renderedItemCount: timeline.items.count
-            )
             return ChatTranscriptProjectionCandidate(
                 timeline: timeline,
                 toolPayloads: previous.toolPayloads.replacing(payloadReplacements),
                 fragments: previous.fragments,
                 streamingFragment: previous.streamingFragment,
                 runtimeItems: runtimeItems(in: snapshot),
-                workReport: report,
+                mode: .toolPayloadPatch,
                 phase: snapshot.phase,
                 acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
                 activeToolSegmentId: snapshot.activeToolSegmentId,
@@ -889,7 +767,6 @@ enum ChatTranscriptProjectionKernel {
     private struct Assembly {
         let timeline: ChatTranscriptTimeline
         let toolPayloads: ChatToolPayloadIndex
-        let toolsInspected: Int
         let patchMetadata: ChatToolPatchMetadata
     }
 
@@ -959,7 +836,6 @@ enum ChatTranscriptProjectionKernel {
             toolExecutions.map { ($0.toolCallId, $0) },
             uniquingKeysWith: ToolExecutionStatePolicy.newest
         )
-        var toolsInspected = toolExecutions.count
         var rendered: [ChatTranscriptRenderItem] = []
         var renderedOrigins: [ChatTranscriptRowOrigin] = []
         var pendingTools: [PreparedTool] = []
@@ -1219,7 +1095,6 @@ enum ChatTranscriptProjectionKernel {
                     classification: .canonical
                 )
             }
-            toolsInspected += tools.count
             appendFragment(fragment, tools: tools, streaming: false)
         }
         if let forkBoundary, boundaryInPage,
@@ -1238,7 +1113,6 @@ enum ChatTranscriptProjectionKernel {
                     )
                 }
         } ?? []
-        toolsInspected += streamingTools.count
         let streamingCallIDs = Set(streamingTools.map { $0.presentation.id })
         let unanchoredLive = liveByID.values
             .filter {
@@ -1429,7 +1303,6 @@ enum ChatTranscriptProjectionKernel {
                 )
             ),
             toolPayloads: ChatToolPayloadIndex(payloadsByCallID),
-            toolsInspected: toolsInspected,
             patchMetadata: ChatToolPatchMetadata(sitesByCallID: rebasedSitesByCallID)
         )
     }
