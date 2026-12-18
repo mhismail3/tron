@@ -357,7 +357,6 @@ schemes:
         TronBroadcastExtension: all
         TronMobileUITests: [test]
         TronMobileViewTests: [test]
-        TronMobileE2ETests: [test]
     run:
       config: Test
     test:

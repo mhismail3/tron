@@ -97,6 +97,11 @@ cleanup() { rm -rf "$generated_root"; }
 trap cleanup EXIT
 "$ROOT/../../scripts/generate-xcode-project" ios --spec "$PROJECT" \
   --project "$generated_root" --project-root "$ROOT" --quiet
+generated_project="$generated_root/TronMobile.xcodeproj/project.pbxproj"
+! grep -Fq 'INFOPLIST_KEY_UISupportedInterfaceOrientations' "$generated_project" \
+  || { echo "iOS build matrix policy: generated project reintroduced competing orientation settings" >&2; exit 1; }
+grep -Fq 'tron-notification.caf' "$generated_project" \
+  || { echo "iOS build matrix policy: generated project omitted the notification sound" >&2; exit 1; }
 python3 - "$generated_root/TronMobile.xcodeproj/xcshareddata/xcschemes" "$ROOT" \
   "$generated_root/TronMobile.xcodeproj/project.pbxproj" <<'PY'
 from pathlib import Path
