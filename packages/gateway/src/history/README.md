@@ -32,7 +32,8 @@ that can be deleted at any time and is rebuilt from the files.
   `from: maintainer`): it ranks with worker text, not first.
 - `stats()`: searchable messages, sessions and date span per kind of session (home, worker: a
   session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), from per-source
-  counts read once per process in 20 ms slices and kept current by every insert and drop;
+  counts read once per process by one pass over `message` in ranges of 8192 ids, yielding every
+  20 ms, and kept current by every insert and drop;
   `home.history` serves it.
 - Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
   its messages and orphaned texts row by row in 20 ms transactions,
