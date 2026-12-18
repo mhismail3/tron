@@ -103,7 +103,7 @@ export interface TaskControlRow {
 interface HomeTaskRunningTool { name: string; startedAt: string }
 interface LiveOperation {
   taskId: string; sessionId: string; operationId: string; reports: HomeTaskReportOwner;
-  heavy: boolean; heavyClaim: boolean; heavyDone: number; waitBaseline: number; waitSince: number; checkedInAt: number; wokeAt: number; stalled: Set<string>;
+  heavy: boolean; heavyClaim: boolean; heavyDone: number; waitBaseline: number; waitSince: number; checkedInAt: number; stalled: Set<string>;
 }
 const HOME_TASK_STALL_SWEEP_MS = 60_000;
 
@@ -613,7 +613,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         late => { this.transition(late, "operation-bound"); void this.refuseAdmission(late, "admission-cancelled").catch(() => {}); });
       this.transition(task, "operation-bound");
       this.commands.bind(slot.id, task.taskId);
-      this.live.set(task.taskId, { taskId: task.taskId, sessionId: slot.id, operationId, reports, heavy: false, heavyClaim: false, heavyDone: 0, waitBaseline: 0, waitSince: 0, checkedInAt: task.createdAt, wokeAt: 0, stalled: new Set() });
+      this.live.set(task.taskId, { taskId: task.taskId, sessionId: slot.id, operationId, reports, heavy: false, heavyClaim: false, heavyDone: 0, waitBaseline: 0, waitSince: 0, checkedInAt: task.createdAt, stalled: new Set() });
       let resolve!: (terminal: OwnedOperationTerminal) => void;
       const terminal = new Promise<OwnedOperationTerminal>(done => { resolve = done; });
       const cancellation = async (reason = "interrupted") => {
@@ -825,7 +825,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const tool = [...this.sessions.liveRuntime(op.sessionId)?.toolExecutions.values() ?? []].filter(call => call.status === "running")
         .map(call => `${call.toolCallId}:${call.progressSequence}`).join(",");
       const idleSince = this.liveness.silentSince(op.operationId,
-        { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, wokeAt: op.wokeAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now);
+        { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now);
       if (!idleSince || op.stalled.has(idleSince)) continue;
       const runningTool = activity.runningTool?.name ?? null;
       const saved = await this.store.update(op.taskId, current => current.lifecycle !== "active" || current.operationId !== op.operationId
@@ -833,7 +833,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         : { ...current, stall: { operationId: op.operationId, idleSince, runningTool,
           wake: taskStallWake(current, op.operationId, idleSince, new Date(now).toISOString()) } });
       if (saved.stall?.idleSince === idleSince && saved.stall.operationId === op.operationId) {
-        op.stalled.add(idleSince); op.wokeAt = now;
+        op.stalled.add(idleSince);
         this.diagnostic?.({ event: "home.task.stall", taskHash: hash(op.taskId), operationHash: hash(op.operationId), idleMs: now - Date.parse(idleSince) });
         await this.inbox.publishStall(op.taskId).catch(() => {});
       }
