@@ -108,16 +108,18 @@ Manage Session, Home's chat and sheets, New Session and session history.
   preview and menu lifetime; mutable actions recheck the live window, item identity and current action.
 - **Composer.** Unfocused with an empty draft (no text, attachments, resources, annotations or
   picker), whatever caused it (send, keyboard dismissal, a sheet, backgrounding), the input bar's
-  glass becomes one capsule in the bottom-right corner at the dashboard Tron button's place
-  (`TronFloatingActionMetrics`: 20 pt from the side, 8 pt above the safe area or any keyboard) and
+  glass becomes one capsule in the bottom-right corner
+  (`TronFloatingActionMetrics`: 20 pt from the side, 4 pt above the safe area or 8 pt above a keyboard) with
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
   in the bottom-left corner. The compact controls spring up once after both the navigation transition
   and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
   still allows drafting.
-  Without a keyboard, the compact inset accounts for the transcript tail and row spacing so the
-  last line can reach the chat button's centre. The hold menu takes the button's own element order
+  Without a keyboard the compact composer reserves 16 pt above the safe area. After a pinned
+  send, the transcript rises just enough to keep the prompt 8 pt above the capsule. The prompt's
+  position in the inverted stack consumes that lift as replies grow; dragging releases it without
+  changing the native pin or scroll range. The hold menu takes the button's own element order
   (the dashboard's is fixed; the chat button's matches the + menu). The catch-up arrow is a separate
   glass sibling right of the full bar or 8 pt left of the compact capsule. Matched glass geometry
   joins and separates the shapes without moving the capsule (compact Reduce Motion fades only). The same

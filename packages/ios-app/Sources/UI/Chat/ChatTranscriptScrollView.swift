@@ -22,6 +22,7 @@ private struct ChatScrollGeometryObservation: Equatable {
 enum ChatTranscriptLayoutConstants {
     static let rowSpacing: CGFloat = 8
     static let tailAffordanceHeight: CGFloat = 12
+    static let compactReservedHeight = TronFloatingActionMetrics.chatSize / 2 - rowSpacing
 }
 
 struct ChatQueuedMessageRenderEntry: Identifiable, Hashable {
@@ -531,6 +532,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
     let orientation: ChatTranscriptOrientation
     let revealSheetTop: CGFloat?
     @State private var viewportGeometry = ChatTranscriptViewportGeometry()
+    @Namespace private var transcriptOrigin
     @Binding var scrollPosition: ScrollPosition
     let earlierRow: (InstalledChatTranscript) -> Earlier
     let openingSurface: () -> Opening
@@ -690,6 +692,11 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         clearance: EdgeInsets
     ) -> some View {
         let hasEarlierMessages = (installed?.sourceWindow.originalStart ?? 0) > 0
+        let promptID = scrollCoordinator.submittedPromptID
+        let origin = transcriptOrigin
+        let safeBottom = TronSheetStage.bottomSafeArea
+        let compact = clearance.top <= safeBottom + ChatTranscriptLayoutConstants.compactReservedHeight
+        let capsuleTop = safeBottom + TronFloatingActionMetrics.chatBottomMargin + TronFloatingActionMetrics.chatSize
         VStack(alignment: .leading, spacing: 0) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ChatTranscriptClearance(height: clearance.top)
@@ -703,6 +710,12 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                             terminalMaterializationID: terminalMaterializationID,
                             installed: installed
                         )
+                        .onGeometryChange(for: CGFloat?.self) { proxy in
+                            guard row.id == promptID else { return nil }
+                            return max(0, capsuleTop - proxy.frame(in: .named(origin)).minY)
+                        } action: { lift in
+                            if let lift { scrollCoordinator.submittedPromptMoved(row.id, lift: lift) }
+                        }
                         .chatTranscriptOrientation(orientation)
                         .chatTranscriptVoiceOverOrder(
                             orientation,
@@ -725,6 +738,8 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                     .id("transcript-oldest-obstruction")
             }
         }
+        .coordinateSpace(name: origin)
+        .offset(y: compact ? scrollCoordinator.submissionLift : 0)
         .scrollTargetLayout()
         .padding(orientation.paddingEdgeSet(.top), 12)
         .chatStableTranscriptUpdates(projectionIdentity: installed?.tag)
