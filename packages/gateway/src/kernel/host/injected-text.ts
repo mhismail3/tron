@@ -2,6 +2,7 @@ import type { AgentMessage } from "../pi/agent-core.js";
 import type { ImageContent, TextContent } from "../pi/ai.js";
 
 export const INJECTED_TEXT_BODY_BYTES = 8192;
+export const TURN_FRAME_MESSAGE = "tron.turn-frame.v1";
 type Content = string | Array<TextContent | ImageContent>;
 type Author = "tron-home" | "maintainer" | "gateway" | "automation" | "pi-subagents" | "worker";
 type Kind = "brief" | "checkin" | "task-result" | "trigger" | "steer" | "reminder" | "settings" | "subagent-notice" | "automation" | "pending" | "decision" | "message";

@@ -310,7 +310,7 @@ it("real Gateway: a settled task result wakes Home with every tool listed and us
 });
 
 function frameActivation(messages: readonly unknown[]): string | undefined {
-  const frame = messages.at(-1) as { content?: Array<{ text?: string }> } | undefined;
+  const frame = (messages as Array<{ content?: Array<{ text?: string }> }>).findLast(message => message.content?.[0]?.text?.startsWith("<turn-frame>"));
   return /^Activation: (\w+)\.$/mu.exec((frame?.content ?? []).map(part => part.text ?? "").join(""))?.[1];
 }
 

@@ -136,7 +136,7 @@ import { ExtensionActivityRecency } from "../../sessions/extension-activity-rece
 import type { GatewayWorkHandle, GatewayWorkRegistry } from "./gateway-work-registry.js";
 import type { ResourceRoot } from "../resources/resource-root.js";
 import { projectAgentInstructions, type AgentInstructions } from "../../sessions/agent-instructions.js";
-import { injectedText } from "../host/injected-text.js";
+import { injectedText, TURN_FRAME_MESSAGE } from "../host/injected-text.js";
 import type { ToolDisplayProjection, ToolReferences } from "../projection/tool-result.js";
 import { trustedExtensionOriginKind } from "../projection/extension-origin.js";
 import { type PresencePurpose, type SessionPresence } from "../projection/session-presentation-presence.js";
@@ -1326,6 +1326,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           facts: async () => (await Promise.all([homeRequestPolicy?.turnFrame()?.facts, ...turnFacts.map(provider => provider())]))
             .filter(Boolean).join("\n") || undefined,
           resources: () => created.session.resourceLoader,
+          persist: frame => { created.session.sessionManager.appendCustomMessageEntry(TURN_FRAME_MESSAGE, [{ type: "text", text: frame }], false); },
         },
         ...(this.dependencies.requestRecord ? { record: outcome => this.dependencies.requestRecord?.({ sessionId: this.id, kind: taskWorker ? "worker" : profile.name,
           skillIndex: created.session.getActiveToolNames().includes("read") && this.advertisedSkills().length > 0, ...outcome }) } : {}),

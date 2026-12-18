@@ -30,6 +30,7 @@ that can be deleted at any time and is rebuilt from the files.
   `relayed`, because only the maintainer's own typed Home messages are his words. This includes
   a steer the maintainer sent to a worker (`kernel/delegation/worker-control.ts` wraps it as
   `from: maintainer`): it ranks with worker text, not first.
+  Turn frames (`tron.turn-frame.v1`, `kernel/run/turn-frame.ts`) are not indexed.
 - `stats()`: searchable messages, sessions and date span per kind of session (home, worker: a
   session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), from per-source
   counts read once per process by one pass over `message` in ranges of 8192 ids, yielding every

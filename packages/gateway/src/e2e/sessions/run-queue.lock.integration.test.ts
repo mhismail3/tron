@@ -70,7 +70,7 @@ describe("gateway/run queue lock", () => {
     const receipt = "tron.chat-invocation.v1";
     expect(canonicalJsonl.map((entry) => { const { type, customType } = entry as { type?: string; customType?: string }; return type === "custom" ? customType : type; }))
       .toEqual(["session", "tron.context-pin.v1", "model_change", "thinking_level_change", "tron.context-window.v1", "tron.settings.v1", "tron.settings.v1",
-        receipt, receipt, "message", "message", ...Array(8).fill(receipt), "message", receipt, "message", receipt, "message", receipt, "message", receipt,
+        receipt, receipt, "message", "message", receipt, "custom_message", ...Array(7).fill(receipt), "message", receipt, "message", receipt, "message", receipt, "message", receipt,
         "message", receipt, receipt, receipt, "message", ...Array(7).fill(receipt), "message", receipt, receipt, receipt, "message", receipt, receipt, receipt,
         "message", receipt, "message", receipt, "message", receipt]);
     const conversation = ["user:hold the first run open", "assistant:Held run settled.", "user:third follow-up", "assistant:Third follow-up answered.",

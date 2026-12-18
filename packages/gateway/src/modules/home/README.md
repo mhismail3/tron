@@ -160,7 +160,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - `home.context` breaks the last request into `instructions`, `profile`, `memory`, `chapter`,
   `results` and `input`: `profile` is the static areas section plus the turn state; `input` is the newest maintainer message, or a wake's trigger result. For caching, tools and system text are byte-identical for user turns
   and wakes: everything that varies by activation (chat model and thinking, profile counts, versions, sorting offer and diagnostics) is in the
-  common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
+  common turn frame (`kernel/run/turn-frame.ts`) after the newest input, which the activation's later requests replay in place; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
   `long` retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
   from cache; within Anthropic's four marks the last-tool mark yields first, then system marks before the last system block. The
   last-message mark, whose prefix is never read after its activation, is rewritten to the default retention (`shortenLastMessageMark`).

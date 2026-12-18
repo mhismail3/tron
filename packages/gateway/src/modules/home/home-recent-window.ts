@@ -1,6 +1,7 @@
 import type { AgentMessage } from "../../kernel/pi/agent-core.js";
 import type { SessionProjection } from "../../kernel/pi/coding-agent.js";
 import type { EpisodicCanonicalEntry } from "../../kernel/session/canonical-reader.js";
+import { TURN_FRAME_MESSAGE } from "../../kernel/host/injected-text.js";
 
 export const HOME_RECENT_TOKENS = 30_000;
 export const HOME_RECENT_MARKER = "Tron Home recent conversation";
@@ -31,7 +32,8 @@ function textOf(content: unknown): string {
     ? [(block as { text: string }).text] : []).join("\n");
 }
 
-function itemOf(id: string, message: { role?: unknown; content?: unknown; timestamp?: unknown }): RecentItem | undefined {
+function itemOf(id: string, message: { role?: unknown; content?: unknown; timestamp?: unknown; customType?: unknown }): RecentItem | undefined {
+  if (message.customType === TURN_FRAME_MESSAGE) return undefined;
   const speaker = message.role === "user" ? "maintainer" : message.role === "assistant" ? "home" : message.role === "custom" ? "event" : undefined;
   if (!speaker) return undefined;
   const text = textOf(message.content).trim();
@@ -54,7 +56,7 @@ export function projectionItems(projection: SessionProjection, throughIndex: num
 export function canonicalItems(branch: readonly EpisodicCanonicalEntry[]): RecentItem[] {
   return branch.flatMap(entry => {
     const message = entry.type === "message" ? entry.raw.message as Record<string, unknown> | undefined
-      : entry.type === "custom_message" ? { role: "custom", content: entry.raw.content } : undefined;
+      : entry.type === "custom_message" ? { role: "custom", customType: entry.raw.customType, content: entry.raw.content } : undefined;
     const item = message && itemOf(entry.id, { ...message, timestamp: entry.timestamp });
     return item ? [item] : [];
   });

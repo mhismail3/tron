@@ -121,18 +121,20 @@ order on the K3 host; native frames do not select product modules or keep anothe
   reads that prefix; the mark count is unchanged. Before each provider request it awaits the one guard
   a module may register through `SessionContext.requestGuard`; a refusal ends that request with an error
   message before anything is sent.
-- `turn-frame.ts`: the one `<turn-frame>` per agent-turn request (none while Pi compacts or summarizes a
-  branch), appended as a request-only user block after the newest user input or tool results and never
-  written to JSONL: the Gateway host's local date and timezone, model and thinking, activation (`user`,
+- `turn-frame.ts`: the `<turn-frame>` of an agent-turn request (none while Pi compacts or summarizes a
+  branch), after the newest user input or tool results. It is written to the session JSONL as a hidden
+  `tron.turn-frame.v1` custom message just before the request is sent, so every later request replays it
+  in the same place and each reply keeps the exact prefix it was created under (Anthropic drops a
+  replayed thinking block, and OpenAI a reasoning item, whose prefix changed). A frame identical to the
+  newest frame already in context is not written or sent again. Transcripts, Home's recent window and
+  the history index leave it out; compaction and branch summaries see it as a user line. It carries the Gateway host's local date and timezone, model and thinking, activation (`user`,
   `wake`, `automation`, `task`, `subagent`), tools
   declared since the runtime's previous request, context layers whose system sections or project
   files changed since then (none on a runtime's first request), skills and prompt templates the
   resource loader added or removed since then (name and path), load warnings and errors it newly reports
   for skills, prompts or extensions (path and message; all current ones on a runtime's first request,
   never again while unchanged), and facts modules supply through
-  `SessionContext.turnFacts` (Home's profile facts; a task worker's choice and subagent models). For
-  Anthropic the request's last cache mark stays on the input, before the frame, so the next request
-  reads the whole history from cache. Pi defers prompt-section changes from tools enabled mid-run to
+  `SessionContext.turnFacts` (Home's profile facts; a task worker's choice and subagent models). Pi defers prompt-section changes from tools enabled mid-run to
   the next run, so the system text stays byte-identical within a run and new declarations follow the
   earlier ones.
 - `request-record.ts`: one content-free record per provider request of a Gateway session,
