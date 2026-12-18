@@ -67,13 +67,15 @@ extension SessionListPage {
 @dynamicMemberLookup
 package struct CatalogSession: Hashable, Identifiable, Sendable {
     package let summary: SessionSummary
-    package let gatewayProfileID: String?
-    package let gatewayProfileLabel: String?
+    package private(set) var gatewayProfileID: String?
+    package private(set) var gatewayProfileLabel: String?
+    private let orderingInstant: Date?
 
     package init(_ summary: SessionSummary, gatewayProfileID: String? = nil, gatewayProfileLabel: String? = nil) {
         self.summary = summary
         self.gatewayProfileID = gatewayProfileID
         self.gatewayProfileLabel = gatewayProfileLabel
+        orderingInstant = (summary.phase.isActive ? summary.activeSince : summary.updatedAt).flatMap(GatewayTimestamp.parse)
     }
 
     package subscript<Value>(dynamicMember keyPath: KeyPath<SessionSummary, Value>) -> Value {
@@ -83,7 +85,10 @@ package struct CatalogSession: Hashable, Identifiable, Sendable {
     package var id: String { summary.id }
 
     package func withGatewaySource(id profileID: String, label: String) -> CatalogSession {
-        CatalogSession(summary, gatewayProfileID: profileID, gatewayProfileLabel: label)
+        var sourced = self
+        sourced.gatewayProfileID = profileID
+        sourced.gatewayProfileLabel = label
+        return sourced
     }
 
     package var dashboardID: String {
@@ -95,29 +100,19 @@ package struct CatalogSession: Hashable, Identifiable, Sendable {
     }
 
     package static func orderedForDashboard(_ sessions: [CatalogSession]) -> [CatalogSession] {
-        sessions
-            .map { summary in
-                let orderingTimestamp = summary.phase.isActive ? summary.activeSince : summary.updatedAt
-                return (
-                    summary: summary,
-                    active: summary.phase.isActive,
-                    instant: orderingTimestamp.flatMap(GatewayTimestamp.parse)
-                )
+        sessions.sorted { left, right in
+            if left.phase.isActive != right.phase.isActive { return left.phase.isActive }
+            switch (left.orderingInstant, right.orderingInstant) {
+            case let (leftDate?, rightDate?) where leftDate != rightDate:
+                return leftDate > rightDate
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                return left.dashboardID < right.dashboardID
             }
-            .sorted { left, right in
-                if left.active != right.active { return left.active }
-                switch (left.instant, right.instant) {
-                case let (leftDate?, rightDate?) where leftDate != rightDate:
-                    return leftDate > rightDate
-                case (_?, nil):
-                    return true
-                case (nil, _?):
-                    return false
-                default:
-                    return left.summary.dashboardID < right.summary.dashboardID
-                }
-            }
-            .map(\.summary)
+        }
     }
 }
 
