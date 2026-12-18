@@ -107,9 +107,9 @@ struct ManageModelConfigurationCard: View {
                 SettingsOption(value: .string($0), label: ThinkingLevelPresentation.title($0), detail: nil, disabledReason: nil, resource: nil)
             }
         case "model.contextWindow":
-            guard let policy = contextWindowPolicy else { return [] }
+            guard !home, let policy = contextWindowPolicy else { return [] }
             var stops: [String: Int] = [:]
-            for tokens in [16_000, 32_000, 64_000, 128_000, 256_000, 512_000, 1_000_000, 2_000_000, policy.minimum, policy.default, policy.effective, policy.maximum]
+            for tokens in [16_000, 32_000, 64_000, 128_000, 256_000, 512_000, 1_000_000, 2_000_000, policy.minimum, policy.maximum, policy.default, policy.effective]
             where (policy.minimum...policy.maximum).contains(tokens) {
                 stops[ModelCardFacts.contextLabel(tokens) ?? "\(tokens)"] = tokens
             }
