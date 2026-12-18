@@ -3220,7 +3220,9 @@ struct ChatView: View {
                     runtimeGeneration: selectedAuthoritativeSnapshot?.runtimeGeneration
                 )
                 composerResourcePicker = nil
-                scrollCoordinator.submitted()
+                scrollCoordinator.submitted(
+                    promptID: submission.isExtensionCommand || submission.behavior != nil ? nil : submission.presentationID
+                )
                 let layoutGeneration = layoutTransaction.join(.submission)
                 _ = layoutTransaction.join(.transcriptGrowth)
                 let submittedAttachments = model.composerDrafts.submittedAttachments(for: target)

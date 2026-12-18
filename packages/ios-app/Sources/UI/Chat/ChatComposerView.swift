@@ -67,7 +67,7 @@ struct ChatComposerView: View {
 
     private var entryOffset: CGFloat {
         entering && !reduceMotion
-            ? TronSheetStage.bottomSafeArea + TronFloatingActionMetrics.bottomMargin + TronFloatingActionMetrics.chatSize
+            ? TronSheetStage.bottomSafeArea + bottomMargin + TronFloatingActionMetrics.chatSize
             : 0
     }
 
@@ -119,7 +119,7 @@ struct ChatComposerView: View {
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsActivity)
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: trailingMode)
                 .padding(.horizontal, isCompact ? TronFloatingActionMetrics.sideMargin : 16)
-                .padding(.bottom, isCompact ? TronFloatingActionMetrics.bottomMargin : 8)
+                .padding(.bottom, bottomMargin)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
             .animation(
@@ -165,13 +165,12 @@ struct ChatComposerView: View {
                 .offset(y: ChatBottomActivityBlurLayout.translation)
                 .ignoresSafeArea(edges: .bottom)
         }
-        .frame(height: isCompact && !keyboardVisible ? compactReservedHeight : nil, alignment: .bottom)
+        .frame(height: isCompact && !keyboardVisible ? ChatTranscriptLayoutConstants.compactReservedHeight : nil, alignment: .bottom)
         .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
     }
 
-    private var compactReservedHeight: CGFloat {
-        TronFloatingActionMetrics.bottomMargin + TronFloatingActionMetrics.chatSize / 2
-            - ChatTranscriptLayoutConstants.tailAffordanceHeight - ChatTranscriptLayoutConstants.rowSpacing
+    private var bottomMargin: CGFloat {
+        isCompact && !keyboardVisible ? TronFloatingActionMetrics.chatBottomMargin : TronFloatingActionMetrics.bottomMargin
     }
 
     private var attachmentStrip: some View {

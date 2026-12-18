@@ -62,6 +62,8 @@ final class ChatScrollCoordinator {
     }
 
     private(set) var viewportMode: ChatViewportMode = .pinned
+    private(set) var submittedPromptID: String?
+    private(set) var submissionLift: CGFloat = 0
     private(set) var isAtBottom = true
     var userScrolledAway: Bool { viewportMode == .anchored }
     private(set) var hasUnreadContent = false
@@ -202,6 +204,8 @@ extension ChatScrollCoordinator {
         if viewportMode == .pinned { pinnedPositionRevision &+= 1 }
         advanceLayoutEpoch()
         guard !retainingVisibleViewport else { return }
+        submittedPromptID = nil
+        submissionLift = 0
         isAtBottom = true
         hasUnreadContent = false
         isUserInteracting = false
@@ -290,6 +294,10 @@ extension ChatScrollCoordinator {
         to newPhase: ScrollPhase,
         finalGeometry: ChatTranscriptGeometry?
     ) {
+        if newPhase == .interacting, submittedPromptID != nil {
+            submittedPromptID = nil
+            withAnimation(ChatMotion.streamingResize) { submissionLift = 0 }
+        }
         if let finalGeometry { admitGeometry(finalGeometry) }
         let wasDirect = Self.isDirectUserPhase(oldPhase) || isUserInteracting
         isUserInteracting = Self.isDirectUserPhase(newPhase)
@@ -316,6 +324,10 @@ extension ChatScrollCoordinator {
         physicalRowPositions: [String: Int] = [:],
         physicalTerminalPosition: Int? = nil
     ) {
+        if let submittedPromptID, submissionLift > 0, physicalRowPositions[submittedPromptID] == nil {
+            self.submittedPromptID = nil
+            submissionLift = 0
+        }
         installedPhysicalRowPositions = physicalRowPositions
         installedPhysicalTerminalPosition = physicalTerminalPosition
         guard let structure else {
@@ -528,9 +540,16 @@ extension ChatScrollCoordinator {
         evaluateLayoutRestoreIfReady()
     }
 
-    func submitted() {
+    func submitted(promptID: String?) {
+        submittedPromptID = canAutomaticallyFollow ? promptID : nil
+        submissionLift = 0
         reduceViewport(.submitted)
         traceGeometry(.submissionBaseline)
+    }
+
+    func submittedPromptMoved(_ id: String, lift: CGFloat) {
+        guard submittedPromptID == id else { return }
+        submissionLift = lift
     }
 
     func viewportActivationChanged(_ activation: Int) {

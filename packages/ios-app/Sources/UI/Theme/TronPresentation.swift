@@ -858,6 +858,7 @@ enum TronFloatingActionMetrics {
     static let bottomMargin: CGFloat = 8
     static let symbolSize: CGFloat = 22
     static let chatSize: CGFloat = 48
+    static let chatBottomMargin: CGFloat = 4
     static var chatSymbolSize: CGFloat { symbolSize * chatSize / size }
     static let menuHoldDuration: TimeInterval = 0.2
 }
