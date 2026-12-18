@@ -250,11 +250,15 @@ interface CatalogAcquisitionEntry {
   id: string;
   path: string;
   cwd: string;
-  canonicalCwd: string;
+  canonicalCwd?: string;
   fileIdentity?: string;
   structuralSubagent: boolean;
   parentSessionPath?: string;
   parentSessionId?: string;
+}
+
+function acquisitionCanonicalCwd(entry: CatalogAcquisitionEntry): string {
+  return entry.canonicalCwd ?? entry.cwd;
 }
 
 interface CatalogAcquisitionResolution {
@@ -1365,7 +1369,7 @@ export class RuntimeRegistry implements SessionOperations {
     const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
     if (!entry) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
-    return (await this.options.trust.requireResolved(entry.canonicalCwd)).cwd;
+    return (await this.options.trust.requireResolved(acquisitionCanonicalCwd(entry))).cwd;
   }
 
   async requirePersistedUserSession(sessionId: string): Promise<void> {
@@ -1409,7 +1413,7 @@ export class RuntimeRegistry implements SessionOperations {
     try {
       const openRefusal = await this.lineage().openRefusal(sessionId, entry.path);
       if (openRefusal) throw openRefusal;
-      manager = SessionManager.open(entry.path, this.sessionDirectory(entry.canonicalCwd));
+      manager = SessionManager.open(entry.path, this.sessionDirectory(acquisitionCanonicalCwd(entry)));
     }
     catch { return {}; }
     const marker = (await this.markers.evidenceFor(sessionId)).find((candidate) => candidate.operationId === operationId);
@@ -1536,7 +1540,7 @@ export class RuntimeRegistry implements SessionOperations {
     const claimants = this.sessionCatalog.rowsWithId(entry.id);
     if (claimants.length !== 1 || resolve(claimants[0]!.path) !== entry.path) return false;
     if (claimants[0]!.fileIdentity !== entry.fileIdentity
-      || resolve(claimants[0]!.cwd || process.cwd()) !== entry.canonicalCwd) return false;
+      || resolve(claimants[0]!.cwd || process.cwd()) !== acquisitionCanonicalCwd(entry)) return false;
     let metadata: Awaited<ReturnType<typeof lstat>>;
     try { metadata = await lstat(entry.path); }
     catch { return false; }
@@ -1549,7 +1553,7 @@ export class RuntimeRegistry implements SessionOperations {
       () => {},
     )).identity;
     return headerIdentity?.id === entry.id
-      && resolve(headerIdentity.cwd || process.cwd()) === entry.canonicalCwd
+      && resolve(headerIdentity.cwd || process.cwd()) === acquisitionCanonicalCwd(entry)
       && headerIdentity.fileIdentity === `${metadata.dev}:${metadata.ino}`;
   }
 
@@ -1775,11 +1779,12 @@ export class RuntimeRegistry implements SessionOperations {
       const parentSessionId = session.parentSessionPath
         ? sessionIDByPath.get(resolve(session.parentSessionPath))
         : undefined;
+      const canonicalCwd = resolve(session.cwd || process.cwd());
       const entry: CatalogAcquisitionEntry = {
         id: session.id,
         path: sessionPath,
         cwd: session.cwd,
-        canonicalCwd: resolve(session.cwd || process.cwd()),
+        ...(canonicalCwd !== session.cwd ? { canonicalCwd } : {}),
         ...(session.fileIdentity ? { fileIdentity: session.fileIdentity } : {}),
         structuralSubagent: session.delegated,
         ...(session.parentSessionPath ? { parentSessionPath: session.parentSessionPath } : {}),
@@ -2222,7 +2227,7 @@ export class RuntimeRegistry implements SessionOperations {
       }
       const openRefusal = await stage("session.open.lineage", () => this.lineage().openRefusal(sessionId, canonicalPath));
       if (openRefusal) throw openRefusal;
-      if (await this.projectTrustReloading(entry.canonicalCwd)) {
+      if (await this.projectTrustReloading(acquisitionCanonicalCwd(entry))) {
         throw new GatewayError("busy", "Project trust is being reconfigured", true);
       }
       const header = await this.readCatalogHeader(
@@ -2238,13 +2243,13 @@ export class RuntimeRegistry implements SessionOperations {
       try {
         manager = await stage(
           "session.open.manager",
-          async () => SessionManager.open(canonicalPath, this.sessionDirectory(entry.canonicalCwd)),
+          async () => SessionManager.open(canonicalPath, this.sessionDirectory(acquisitionCanonicalCwd(entry))),
         );
       } catch {
         throw new GatewayError("conflict", "Tron session is not a valid canonical session");
       }
       if (manager.getSessionId() !== entry.id
-        || resolve(manager.getCwd()) !== entry.canonicalCwd) {
+        || resolve(manager.getCwd()) !== acquisitionCanonicalCwd(entry)) {
         throw new GatewayError("conflict", "Tron session identity changed after catalog discovery", true);
       }
       const claimants = this.sessionCatalog.rowsWithId(sessionId);
