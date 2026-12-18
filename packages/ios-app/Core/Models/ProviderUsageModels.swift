@@ -152,7 +152,6 @@ package struct ProviderUsageSnapshot: Codable, Hashable, Sendable, Identifiable 
     let scope: ProviderUsageScope?
     package let updatedAt: String?
     package let retryAt: String?
-    package let stale: Bool
     let message: String?
     package let windows: [UsageWindow]
     package let balances: [UsageBalance]
@@ -160,16 +159,16 @@ package struct ProviderUsageSnapshot: Codable, Hashable, Sendable, Identifiable 
     init(
         providerId: String, status: ProviderUsageStatus, source: String? = nil,
         scope: ProviderUsageScope? = nil, updatedAt: String? = nil, retryAt: String? = nil,
-        stale: Bool = false, message: String? = nil, windows: [UsageWindow] = [],
+        message: String? = nil, windows: [UsageWindow] = [],
         balances: [UsageBalance] = []
     ) {
         self.providerId = providerId; self.status = status; self.source = source; self.scope = scope
-        self.updatedAt = updatedAt; self.retryAt = retryAt; self.stale = stale; self.message = message
+        self.updatedAt = updatedAt; self.retryAt = retryAt; self.message = message
         self.windows = windows; self.balances = balances
     }
 
     private enum CodingKeys: String, CodingKey {
-        case providerId, status, source, scope, updatedAt, retryAt, stale, message, windows, balances
+        case providerId, status, source, scope, updatedAt, retryAt, message, windows, balances
     }
 
     package init(from decoder: Decoder) throws {
@@ -180,7 +179,6 @@ package struct ProviderUsageSnapshot: Codable, Hashable, Sendable, Identifiable 
         scope = try c.decodeIfPresent(ProviderUsageScope.self, forKey: .scope)
         updatedAt = try Self.timestamp(c, .updatedAt)
         retryAt = try Self.timestamp(c, .retryAt)
-        stale = try c.decode(Bool.self, forKey: .stale)
         message = try Self.optionalString(c, .message)
         windows = try c.decode([UsageWindow].self, forKey: .windows)
         balances = try c.decode([UsageBalance].self, forKey: .balances)
