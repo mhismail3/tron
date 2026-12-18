@@ -1,8 +1,6 @@
 import SwiftUI
 import TronMobileCore
-#if HOSTED_TEST
 import UIKit
-#endif
 
 struct ChatComposerView: View {
     let sessionFacts: ChatVisibleSessionFacts?
@@ -55,6 +53,7 @@ struct ChatComposerView: View {
     let onComposerHeight: (CGFloat) -> Void
     let onComposerHeightSettled: (CGFloat) -> Void
     @State private var revealsCaret = false
+    @State private var appeared = false
     @State private var entered = false
 
     private var shouldEnter: Bool {
@@ -148,9 +147,12 @@ struct ChatComposerView: View {
                 value: resourcePicker?.kind
             )
         }
-        .onChange(of: shouldEnter, initial: true) { _, ready in
+        .background {
+            if !appeared { ComposerAppearance(appeared: $appeared) }
+        }
+        .onChange(of: appeared && shouldEnter) { _, ready in
             guard ready, !entered else { return }
-            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(duration: 0.45, bounce: 0.18)) {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(duration: 0.45, bounce: 0.28)) {
                 entered = true
             }
         }
@@ -403,6 +405,25 @@ struct ChatComposerView: View {
         )
         .accessibilityLabel("Catch up")
         .accessibilityHint("Returns to the latest response and follows new messages")
+    }
+}
+
+private struct ComposerAppearance: UIViewControllerRepresentable {
+    @Binding var appeared: Bool
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.appeared = $appeared
+    }
+
+    final class Controller: UIViewController {
+        var appeared: Binding<Bool>?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            appeared?.wrappedValue = true
+        }
     }
 }
 
