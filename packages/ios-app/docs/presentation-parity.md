@@ -213,7 +213,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
   settled height; a sheet that is loading before it has ever settled opens full height, then springs
   to its fitted height once loaded. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
-  before it rises, so it opens at its final height. The measured height is the scroll content's latest
+  before it rises, so it opens at its final height. Its presentation completes once measured and the rise runs
+  on after it, so a sheet presented from a sheet that is still rising (a route that opens two at once) starts
+  at once instead of after the first spring. The measured height is the scroll content's latest
   geometry, read at every scroll-geometry change, so a last content change that lands in the same pass as an
   earlier one still reaches the sheet.
   A child sheet opens over its parent at its own fitted height whatever the parent's size; the

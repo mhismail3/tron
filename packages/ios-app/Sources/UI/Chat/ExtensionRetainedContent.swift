@@ -143,13 +143,20 @@ struct RunningChildTasksButton: View {
 
     var body: some View {
         ComposerCircleButton(side: side, glassID: "chat-running-child-tasks", glassNamespace: glassNamespace, onTap: onTap) {
-            HStack(spacing: 2) {
-                TronPulseLoadingIndicator(size: 14)
-                Text(count.formatted())
-                    .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.tronAccent)
-            }
+            ProcessActivityOrb()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    if count > 1 {
+                        Text(count.formatted())
+                            .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(uiColor: .systemBackground))
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Capsule().fill(Color.tronAccent))
+                            .accessibilityHidden(true)
+                    }
+                }
         }
         .accessibilityLabel("Child tasks")
         .accessibilityValue("\(count) running")

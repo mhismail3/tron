@@ -285,17 +285,14 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         opening = nil
         phase = .shown
         let window = containerView?.window
-        let finish = {
-            let completed = !context.transitionWasCancelled
-            if !completed { self.retire() }
-            context.completeTransition(completed)
-        }
         if UIAccessibility.isReduceMotionEnabled || !animates {
             UIView.performWithoutAnimation { Self.layoutStack(in: window) }
-            finish()
         } else {
-            animate(response: Self.openResponse, { Self.layoutStack(in: window) }) { _ in finish() }
+            animate(response: Self.openResponse) { Self.layoutStack(in: window) }
         }
+        let completed = !context.transitionWasCancelled
+        if !completed { retire() }
+        context.completeTransition(completed)
     }
 
     fileprivate func close(_ context: any UIViewControllerContextTransitioning) {
