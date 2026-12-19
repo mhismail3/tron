@@ -1,6 +1,7 @@
 import CoreVideo
 import Foundation
 import notify
+import Security
 @testable import TronMobile
 @testable import TronMobileCore
 import XCTest
@@ -227,6 +228,17 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertFalse(last.admit { true })
         let fresh = try XCTUnwrap(ScreenBroadcastGrant(store: store))
         XCTAssertTrue(fresh.admit { true }, "a past signal is not a durable revocation for a new extension")
+        let denial: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccessGroup as String: store.accessGroup,
+            kSecAttrService as String: "com.tron.mobile.screen-broadcast.revoked",
+            kSecAttrAccount as String: try XCTUnwrap(Bundle.main.bundleIdentifier),
+        ]
+        XCTAssertEqual(SecItemAdd(denial as CFDictionary, nil), errSecSuccess)
+        defer { XCTAssertEqual(SecItemDelete(denial as CFDictionary), errSecSuccess) }
+        XCTAssertNotNil(try store.read(), "the old credential is still present")
+        XCTAssertNil(ScreenBroadcastGrant(store: store), "a fresh extension must honor durable denial before deletion")
+        XCTAssertFalse(fresh.admit { true }, "the retained pass cannot submit after denial")
         fresh.retire()
         XCTAssertFalse(fresh.admit { true })
         let inaccessible = ScreenBroadcastPassStore(accessGroup: "unentitled.\(UUID().uuidString)")
