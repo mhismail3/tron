@@ -39,10 +39,10 @@ export abstract class RunRuntime<FixedAt> {
   abstract readonly inboxAttributedMessages: Set<string>;
   abstract steeredHomeInputsWritten(): Promise<void>;
   abstract assertHomePromptAdmission(): void;
-  abstract assertHomeWakeAdmissible(session: AgentSession): Promise<void>;
+  abstract assertHomeWakeIdle(session: AgentSession): void;
   abstract persistTaskMarker(id: string): Promise<void>;
   abstract noteAcceptedSteering(id: string): void;
-  abstract applyLiveRunSettings(session: AgentSession): Promise<ReturnType<SettingsManager["getSettings"]> | undefined>;
+  abstract applyLiveRunSettings(session: AgentSession, phase: "activation" | "request"): Promise<ReturnType<SettingsManager["getSettings"]> | undefined>;
   abstract extensionCommandOrigin(name: string): ChatOrigin;
   abstract startHomeWake(session: AgentSession, id: string, trigger: InputTrigger | undefined, accepted: (value: boolean) => void, inputCancellation: RequestPolicy["inputCancellation"], cancellationEpoch: number, delivered?: (value: boolean) => void): Promise<void>;
   abstract maybePerformExtensionShutdown(): void;

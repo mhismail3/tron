@@ -86,7 +86,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     tronHome: options.tronHome,
     runtime: gatewayModelRuntime,
     usage,
-    queue: role => registry.modelQueueOf(role),
+    queue: (role, scope) => registry.modelQueueOf(role, scope),
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
     ...(dailySpendCents ? { dailySpendCents } : {}),
   }) : undefined;

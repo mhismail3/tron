@@ -50,6 +50,7 @@ export interface ModelRuntimePolicy {
   attach(runtime: ModelRuntime): () => void;
   initialModel(runtime: ModelRuntime, settings: Pick<SettingsManager, "getDefaultProvider" | "getDefaultModel">): Promise<Model<never> | undefined>;
   contextPolicy(session: AgentSession): ContextPolicy;
+  homeModel(configured: ModelRef, session?: AgentSession): Promise<ModelRef>;
   modelChoice(entries: readonly SessionEntry[], afterIndex: number): ModelRef | undefined;
   extensions(session: SessionContext): readonly { name: string; factory: ExtensionFactory }[];
 }

@@ -1,5 +1,5 @@
 import type { ContextPolicy, ModuleDescriptor } from "../kernel/host/module-host.js";
-import { modelQueueSessionExtensions } from "./model-queue-session.js";
+import { admitHomeModel, modelQueueSessionExtensions } from "./model-queue-session.js";
 import { readWorkerQueueSelection } from "./model-queue-extension.js";
 import type { ModelQueueOwner } from "./model-queue.js";
 import { RecentModelStore, type RecentModelSignals } from "./recent-models.js";
@@ -248,6 +248,7 @@ export const createContextWindowModule = (eligibility: () => OpenAIModelEligibil
           attach: runtime => eligibility().attachRuntime(runtime),
           initialModel,
           contextPolicy: session => new SessionContextWindowPolicy(session),
+          homeModel: (configured, session) => admitHomeModel(queues(), configured, session),
           modelChoice: readWorkerQueueSelection,
           extensions: session => modelQueueSessionExtensions(queues(), session),
         }),

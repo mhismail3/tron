@@ -85,7 +85,7 @@ semantic form adapters, including their exact audited package admission.
   concrete policy owners remain outside the host and are resolved at each callback.
   The session model runtime, live profile, canonical fixed settings and delegated
   worker fact are kernel reads, not cached module services. The model-runtime policy
-  owns physical-choice decoding and its post-module ordinary-session registrations.
+  owns physical-choice decoding, Home model admission and post-module queue registrations.
   `registrations(names, session)` keeps each profile's exact order and optionality;
   `summaries(names)` reads those same descriptors' metadata.
 - **Profiles.** Started instances own named recipes; `profile(name)` reads

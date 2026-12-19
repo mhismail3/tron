@@ -52,7 +52,7 @@ operations: RunOperations<unknown>,
     }
     if (operations.lifecycle.isDraining) throw new GatewayError("busy", "Session is draining for an administrative restart", true);
     let session = operations.runtime.session;
-    if (ownership?.kind === "homeWake") await operations.assertHomeWakeAdmissible(session);
+    if (ownership?.kind === "homeWake") operations.assertHomeWakeIdle(session);
     if (operations.ownedTurns.worker) {
       const trust = await operations.dependencies.trust.requireResolved(operations.cwd);
       if (!trust.trusted) throw new GatewayError("trust_required", "Home task target is no longer trusted");
@@ -86,7 +86,14 @@ operations: RunOperations<unknown>,
     const homeDelivery = ownership ? "wake" : "user";
     if (!session.isStreaming) {
       await session.settingsManager.flush();
-      await operations.applyLiveRunSettings(session);
+      await operations.applyLiveRunSettings(session, "activation");
+      if (ownership?.kind === "homeWake") {
+        const model = session.model;
+        if (!model) throw new GatewayError("conflict", "Tron Home has no model to wake with", false, { reason: "model-unavailable" });
+        if (!session.modelRuntime.hasConfiguredAuth(model.provider) && (await session.modelRuntime.checkAuth(model.provider)) === undefined) {
+          throw new GatewayError("conflict", "Tron Home has no usable credential to wake with", false, { reason: "auth-unavailable" });
+        }
+      }
       operations.compactionPolicies.get(session)?.applyBudgets();
       operations.contextPolicies.get(session)?.apply();
     }

@@ -1,7 +1,23 @@
+import type { AgentSession } from "../kernel/pi/coding-agent.js";
+import type { ModelRef } from "../protocol/types.js";
 import type { ModelRuntimePolicy, SessionContext } from "../kernel/host/module-host.js";
 import { GatewayError } from "../errors.js";
-import type { ModelQueueOwner } from "./model-queue.js";
-import { createModelQueueExtension, subagentModelsText } from "./model-queue-extension.js";
+import { splitModelRef } from "../kernel/settings/tool-contract.js";
+import { ModelQueueExhausted, type ModelQueueOwner } from "./model-queue.js";
+import { createModelQueueExtension, MODEL_QUEUE_ENTRY, subagentModelsText } from "./model-queue-extension.js";
+
+export async function admitHomeModel(queue: ModelQueueOwner | undefined, configured: ModelRef, session?: AgentSession) {
+  if (!queue) return configured;
+  const primary = `${configured.provider}/${configured.id}`;
+  const choice = (await queue.availability("worker", undefined, [primary], true)).models[0]!;
+  if (choice.available) return configured;
+  const alternatives = (await queue.queue("worker", "home")).filter(model => model !== primary);
+  const { models } = await queue.availability("worker", undefined, alternatives);
+  const next = models.find(entry => entry.available);
+  if (!next) throw new ModelQueueExhausted("home", [choice, ...models]);
+  session?.sessionManager.appendCustomEntry(MODEL_QUEUE_ENTRY, { role: "home", skipped: primary, reason: choice.reason, next: next.model });
+  return splitModelRef(next.model)!;
+}
 
 export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, session: SessionContext): ReturnType<ModelRuntimePolicy["extensions"]> {
   if (!queue) return [];
@@ -11,9 +27,10 @@ export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, 
     if (!Array.isArray(value) || value.some(item => typeof item !== "string")) throw new GatewayError("conflict", "Invalid canonical task queue");
     return value;
   };
-  const source = queue.source(selection);
   const worker = session.workerTaskId() !== undefined;
-  if (worker) session.requestGuard((model, signal) => queue.spendBrake(model.provider, signal));
+  const home = session.profile().chapter;
+  const source = queue.source(home ? () => queue.queue("worker", "home") : selection);
+  if (worker || home) session.requestGuard((model, signal) => queue.spendBrake(model.provider, signal));
   if (worker) session.turnFacts(async () => {
     const fixed = session.fixedSettings();
     const model = fixed["model.ref[role=chat]"], thinking = fixed["model.thinking[role=chat]"];
@@ -25,6 +42,7 @@ export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, 
     ].join("\n") || undefined;
   });
   return [{ name: "tron-model-queue", factory: (pi) => {
+    if (home) return createModelQueueExtension("worker", source, { home: true })(pi);
     if (worker) createModelQueueExtension("worker", source, { stopSignal: () => session.taskStopSignal() })(pi);
     createModelQueueExtension("subagent", source, { virtualModel: true })(pi);
   } }];

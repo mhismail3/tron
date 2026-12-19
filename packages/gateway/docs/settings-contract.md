@@ -267,9 +267,18 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 
 | Queue role | Runs | Resolves | Empty means |
 |---|---|---|---|
-| `worker` | Home task workers | Home recipe > Global, captured at admission | Home's model |
+| `worker` | Home task workers and Home chat fallback | Home recipe > Global, captured at worker admission; live for Home chat | Home’s model for workers; no alternative for Home chat |
 | `subagent` | Child tasks (`child` tool) | Global; a task's children use the parent's fixed queue when it has one | The parent's model |
 | `background` | Home memory (Home recipe > Global), Knowledge (Global) | as stated | The subagent queue |
+
+At each activation (prompt or wake), Home checks its configured physical chat model first.
+If unavailable, or after a usage-limit error, spend brake or provider error that exhausts Pi's
+retries, Home uses the first available worker-queue model not already failed in that activation.
+A configured model that runs its own tools may be used as primary, never as an automatic
+alternative. Context overflow does not trigger provider failover. A switch keeps the same input and clamps
+Home's thinking to the selected model. A `tron.model-queue` entry records the skipped model,
+reason and destination; exhaustion names the unavailable models. The Home recipe is unchanged,
+so a later activation returns to the configured model when it is available.
 
 `ModelQueueOwner` (`src/providers/model-queue.ts`) skips unregistered, virtual or
 uncredentialed models; a model whose usage-limit or 429 error names when it ends until that time,
@@ -288,7 +297,7 @@ older than `METERED_READING_MS`, bypassing the usage cache, so concurrent admiss
 only by what starts inside that window plus spend the provider has not yet reported. A top-up and spend between two
 readings net out: only the net drop counts, so a balance provider can undercount spend by up to the
 top-up amount that day. Raising a limit needs the native
-spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. A child task's worker queue is captured when it starts; captured queues are read-only. It moves on after a usage-limit error. Global and Home expose
+spend tap; lowering applies live. Home and workers check the spend brake before each request; ordinary chat choices are not queued or braked. A child task's worker queue is captured when it starts; captured queues are read-only. It moves on after a usage-limit error. Global and Home expose
 all three ordered queue editors, including an empty inherited queue. Add uses the physical-model
 catalog and account availability; Save uses the canonical typed change path, while Reset/Revert
 removes only the owned override. Empty lists retain the role-specific meanings above. Worker thinking is

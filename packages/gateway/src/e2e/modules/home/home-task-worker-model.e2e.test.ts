@@ -266,7 +266,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const metered = route === "metered", unguarded = route === "unguarded";
     const f = await fixture(false, undefined, undefined, { providerUsage: { read: async (_, provider) => ({ providers: [{
       providerId: provider!, status: "available", source: "fixture", scope: "account", updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
-      windows: metered || unguarded ? [] : [{ id: "weekly", label: "Weekly", usedPercent: 100, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }],
+      windows: metered || unguarded || !f.faux.state.callCount ? [] : [{ id: "weekly", label: "Weekly", usedPercent: 100, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }],
       balances: metered ? [{ id: "balance", label: "Balance", amount: 50, currency: "USD" }] : [],
     }] }) } });
     const model = metered ? { provider: "moonshotai", id: "paid" } : unguarded ? { provider: "antigravity-acp", id: "gemini" } : { provider: f.model.provider, id: f.model.id };
@@ -316,6 +316,19 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect((await refusalOf(childTasksOf(f.registry).start(parent.id, { taskId: "neon-child", intent: "Finite work", tools: "read-only", model, wake: true }))).message).toContain(refused);
     expect(neonRequests).toBe(1);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("honours an explicitly configured unguarded Home model without admitting it as a fallback (#3011)", async () => {
+    const neon = fauxProvider({ provider: "antigravity-acp", api: "antigravity-acp", models: [{ id: "gemini" }] });
+    const f = await fixture(false, undefined, undefined, { providers: [neon.provider] });
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    await home.setModel("antigravity-acp", "gemini");
+    neon.setResponses([fauxAssistantMessage("Ready.")]);
+    await home.prompt("Use the configured Home model");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "explicit Home choice");
+    expect(neon.state.callCount).toBe(1);
+    expect((await queueOwnerOf(f.registry)!.availability("worker", undefined, ["antigravity-acp/gemini"])).models[0]?.available).toBe(false);
   });
 
   it.each(["resume", "child"])("refuses a %s on a model whose usage is now full before any model request", async route => {
@@ -374,6 +387,60 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const { refusals } = await delegateThroughHome(f, { taskId: "queue-exhausted", intent: "Finite work", target: f.cwd });
     expect(refusals).toEqual([expect.stringContaining(`All worker models are unavailable: ${f.model.provider}/gone-a — not registered; ${f.model.provider}/gone-b — not registered.`)]);
     await expect(homeOwnerOf(f.registry).taskStatus("queue-exhausted")).rejects.toThrow();
+  });
+
+  it("continues Home on its worker queue, skips a capped choice at admission and refuses exhaustion (#3011)", async () => {
+    const f = await fixture();
+    const primary = `${f.model.provider}/${f.model.id}`;
+    const fallback = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
+    await setModelQueue(queueOwners(f), "worker", [fallback, primary]);
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const observed: string[] = [];
+    f.faux.setResponses(Array.from({ length: 4 }, () => (_context, _options, _state, model) => {
+      observed.push(model.id);
+      return observed.length === 1 ? fauxAssistantMessage("", { stopReason: "error", errorMessage: '429 {"type":"error","error":{"type":"GoUsageLimitError","message":"Monthly usage limit reached"}}' })
+        : fauxAssistantMessage("Ready.");
+    }));
+    const activate = async () => {
+      await home.prompt("Continue");
+      await waitFor(() => home.snapshot().configurationBlocker === null, "Home activation settled");
+    };
+    await activate();
+    expect(observed).toEqual([f.model.id, TASK_REASONING_MODEL_ID]);
+    await activate();
+    expect(observed).toEqual([f.model.id, TASK_REASONING_MODEL_ID, TASK_REASONING_MODEL_ID]);
+    const entries = home.canonicalSessionEntries();
+    expect(entries.flatMap(entry => entry.type === "custom" && entry.customType === "tron.model-queue" ? [entry.data] : []))
+      .toEqual(Array(2).fill({ role: "home", skipped: primary, reason: expect.stringContaining("usage-limit error: 429"), next: fallback }));
+    expect(entries.flatMap(entry => entry.type === "message" && entry.message.role === "assistant" && entry.message.stopReason === "stop" ? [entry.message.model] : []))
+      .toEqual([TASK_REASONING_MODEL_ID, TASK_REASONING_MODEL_ID]);
+    const resolution = await f.settings.settingsModel.resolve({ kind: "home" }, undefined, ["model.ref[role=chat]"]);
+    expect(resolution.keys[0]?.value).toEqual({ provider: f.model.provider, id: f.model.id });
+    queueOwnerOf(f.registry)!.recordUsageLimit("worker", fallback, "429 Too Many Requests; retry-after: 600");
+    await expect(home.prompt("No route")).rejects.toThrow(`All home models are unavailable: ${primary}`);
+    expect(observed).toHaveLength(3);
+  });
+
+  it("tries each failed provider model once per Home activation and returns to the configured model (#3011)", async () => {
+    const f = await fixture();
+    const primary = `${f.model.provider}/${f.model.id}`;
+    const fallback = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
+    await setModelQueue(queueOwners(f), "worker", [fallback, primary]);
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const observed: string[] = [];
+    f.faux.setResponses(Array.from({ length: 3 }, () => (_context, _options, _state, model) => {
+      observed.push(model.id);
+      return observed.length <= 2 ? fauxAssistantMessage("", { stopReason: "error", errorMessage: "401 Unauthorized" }) : fauxAssistantMessage("Recovered");
+    }));
+    await home.prompt("Fail over");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "Home exhaustion");
+    expect(home.canonicalSessionEntries().flatMap(entry => entry.type === "custom_message" && entry.customType === "tron.model-queue" ? [entry.content] : []))
+      .toEqual([expect.stringContaining("All home models are unavailable")]);
+    await home.prompt("Try again");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "Home recovery");
+    expect(observed).toEqual([f.model.id, TASK_REASONING_MODEL_ID, f.model.id]);
   });
 
   it("moves a worker to the next queue model on a usage-limit error and retries the same request there", async () => {

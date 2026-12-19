@@ -78,7 +78,7 @@ export interface ModelQueueOptions {
   tronHome: string;
   runtime: ModelRuntime;
   usage: Pick<ProviderUsageOwner, "read">;
-  queue(role: ModelQueueRole): Promise<readonly string[]>;
+  queue(role: ModelQueueRole, scope?: "home"): Promise<readonly string[]>;
   log?: (record: ModelQueueRecord) => void;
   now?: () => number;
   dailySpendCents?: () => Promise<Readonly<Record<string, number>>>;
@@ -87,7 +87,7 @@ export interface ModelQueueOptions {
 export class ModelQueueExhausted extends GatewayError {
   readonly limited: boolean;
 
-  constructor(readonly role: ModelQueueRole, readonly models: QueueModelState[]) {
+  constructor(readonly role: ModelQueueRole | "home", readonly models: QueueModelState[]) {
     super("conflict", exhaustedText(role, models), false, { role, models });
     this.limited = models.some(entry => !entry.available && isUsageLimitReason(entry.reason));
   }
@@ -115,7 +115,7 @@ export class ModelQueueOwner {
     await this.withUsageLedger(() => this.usageLedger.initialize());
   }
 
-  queue(role: ModelQueueRole): Promise<readonly string[]> { return this.options.queue(role); }
+  queue(role: ModelQueueRole, scope?: "home"): Promise<readonly string[]> { return this.options.queue(role, scope); }
 
   async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<QueueAvailability> {
     const models = await this.states(role, signal, selected, admitUnguarded);
@@ -197,9 +197,9 @@ export class ModelQueueOwner {
     throw new ModelQueueExhausted(role, states);
   }
 
-  source(selection?: (role: ModelQueueRole) => readonly string[] | undefined): ModelQueueSource {
+  source(selection?: (role: ModelQueueRole) => readonly string[] | undefined | Promise<readonly string[]>): ModelQueueSource {
     return {
-      availability: async role => (await this.availability(role, undefined, selection?.(role))).models,
+      availability: async role => (await this.availability(role, undefined, await selection?.(role))).models,
       record: (role, model, error) => this.recordUsageLimit(role, model, error),
     };
   }
