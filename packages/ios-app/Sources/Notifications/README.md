@@ -30,9 +30,9 @@ Gateway-backed notification inbox.
   Every key rotation goes through `rotateInvalidKey`, which spends the one automatic budget. A relay 401
   is classified by its `reason` (`RelayRefusal`). Only `unknown_attestation_key` (the relay holds no
   usable installation for the key) or an assertion's typed `DCError.invalidKey` rotates, and only while
-  the budget is unspent; once it is spent,
-  the current key is marked rejected and the attempt stops (`stoppedRejected`), so the agent-requested card
-  can offer a fresh key. A challenge reason (`challenge_mismatch`, `challenge_expired`, `challenge_replayed`)
+  the budget is unspent; once it is spent, the current key is marked rejected and the attempt stops
+  (`stoppedRejected`, or `stoppedInvalidKey` for `DCError.invalidKey`), so the agent-requested card can
+  offer a fresh key. A challenge reason (`challenge_mismatch`, `challenge_expired`, `challenge_replayed`)
   retries once with a fresh challenge and the same key, then stops. Any other or missing reason stops with
   the key kept: a new key cannot fix a proof-parsing or signature check (the relay finds the installation by
   key ID, which is the attested public key's hash, so a failure there is a data or verifier mismatch), a
