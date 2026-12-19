@@ -1315,6 +1315,47 @@ describe("v4 registration and dispatch", () => {
     expect(providerFetch).toHaveBeenCalledTimes(1);
   });
 
+  test("an earlier claim acknowledged late cannot clear a newer token's pending claim in the same millisecond", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const [first, second] = ["8d".repeat(32), "9e".repeat(32)];
+    const grant = await registered(undefined, first);
+    await registered(undefined, second);
+    await runInDurableObject(await tokenIndexOf(second), async (_instance, state) =>
+      state.storage.sql.exec("CREATE TRIGGER claim_fault BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'storage fault'); END"));
+    const body = async (counter: number, token: string) =>
+      JSON.parse((await assertionRequest(grant.key, counter, undefined, token)).body as string) as InstallationRegistration;
+    const [earlier, newer] = [await body(1, first), await body(2, second)];
+    const entered = deferred();
+    const release = deferred();
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const gatedInput = `tron-apns-token-v1${first}`;
+    let gated = false;
+    vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
+      if (!gated && new TextDecoder().decode(data as Uint8Array) === gatedInput) {
+        gated = true;
+        entered.resolve();
+        await release.promise;
+      }
+      return digest(algorithm, data);
+    });
+    const expiresAt = Math.floor(Date.now() / 1000) + 60;
+    await runInDurableObject(shardFor(grant), async (instance: InstallationRegistry, state) => {
+      const pending = instance.register(earlier, grant.installationId, expiresAt);
+      try {
+        await Promise.race([entered.promise, pending.then(() => { throw new Error("Registration bypassed claim gate"); })]);
+        expect(await instance.register(newer, grant.installationId, expiresAt)).toMatchObject({ ok: true });
+        release.resolve();
+        expect(await pending).toMatchObject({ ok: true });
+      } finally {
+        release.resolve();
+        await pending;
+      }
+      expect(state.storage.sql.exec("SELECT apns_token, claim_pending FROM installation").one(), "the newer claim stays pending")
+        .toEqual({ apns_token: second, claim_pending: 1 });
+    });
+  });
+
   test("limits registrations per key to 10 an hour while another key registers", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);

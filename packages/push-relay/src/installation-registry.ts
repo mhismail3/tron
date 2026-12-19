@@ -332,7 +332,11 @@ export class InstallationRegistry extends DurableObject<Env> {
     } catch {
       return false;
     }
-    if (this.created()) this.ctx.storage.sql.exec("UPDATE installation SET claim_pending = 0 WHERE registered_at = ?", installation.registered_at);
+    if (this.created()) {
+      this.ctx.storage.sql.exec(
+        "UPDATE installation SET claim_pending = 0 WHERE registered_at = ? AND apns_token = ?", installation.registered_at, installation.apns_token,
+      );
+    }
     return true;
   }
 
