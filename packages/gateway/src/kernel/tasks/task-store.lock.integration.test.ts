@@ -197,7 +197,7 @@ async function drive(home: string, store: TaskStore): Promise<void> {
     terminalEvidence: { outcome: "final" as const, sessionId: "sess-1", entryIds: ["entry-1"], reason: "reported" as const } };
   await published("settle task-1 final", (current) => ({ ...current, ...settled }), (current) => ({ ...current, ...settled }), 11);
   expect(one.updatedAt, "settled at the advanced clock").toBe(EPOCH + 4_000);
-  await refusedUpdate("a terminal task is final", "task-1", (current) => ({ ...current, queuedAt: "2026-01-01T00:00:00.000Z" }), "invalid-record");
+  await refusedUpdate("a terminal task is final", "task-1", (current) => ({ ...current, spend: { ...current.spend!, outputTokens: 6 } }), "invalid-record");
 
   advance(1_000);
   const delivery = { sessionId: "home-sess", operationId: "home-op", generation: 1, routeGeneration: 1, messageDigest: hex("message") };

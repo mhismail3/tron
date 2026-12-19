@@ -321,7 +321,7 @@ describe("Wake inbox quiet proof", () => {
     const reader = f.owner();
     expect(await f.pending(reader)).toEqual([]);
     await f.commands.settle("result");
-    for (let i = 0; i < 1_030; i++) await f.store.update("busy", task => ({ ...task, queuedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i + 1)).toISOString() }));
+    for (let i = 0; i < 1_030; i++) await f.store.update("busy", task => ({ ...task, spend: { sourceDigest: "a".repeat(64), inputTokens: i + 1, outputTokens: 0 } }));
     expect(f.store.taskWritesSince(f.store.writeCount - 1_030)).toBeUndefined();
     expect(await f.pending(reader)).toEqual(await f.pending(f.owner()));
     expect(await f.pending(reader)).toHaveLength(1);
