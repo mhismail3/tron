@@ -44,7 +44,8 @@ final class SealedPushAlertTests: XCTestCase {
         let content = UNMutableNotificationContent()
         content.title = "Tron"
         content.body = "Input needed"
-        content.userInfo = ["tron": tron]
+        content.threadIdentifier = "relay-thread"
+        content.userInfo = ["tron": tron, "sessionId": "relay-session", "machineId": "relay-machine"]
         return content
     }
 
@@ -52,6 +53,7 @@ final class SealedPushAlertTests: XCTestCase {
         XCTAssertEqual((content.userInfo["tron"] as? [AnyHashable: Any])?["fallback"] as? String, reason, message)
         XCTAssertEqual([content.title, content.body], ["Tron", "Input needed"], message)
         XCTAssertNil(PushNotificationTap.admit(content.userInfo).route, message)
+        XCTAssertEqual(content.threadIdentifier, "", message)
     }
 
     func testProtocolFixtureOpensToItsContentAndRoute() {

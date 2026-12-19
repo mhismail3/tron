@@ -35,7 +35,7 @@ enum SealedPushAlert {
         let alert: (title: String, body: String, sessionId: String, machineId: String)
         do { alert = try open(original.userInfo, now: now) }
         catch { return fallback(original, error) }
-        let content = original.mutableCopy() as! UNMutableNotificationContent
+        let content = unrouted(original)
         content.title = alert.title
         content.body = alert.body
         if !alert.sessionId.isEmpty, !alert.machineId.isEmpty {
@@ -47,10 +47,18 @@ enum SealedPushAlert {
     }
 
     static func fallback(_ original: UNNotificationContent, _ reason: PushAlertFallback) -> UNNotificationContent {
-        let content = original.mutableCopy() as! UNMutableNotificationContent
+        let content = unrouted(original)
         var tron = content.userInfo["tron"] as? [AnyHashable: Any] ?? [:]
         tron["fallback"] = reason.rawValue
         content.userInfo["tron"] = tron
+        return content
+    }
+
+    private static func unrouted(_ original: UNNotificationContent) -> UNMutableNotificationContent {
+        let content = original.mutableCopy() as! UNMutableNotificationContent
+        content.threadIdentifier = ""
+        content.userInfo["sessionId"] = nil
+        content.userInfo["machineId"] = nil
         return content
     }
 

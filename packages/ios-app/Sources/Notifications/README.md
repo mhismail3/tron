@@ -63,10 +63,12 @@ Gateway-backed notification inbox.
   UserNotifications, not `TronMobileCore`) compiles `SealedPushAlert.swift` from this module. It
   loads the private key named by `tron.kid`, rebuilds the AAD from the clear `tron.{kid, requestId,
   kind, level, expiresAt}` and opens `tron.sealed` with CryptoKit HPKE (the Gateway's
-  `push-seal.ts` layout). An open alert gets its title, body, `threadIdentifier` = session and
-  `userInfo.sessionId/machineId`, so tap routing and delivered reads treat it like any routed alert.
+  `push-seal.ts` layout). Both outcomes first drop any clear `sessionId`, `machineId` and thread
+  identifier, so a route comes only from the sealed plaintext. An open alert gets its title, body,
+  `threadIdentifier` = session and `userInfo.sessionId/machineId`, so tap routing and delivered reads
+  treat it like any routed alert.
   Any failure, an alert at or past its sealed expiry, or `serviceExtensionTimeWillExpire` delivers
-  the relay's generic content unchanged except `userInfo.tron.fallback` = `payload`, `key`,
+  the relay's generic title and body with `userInfo.tron.fallback` = `payload`, `key`,
   `keychain`, `open`, `expired` or `timeout`. A fallback alert carries no route: tapping it opens
   Tron, and delivered reads skip it. On every scene activation the app counts delivered fallback
   alerts it has not yet counted in this process, by reason, as `push.decrypt-fallback` events.
