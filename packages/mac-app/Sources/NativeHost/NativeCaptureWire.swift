@@ -4,6 +4,7 @@ import TronComputerControl
 enum NativeCaptureHostError: String, Error, Sendable {
     case invalidRequest, unauthorized, stale, busy, exhausted, unavailable
     case permissionUnavailable, sourceUnavailable, streamFailed
+    case consoleUnknown, consoleLocked, displayAsleep
 
     static func capture(_ error: any Error) -> Self {
         if let error = error as? Self { return error }
@@ -28,6 +29,7 @@ struct NativeCaptureRequest: Decodable, Equatable, Sendable {
     let handle: UUID?
     let generation: UUID?
     let readSequence: UInt64?
+    let screenshot: Bool?
     var region: NativeCaptureRegion? = nil
 
     static func decode(_ data: Data) throws -> Self {
@@ -38,7 +40,9 @@ struct NativeCaptureRequest: Decodable, Equatable, Sendable {
         if request.operation != "pull" { keys.insert("commandID") }
         if request.operation != "hello" { keys.formUnion(["bootID", "connectionID", "sessionID"]) }
         switch request.operation {
-        case "hello", "automationEndpoint", "catalog", "suspend", "stop": break
+        case "hello", "catalog", "suspend", "stop": break
+        case "automationEndpoint":
+            if request.screenshot == true { keys.insert("screenshot") }
         case "start":
             keys.insert("handle")
             if request.region != nil {

@@ -93,7 +93,8 @@ The iPhone pins the private host identity at enrollment
   Contract: [Mac computer control](../../../mac-app/docs/computer-control.md#direct-gateway-capture-client).
 - **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver, whose
   per-generation socket the Native Host owns; the Gateway gets only a read-only
-  `{socket, generation}` bootstrap and accepts no endpoint, environment or session
+  `{socket, generation}` before each non-help call. Input refuses a changed socket or
+  generation; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
   or `outcomeUnknown`, never success or replay. Every driver process has a deadline
   (`cua-client.ts`; `type_text`'s exceeds the driver's own request bound); a call that never answers
@@ -112,8 +113,10 @@ The iPhone pins the private host identity at enrollment
 - **Console admission** (`console-probe.ts`): before every `computer` dispatch,
   again before publishing any observation image, and before `native_capture`
   catalog/view, one bounded (<1 s) read of `CGSSessionScreenIsLocked` and main-display
-  sleep refuses with a typed `mac_locked` or `display_asleep` error: nothing is sent and
-  no lock-screen picture is returned. The first refusal of each episode queues one
+  sleep refuses with `mac_locked` or `display_asleep`. An unreadable or inactive session
+  refuses as `console_unknown`, not as a lock that could trigger unlock. Native Host checks
+  again before supplying the socket, catalog or stream, and checks Screen Recording only
+  for image requests, not AX-only calls. The first locked/asleep refusal of each episode queues one
   iPhone notification; an unlocked read ends the episode. Browser/CDP tools never pass
   this gate. While a computer turn runs, one `osascript` child holds a
   `PreventUserIdleDisplaySleep` assertion ("Tron active computer turn"), created only

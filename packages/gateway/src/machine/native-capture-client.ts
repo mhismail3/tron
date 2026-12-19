@@ -7,10 +7,16 @@ import { CONTROL_CHARACTER } from "../foundation/control-characters.js";
 const CONTROL_LIMIT = 65_536;
 const JPEG_LIMIT = 2 * 1024 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const errors = new Set(["invalidRequest", "unauthorized", "stale", "busy", "exhausted", "unavailable", "retirementFailed", "permissionUnavailable", "sourceUnavailable", "streamFailed"]);
+const errors = new Set(["invalidRequest", "unauthorized", "stale", "busy", "exhausted", "unavailable", "retirementFailed", "permissionUnavailable", "sourceUnavailable", "streamFailed", "consoleUnknown", "consoleLocked", "displayAsleep"]);
+const readiness: Record<string, string> = {
+  consoleUnknown: "console_unknown: cannot verify the active Mac login and display. Check the console before retrying.",
+  consoleLocked: "mac_locked: unlock the Mac before trying again.",
+  displayAsleep: "display_asleep: wake the Mac display before trying again.",
+  permissionUnavailable: "Check Screen Recording for Tron Native Host or Tron and any direct capture consent. A grant alone does not confirm capture.",
+};
 export class NativeCaptureHostFailure extends Error {
   constructor(readonly status: string, operation: string) {
-    super(`Native capture host rejected ${operation}: ${status}; remote retirement unconfirmed`);
+    super(`Native capture host rejected ${operation}: ${status}; remote retirement unconfirmed${readiness[status] ? `. ${readiness[status]}` : ""}`);
   }
 }
 type RecordValue = Record<string, unknown>;
@@ -120,7 +126,7 @@ class NativeCaptureClient {
   }
   async #retireAfterFailure(cause: unknown): Promise<never> {
     try { await this.#retireLocal(); }
-    catch (cleanup) { throw new AggregateError([cause, cleanup], "Native capture failed and local cleanup failed"); }
+    catch (cleanup) { throw new AggregateError([cause, cleanup], `Native capture failed and local cleanup failed: ${cause instanceof NativeCaptureHostFailure ? cause.message : "unknown failure"}`); }
     throw cause;
   }
   async #exchange(operation: string, expected: string, fields: RecordValue = {}): Promise<RecordValue> {
@@ -216,18 +222,20 @@ class NativeCaptureClient {
       throw cause;
     } finally { this.#finishOrdinary(); }
   }
-  async automationEndpoint(): Promise<NativeAutomationEndpoint> {
+  async automationEndpoint(screenshot: boolean): Promise<NativeAutomationEndpoint> {
     this.#admit();
+    let reply: RecordValue;
     try {
-      const reply = await this.#exchange("automationEndpoint", "automationEndpoint");
+      reply = await this.#exchange("automationEndpoint", "automationEndpoint", screenshot ? { screenshot } : {});
       if (this.#closing) throw new Error("Native automation endpoint retired before publication");
-      const generation = uuid(reply.generation), socket = reply.socket;
-      if (typeof socket !== "string" || !isAbsolute(socket) || normalize(socket) !== socket || Buffer.byteLength(socket) >= 104
-          || CONTROL_CHARACTER.test(socket) || basename(socket) !== "s" || basename(dirname(socket)) !== `tron-cua-${generation}`) {
-        throw new Error("Invalid native automation socket");
-      }
-      return Object.freeze({ socket, generation });
     } finally { this.#finishOrdinary(); }
+    await this.close();
+    const generation = uuid(reply.generation), socket = reply.socket;
+    if (typeof socket !== "string" || !isAbsolute(socket) || normalize(socket) !== socket || Buffer.byteLength(socket) >= 104
+        || CONTROL_CHARACTER.test(socket) || basename(socket) !== "s" || basename(dirname(socket)) !== `tron-cua-${generation}`) {
+      throw new Error("Invalid native automation socket");
+    }
+    return Object.freeze({ socket, generation });
   }
   async start(handle: string, signal?: AbortSignal, region?: NativeCaptureRegion): Promise<void> {
     region = region === undefined ? undefined : captureRegion(region);

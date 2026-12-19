@@ -57,7 +57,6 @@ export class CuaComputerClient {
   private observed = false;
   private desktopObserved = false;
   private pixelObserved = false;
-  private refreshEndpoint = false;
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
@@ -127,17 +126,16 @@ export class CuaComputerClient {
       }
       await this.admit(true);
       this.activity.hold();
-      if (!this.endpoint || (observation && this.refreshEndpoint)) {
-        if (!observation) throw new Error("Observe before establishing a computer endpoint");
-        const native = await openNativeCaptureClient(this.binding);
-        let endpoint: NativeAutomationEndpoint;
-        try { endpoint = await native.automationEndpoint(); }
-        finally { await native.close(); }
-        signal?.throwIfAborted();
-        if (this.closed) throw new Error("Computer session ended during bootstrap");
-        this.endpoint = endpoint; this.refreshEndpoint = false;
+      const screenshot = IMAGES.has(tool) && arguments_.include_screenshot !== false;
+      const native = await openNativeCaptureClient(this.binding);
+      const endpoint = await native.automationEndpoint(screenshot);
+      signal?.throwIfAborted();
+      if (this.closed) throw new Error("Computer session ended during bootstrap");
+      if (endpoint.generation !== this.endpoint?.generation || endpoint.socket !== this.endpoint.socket) {
+        this.invalidateObservation();
+        if (!observation) throw new Error("Computer endpoint changed; input refused. Observe the new session first");
+        this.endpoint = endpoint;
       }
-      const endpoint = this.endpoint!;
       if (observation) {
         const started = await this.driver(["call", "start_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket], DEADLINE_MS, signal);
         const activation = parseCuaOutput(started.stdout, endpoint.generation);
@@ -156,7 +154,7 @@ export class CuaComputerClient {
         }
       }
       let imagePath: string | undefined;
-      if (IMAGES.has(tool) && args.include_screenshot !== false) {
+      if (screenshot) {
         directory = await mkdtemp(join(tmpdir(), "tron-computer-"));
         directory = await realpath(directory);
         imagePath = join(directory, "observation.png");
@@ -207,8 +205,8 @@ export class CuaComputerClient {
       return { ...result, ...(image ? { image } : {}) };
     } catch (error) {
       this.invalidateObservation();
-      this.refreshEndpoint = true;
-      if (error instanceof ConsoleUnavailableError) { await this.activity.release(); throw error; }
+      await this.activity.release();
+      if (error instanceof ConsoleUnavailableError) throw error;
       throw new Error(`Computer operation unavailable or uncertain; observe before acting again. ${error instanceof Error ? error.message : String(error)}`);
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }

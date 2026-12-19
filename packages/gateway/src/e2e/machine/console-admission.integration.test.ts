@@ -15,21 +15,28 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", deadlineScale: 1, probes: 0, host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "restart" | "ready")[], host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
 });
 vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureTransport: () => {
   const identity = { bootID: crypto.randomUUID(), connectionID: crypto.randomUUID(), sessionID: crypto.randomUUID() };
-  const generation = crypto.randomUUID();
   return {
     request: async (control: Buffer) => {
       const request = JSON.parse(control.toString());
       boundary.host.push(request.operation);
       const reply: Record<string, unknown> = { version: 1, status: request.operation, loadID: request.loadID, ...identity, commandID: request.commandID };
       if (request.operation === "hello") reply.status = "ready";
-      if (request.operation === "automationEndpoint") Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation });
+      if (request.operation === "automationEndpoint") {
+        const status = boundary.states.shift();
+        if (status === "restart") boundary.generation = crypto.randomUUID();
+        if (status === "consoleUnknown" || (status === "permissionUnavailable" && request.screenshot === true)) {
+          return { control: Buffer.from(JSON.stringify({ version: 1, status })), jpeg: null };
+        }
+        const generation = boundary.generation;
+        Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation });
+      }
       if (request.operation === "stop") reply.status = "joined";
       return { control: Buffer.from(JSON.stringify(reply)), jpeg: null };
     },
@@ -60,7 +67,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function heldAssertions(owner = process.pid): Promise<number> {
@@ -142,6 +149,8 @@ async function fixture() {
   };
 }
 
+const window = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }];
+const click = (id: string, element_token: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "click", arguments: { element_token, pid: 1, window_id: 2 } }];
 const desktop = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_desktop_state", arguments: {} }];
 
 async function lockedUseBroker(answer: (grant: { v: number; turn: string; nonce: string; issued: number; expires: number }) => string = () => "UNLOCKED") {
@@ -200,6 +209,19 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([desktop("relocked")]);
     expect(f.result("relocked").isError).toBe(true);
     expect(f.lockAlerts()).toBe(2);
+  });
+
+  it("rechecks host readiness before cached input and checks screen permission only for images", async () => {
+    const f = await fixture();
+    boundary.states = ["permissionUnavailable", "consoleUnknown", "permissionUnavailable", "ready", "restart"];
+    await f.turn([window("ax"), click("input", "s00000001:0"), desktop("image")]);
+    expect(f.result("ax").isError).not.toBe(true);
+    expect(JSON.stringify(f.result("input").content)).toContain("console_unknown");
+    expect(JSON.stringify(f.result("image").content)).toContain("Screen Recording");
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    await f.turn([window("fresh"), click("stale", "s00000001:0")]);
+    expect(JSON.stringify(f.result("stale").content)).toContain("endpoint changed");
+    expect((await f.lastCall()).tool).toBe("get_window_state");
   });
 
   it("unlocks a locked Mac for a turn with one fresh single-use grant per unlock and relocks at turn end", async () => {
@@ -327,8 +349,6 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const help = JSON.stringify(f.result("help").content);
     expect(help).toContain("element_token");
     expect(help).not.toContain("session");
-    const window = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }];
-    const click = (id: string, element_token: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "click", arguments: { element_token, pid: 1, window_id: 2 } }];
     await f.turn([window("w1"), click("other", "s00000002:0"), window("w2"), click("row", "s00000001:0:1"), window("w3"), click("fresh", "s00000001:0")]);
     for (const id of ["other", "row"]) expect(JSON.stringify(f.result(id).content)).toContain("stale_element_token");
     expect(f.result("fresh").isError).not.toBe(true);

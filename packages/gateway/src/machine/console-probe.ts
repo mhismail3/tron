@@ -6,8 +6,11 @@ import type { LockedUse } from "./locked-use.js";
 const run = promisify(execFile);
 const OSASCRIPT = "/usr/bin/osascript";
 const PROBE = `ObjC.import("CoreGraphics");
-const s = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary())) || {};
-JSON.stringify({ locked: s.CGSSessionScreenIsLocked === true, asleep: $.CGDisplayIsAsleep($.CGMainDisplayID()) !== 0 })`;
+const s = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
+const display = $.CGMainDisplayID();
+JSON.stringify(s && display && s.kCGSSessionOnConsoleKey === true && s.kCGSessionLoginDoneKey === true
+  ? { locked: s.CGSSessionScreenIsLocked === undefined ? false : s.CGSSessionScreenIsLocked, asleep: $.CGDisplayIsAsleep(display) !== 0 }
+  : {})`;
 const HOLDER = `function run(argv) {
   ObjC.import("CoreGraphics"); ObjC.import("IOKit"); ObjC.import("Foundation");
   if (argv[0] === "PreventUserIdleDisplaySleep" && $.CGDisplayIsAsleep($.CGMainDisplayID()) !== 0) return;
@@ -30,10 +33,14 @@ export class ConsoleUnavailableError extends Error {
 }
 
 async function consoleCause(): Promise<ConsoleCause | undefined> {
-  const { stdout } = await run(OSASCRIPT, ["-l", "JavaScript", "-e", PROBE], { encoding: "utf8", timeout: 900, maxBuffer: 4096, env: {} });
-  const state = JSON.parse(stdout) as { locked?: unknown; asleep?: unknown };
-  if (typeof state.locked !== "boolean" || typeof state.asleep !== "boolean") throw new Error("Console state is unavailable");
-  return state.locked ? "mac_locked" : state.asleep ? "display_asleep" : undefined;
+  try {
+    const { stdout } = await run(OSASCRIPT, ["-l", "JavaScript", "-e", PROBE], { encoding: "utf8", timeout: 900, maxBuffer: 4096, env: {} });
+    const state = JSON.parse(stdout) as { locked?: unknown; asleep?: unknown };
+    if (typeof state.locked === "boolean" && typeof state.asleep === "boolean") {
+      return state.locked ? "mac_locked" : state.asleep ? "display_asleep" : undefined;
+    }
+  } catch {}
+  throw new Error("console_unknown: cannot verify the active Mac login and display. Check the console before retrying.");
 }
 
 export class ConsoleGate {

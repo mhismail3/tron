@@ -16,10 +16,10 @@ import { NotificationGrantStore } from "../../notifications/grant-store.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const desktop = vi.hoisted(() => ({ driver: "" }));
+const desktop = vi.hoisted(() => ({ driver: "", generation: crypto.randomUUID() }));
 vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureTransport: () => {
   const identity = { bootID: crypto.randomUUID(), connectionID: crypto.randomUUID(), sessionID: crypto.randomUUID() };
-  const generation = crypto.randomUUID();
+  const generation = desktop.generation;
   return {
     request: async (control: Buffer) => {
       const request = JSON.parse(control.toString());

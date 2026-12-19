@@ -44,10 +44,7 @@ private final class NativePermissionService: NSObject, NativeHostPermissionServi
     }
 
     private static var guiSessionAvailable: Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return (session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid()
-            && session[kCGSessionOnConsoleKey as String] as? Bool == true
-            && session[kCGSessionLoginDoneKey as String] as? Bool == true
+        (try? requireNativeConsole()) != nil
     }
 
     private static func snapshot() -> [String: String] {

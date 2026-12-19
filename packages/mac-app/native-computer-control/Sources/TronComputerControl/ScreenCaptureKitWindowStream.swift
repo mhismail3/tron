@@ -6,6 +6,14 @@ import Foundation
 import os
 import ScreenCaptureKit
 
+extension NativeWindowCaptureError {
+    static func screenCapture(_ error: any Error, otherwise: Self) -> Self {
+        let failure = error as NSError
+        return failure.domain == SCStreamErrorDomain && failure.code == SCStreamError.userDeclined.rawValue
+            ? .permissionUnavailable : otherwise
+    }
+}
+
 internal struct WindowCaptureProcessIdentity: Equatable, Sendable {
     let pid: Int32
     let seconds: UInt64
@@ -67,7 +75,7 @@ package final class NativeWindowCaptureSelection: @unchecked Sendable {
         let identity = try WindowCaptureProcessIdentity.read(pid: application.processIdentifier)
         let content: SCShareableContent
         do { content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) }
-        catch { throw NativeWindowCaptureError.sourceUnavailable }
+        catch { throw NativeWindowCaptureError.screenCapture(error, otherwise: .sourceUnavailable) }
         try Task.checkCancellation()
         guard CGPreflightScreenCaptureAccess() else { throw NativeWindowCaptureError.permissionUnavailable }
         guard !application.isTerminated, application.launchDate == launch,
@@ -154,7 +162,7 @@ private final class ScreenCaptureKitWindowStream: NSObject, NativeWindowCaptureS
         try selection.validate()
         guard lifetime.beginStart() else { throw NativeWindowCaptureError.stopped }
         do { try await native.startCapture() }
-        catch { throw NativeWindowCaptureError.streamFailed }
+        catch { throw NativeWindowCaptureError.screenCapture(error, otherwise: .streamFailed) }
         try selection.validate()
         guard !lifetime.isClosed else { throw NativeWindowCaptureError.stopped }
     }
@@ -193,7 +201,7 @@ private final class ScreenCaptureKitWindowStream: NSObject, NativeWindowCaptureS
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
         guard stream === native else { return }
         lifetime.withCallback(terminal: true) { mayPublish in
-            if mayPublish { fail(.streamFailed) }
+            if mayPublish { fail(.screenCapture(error, otherwise: .streamFailed)) }
         }
     }
     func streamDidBecomeInactive(_ stream: SCStream) {
