@@ -46,7 +46,9 @@ Gateway-backed notification inbox.
   Duplicate approvals are refused at the answer boundary and never rotate. The approved attempt does not
   re-arm the automatic budget. The key is per iPhone, so the card says every paired Mac uses the new key at its next registration.
 - **State.** There is no Push screen. Every registration stage change is recorded as a `push.registration`
-  app-log event (outcome = stage label), which reaches the uploaded diagnostics log; retry after a stop is
+  app-log event (outcome = stage label), which reaches the uploaded diagnostics log; a relay refusal's
+  "Stopped: rejected" event also carries `status=<HTTP status>` and, when the relay names one, its
+  `reason=<code>` (lowercase letters, digits and `_`, at most 64 bytes); retry after a stop is
   the agent's `push_retry` card.
 - **Seal keys.** A profile's grant carries one CryptoKit `Curve25519.KeyAgreement.PrivateKey`: a
   replacement grant reuses the current grant's key while it loads, otherwise a new key is created. It is

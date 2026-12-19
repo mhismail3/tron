@@ -70,7 +70,13 @@ A successful response returns an opaque `installationId`, `grantId`, and random
 
 Attestation verification pins Apple's App Attestation Root CA, verifies the
 X.509 chain and validity, Apple nonce extension, relying-party hash, AAGUID,
-zero initial counter, credential ID, and public-key hash. The pinned PEM was
+zero initial counter, credential ID, and public-key hash. Authenticator data is
+framed by structure, not by flags or total length: after the attested credential's
+COSE key (attestation) or the 37-byte prefix (assertion) it may end in one CBOR
+map of Apple extensions, which apps built with the iOS 27 SDK send (for example
+`apple_bundle_version_01`); anything else after it is refused. Those bytes are
+covered by the certificate nonce or the assertion signature, and the extension
+values decide nothing. The pinned PEM was
 retrieved from:
 
 `https://www.apple.com/certificateauthority/Apple_App_Attestation_Root_CA.pem`
@@ -104,6 +110,16 @@ verifies, then in one transaction records the `challengeId` as consumed
 returns 401; a challenge or counter overtaken by a concurrent registration
 returns 409 `registration_conflict`.
 
+A v4 401 `invalid_attestation` names the check that refused it in `reason`, a
+fixed code with no IDs: `challenge_mismatch`, `challenge_expired` or
+`challenge_replayed` for the challenge, otherwise the proof check that failed
+(for example `invalid_attestation_nonce`, `invalid_relying_party`,
+`invalid_attestation_environment`, `invalid_authenticator_extensions`, or
+`malformed_proof` for undecodable input). Every such 401 from an installation
+object also writes one `RELAY_METRICS` point with status `registration_refused`
+and that reason. Challenge refusals at the Worker write none, because they need no
+challenge and are not rate limited.
+
 A new `grantId` is `installationId` (43 characters) followed by base64url of 32
 random bytes (43 characters): 86 characters, split at 43 to find the object.
 One installation holds at most eight grants. v4 has no global installation,
@@ -120,8 +136,8 @@ window is at most 60 seconds, so this hourly limit is a counter in the object,
 which is exact and holds the key's other state. A key with no object yet has
 nothing to count: its keyId is the caller's choice, and only one attestation
 per key can succeed. Neither refusal writes a `RELAY_METRICS` point, because
-the operator alert divides by every point and these requests are caller
-controlled; Cloudflare's Workers metrics show them as 429 responses.
+these requests are caller controlled; Cloudflare's Workers metrics show them as
+429 responses.
 
 ### Token takeover
 
@@ -298,7 +314,8 @@ throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
 A Cron Trigger (`*/10 * * * *`, both services) runs `scheduled()`. It queries the
 service's own dataset (`METRICS_DATASET`) through the Analytics Engine SQL API for
-the last 30 minutes of outcome points, weighted by `_sample_interval`. Replays
+the last 30 minutes of dispatch outcome points (every status but
+`registration_refused`), weighted by `_sample_interval`. Replays
 of a recorded outcome write a point too, so retried requests count each time. With at
 least 20 dispatches, each condition that holds sends one fixed alert, "Tron Push
 relay: delivery degraded (<condition>)", to the operator installation:

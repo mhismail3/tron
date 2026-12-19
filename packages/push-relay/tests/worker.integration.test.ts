@@ -800,17 +800,18 @@ describe("v4 registration and dispatch", () => {
     };
   }
 
-  async function attestationRequest(key: Awaited<ReturnType<typeof appAttestKey>>, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId)) {
+  async function attestationRequest(key: Awaited<ReturnType<typeof appAttestKey>>, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId), extensions: Uint8Array = new Uint8Array()) {
     const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId), apnsToken);
-    const { object } = await attest(issuer, key, appId(), await sha256(canonicalRegistration(fields)));
+    const { object } = await attest(issuer, key, appId(), await sha256(canonicalRegistration(fields)), extensions);
     return { method: "POST", headers: json, body: JSON.stringify({ ...fields, proof: "attestation", attestationObject: object() }) };
   }
 
-  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId)) {
+  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId), extensions: Uint8Array = new Uint8Array()) {
     const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId), apnsToken);
-    const authenticatorData = new Uint8Array(37);
-    authenticatorData.set(await sha256(utf8(appId())));
-    new DataView(authenticatorData.buffer).setUint32(33, counter, false);
+    const prefix = new Uint8Array(37);
+    prefix.set(await sha256(utf8(appId())));
+    new DataView(prefix.buffer).setUint32(33, counter, false);
+    const authenticatorData = concatBytes(prefix, extensions);
     const signature = new Uint8Array(await crypto.subtle.sign(
       { name: "ECDSA", hash: "SHA-256" }, key.keys.privateKey,
       ownedBuffer(concatBytes(authenticatorData, await sha256(canonicalRegistration(fields)))),
@@ -857,6 +858,28 @@ describe("v4 registration and dispatch", () => {
     expect(await shardIds()).toHaveLength(2);
   });
 
+  test("registers by attestation and assertion whose authenticator data ends in the iOS 27 SDK extension map, and names any refusal", async () => {
+    const extensions = new Uint8Array(encode({ apple_bundle_version_01: "13", apple_validation_category_01: new Uint8Array(4) }));
+    const key = await appAttestKey();
+    const attested = await register(await attestationRequest(key, undefined, tokenOf(key.keyId), extensions));
+    expect(attested.status).toBe(201);
+    const asserted = await register(await assertionRequest(key, 1, undefined, tokenOf(key.keyId), extensions));
+    expect(asserted.status).toBe(201);
+
+    const points = vi.spyOn(env.RELAY_METRICS, "writeDataPoint");
+    const other = await appAttestKey();
+    const trailing = concatBytes(extensions, new Uint8Array([0]));
+    for (const refused of [
+      await register(await attestationRequest(other, undefined, tokenOf(other.keyId), trailing)),
+      await register(await assertionRequest(key, 2, undefined, tokenOf(key.keyId), new Uint8Array([0]))),
+    ]) {
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toEqual({ error: "invalid_attestation", reason: "invalid_authenticator_extensions" });
+    }
+    expect(points.mock.calls.map(([point]) => point)).toEqual([0, 1].map(() =>
+      ({ blobs: ["registration_refused", "invalid_authenticator_extensions", "beta", "v4"], doubles: [1] })));
+  });
+
   test("refuses a forged, expired, reused or other-key challenge, and a shard stores nothing before its proof verifies", async () => {
     const [key, other] = [await appAttestKey(), await appAttestKey()];
     const challenge = await challengeFor(key.keyId);
@@ -867,7 +890,7 @@ describe("v4 registration and dispatch", () => {
     const otherId = await register(await attestationRequest(key, { ...challenge, challengeId: "another-challenge-identifier" }));
     for (const response of [forged, otherKey, otherId]) {
       expect(response.status).toBe(401);
-      expect(await response.json()).toEqual({ error: "invalid_attestation" });
+      expect(await response.json()).toEqual({ error: "invalid_attestation", reason: "challenge_mismatch" });
     }
     expect(await shardIds(), "the Worker refused before routing").toEqual([]);
 
@@ -883,7 +906,7 @@ describe("v4 registration and dispatch", () => {
     expect((await register(await assertionRequest(key, 1, assertionChallenge))).status).toBe(201);
     const reused = await register(await assertionRequest(key, 2, assertionChallenge));
     expect(reused.status, "a fresh valid proof cannot reuse a consumed challenge").toBe(401);
-    expect(await reused.json()).toEqual({ error: "invalid_attestation" });
+    expect(await reused.json()).toEqual({ error: "invalid_attestation", reason: "challenge_replayed" });
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date());
@@ -891,6 +914,7 @@ describe("v4 registration and dispatch", () => {
     vi.setSystemTime(Date.now() + 5 * 60_000 + 1_000);
     const expired = await register(late);
     expect(expired.status).toBe(401);
+    expect(await expired.json()).toEqual({ error: "invalid_attestation", reason: "challenge_expired" });
     expect(await shardIds()).toEqual([(await shardOf(key.keyId)).id.toString()]);
   });
 

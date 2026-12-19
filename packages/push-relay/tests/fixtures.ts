@@ -66,6 +66,7 @@ export async function attest(
   key: Awaited<ReturnType<typeof appAttestKey>>,
   appId: string,
   clientDataHash: Uint8Array,
+  extensions: Uint8Array = new Uint8Array(),
 ) {
   const keyId = decodeBase64Url(key.keyId);
   const credentialPublicKey = new Uint8Array(encode(new Map<number, unknown>([
@@ -73,7 +74,7 @@ export async function attest(
   ])));
   const authData = concatBytes(
     await sha256(utf8(appId)), new Uint8Array([0x40]), new Uint8Array(4), utf8("appattestdevelop"),
-    new Uint8Array([0, keyId.byteLength]), keyId, credentialPublicKey,
+    new Uint8Array([0, keyId.byteLength]), keyId, credentialPublicKey, extensions,
   );
   const nonce = await sha256(concatBytes(authData, clientDataHash));
   const leaf = await x509.X509CertificateGenerator.create({
