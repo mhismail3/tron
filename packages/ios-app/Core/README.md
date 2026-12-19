@@ -40,6 +40,9 @@ the hosted test targets link.
   consumer); every target sets `SWIFT_PACKAGE_NAME = TronIOSApp` in `project.yml`. Test-only
   declarations stay `internal` behind `@testable import TronMobileCore`. A type has exactly one
   owner: no duplicate copies, re-export shims or compatibility typealiases.
+- **Checked sends.** An in-app screen result uses one original connection epoch. The app socket
+  checks admission on the main actor in the same turn as URLSession submission. Refusal fails that
+  request without disconnecting or retrying. Other socket implementations default to refusal.
 - **Broadcast transport.** The ReplayKit socket alone checks the original Keychain item's
   persistent reference, profile and token before submitting its handshake or a write. An
   inaccessible or changed item permanently retires that grant. A frame belongs to one

@@ -8,9 +8,11 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
 
 ## Owns
 
-- `phone-bus.ts`: the per-connection manifests and the pending invocations. One manifest per
-  paired device (a reconnect replaces it); an invocation goes to the newest connection that hosts
-  the capability, and only the paired device it was sent to may answer it, once.
+- `phone-bus.ts`: the per-connection manifests and the pending invocations. An invocation goes
+  to the newest connection hosting the capability. A paired device may answer a shortcut once,
+  including after reconnect. A screen answer requires the original live connection and uninterrupted
+  membership of the capability until the result arrives before its deadline. Withdrawal, displacement
+  and disconnect settle pending captures as unavailable; regrant cannot revive them.
 - `mac-shortcuts.ts`: the Mac executor, `shortcuts list` and `shortcuts run -i -o` with a deadline.
 - `iphone-extension.ts`: the tools `iphone_shortcuts_list`, `iphone_shortcut_run` and `iphone_screen_capture` in namespace
   `iphone`, `deferred` exposure; never declared up front.
@@ -21,7 +23,7 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
 
 - RPCs (mutations with `commandId`, paired iPhones only; a Mac-local connection is refused):
   `device.manifest {appBuild, capabilities}`, `device.result {invocationId, outcome, text?}`,
-  `device.event {event, payload?}`; a `device.result` may carry `image {mimeType, data}` (base64 PNG or JPEG,
+  `device.event {event, payload?}`; only a screen `device.result` may carry `image {mimeType, data}` (base64 PNG or JPEG,
   anything else refused `invalid_request`). Event to the phone: `device.invoke {invocationId,
   capabilityId, input, deadline}`. Types live in `packages/core/wire/Protocol.dfy`.
 - `iphone_shortcut_run {name, device: iphone|mac, input?, timeoutSeconds?}` shows one native card
@@ -29,7 +31,7 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
 - `iphone_screen_capture {}` invokes `screen.broadcast` (the whole screen, from the iPhone's ReplayKit
   broadcast extension on its own connection) when a connected iPhone hosts it, else `screen.capture` (the
   Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. A device's
-  new manifest replaces only its closed connections and those that host an overlapping capability, so the extension's
+  new manifest displaces other connections hosting an overlapping capability, so the extension's
   manifest stands beside the app's; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
   refuses an invoke that arrives after the toggle went off, so the device is the one authority. No
   approval card: the toggle is the standing grant. It returns the picture as an image block and, for

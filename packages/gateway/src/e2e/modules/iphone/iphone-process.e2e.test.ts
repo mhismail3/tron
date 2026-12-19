@@ -174,6 +174,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     const stale = await phone.request("device.result", { commandId: "old-shot", invocationId: pending.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
     expect(stale.error?.code).toBe("not_found");
     session = await settled(mac, sessionId, "Regrant handled.");
+    expect(toolText(session, "capture-regrant")).toContain("unavailable");
     expect(toolText(session, "capture-regrant")).not.toContain("image");
     expect(gateway.provider.errors).toEqual([]);
   });
@@ -203,6 +204,8 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await ok(mac, "session.prompt", { commandId: "broadcast-prompt-2", sessionId, text: "List shortcuts." });
     const list = await waitFor(async () => app.events.find((event) => event.topic === "device.invoke")?.payload, "the app still hosts its shortcuts beside the broadcast");
     expect(list.capabilityId).toBe("shortcut.list");
+    const smuggled = await app.request("device.result", { commandId: "shortcut-image", invocationId: list.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+    expect(smuggled.error?.code).toBe("invalid_request");
     await ok(app, "device.result", { commandId: "app-list-result", invocationId: list.invocationId, outcome: "ok", text: "Make GIF" });
     session = await settled(mac, sessionId, "List handled.");
     expect(toolText(session, "app-list")).toContain("Make GIF");

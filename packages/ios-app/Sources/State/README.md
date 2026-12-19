@@ -47,7 +47,10 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   (Shortcuts comes to the front; the result returns through `tron://device-result`), runs one
   shortcut at a time, answers `screen.capture` with a JPEG of its own key window (`TronScreenCapture`,
   ≤ 600 KiB) only while "Let Tron see this screen" is on (listed in the manifest only then, refused
-  on the device otherwise). While it is on, the app keeps a broadcast pass (selected profile and its
+  on the device otherwise). The app pins the grant before scheduling capture, checks again after
+  capture and checks the grant, deadline and lifecycle at socket submission. Turning off retires
+  that grant even if immediately turned back on. Pictures never enter the reconnect queue.
+  While it is on, the app keeps a broadcast pass (selected profile and its
   token, shared Keychain group `com.tron.shared`, scoped to the containing app ID). `ScreenBroadcastPublisher`
   serializes updates off the UI thread. An unchanged pass keeps its Keychain identity. Turning off
   invalidates pending publication, signals active broadcasts and queues deletion with read-back.
