@@ -48,12 +48,17 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   shortcut at a time, answers `screen.capture` with a JPEG of its own key window (`TronScreenCapture`,
   ≤ 600 KiB) only while "Let Tron see this screen" is on (listed in the manifest only then, refused
   on the device otherwise). While it is on, the app keeps a broadcast pass (selected profile and its
-  token, `ScreenBroadcastPassStore`, keychain group `com.tron.shared`, keyed by the containing app's
-  bundle identifier so one build's pass never serves another's extension) and deletes it when it goes off;
-  the ReplayKit extension (`BroadcastExtension/`, `com.tron.mobile.BroadcastUpload`) the user
-  starts from Control Center reads that pass, opens its own connection, hosts only `screen.broadcast`
-  (`ScreenBroadcastHost`), refuses once the pass is gone and ends the broadcast within 3 s of it, answers with a JPEG of the latest frame and
-  shows a 3 s "Tron looked" notification each time. The app never runs or answers after its deadline or twice, and holds an
+  token, shared Keychain group `com.tron.shared`, scoped to the containing app ID). `ScreenBroadcastPublisher`
+  serializes updates off the UI thread. An unchanged pass keeps its Keychain identity. Turning off
+  invalidates pending publication, signals active broadcasts and queues deletion with read-back.
+  A failed deletion is logged as `device.screen-broadcast-pass` / `revocation-unknown`; reissue
+  requires successful removal. A Darwin signal can only stop a viewer, not authorize it or establish
+  durable absence: a new extension could still see an old item if deletion failed.
+  The user starts ReplayKit from Control Center. The extension hosts only `screen.broadcast` and
+  pins one `ScreenBroadcastGrant` through reconnects. Pause, disconnect and finish clear the frame;
+  resume needs a fresh sample. The extension checks for retirement every three seconds and checks
+  permission before and after encoding and again at transport handoff. It shows a 3 s "Tron looked"
+  notification for a prepared answer. The app never runs or answers after its deadline or twice, and holds an
   undelivered result only until its deadline. `TellTronIntent` (Sources/App) opens its own
   short connection, sends `device.event` and fails visibly within 25 s; it never queues.
 - **Scene admission.** The launch phase seeds both catalog-read and push-navigation admission

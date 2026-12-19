@@ -6,82 +6,115 @@ import TronMobileCore
 import UserNotifications
 
 final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
-    private let frames = LatestFrame()
+    private let lock = NSLock()
+    private var grant: ScreenBroadcastGrant?
+    private var frames: ScreenBroadcastFrames?
     private var session: Task<Void, Never>?
     private var watch: Task<Void, Never>?
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
-        guard ScreenBroadcastPassStore.load() != nil else {
+        broadcastFinished()
+        guard let grant = ScreenBroadcastGrant() else {
             finishBroadcastWithError(NSError(domain: "Tron", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Turn on Let Tron see this screen in Tron's settings, then start the broadcast again.",
             ]))
             return
         }
-        let frames = frames
-        let running = Task { @MainActor in await ScreenBroadcastSession.run(frames: frames) }
-        session = running
-        watch = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                guard ScreenBroadcastPassStore.load() == nil else { continue }
-                running.cancel()
-                self?.finishBroadcastWithError(NSError(domain: "Tron", code: 2, userInfo: [
-                    NSLocalizedDescriptionKey: "Let Tron see this screen was turned off, so Tron stopped watching your screen.",
-                ]))
-                return
+        lock.withLock {
+            self.grant = grant
+            watch = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    guard await !grant.allowsSharing() else { continue }
+                    self?.revoked(grant)
+                    return
+                }
             }
+        }
+        broadcastResumed()
+    }
+
+    override func broadcastPaused() {
+        lock.withLock { stopSession() }
+    }
+
+    override func broadcastResumed() {
+        lock.withLock {
+            guard let grant, frames == nil else { return }
+            let frames = ScreenBroadcastFrames()
+            self.frames = frames
+            session = Task { await ScreenBroadcastSession.run(grant: grant, frames: frames) }
         }
     }
 
     override func broadcastFinished() {
+        lock.withLock { retire() }
+    }
+
+    private func revoked(_ expected: ScreenBroadcastGrant) {
+        let ended = lock.withLock {
+            guard grant === expected else { return false }
+            retire()
+            return true
+        }
+        if ended {
+            finishBroadcastWithError(NSError(domain: "Tron", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Let Tron see this screen was turned off, so Tron stopped watching your screen.",
+            ]))
+        }
+    }
+
+    private func retire() {
+        grant?.retire()
+        grant = nil
         watch?.cancel()
+        watch = nil
+        stopSession()
+    }
+
+    private func stopSession() {
+        frames?.retire()
+        frames = nil
         session?.cancel()
+        session = nil
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard sampleBufferType == .video, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        frames.store(pixels)
-    }
-}
-
-final class LatestFrame: @unchecked Sendable {
-    private static let maximumBytes = 600 * 1_024
-    private let lock = NSLock()
-    private let context = CIContext()
-    private var latest: CVPixelBuffer?
-
-    func store(_ pixels: CVPixelBuffer) {
-        lock.lock(); defer { lock.unlock() }
-        latest = pixels
-    }
-
-    func jpeg() -> Data? {
-        lock.lock(); defer { lock.unlock() }
-        guard let latest, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let image = CIImage(cvPixelBuffer: latest)
-        for scale in [0.5, 0.35] {
-            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            if let data = context.jpegRepresentation(of: scaled, colorSpace: space, options: [
-                CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.6,
-            ]), data.count <= Self.maximumBytes {
-                return data
-            }
-        }
-        return nil
+        lock.withLock { frames }?.store(pixels)
     }
 }
 
 @MainActor
 enum ScreenBroadcastSession {
-    static func run(frames: LatestFrame) async {
-        while !Task.isCancelled, let pass = ScreenBroadcastPassStore.load() {
-            let client = GatewayClient()
+    private static let context = CIContext()
+
+    private static func jpeg(_ pixels: CVPixelBuffer?) -> Data? {
+        guard let latest = pixels, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let image = CIImage(cvPixelBuffer: latest)
+        for scale in [0.5, 0.35] {
+            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            if let data = context.jpegRepresentation(of: scaled, colorSpace: space, options: [
+                CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.6,
+            ]), data.count <= 600 * 1_024 {
+                return data
+            }
+        }
+        return nil
+    }
+
+    static func run(grant: ScreenBroadcastGrant, frames: ScreenBroadcastFrames) async {
+        let pass = grant.pass
+        while !Task.isCancelled, await grant.allowsSharing(), let id = frames.begin() {
+            let client = GatewayClient(socketFactory: .urlSession { send in
+                grant.admit { frames.admit(id, send: send) }
+            })
             if let connection = try? await client.connectForLifecycle(profile: pass.profile, token: pass.token),
                (try? await client.activateEvents(connectionID: connection.id)) != nil {
                 let host = ScreenBroadcastHost(
                     send: { method, params in _ = try await client.requestValue(method, params) },
-                    allowed: { ScreenBroadcastPassStore.load() != nil },
-                    picture: { frames.jpeg() },
+                    allowed: { await grant.allowsSharing() && !Task.isCancelled },
+                    picture: { jpeg(frames.snapshot()) },
                     shown: { ScreenBroadcastNotice.show() }
                 )
                 _ = try? await client.requestValue("device.manifest", JSONValue.object([
@@ -96,6 +129,7 @@ enum ScreenBroadcastSession {
                     await host.handle(invoke)
                 }
             }
+            frames.end()
             await client.close()
             try? await Task.sleep(for: .seconds(3))
         }

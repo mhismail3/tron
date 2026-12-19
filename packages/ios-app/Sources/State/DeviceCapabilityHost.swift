@@ -35,7 +35,10 @@ final class DeviceCapabilityHost {
     private static let screenCaptureAllowedKey = "screenCaptureAllowed.v1"
 
     var screenCaptureAllowed: Bool {
-        didSet { defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey) }
+        didSet {
+            if !screenCaptureAllowed { ScreenBroadcastPublisher.shared.update(nil) }
+            defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey)
+        }
     }
 
     init(send: @escaping Send, open: @escaping Open, capture: @escaping Capture, defaults: UserDefaults = .standard,

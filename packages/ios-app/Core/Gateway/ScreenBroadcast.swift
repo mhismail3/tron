@@ -1,7 +1,9 @@
+import CoreVideo
 import Foundation
 import Security
+import notify
 
-package struct ScreenBroadcastPass: Codable, Sendable {
+package struct ScreenBroadcastPass: Codable, Equatable, Sendable {
     package let profile: GatewayProfile
     package let token: String
 
@@ -11,41 +13,203 @@ package struct ScreenBroadcastPass: Codable, Sendable {
     }
 }
 
-package enum ScreenBroadcastPassStore {
-    private static let accessGroup = "MYGKXH6TY4.com.tron.shared"
-    private static let service = "com.tron.mobile.screen-broadcast"
-    private static var app: String {
+package struct ScreenBroadcastPassStore: Sendable {
+    package static let shared = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.shared")
+    let accessGroup: String
+    private var app: String {
         let bundle = Bundle.main.bundleURL
         let container = bundle.pathExtension == "appex" ? bundle.deletingLastPathComponent().deletingLastPathComponent() : bundle
         return Bundle(url: container)?.bundleIdentifier ?? ""
     }
 
-    private static var identity: [String: Any] { [
+    private var identity: [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: service,
+        kSecAttrService as String: "com.tron.mobile.screen-broadcast",
         kSecAttrAccount as String: app,
         kSecAttrAccessGroup as String: accessGroup,
     ] }
 
-    @discardableResult
-    package static func save(_ pass: ScreenBroadcastPass?) -> OSStatus {
-        let deleted = SecItemDelete(identity as CFDictionary)
-        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return deleted }
-        guard let pass, let data = try? JSONEncoder.gateway.encode(pass) else { return errSecSuccess }
-        var item = identity
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(item as CFDictionary, nil)
+    var notification: String { "\(app).screen-broadcast.revoked" }
+
+    struct Entry: Equatable {
+        let pass: ScreenBroadcastPass
+        let reference: Data
     }
 
-    package static func load() -> ScreenBroadcastPass? {
+    func read() throws -> Entry? {
         var query = identity
         query[kSecReturnData as String] = true
+        query[kSecReturnPersistentRef as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return try? JSONDecoder.gateway.decode(ScreenBroadcastPass.self, from: data)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainGatewayTokenStore.KeychainError(status: status) }
+        guard let item = result as? [String: Any],
+              let reference = item[kSecValuePersistentRef as String] as? Data, !reference.isEmpty,
+              let data = item[kSecValueData as String] as? Data,
+              let pass = try? JSONDecoder.gateway.decode(ScreenBroadcastPass.self, from: data),
+              !pass.token.isEmpty, pass.profile.isEnabled else {
+            throw KeychainGatewayTokenStore.KeychainError(status: errSecDecode)
+        }
+        return Entry(pass: pass, reference: reference)
     }
+
+    func remove() throws {
+        let status = SecItemDelete(identity as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+        guard try read() == nil else { throw KeychainGatewayTokenStore.KeychainError(status: errSecDuplicateItem) }
+    }
+
+    func insert(_ pass: ScreenBroadcastPass) throws {
+        var item = identity
+        item[kSecValueData as String] = try JSONEncoder.gateway.encode(pass)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainGatewayTokenStore.KeychainError(status: status) }
+    }
+}
+
+package final class ScreenBroadcastGrant: @unchecked Sendable {
+    private let store: ScreenBroadcastPassStore
+    private let entry: ScreenBroadcastPassStore.Entry
+    private let token: Int32
+    private let lock = NSLock()
+    private var retired = false
+
+    package var pass: ScreenBroadcastPass { entry.pass }
+
+    package init?(store: ScreenBroadcastPassStore = .shared) {
+        var token: Int32 = 0
+        guard notify_register_check(store.notification, &token) == NOTIFY_STATUS_OK else { return nil }
+        var changed: Int32 = 0
+        guard notify_check(token, &changed) == NOTIFY_STATUS_OK, let entry = try? store.read() else {
+            notify_cancel(token)
+            return nil
+        }
+        self.store = store
+        self.entry = entry
+        self.token = token
+    }
+
+    deinit { notify_cancel(token) }
+
+    package func retire() { lock.withLock { retired = true } }
+
+    @concurrent
+    package func allowsSharing() async -> Bool { admit { true } }
+
+    package func admit(_ body: () -> Bool) -> Bool {
+        lock.withLock {
+            var changed: Int32 = 0
+            guard !retired, (try? store.read()) == entry,
+                  notify_check(token, &changed) == NOTIFY_STATUS_OK, changed == 0 else {
+                retired = true
+                return false
+            }
+            return body()
+        }
+    }
+}
+
+package final class ScreenBroadcastFrames: @unchecked Sendable {
+    private let lock = NSLock()
+    private var latest: CVPixelBuffer?
+    private var connection: UUID?
+    private var retired = false
+
+    package init() {}
+
+    package func begin() -> UUID? {
+        lock.withLock {
+            guard !retired else { return nil }
+            latest = nil
+            connection = UUID()
+            return connection
+        }
+    }
+
+    package func end() {
+        lock.withLock {
+            connection = nil
+            latest = nil
+        }
+    }
+
+    package func retire() {
+        lock.withLock {
+            retired = true
+            connection = nil
+            latest = nil
+        }
+    }
+
+    package func admit(_ id: UUID, send: () -> Void) -> Bool {
+        lock.withLock {
+            guard connection == id else { return false }
+            send()
+            return true
+        }
+    }
+
+    package func store(_ frame: CVPixelBuffer) {
+        lock.withLock {
+            if connection != nil { latest = frame }
+        }
+    }
+
+    package func snapshot() -> CVPixelBuffer? { lock.withLock { latest } }
+}
+
+package final class ScreenBroadcastPublisher: @unchecked Sendable {
+    package static let shared = ScreenBroadcastPublisher()
+    private let queue = DispatchQueue(label: "com.tron.screen-broadcast-pass")
+    private let lock = NSLock()
+    private var revision = 0
+    private var removalRequired = false
+
+    @MainActor
+    package func update(_ profile: GatewayProfile?, log: AppLog = .shared) {
+        let store = ScreenBroadcastPassStore.shared
+        let ticket = lock.withLock { revision += 1; return revision }
+        if profile == nil { notify_post(store.notification) }
+        queue.async { [self] in
+            do {
+                if profile == nil || removalRequired {
+                    removalRequired = true
+                    try store.remove()
+                    removalRequired = false
+                }
+                guard let profile, current(ticket) else { return }
+                guard profile.isEnabled, let token = try KeychainGatewayTokenStore().read(profileID: profile.id), !token.isEmpty else {
+                    throw KeychainGatewayTokenStore.KeychainError(status: errSecItemNotFound)
+                }
+                let pass = ScreenBroadcastPass(profile: profile, token: token)
+                if let previous = try store.read() {
+                    guard previous.pass != pass else { return }
+                    notify_post(store.notification)
+                    try store.remove()
+                }
+                guard current(ticket) else { return }
+                try store.insert(pass)
+                if !current(ticket) { try store.remove() }
+            } catch {
+                notify_post(store.notification)
+                var failure = error
+                if !removalRequired {
+                    do { try store.remove() }
+                    catch { removalRequired = true; failure = error }
+                }
+                let status = (failure as? KeychainGatewayTokenStore.KeychainError)?.status ?? errSecInternalError
+                let outcome = removalRequired ? "revocation-unknown" : "failed"
+                Task { await log.recordCausal(name: "device.screen-broadcast-pass", outcome: outcome, level: "warning", details: "status=\(status)") }
+            }
+        }
+    }
+
+    private func current(_ ticket: Int) -> Bool { lock.withLock { revision == ticket } }
 }
 
 @MainActor
@@ -54,12 +218,12 @@ package final class ScreenBroadcastHost {
     package static let capability = "screen.broadcast"
 
     private let send: Send
-    private let allowed: @MainActor () -> Bool
+    private let allowed: @MainActor () async -> Bool
     private let picture: @MainActor () async -> Data?
     private let shown: @MainActor () -> Void
     private let now: @MainActor () -> Date
 
-    package init(send: @escaping Send, allowed: @escaping @MainActor () -> Bool, picture: @escaping @MainActor () async -> Data?,
+    package init(send: @escaping Send, allowed: @escaping @MainActor () async -> Bool, picture: @escaping @MainActor () async -> Data?,
                  shown: @escaping @MainActor () -> Void, now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.allowed = allowed
@@ -73,16 +237,16 @@ package final class ScreenBroadcastHost {
         guard invoke.capabilityId == Self.capability else {
             return await answer(invoke.invocationId, "refused", "The screen broadcast hosts only \(Self.capability).")
         }
-        guard allowed() else {
+        guard await allowed() else {
             return await answer(invoke.invocationId, "refused", "Let Tron see this screen is off on this iPhone.")
         }
         guard let data = await picture() else {
             return await answer(invoke.invocationId, "error", "The screen broadcast has no picture yet.")
         }
-        guard deadline > now() else { return }
+        let image = JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string(data.base64EncodedString())])
+        guard await allowed(), !Task.isCancelled, deadline > now() else { return }
         shown()
-        await answer(invoke.invocationId, "ok", nil,
-                     image: .object(["mimeType": .string("image/jpeg"), "data": .string(data.base64EncodedString())]))
+        await answer(invoke.invocationId, "ok", nil, image: image)
     }
 
     private func answer(_ invocationID: String, _ outcome: String, _ text: String?, image: JSONValue? = nil) async {

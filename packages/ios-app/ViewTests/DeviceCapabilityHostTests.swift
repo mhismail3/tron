@@ -1,4 +1,6 @@
+import CoreVideo
 import Foundation
+import notify
 @testable import TronMobile
 @testable import TronMobileCore
 import XCTest
@@ -162,6 +164,60 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.handle(capture("late"))
         XCTAssertEqual(phone.captures, 1, "an invoke after the toggle went off is refused on the device")
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
+    }
+
+    func testBroadcastGrantCannotFollowReissueOrReplacement() throws {
+        let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
+        let pass = ScreenBroadcastPass(profile: GatewayProfile(id: "synthetic", label: "Fixture", host: "localhost",
+                                                             port: 9847, machineId: "fixture"), token: UUID().uuidString)
+        try store.remove()
+        defer { XCTAssertNoThrow(try store.remove()) }
+        XCTAssertNil(ScreenBroadcastGrant(store: store))
+        try store.insert(pass)
+        let first = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(first.admit { true })
+        try store.remove()
+        try store.insert(pass)
+        XCTAssertFalse(first.admit { true }, "identical credentials reissued after off are a different grant")
+        let second = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(second.admit { true })
+        try store.remove()
+        try store.insert(ScreenBroadcastPass(profile: pass.profile, token: UUID().uuidString))
+        XCTAssertFalse(second.admit { XCTFail("replaced pass must not submit queued bytes"); return true })
+        let last = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertEqual(notify_post(store.notification), NOTIFY_STATUS_OK)
+        XCTAssertFalse(last.admit { true }, "a revoke signal invalidates a running broadcast even while the old item remains")
+        XCTAssertFalse(last.admit { true })
+        let fresh = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(fresh.admit { true }, "a past signal is not a durable revocation for a new extension")
+        fresh.retire()
+        XCTAssertFalse(fresh.admit { true })
+        let inaccessible = ScreenBroadcastPassStore(accessGroup: "unentitled.\(UUID().uuidString)")
+        XCTAssertThrowsError(try inaccessible.remove())
+        XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
+    }
+
+    func testBroadcastRetiresFramesAndQueuedSubmissions() throws {
+        let frames = ScreenBroadcastFrames()
+        var marker: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
+        let pixel = try XCTUnwrap(marker)
+        let first = try XCTUnwrap(frames.begin())
+        frames.store(pixel)
+        XCTAssertTrue(frames.snapshot() === pixel)
+        frames.end()
+        frames.store(pixel)
+        XCTAssertNil(frames.snapshot())
+        let second = try XCTUnwrap(frames.begin())
+        XCTAssertNil(frames.snapshot())
+        XCTAssertFalse(frames.admit(first) { XCTFail("retired connection sent a frame") })
+        frames.store(pixel)
+        XCTAssertTrue(frames.admit(second) {})
+        frames.retire()
+        frames.store(pixel)
+        XCTAssertNil(frames.snapshot())
+        XCTAssertNil(frames.begin())
+        XCTAssertFalse(frames.admit(second) { XCTFail("retired broadcast sent a frame") })
     }
 
     @MainActor private final class Broadcast {
