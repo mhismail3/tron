@@ -77,7 +77,7 @@ final class DeviceCapabilityHost {
     func receive(_ invoke: DeviceInvoke, sendPicture: @escaping SendPicture) -> Task<Void, Never> {
         let generation = captureGeneration
         let allowed = screenCaptureAllowed
-        return Task {
+        return Task { [self] in
             await handle(invoke, sendPicture: sendPicture, admitted: { [weak self] in
                 allowed && self?.captureGeneration == generation
             })
