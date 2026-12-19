@@ -26,7 +26,7 @@ export function createIphoneModule(owners: () => IphoneOwners | undefined): Modu
       capabilities: [DEVICE_CAPABILITY],
       rpc: {
         "device.manifest": phoneOnly((value, params, client, device) => value.bus.manifest(client, device, params), owners),
-        "device.result": phoneOnly((value, params, _client, device) => value.bus.result(device, params), owners),
+        "device.result": phoneOnly((value, params, client, device) => value.bus.result(client, device, params), owners),
         "device.event": phoneOnly((value, params) => value.events.accept(params), owners),
       },
       extension: session => {

@@ -4159,7 +4159,12 @@ extension AppModel {
             mcpConfigurationRevision &+= 1
         case "device.invoke":
             guard let invoke = try? event.payload.decodeWire(DeviceInvoke.decode) else { return }
-            Task { @MainActor [deviceHost] in await deviceHost.handle(invoke) }
+            guard let connectionID, let admission = lifecycle.admission, admission.connectionID == connectionID else { return }
+            deviceHost.receive(invoke) { [client, lifecycle] params, check in
+                try await client.sendChecked("device.result", params, connectionID: connectionID) {
+                    lifecycle.admits(admission) && check()
+                }
+            }
         case "automation.changed":
             guard case .automationChanged = event.preparation else { return }
             automationCatalog.invalidate()

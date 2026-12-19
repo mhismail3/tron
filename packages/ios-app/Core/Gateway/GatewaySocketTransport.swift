@@ -45,7 +45,10 @@ package struct GatewaySocketMetadata: Sendable, Equatable {
     var closeReason: String? = nil
 }
 
+package typealias GatewaySendCheck = @MainActor @Sendable () -> Bool
+
 package protocol GatewaySocketConnection: Sendable {
+    @MainActor func sendIfAllowed(_ data: Data, check: GatewaySendCheck) async throws -> Bool
     func send(_ data: Data) async throws
     func ping() async throws
     func receive() async throws -> Data
@@ -55,6 +58,7 @@ package protocol GatewaySocketConnection: Sendable {
 }
 
 extension GatewaySocketConnection {
+    @MainActor package func sendIfAllowed(_ data: Data, check: GatewaySendCheck) async throws -> Bool { false }
     package func metadata() async -> GatewaySocketMetadata { GatewaySocketMetadata(closeCode: nil, httpStatusCode: nil) }
 }
 
@@ -202,6 +206,19 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
             if !admitSend({ task.resume() }) { session.invalidateAndCancel() }
         } else {
             task.resume()
+        }
+    }
+
+    @MainActor func sendIfAllowed(_ data: Data, check: GatewaySendCheck) async throws -> Bool {
+        try await withCheckedThrowingContinuation { continuation in
+            guard admitSend == nil, !Task.isCancelled, check() else {
+                continuation.resume(returning: false)
+                return
+            }
+            task.send(.data(data)) { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: true) }
+            }
         }
     }
 
