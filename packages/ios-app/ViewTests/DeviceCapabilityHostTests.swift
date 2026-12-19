@@ -185,7 +185,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         try store.insert(ScreenBroadcastPass(profile: pass.profile, token: UUID().uuidString))
         XCTAssertFalse(second.admit { XCTFail("replaced pass must not submit queued bytes"); return true })
         let last = try XCTUnwrap(ScreenBroadcastGrant(store: store))
-        XCTAssertEqual(notify_post(store.notification), NOTIFY_STATUS_OK)
+        XCTAssertEqual(notify_post(store.notification), UInt32(NOTIFY_STATUS_OK))
         XCTAssertFalse(last.admit { true }, "a revoke signal invalidates a running broadcast even while the old item remains")
         XCTAssertFalse(last.admit { true })
         let fresh = try XCTUnwrap(ScreenBroadcastGrant(store: store))
