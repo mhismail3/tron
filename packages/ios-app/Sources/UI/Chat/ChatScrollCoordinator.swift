@@ -62,8 +62,8 @@ final class ChatScrollCoordinator {
     }
 
     private(set) var viewportMode: ChatViewportMode = .pinned
-    private(set) var submittedPromptID: String?
-    private(set) var submissionLift: CGFloat = 0
+    private(set) var liftedInputID: String?
+    private(set) var inputLift: CGFloat = 0
     private(set) var isAtBottom = true
     var userScrolledAway: Bool { viewportMode == .anchored }
     private(set) var hasUnreadContent = false
@@ -204,8 +204,8 @@ extension ChatScrollCoordinator {
         if viewportMode == .pinned { pinnedPositionRevision &+= 1 }
         advanceLayoutEpoch()
         guard !retainingVisibleViewport else { return }
-        submittedPromptID = nil
-        submissionLift = 0
+        liftedInputID = nil
+        inputLift = 0
         isAtBottom = true
         hasUnreadContent = false
         isUserInteracting = false
@@ -294,9 +294,9 @@ extension ChatScrollCoordinator {
         to newPhase: ScrollPhase,
         finalGeometry: ChatTranscriptGeometry?
     ) {
-        if newPhase == .interacting, submittedPromptID != nil {
-            submittedPromptID = nil
-            withAnimation(ChatMotion.streamingResize) { submissionLift = 0 }
+        if newPhase == .interacting, liftedInputID != nil {
+            liftedInputID = nil
+            withAnimation(ChatMotion.streamingResize) { inputLift = 0 }
         }
         if let finalGeometry { admitGeometry(finalGeometry) }
         let wasDirect = Self.isDirectUserPhase(oldPhase) || isUserInteracting
@@ -324,10 +324,10 @@ extension ChatScrollCoordinator {
         physicalRowPositions: [String: Int] = [:],
         physicalTerminalPosition: Int? = nil
     ) {
-        if let submittedPromptID, installedPhysicalRowPositions[submittedPromptID] != nil,
-           physicalRowPositions[submittedPromptID] == nil {
-            self.submittedPromptID = nil
-            submissionLift = 0
+        if let liftedInputID, installedPhysicalRowPositions[liftedInputID] != nil,
+           physicalRowPositions[liftedInputID] == nil {
+            self.liftedInputID = nil
+            inputLift = 0
         }
         installedPhysicalRowPositions = physicalRowPositions
         installedPhysicalTerminalPosition = physicalTerminalPosition
@@ -541,20 +541,18 @@ extension ChatScrollCoordinator {
         evaluateLayoutRestoreIfReady()
     }
 
-    func submitted(promptID: String?) {
-        submittedPromptID = canAutomaticallyFollow ? promptID : nil
-        submissionLift = 0
+    func submitted() {
         reduceViewport(.submitted)
         traceGeometry(.submissionBaseline)
     }
 
-    func queuedSteerPresented(_ id: String) {
-        submittedPromptID = id
+    func inputReachedTail(_ id: String) {
+        liftedInputID = id
     }
 
-    func submittedPromptMoved(_ id: String, lift: CGFloat) {
-        guard submittedPromptID == id else { return }
-        submissionLift = lift
+    func liftedInputMoved(_ id: String, lift: CGFloat) {
+        guard liftedInputID == id else { return }
+        inputLift = lift
     }
 
     func viewportActivationChanged(_ activation: Int) {

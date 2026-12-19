@@ -262,6 +262,15 @@ private extension ChatPhysicalTranscriptRow {
         return false
     }
 
+    var isInputSide: Bool {
+        switch content {
+        case .pending, .outgoing, .queued: true
+        case .transcript(.transcript(let item)): item.isInputSide
+        case .transcript(.message(let message)): message.item.isInputSide
+        case .transcript(.toolRun), .transcript(.notification): false
+        }
+    }
+
     var usesQueuedCardVisual: Bool {
         switch content {
         case .pending(let pending): pending.usesQueuedCardVisual
@@ -561,7 +570,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         }
         let terminal = physicalRows?.newest
         let terminalPhysicalID = terminal?.id
-        let queuedSteerID = terminal?.isQueuedSteer == true && scrollCoordinator.canAutomaticallyFollow
+        let tailInputID = terminal?.isInputSide == true && scrollCoordinator.canAutomaticallyFollow
             ? terminalPhysicalID : nil
         let terminalMaterializationID = terminalPhysicalID ?? installed.flatMap {
             guard physicalRows?.isEmpty == true,
@@ -604,8 +613,8 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             position: $scrollPosition
         )
         .chatTranscriptEdgeChrome(orientation)
-        .onChange(of: queuedSteerID, initial: true) { _, id in
-            if let id { scrollCoordinator.queuedSteerPresented(id) }
+        .onChange(of: tailInputID, initial: true) { _, id in
+            if let id { scrollCoordinator.inputReachedTail(id) }
         }
         .onChange(of: scrollPosition.isPositionedByUser) { _, positionedByUser in
             guard scrollCoordinator.admitsViewportCallback(capturedActivation: viewportActivation),
@@ -692,7 +701,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
         clearance: EdgeInsets
     ) -> some View {
         let hasEarlierMessages = (installed?.sourceWindow.originalStart ?? 0) > 0
-        let promptID = scrollCoordinator.submittedPromptID
+        let liftedID = scrollCoordinator.liftedInputID
         let origin = transcriptOrigin
         let safeBottom = TronSheetStage.bottomSafeArea
         let compact = clearance.top <= safeBottom + ChatTranscriptLayoutConstants.compactReservedHeight
@@ -711,10 +720,10 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                             installed: installed
                         )
                         .onGeometryChange(for: CGFloat?.self) { proxy in
-                            guard row.id == promptID else { return nil }
+                            guard row.id == liftedID else { return nil }
                             return max(0, capsuleTop - proxy.frame(in: .named(origin)).minY)
                         } action: { lift in
-                            if let lift { scrollCoordinator.submittedPromptMoved(row.id, lift: lift) }
+                            if let lift { scrollCoordinator.liftedInputMoved(row.id, lift: lift) }
                         }
                         .chatTranscriptOrientation(orientation)
                         .chatTranscriptVoiceOverOrder(
@@ -739,7 +748,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             }
         }
         .coordinateSpace(name: origin)
-        .offset(y: compact ? scrollCoordinator.submissionLift : 0)
+        .offset(y: compact ? scrollCoordinator.inputLift : 0)
         .scrollTargetLayout()
         .padding(orientation.paddingEdgeSet(.top), 12)
         .chatStableTranscriptUpdates(projectionIdentity: installed?.tag)

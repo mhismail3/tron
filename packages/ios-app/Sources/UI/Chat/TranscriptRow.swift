@@ -84,6 +84,12 @@ enum TranscriptRowPresentationPolicy {
     }
 }
 
+extension TranscriptItem {
+    var isInputSide: Bool {
+        role == .user || semantic?.direction == .inboundContext
+    }
+}
+
 private struct ChatProvidersKey: EnvironmentKey {
     static let defaultValue: [String: ProviderSummary] = [:]
 }
@@ -135,7 +141,7 @@ struct TranscriptRow: View, Equatable {
     var showsMessageFooter = true
 
     var body: some View {
-        VStack(alignment: isTrailingSessionMessage ? .trailing : .leading, spacing: 4) {
+        VStack(alignment: item.isInputSide ? .trailing : .leading, spacing: 4) {
             switch item.kind {
             case .message:
                 if item.role == .assistant {
@@ -186,11 +192,7 @@ struct TranscriptRow: View, Equatable {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: isTrailingSessionMessage ? .trailing : .leading)
-    }
-
-    private var isTrailingSessionMessage: Bool {
-        item.role == .user || item.semantic?.direction == .inboundContext
+        .frame(maxWidth: .infinity, alignment: item.isInputSide ? .trailing : .leading)
     }
 
     @ViewBuilder private var message: some View {

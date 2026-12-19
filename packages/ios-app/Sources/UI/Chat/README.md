@@ -118,12 +118,14 @@ Manage Session, Home's chat and sheets, New Session and session history.
   Session › Tasks. The compact controls spring up once after both the navigation transition
   and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
   still allows drafting.
-  Without a keyboard the compact composer reserves 16 pt above the safe area. After a pinned
-  send, the transcript rises just enough to keep the prompt 8 pt above the capsule. A queued
-  steer at the pinned tail uses that same lift. Its card and the converted prompt share a bottom
-  edge during the crossfade, including when the prompt has an attachment. The prompt's
-  position in the inverted stack consumes that lift as replies grow; dragging releases it without
-  changing the native pin or scroll range. The hold menu takes the button's own element order
+  Without a keyboard the compact composer reserves 16 pt above the safe area. While the newest row
+  is input-side (`isInputSide`: every row drawn trailing, such as a prompt, steer or queued card,
+  or inbound context like a decision answer or task result) and the transcript follows the pinned
+  tail, the transcript rises just enough to keep that row 8 pt above the capsule. Left-aligned rows
+  never lift. A queued steer's card and its converted prompt share a bottom edge during the
+  crossfade, including when the prompt has an attachment. The row's position in the inverted stack
+  consumes that lift as replies grow; dragging releases it without changing the native pin or
+  scroll range. The hold menu takes the button's own element order
   (the dashboard's is fixed; the chat button's matches the + menu). The catch-up arrow is a separate
   glass sibling right of the full bar or 8 pt left of the compact capsule. Matched glass geometry
   joins and separates the shapes without moving the capsule (compact Reduce Motion fades only). The same
