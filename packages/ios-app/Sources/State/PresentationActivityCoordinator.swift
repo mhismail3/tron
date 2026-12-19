@@ -110,11 +110,6 @@ final class PresentationActivityCoordinator {
         return .covered
     }
 
-    func hasMountedDescendant(id: String, of parent: PresentationSurfaceToken?) -> Bool {
-        guard let parent, surfaces[parent] != nil else { return false }
-        return order.contains { $0.id == id && isDescendant($0, of: parent) }
-    }
-
     func refreshDependencies(for token: PresentationSurfaceToken?) -> Set<PresentationRefreshDependency> {
         token.flatMap { surfaces[$0]?.dependencies } ?? []
     }

@@ -327,7 +327,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   disposable work but never accepted commands, drafts or canonical intake.
 - Detached readers receive no automatic scroll writes; pinned readers follow only through the
   native anchor.
-- Disposable state (opening, imports, entrance ledger, floating displays) lives in
+- Disposable state (opening, imports, entrance ledger, display selection) lives in
   `ChatSessionPresentation`; nothing here is persisted except drafts via State.
 - Dashboard row context and relative timestamps use the shared code caption typography,
   independent of the reading family, including View All.

@@ -1,56 +1,5 @@
 import Foundation
 
-package struct DisplayFloatingCompletionTracker: Equatable, Sendable {
-    package private(set) var baseline: [DisplayProjection]?
-
-    package init(baseline: [DisplayProjection]? = nil) {
-        self.baseline = baseline
-    }
-
-    package mutating func transition(
-        to current: [DisplayProjection]?
-    ) -> (previous: [DisplayProjection], current: [DisplayProjection])? {
-        guard let current else {
-            baseline = nil
-            return nil
-        }
-        guard let previous = baseline else {
-            baseline = current
-            return nil
-        }
-        baseline = current
-        return (previous, current)
-    }
-}
-
-package enum DisplayFloatingAdmission: Equatable, Sendable {
-    case none
-    case deferred(DisplayProjection)
-    case present(DisplayProjection)
-}
-
-package enum DisplayFloatingAdmissionPolicy {
-    package static func admission(
-        previous: [DisplayProjection],
-        current: [DisplayProjection],
-        sceneActive: Bool,
-        presentationReady: Bool,
-        allowsPresentation: Bool,
-        hasFloatingDisplay: Bool,
-        consumedRevisionIDs: Set<String>
-    ) -> DisplayFloatingAdmission {
-        guard sceneActive, presentationReady, !hasFloatingDisplay else { return .none }
-        let previousIDs = Set(previous.map(\.presentationIdentity))
-        guard let display = current.reversed().first(where: {
-            let revisionID = $0.presentationIdentity
-            return !previousIDs.contains(revisionID)
-                && !consumedRevisionIDs.contains(revisionID)
-                && DisplayPresentationPolicy.effectiveSurface(for: $0) == .floating
-        }) else { return .none }
-        return allowsPresentation ? .present(display) : .deferred(display)
-    }
-}
-
 package enum DisplayPresentationPolicy {
     static let maximumArtifactBytes = 2 * 1_024 * 1_024 * 1_024
     static let maximumEmbeddedMediaBytes = 50 * 1_024 * 1_024
@@ -80,31 +29,12 @@ package enum DisplayPresentationPolicy {
     }
 
     package static func effectiveSurface(for display: DisplayProjection) -> DisplaySurface {
-        display.eligibleSurfaces.contains(display.presentation.requestedSurface)
-            ? display.presentation.requestedSurface
-            : .sheet
-    }
-
-    package static func activationSurface(for display: DisplayProjection) -> DisplaySurface {
-        if display.kind.isLive { return .floating }
-        if display.presentation.requestedSurface == .floating,
-           display.eligibleSurfaces == [.sheet],
-           (display.kind == .video || display.kind == .audio) {
-            return .floating
-        }
-        return effectiveSurface(for: display)
+        display.presentation.requestedSurface == .inline && display.eligibleSurfaces.contains(.inline) ? .inline : .sheet
     }
 
     package static func invocationSurface(toolName: String?, request: JSONValue?) -> DisplaySurface? {
-        guard let object = request?.objectValue else { return nil }
-        guard toolName == "display" else { return nil }
-        guard let presentation = object["presentation"]?.objectValue,
-              let raw = presentation["surface"]?.stringValue else {
-            let rawKind = object["source"]?.objectValue?["kind"]?.stringValue
-            let kind = rawKind.flatMap { DisplayKind(rawValue: $0) }
-            return kind?.isLive == true ? .floating : .sheet
-        }
-        return DisplaySurface(rawValue: raw) ?? .sheet
+        guard toolName == "display", let object = request?.objectValue else { return nil }
+        return object["presentation"]?.objectValue?["surface"]?.stringValue == "inline" ? .inline : .sheet
     }
 }
 

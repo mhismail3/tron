@@ -50,7 +50,7 @@ outcome while the daemon still runs it.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
-alt/fallback text, content kind, requested `sheet`/`inline`/`floating` surface, and an
+alt/fallback text, content kind, requested `sheet`/`inline` surface, and an
 opaque artifact or public HTTPS URL — never paths, bytes, credentials or coordinates.
 The Gateway validates the closed shape into a typed transcript field; lookalikes stay
 ordinary output. Project sources are visible paths relative to the trusted workspace
@@ -60,6 +60,12 @@ UTF-8 checks. Public URLs are credential-free HTTPS without query or fragment, n
 local, private, reserved, link-local or multicast address; the Gateway never fetches
 them. The tool's snippet and the `display-and-computer` skill ask for proactive, honestly
 labelled visuals and prefer `inline` for bounded images; that is guidance, not a transport default.
+
+**Canonical v1 validation.** The fixed eligibility arrays and wire enum include `floating`
+for exact validation of persisted results and cached transcripts. This is not a tool option
+or UI destination. Only eligible inline requests render inline; all others open sheets.
+Signed browser receipts retain their authenticated automatic bit but never present UI.
+Retire these v1 fields only with the canonical data and protocol transition in #3012.
 
 **Markdown images.** The first 16 distinct standalone image targets may snapshot visible relative PNG/JPEG/GIF/WebP children beneath the document directory, at most 25 MiB combined. Refused or missing targets count toward this bounded scan. The canonical `markdownImages` mappings contain destinations and ordinary immutable artifact descriptors, not filesystem authority. Missing/refused children stay unavailable; no remote fetch, traversal, symlink or lazy source resolver is admitted. Projection reference collection includes children for exact-branch reads, fork/rekey, restart reconciliation and deletion. [Rendering contract](../../../ios-app/docs/display-artifacts.md#markdown-images).
 
@@ -93,7 +99,7 @@ partial failure). It never synchronizes empty metadata just to erase it immediat
 
 **Browser live view** (`browser-live-view.v1`). `agent_browser` stays the only
 automation owner. Its `get cdp-url` result carries an opaque `browser_live` source that
-`display` consumes without connecting; live sources default to floating. Authority is the nonreplaceable `builtin:agent-browser` factory backed by the
+`display` consumes without connecting; live sources open in Computer. Authority is the nonreplaceable `builtin:agent-browser` factory backed by the
 pinned, digested native artifact and engine. User Git/npm browser packages
 cannot replace that owner. Native launch records validate the actual loopback listener,
 process start identity, profile and issued launch nonce before attachment.

@@ -47,7 +47,7 @@ struct ChatRoutes: ViewModifier {
     @Binding var filesPresented: Bool
     let onFileImport: (Result<[URL], Error>) -> Void
     @Binding var editorRequest: ComposerEditorRequest?
-    @Binding var displaySheet: DisplayRoute?
+    @Binding var displaySheet: DisplayDestination?
     let onUseEditorRequest: (ComposerEditorRequest) -> Void
     let onKeepEditorRequest: (ComposerEditorRequest) -> Void
     @Binding var homeSheet: HomeSheetRoute?
@@ -154,9 +154,12 @@ struct ChatRoutes: ViewModifier {
             )
             .tronManagedSheet(
                 item: $displaySheet,
-                identity: { $0.sheetPresentationID }
-            ) { route in
-                DisplaySheet(route: route)
+                identity: { $0.id }
+            ) { destination in
+                switch destination {
+                case .artifact(let route): DisplaySheet(route: route)
+                case .computer(let route): ComputerSheet(route: route)
+                }
             }
             .tronManagedSheet(
                 item: $editorRequest,

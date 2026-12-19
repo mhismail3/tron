@@ -3,14 +3,14 @@ import { ingestMarkdownImages } from "./markdown-images.js";
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { boundedString, eligibleDisplaySurfaces, normalizePublicDisplayURL } from "./display-contract.js";
-import { BROWSER_LIVE_VIEW_SCHEMA, DISPLAY_SCHEMA, NATIVE_LIVE_VIEW_SCHEMA, type DisplayInlineTapAction, type DisplayKind, type DisplayProjection, type DisplaySurface } from "../modules/display/contract.js";
+import { BROWSER_LIVE_VIEW_SCHEMA, DISPLAY_SCHEMA, NATIVE_LIVE_VIEW_SCHEMA, type DisplayInlineTapAction, type DisplayKind, type DisplayProjection } from "../modules/display/contract.js";
 import type { DisplayArtifactStore } from "./display-artifact-store.js";
 import { GatewayError } from "../errors.js";
 import type { BrowserLiveViewRegistry } from "./browser-live-view.js";
 import { registerNestedPresentationHandlers } from "./nested-presentation-extension.js";
 
 const presentationSchema = Type.Object({
-  surface: Type.Union([Type.Literal("sheet"), Type.Literal("inline"), Type.Literal("floating")]),
+  surface: Type.Union([Type.Literal("sheet"), Type.Literal("inline")]),
   inlineTapAction: Type.Optional(Type.Union([Type.Literal("sheet"), Type.Literal("none")])),
 }, { additionalProperties: false });
 
@@ -48,7 +48,7 @@ type Parameters = {
   altText: string;
   fallbackText?: string;
   source: { kind: "path"; path: string } | { kind: "internal_file"; path: string } | { kind: "public_url"; url: string; media: "webpage" | "hls" } | { kind: "browser_live"; viewId: string; generation: string } | { kind: "native_live"; viewId: string; generation: string };
-  presentation?: { surface: DisplaySurface; inlineTapAction?: DisplayInlineTapAction };
+  presentation?: { surface: "sheet" | "inline"; inlineTapAction?: DisplayInlineTapAction };
 };
 
 function publicURL(input: string): string {
@@ -81,7 +81,7 @@ export function createTronDisplayExtension(input: {
       name: "display",
       annotations: { openWorldHint: false },
       label: "Display",
-      description: "Present an artifact, public HTTPS webpage, or read-only live browser/Mac window view in Tron chat. Live views default to floating; other content defaults to a sheet. Inline and floating apply only to compatible content. source.kind=path uses a path relative to the session directory; internal_file uses a path relative to Tron's internal workspace files/ directory. Neither accepts absolute paths.",
+      description: "Present an artifact, public HTTPS webpage, or read-only live browser/Mac window view in Tron chat. Defaults to a sheet. Use inline for compatible previews; live views open in Computer. source.kind=path uses a path relative to the session directory; internal_file uses a path relative to Tron's internal workspace files/ directory. Neither accepts absolute paths.",
       promptSnippet: "Proactively display useful visual results in Tron chat; prefer inline image previews when they help the user understand or judge the result.",
       parameters,
       executionMode: "sequential",
@@ -91,7 +91,7 @@ export function createTronDisplayExtension(input: {
         requireBoundedText(params.altText, "Display alt text", 2_048);
         if (params.caption) requireBoundedText(params.caption, "Display caption", 4_096);
         if (params.fallbackText) requireBoundedText(params.fallbackText, "Display fallback text", 4_096);
-        const requestedSurface = params.presentation?.surface ?? (params.source.kind === "browser_live" || params.source.kind === "native_live" ? "floating" : "sheet");
+        const requestedSurface = params.presentation?.surface === "inline" ? "inline" : "sheet";
         const inlineTapAction = params.presentation?.inlineTapAction ?? "sheet";
         const sessionID = input.sessionId();
         const displayID = randomUUID();

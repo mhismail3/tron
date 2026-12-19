@@ -81,7 +81,7 @@ export function admitToolDisplayProjection(
   return admitDisplayProjection("display", { display: {
     schema: DISPLAY_SCHEMA, displayId: liveView.viewId, revision: 1,
     title: liveView.title, altText: "Read-only live browser", kind: "browser_live",
-    presentation: { requestedSurface: reference.automatic ? "floating" : "sheet", inlineTapAction: "sheet" },
+    presentation: { requestedSurface: "sheet", inlineTapAction: "sheet" },
     eligibleSurfaces: eligibleDisplaySurfaces("browser_live"),
     fallbackText: liveView.fallbackText, liveView,
   } });

@@ -15,61 +15,46 @@ struct DisplayRoute: Identifiable, Hashable, Sendable {
     var sheetPresentationID: String { "chat.display.\(id)" }
 }
 
-struct LiveFrameSource: Hashable, Sendable {
-    let sessionID: String?
-    let profileID: String?
-    let presentationIdentity: String
-    let viewID: String
-    let generation: String
-    let surface: PresentationSurfaceToken?
-    let producerID: UUID
-    let activityGeneration: UInt64
-}
+enum DisplayDestination: Identifiable {
+    case artifact(DisplayRoute)
+    case computer(ComputerRoute)
 
-struct LiveFrameGeometry: Equatable, Sendable {
-    let width: CGFloat
-    let height: CGFloat
-
-    var aspectRatio: CGFloat? {
-        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
-        let ratio = width / height
-        return ratio.isFinite && ratio > 0 ? ratio : nil
+    var id: String {
+        switch self {
+        case .artifact(let route): route.sheetPresentationID
+        case .computer(let route): "chat.computer.\(route.profileID.utf8.count):\(route.profileID):\(route.sessionID)"
+        }
     }
 }
 
-struct LiveFrameUpdate: Equatable, Sendable {
-    let source: LiveFrameSource
-    let geometry: LiveFrameGeometry?
-}
+@Observable
+final class ComputerRoute {
+    let profileID: String
+    let sessionID: String
+    var source: DisplayProjection
 
-enum DisplayPresentationCommand: Hashable, Sendable {
-    case showSheet(DisplayRoute)
-    case showFloating(DisplayRoute)
-
-    var route: DisplayRoute {
-        switch self { case .showSheet(let route), .showFloating(let route): route }
+    init(profileID: String, sessionID: String, source: DisplayProjection) {
+        self.profileID = profileID
+        self.sessionID = sessionID
+        self.source = source
     }
 }
 
 enum ToolDisplayActivation {
-    static func command(for tool: ChatToolPresentation, sessionID: String?) -> DisplayPresentationCommand? {
-        guard let command = command(for: tool.descriptor, sessionID: sessionID) else { return nil }
-        var route = command.route
+    static func command(for tool: ChatToolPresentation, sessionID: String?) -> DisplayRoute? {
+        guard var route = command(for: tool.descriptor, sessionID: sessionID) else { return nil }
         route.technicalTool = tool
-        if case .showFloating = command { return .showFloating(route) }
-        return .showSheet(route)
+        return route
     }
 
-    static func command(for tool: ChatToolDescriptor, sessionID: String?) -> DisplayPresentationCommand? {
+    static func command(for tool: ChatToolDescriptor, sessionID: String?) -> DisplayRoute? {
         guard let sessionID, let display = tool.display, !tool.isRunning,
               !tool.error || display.kind.isLive else { return nil }
-        let route = DisplayRoute(sessionID: sessionID, display: display)
-        return DisplayPresentationPolicy.activationSurface(for: display) == .floating
-            ? .showFloating(route) : .showSheet(route)
+        return DisplayRoute(sessionID: sessionID, display: display)
     }
 }
 
-typealias DisplayPresentationHandler = @MainActor @Sendable (DisplayPresentationCommand) -> Void
+typealias DisplayPresentationHandler = @MainActor @Sendable (DisplayRoute) -> Void
 
 private struct DisplayPresentationHandlerKey: EnvironmentKey {
     static let defaultValue: DisplayPresentationHandler? = nil
@@ -99,13 +84,7 @@ struct DisplayToolView: View {
     @Environment(\.displayPresentationHandler) private var present
 
     private var display: DisplayProjection? { tool.display }
-    private var effectiveSurface: DisplaySurface {
-        display.map(DisplayPresentationPolicy.effectiveSurface)
-            ?? tool.requestedDisplaySurface ?? .sheet
-    }
-    private var activationSurface: DisplaySurface {
-        display.map(DisplayPresentationPolicy.activationSurface) ?? effectiveSurface
-    }
+    private var effectiveSurface: DisplaySurface { tool.requestedDisplaySurface ?? .sheet }
 
     @ViewBuilder
     var body: some View {
@@ -141,7 +120,7 @@ struct DisplayToolView: View {
 
     private func sheetAction(for display: DisplayProjection) -> (() -> Void)? {
         guard let sessionID else { return nil }
-        return { present?(.showSheet(DisplayRoute(sessionID: sessionID, display: display))) }
+        return { present?(DisplayRoute(sessionID: sessionID, display: display)) }
     }
 
     private var completedInlineDisplay: Bool {
@@ -196,18 +175,8 @@ struct DisplayToolView: View {
 
     private var detail: String {
         if tool.error { return "Failed" }
-        if tool.isRunning {
-            return switch tool.requestedDisplaySurface ?? .sheet {
-            case .sheet: "Preparing"
-            case .inline: "Preparing inline"
-            case .floating: "Preparing window"
-            }
-        }
-        return switch activationSurface {
-        case .sheet: "Open"
-        case .inline: "Inline"
-        case .floating: "Open window"
-        }
+        if tool.isRunning { return effectiveSurface == .inline ? "Preparing inline" : "Preparing" }
+        return effectiveSurface == .inline ? "Inline" : "Open"
     }
 
     private var icon: String {
@@ -221,12 +190,9 @@ struct DisplayToolView: View {
     }
 
     private var accessibilityLabel: String {
-        let action = switch activationSurface {
-        case .sheet: "Opens sheet"
-        case .inline: "Displayed inline"
-        case .floating: "Opens floating window"
-        }
-        return [display?.title ?? "Display", detail, action].joined(separator: ", ")
+        let title = display?.title ?? "Display"
+        guard let display, !tool.error, !tool.isRunning else { return "\(title), \(detail)" }
+        return [title, detail, display.kind.isLive ? "Opens Computer" : "Opens sheet"].joined(separator: ", ")
     }
 
 }
@@ -611,25 +577,12 @@ struct DisplayInlineControlFace: View {
 enum DisplayRenderContext: Sendable {
     case inline
     case sheet
-    case floating
-}
-
-private struct DisplayRenderContextKey: EnvironmentKey {
-    static let defaultValue: DisplayRenderContext = .sheet
-}
-
-private extension EnvironmentValues {
-    var displayRenderContext: DisplayRenderContext {
-        get { self[DisplayRenderContextKey.self] }
-        set { self[DisplayRenderContextKey.self] = newValue }
-    }
 }
 
 struct DisplayArtifactContent: View {
     let sessionID: String?
     let display: DisplayProjection
     let context: DisplayRenderContext
-    var onLiveFrameGeometry: (@MainActor (LiveFrameUpdate) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -645,16 +598,11 @@ struct DisplayArtifactContent: View {
             case .video, .audio:
                 DisplayVideoArtifactView(sessionID: sessionID, display: display, context: context)
             case .browserLive, .nativeLive:
-                LiveDisplayView(
-                    sessionID: sessionID,
-                    display: display,
-                    onFrameGeometry: onLiveFrameGeometry
-                )
+                DisplayUnavailableView(text: display.fallbackText)
             case .webpage, .hls:
                 DisplayRemoteWebView(display: display)
             }
         }
-        .environment(\.displayRenderContext, context)
         .environment(\.markdownImageContext, MarkdownImageContext(sessionID: sessionID, images: display.markdownImages ?? []))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(display.altText)
@@ -1164,52 +1112,23 @@ private struct DisplayRemoteWebView: View {
 
 private struct DisplayUnavailableView: View {
     let text: String
-    @Environment(\.displayRenderContext) private var context
 
     var body: some View {
-        if context == .floating {
-            Text(text)
-                .font(TronTypography.secondaryDescription)
-                .foregroundStyle(Color.tronPrimary)
-                .multilineTextAlignment(.center)
-                #if HOSTED_TEST
-                .background(ChatHostedNativeRowProbe(physicalID: "floating-unavailable", semanticID: "floating-unavailable", identity: UUID()))
-                #endif
-                .padding(20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            TronInfoCard(icon: "rectangle.slash", text: text, accent: .tronAccent)
-                .padding(20)
-                .frame(maxWidth: .infinity, minHeight: 160)
-        }
+        TronInfoCard(icon: "rectangle.slash", text: text, accent: .tronAccent)
+            .padding(20)
+            .frame(maxWidth: .infinity, minHeight: 160)
     }
 }
 
 private struct LiveDisplayView: View {
     private struct Source: Hashable {
-        let sessionID: String?
-        let profileID: String?
+        let sessionID: String
+        let profileID: String
         let display: DisplayProjection
         let surface: PresentationSurfaceToken?
-        let producerID: UUID
         let activityGeneration: UInt64
-
-        var frameSource: LiveFrameSource {
-            LiveFrameSource(
-                sessionID: sessionID,
-                profileID: profileID,
-                presentationIdentity: display.presentationIdentity,
-                viewID: display.liveView?.viewId ?? "",
-                generation: display.liveView?.generation ?? "",
-                surface: surface,
-                producerID: producerID,
-                activityGeneration: activityGeneration
-            )
-        }
     }
-    let sessionID: String?
-    let display: DisplayProjection
-    var onFrameGeometry: (@MainActor (LiveFrameUpdate) -> Void)? = nil
+    let route: ComputerRoute
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tronPresentationActivity) private var presentationActivity
@@ -1218,19 +1137,18 @@ private struct LiveDisplayView: View {
     @State private var image: UIImage?
     @State private var failure: GatewayClient.LiveError?
     @State private var renderedSource: Source?
-    @State private var admittedTaskSource: Source?
     @State private var requestID = UUID()
     @State private var viewingActivity = LiveViewingActivity()
-    @State private var producerID = UUID()
 
     var body: some View {
-        let source = Source(sessionID: sessionID, profileID: model.selectedGatewayProfileID(), display: display,
-                            surface: surfaceToken, producerID: producerID, activityGeneration: viewingActivity.generation)
+        let display = route.source
+        let source = Source(sessionID: route.sessionID, profileID: route.profileID, display: display,
+                            surface: surfaceToken, activityGeneration: viewingActivity.generation)
         let managedActivityAllowsPublication = surfaceToken.map {
             activityCoordinator?.activity(for: $0).allowsPresentationPublication == true
         } ?? false
         let active = scenePhase == .active && viewingActivity.allowsViewing && presentationActivity.allowsPresentationPublication
-            && managedActivityAllowsPublication
+            && managedActivityAllowsPublication && model.selectedGatewayProfileID() == route.profileID
         let rendersCurrentResult = renderedSource == source && active
         ZStack {
             if rendersCurrentResult, let image {
@@ -1238,22 +1156,23 @@ private struct LiveDisplayView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(display.altText)
             } else if rendersCurrentResult, let failure {
-                DisplayUnavailableView(text: failure.message)
-            } else {
+                let message = DisplayUnavailableView(text: failure.message)
+                ViewThatFits(in: .vertical) {
+                    message
+                    ScrollView { message }
+                }
+            } else if active {
                 TronLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…", accent: .tronAccent)
             }
         }
-        .accessibilityLabel((rendersCurrentResult ? failure?.message : nil) ?? display.altText)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LiveActivityHost(activity: viewingActivity).allowsHitTesting(false))
         .task(id: PresentationActivityTaskID(source: source, presentationActive: active)) {
             guard !Task.isCancelled else { return }
             let request = UUID()
             requestID = request
-            if admittedTaskSource != source {
-                admittedTaskSource = source
-                onFrameGeometry?(LiveFrameUpdate(source: source.frameSource, geometry: nil))
-            }
             image = nil
             failure = nil
             renderedSource = nil
@@ -1263,8 +1182,7 @@ private struct LiveDisplayView: View {
     }
 
     private func receiveFrames(source: Source, request: UUID) async {
-        guard let sessionID = source.sessionID, let liveView = source.display.liveView,
-              let profileID = source.profileID else {
+        guard let liveView = source.display.liveView else {
             if !Task.isCancelled, requestID == request {
                 renderedSource = source
                 failure = .ended
@@ -1274,14 +1192,16 @@ private struct LiveDisplayView: View {
         func current() -> Bool {
             guard let activityCoordinator, let surface = source.surface else { return false }
             let activity = activityCoordinator.activity(for: surface)
-            return !Task.isCancelled && requestID == request && model.selectedGatewayProfileID() == profileID
+            return !Task.isCancelled && requestID == request && route.source == source.display
+                && model.selectedGatewayProfileID() == source.profileID
                 && viewingActivity.generation == source.activityGeneration && viewingActivity.allowsViewing
                 && activity.allowsPresentationPublication
         }
         guard current() else { return }
         let lease: GatewayClient.LiveLease
         do {
-            lease = try await model.openLiveView(kind: source.display.kind, viewId: liveView.viewId, generation: liveView.generation, sessionID: sessionID, profileID: profileID)
+            lease = try await model.openLiveView(kind: source.display.kind, viewId: liveView.viewId, generation: liveView.generation,
+                                                 sessionID: source.sessionID, profileID: source.profileID)
         } catch {
             if current() {
                 renderedSource = source
@@ -1306,13 +1226,6 @@ private struct LiveDisplayView: View {
                                 lastSequence = frame.sequence
                                 renderedSource = source
                                 image = decoded
-                                onFrameGeometry?(LiveFrameUpdate(
-                                    source: source.frameSource,
-                                    geometry: LiveFrameGeometry(
-                                        width: CGFloat(frame.width),
-                                        height: CGFloat(frame.height)
-                                    )
-                                ))
                             }
                         }
                     }
@@ -1333,35 +1246,26 @@ private struct LiveDisplayView: View {
     }
 }
 
+struct ComputerSheet: View {
+    let route: ComputerRoute
+
+    var body: some View {
+        TronDocumentSheet(title: "Computer") {
+            LiveDisplayView(route: route)
+                .tronDocumentTopBlurSurface()
+        }
+    }
+}
+
 struct DisplaySheet: View {
     let route: DisplayRoute
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @PresentationState private var technicalTool: ChatToolPresentation?
     @PresentationState private var documentLeaseID = UUID()
 
     @ViewBuilder
     var body: some View {
-        if route.display.kind.isLive {
-            NavigationStack {
-                LiveDisplayView(sessionID: route.sessionID, display: route.display)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tronTopBlurSurface()
-                    .navigationTitle("")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackgroundVisibility(.hidden, for: .navigationBar, .bottomBar)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            TronSheetTitle(title: route.display.title, accent: .tronAccent)
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            TronSheetDoneButton(accent: .tronAccent) { dismiss() }
-                        }
-                    }
-            }
-            .tronTopBlur(.sheet)
-            .tronPresentation()
-        } else if (route.display.kind == .webpage || route.display.kind == .hls),
+        if (route.display.kind == .webpage || route.display.kind == .hls),
            let value = route.display.remoteURL,
            let url = URL(string: value) {
             TronSafariView(url: url)

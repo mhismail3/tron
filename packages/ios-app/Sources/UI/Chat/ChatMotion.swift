@@ -14,9 +14,6 @@ enum ChatMotion {
     static func transcriptViewReveal(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.26)
     }
-    static func floatingDisplayArrive(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .linear(duration: 0.10) : .smooth(duration: 0.22)
-    }
     static func attachmentArrive(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.22)
     }
@@ -42,9 +39,7 @@ enum ChatMotion {
         reduceMotion ? .easeOut(duration: 0.12) : composerStructuralSpring
     }
 
-    static let floatingDisplayMove = Animation.smooth(duration: 0.28)
     static let cameraControl = Animation.smooth(duration: 0.28)
-    static let floatingDisplayInstall = Animation.linear(duration: 0)
 
     static let composerMorphDuration: TimeInterval = 0.3
     static func composerMorph(reduceMotion: Bool) -> Animation {

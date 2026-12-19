@@ -20,7 +20,7 @@ struct HostedAskUserFixtureView: View {
     @State private var activityPresented = false
     @State private var filesPresented = false
     @State private var editorRequest: ComposerEditorRequest?
-    @State private var displaySheet: DisplayRoute?
+    @State private var displaySheet: DisplayDestination?
     @State private var homeSheet: HomeSheetRoute?
     @State private var presentationActivity = PresentationActivityCoordinator()
     @State private var bootstrapError: String?
