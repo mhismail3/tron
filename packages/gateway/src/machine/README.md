@@ -96,7 +96,10 @@ The iPhone pins the private host identity at enrollment
   `{socket, generation}` before each non-help call. Input refuses a changed socket or
   generation; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
-  or `outcomeUnknown`, never success or replay. Every driver process has a deadline
+  or `outcomeUnknown`, never success or replay. Failed calls return only the operation
+  and bounded diagnostics, never driver text, target identifiers or images. An Apple
+  Events denial differs from unconfirmed consent; driver authorization alone says
+  nothing about macOS access. The operation does not identify the OS requester. Every driver process has a deadline
   (`cua-client.ts`; `type_text`'s exceeds the driver's own request bound); a call that never answers
   is killed and reported as an uncertain effect; Stop kills an in-flight driver call at once
   with the same uncertain result;

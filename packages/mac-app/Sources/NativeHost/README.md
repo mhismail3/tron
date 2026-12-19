@@ -28,6 +28,8 @@ contract: [computer control](../../docs/computer-control.md#installed-capture-wi
   team and the bundled peer's CDHash; PID, UID and endpoint bytes are not authentication. The
   capture role authenticates its peer against current Stable job, process, payload and signed
   Node provenance and cannot change permissions or lifecycle.
+- **Automation.** Cua starts with its first-run gate disabled and refuses unconfirmed Apple
+  Events consent before scripting. Neither flag is a system-wide prompt guarantee.
 - **Readiness.** The signed helper checks for its own logged-in console with an awake display
   before probing or requesting permission, returning an automation endpoint, listing capture
   sources or starting a stream. Missing session identity, an inactive console or malformed lock

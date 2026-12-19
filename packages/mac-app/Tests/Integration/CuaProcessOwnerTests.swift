@@ -56,6 +56,7 @@ import Testing
             #expect((args["arguments"] as? [String])?.contains("--parent-liveness-stdio") == true)
             #expect((args["arguments"] as? [String])?.contains("--permission-mode") == true)
             #expect((args["arguments"] as? [String])?.contains("--no-overlay") == true)
+            #expect((args["arguments"] as? [String])?.contains("--no-automation-prompts") == true)
         }
     }
 

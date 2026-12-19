@@ -25,19 +25,54 @@ type CuaComputerResult = Readonly<{
   image?: { type: "image"; data: string; mimeType: "image/png" };
 }>;
 
-function parseCuaOutput(stdout: string, endpointGeneration: string, kind: "observation" | "action" = "observation"): CuaComputerResult {
-  if (Buffer.byteLength(stdout) > OUTPUT_LIMIT) throw new Error("Cua output exceeds bounds");
-  const output: unknown = JSON.parse(stdout);
+function failureDetail(operation: string, result: Record<string, unknown>) {
+  const code = (result.path === "apple_events" ? result.cause : undefined)
+    ?? (result.refusal as { code?: unknown } | undefined)?.code ?? result.code;
+  switch (code) {
+    case "automation_denied":
+    case "automation_consent_required":
+      return { operation, code, message: (code === "automation_denied" ? "Apple Events access was denied." : "Apple Events access could not be confirmed.")
+        + " Check Privacy & Security > Automation for the requester shown by macOS. The operation does not identify that requester." };
+    case "permission_denied":
+      return { operation, code, message: "Check driver authorization for this session. This does not establish a macOS permission denial." };
+    case "stale_element_token":
+    case "window_id_not_found":
+    case "window_owner_pid_mismatch":
+    case "background_unavailable":
+    case "display_asleep":
+      return { operation, code };
+    default:
+      return { operation, message: "Cause unknown. Observe the current state before acting; do not replay uncertain input." };
+  }
+}
+
+type DriverReply = { stdout: string; failed: boolean };
+
+function driverObject(call: DriverReply, operation: string): Record<string, unknown> {
+  if (Buffer.byteLength(call.stdout) > OUTPUT_LIMIT) throw new Error("Cua output exceeds bounds");
+  let output: unknown;
+  try { output = JSON.parse(call.stdout); }
+  catch {
+    const code = call.failed && operation === "set_value" && /^set_value failed: (automation_consent_required|automation_denied):/.exec(call.stdout)?.[1];
+    if (!code) throw new Error(`${operation}: no valid driver result; cause and effect unknown. Do not replay input`);
+    output = { code };
+  }
   if (!output || typeof output !== "object" || Array.isArray(output)) throw new Error("Invalid Cua result");
-  const object = output as Record<string, unknown>;
+  return output as Record<string, unknown>;
+}
+
+function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation: string): CuaComputerResult {
+  const object = driverObject(call, operation);
   const refused = object.status === "refused" || object.status === "background_unavailable" || object.effect === "refused" || object.refusal !== undefined
     || (typeof object.code === "string" && object.activated !== true && object.effect !== "confirmed" && object.status !== "completed");
   const affirmative = object.effect === "confirmed" || object.activated === true || object.success === true
     || ["completed", "success", "confirmed"].includes(String(object.status));
-  const uncertain = (kind === "action" && !affirmative) || object.isError === true || object.error !== undefined || object.success === false
-    || (typeof object.status === "string" && !["ok", "completed", "success", "activated", "passed", "matched", "verified", "confirmed", "refused"].includes(object.status))
-    || ["unverifiable", "partial", "suspected_noop", "suspectedNoop"].includes(String(object.effect));
-  return { status: refused ? "refused" : uncertain ? "outcomeUnknown" : "completed", output, endpointGeneration };
+  const uncertain = call.failed || (ACTIONS.has(operation) && !affirmative) || object.isError === true || object.error !== undefined || object.success === false
+    || (typeof object.status === "string" && !["ok", "completed", "success", "activated", "passed", "matched", "verified", "confirmed", "refused"].includes(object.status));
+  const indeterminate = object.status === "indeterminate" || object.execution_state === "unknown"
+    || ["indeterminate", "unverifiable", "partial", "suspected_noop", "suspectedNoop"].includes(String(object.effect));
+  const status = indeterminate ? "outcomeUnknown" : refused ? "refused" : uncertain ? "outcomeUnknown" : "completed";
+  return { status, output: status === "completed" ? object : failureDetail(operation, object), endpointGeneration };
 }
 
 function publicHelp(text: string): string {
@@ -141,9 +176,10 @@ export class CuaComputerClient {
       }
       if (observation) {
         const started = await this.driver(["call", "start_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket], DEADLINE_MS, signal);
-        const activation = parseCuaOutput(started.stdout, endpoint.generation);
+        const activation = parseCuaOutput(started, endpoint.generation, "start_session");
         const state = activation.output as Record<string, unknown>;
-        if (started.failed || activation.status !== "completed" || state.active !== true || typeof state.revived !== "boolean") throw new Error("Cua session activation was not confirmed");
+        if (activation.status !== "completed") throw new Error(`Cua session activation failed: ${JSON.stringify(state)}`);
+        if (state.active !== true || typeof state.revived !== "boolean") throw new Error("Cua session activation was not confirmed");
         if (state.revived) this.invalidateObservation();
         signal?.throwIfAborted();
         if (this.closed) throw new Error("Computer session ended during activation");
@@ -166,9 +202,12 @@ export class CuaComputerClient {
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
       const call = await this.driver(["call", tool, JSON.stringify(args), "--socket", endpoint.socket], tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal);
-      const parsed = parseCuaOutput(call.stdout, endpoint.generation, observation ? "observation" : "action");
-      const result: CuaComputerResult = call.failed && parsed.status === "completed" ? { ...parsed, status: "outcomeUnknown" } : parsed;
+      const result = parseCuaOutput(call, endpoint.generation, tool);
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
+      if (result.status !== "completed") {
+        this.invalidateObservation();
+        return result;
+      }
       if (imagePath) await this.admit(false);
       let image: CuaComputerResult["image"];
       const output = result.output as Record<string, unknown>;
@@ -196,7 +235,7 @@ export class CuaComputerClient {
       if (directory) { await rm(directory, { recursive: true, force: true }); directory = undefined; }
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before publication");
-      if (observation && result.status === "completed" && (tool === "get_window_state" || tool === "get_desktop_state")) {
+      if (IMAGES.has(tool)) {
         this.observed = true;
         if (tool === "get_desktop_state" && image) this.desktopObserved = true;
         if (tool === "get_window_state") {
@@ -214,7 +253,7 @@ export class CuaComputerClient {
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal): Promise<{ stdout: string; failed: boolean }> {
+  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal): Promise<DriverReply> {
     try {
       const { stdout } = await execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
       return { stdout, failed: false };
@@ -222,8 +261,8 @@ export class CuaComputerClient {
       const failure = error as { killed?: unknown; code?: unknown; stdout?: unknown };
       if (signal?.aborted) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
       if (failure.killed === true) throw new Error(`Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`);
-      if (typeof failure.code === "number" && typeof failure.stdout === "string" && failure.stdout.trimStart().startsWith("{")) return { stdout: failure.stdout, failed: true };
-      throw error;
+      if (typeof failure.code === "number" && typeof failure.stdout === "string") return { stdout: failure.stdout, failed: true };
+      throw new Error("Computer driver failed; cause and effect unknown. Do not replay input");
     }
   }
 
@@ -243,7 +282,7 @@ export class CuaComputerClient {
       for (;;) {
         signal.throwIfAborted();
         const ended = await this.driver(["call", "end_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket]);
-        const result = JSON.parse(ended.stdout) as Record<string, unknown>;
+        const result = driverObject(ended, "end_session");
         if (result.code === "session_cleanup_pending") {
           await delay(100, undefined, { signal }); continue;
         }

@@ -97,6 +97,21 @@ async function fixture() {
   const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
   if (mode === 'hold') await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
+  if (mode === 'permissions' && tool === 'set_value') {
+    const reason = 'PRIVATE_TARGET';
+    if (args.value === 'approved') { console.log(JSON.stringify({ path: 'apple_events', effect: 'confirmed', verified: true })); return; }
+    if (args.value === 'unknown') { console.error(reason); console.log('failed: automation_denied: ' + reason); process.exit(1); }
+    if (args.value === 'plain') { console.error(reason); console.log('set_value failed: automation_consent_required: ' + reason); process.exit(1); }
+    const cause = args.value;
+    console.log(JSON.stringify({ code: 'file_name_needs_rename', path: 'apple_events', cause, reason,
+      effect: cause === 'automation_timeout' ? 'indeterminate' : 'refused', pid: 123, screenshot_png_b64: reason }));
+    process.exit(1);
+  }
+  if (mode === 'permissions' && tool === 'get_desktop_state') {
+    await fs.writeFile(args.screenshot_out_file, 'PRIVATE_TARGET');
+    console.log(JSON.stringify({ status: 'refused', refusal: { code: 'permission_denied', message: 'PRIVATE_TARGET' }, screenshot_file_path: args.screenshot_out_file }));
+    process.exit(1);
+  }
   if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify({ status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
   const png = Buffer.alloc(33); Buffer.from([137,80,78,71,13,10,26,10]).copy(png); png.writeUInt32BE(13, 8); png.write('IHDR', 12); png.writeUInt32BE(4, 16); png.writeUInt32BE(4, 20);
   if (args.screenshot_out_file) await fs.writeFile(args.screenshot_out_file, png);
@@ -132,7 +147,7 @@ async function fixture() {
     slot, result,
     lockAlerts: () => alerts.filter(alert => /locked|asleep/u.test(`${alert.title} ${alert.message}`)).length,
     root,
-    mode: (value: "" | "hold" | "lock" | "stale") => writeFile(join(root, "mode"), value),
+    mode: (value: "" | "hold" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
     lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown> },
     release: () => writeFile(release, "released"),
@@ -225,6 +240,26 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([window("fresh"), click("stale", "s00000001:0")]);
     expect(JSON.stringify(f.result("stale").content)).toContain("endpoint changed");
     expect((await f.lastCall()).tool).toBe("get_window_state");
+  });
+
+  it("redacts computer failures without treating unknown Automation consent or driver policy as an OS denial", async () => {
+    const f = await fixture();
+    await f.mode("permissions");
+    const set = (value: string): [string, string, Record<string, unknown>] =>
+      [value, "computer", { tool: "set_value", arguments: { pid: 1, window_id: 2, element_token: "s00000001:0", value } }];
+    await f.turn([window("first"), set("automation_denied"), window("second"), set("plain"),
+      window("third"), set("automation_timeout"), desktop("policy"),
+      window("fourth"), set("unknown"), window("fifth"), set("approved")]);
+    expect(f.result("approved").isError).not.toBe(true);
+    expect(JSON.stringify(f.result("approved").content)).toContain("confirmed");
+    for (const [id, detail] of [["automation_denied", "automation_denied"], ["plain", "automation_consent_required"],
+      ["automation_timeout", "Effect is not verified"], ["policy", "driver authorization"], ["unknown", "cause and effect unknown"]] as const) {
+      const result = f.result(id);
+      expect(result.isError === true).toBe(id !== "automation_timeout");
+      const text = JSON.stringify(result.content);
+      expect(text).toContain(detail);
+      expect(text).not.toMatch(/PRIVATE_TARGET|image\/png|screenshot_|file_name_needs_rename/);
+    }
   });
 
   it("unlocks a locked Mac for a turn with one fresh single-use grant per unlock and relocks at turn end", async () => {

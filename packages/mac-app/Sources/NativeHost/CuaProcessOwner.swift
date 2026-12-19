@@ -36,7 +36,7 @@ final class CuaProcessOwner: @unchecked Sendable {
             let stdin = Pipe()
             child.executableURL = executable
             child.arguments = [
-                "serve", "--embedded", "--parent-liveness-stdio", "--no-permissions-gate",
+                "serve", "--embedded", "--parent-liveness-stdio", "--no-permissions-gate", "--no-automation-prompts",
                 "--host-bundle-id", hostBundleID, "--permission-mode", "standard", "--no-overlay",
                 "--socket", socket,
             ]
