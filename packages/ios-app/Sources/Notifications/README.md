@@ -27,13 +27,21 @@ Gateway-backed notification inbox.
   lost response may mean the Gateway already removed the grant; a re-allowed permission re-registers.
 - **Retries.** One bounded, profile-generation-owned operation: a fresh challenge and proof per
   attempt, two backoffs for timeouts and retryable 5xx, no commit across a profile or token change.
-  Every key rotation goes through `rotateInvalidKey`, which spends the one automatic budget. Inside the
-  registration loop an assertion 401 or the typed `DCError.invalidKey` rotates only while the budget is unspent;
-  once it is spent, the current key is marked rejected and the attempt stops (`stoppedRejected`), so the
-  agent-requested card can offer a fresh key. The outer handler rotates a flagged key only while the budget is
-  unspent, and the card rotates once; both spend the budget. There is one automatic key rotation per app
-  launch; success never re-arms it. Every later rotation in that launch requires an approved card. Other rejections stop without
-  credential churn; APNs tokens are preserved. Registration reconciles on connection, foreground, profile,
+  Every key rotation goes through `rotateInvalidKey`, which spends the one automatic budget. A relay 401
+  is classified by its `reason` (`RelayRefusal`). Only `unknown_attestation_key` (the relay holds no
+  usable installation for the key) or an assertion's typed `DCError.invalidKey` rotates, and only while
+  the budget is unspent; once it is spent,
+  the current key is marked rejected and the attempt stops (`stoppedRejected`), so the agent-requested card
+  can offer a fresh key. A challenge reason (`challenge_mismatch`, `challenge_expired`, `challenge_replayed`)
+  retries once with a fresh challenge and the same key, then stops. Any other or missing reason stops with
+  the key kept: a new key cannot fix a proof-parsing or signature check (the relay finds the installation by
+  key ID, which is the attested public key's hash, so a failure there is a data or verifier mismatch), a
+  stale assertion counter, or `invalid_relying_party` (an app identity mismatch every key of this app
+  shares). A registration that
+  starts with a flagged key rotates it only while the budget is unspent, and the card rotates once; both
+  spend the budget. There is one automatic key rotation per app launch; success never re-arms it. Every
+  later rotation in that launch requires an approved card. Other rejections stop without credential
+  churn; APNs tokens are preserved. Registration reconciles on connection, foreground, profile,
   permission and token changes; Worker failure leaves it pending.
 - **Agent-requested retry.** A `push-registration-retry` card (`ChangeReview.intent`, shared native change
   card) rotates the rejected key only on the iPhone that approves it. `PushRegistrationRetryApproval.approve`

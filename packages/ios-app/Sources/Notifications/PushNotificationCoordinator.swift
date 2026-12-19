@@ -682,13 +682,6 @@ final class PushNotificationCoordinator {
             catch is CancellationError { return }
             catch let error as PushRegistrationError {
                 guard self.registrationIsValid(generation: generation) else { return }
-                if case .rejected(401, _) = error, self.automaticRetryAvailable, self.document.appAttestKeyRejected == true {
-                    do { try self.rotateInvalidKey() }
-                    catch { self.diagnostic = .stoppedPersistence; return }
-                    self.diagnostic = .idle
-                    Task { @MainActor [weak self] in self?.scheduleRegistration() }
-                    return
-                }
                 if case let .rejected(status, reason) = error {
                     self.rejectionDetail = "status=\(status)" + (reason.map { " reason=\($0)" } ?? "")
                 }
@@ -701,6 +694,20 @@ final class PushNotificationCoordinator {
     }
 
     private enum ProofMode: String { case attestation, assertion }
+    private enum RelayRefusal {
+        case unusableKey, staleChallenge, unrecognized
+
+        init(reason: String?) {
+            switch reason {
+            case "unknown_attestation_key":
+                self = .unusableKey
+            case "challenge_mismatch", "challenge_expired", "challenge_replayed":
+                self = .staleChallenge
+            default:
+                self = .unrecognized
+            }
+        }
+    }
     private static let retryBackoffs: [Duration] = [.milliseconds(250), .milliseconds(750)]
 
     private func registerCurrent(generation: Int) async throws {
@@ -753,13 +760,15 @@ final class PushNotificationCoordinator {
         }
 
         if document.appAttestKeyID != nil, document.appAttestKeyRejected == true {
-            throw PushRegistrationError.rejected(401)
+            guard automaticRetryAvailable else { throw PushRegistrationError.rejected(401) }
+            try rotateInvalidKey()
         }
         guard let route = PushRoute.current else {
             throw PushRegistrationError.invalidConfiguration
         }
         var mode: ProofMode = document.appAttestKeyID == nil ? .attestation : .assertion
         var retryIndex = 0
+        var challengeRetried = false
 
         while true {
             try validateRegistration(generation: generation, profileID: admittedContext.profile.id, token: token)
@@ -807,11 +816,7 @@ final class PushNotificationCoordinator {
                         if Self.isInvalidAppAttestKey(error) { throw PushRegistrationError.invalidAppAttestKey }
                         throw error
                     }
-                    guard automaticRetryAvailable else {
-                        try markCurrentKeyRejected()
-                        throw PushRegistrationError.invalidAppAttestKey
-                    }
-                    try rotateInvalidKey()
+                    guard try discardUnusableKey() else { throw PushRegistrationError.invalidAppAttestKey }
                     mode = .attestation
                     continue
                 }
@@ -884,24 +889,20 @@ final class PushNotificationCoordinator {
                         diagnostic = .stoppedUnavailable
                     }
                     return
-                } catch is CancellationError {
-                    throw CancellationError()
                 } catch PushRegistrationError.rejected(401, let reason) {
-                    guard mode == .assertion, automaticRetryAvailable else {
-                        try markCurrentKeyRejected()
+                    switch RelayRefusal(reason: reason) {
+                    case .unusableKey:
+                        guard try discardUnusableKey() else { throw PushRegistrationError.rejected(401, reason: reason) }
+                        mode = .attestation
+                        continue
+                    case .staleChallenge where !challengeRetried:
+                        challengeRetried = true
+                        continue
+                    case .staleChallenge, .unrecognized:
                         throw PushRegistrationError.rejected(401, reason: reason)
                     }
-                    try rotateInvalidKey()
-                    mode = .attestation
-                    continue
-                } catch PushRegistrationError.persistence {
-                    throw PushRegistrationError.persistence
                 } catch {
-                    if mode == .attestation, Self.isRetryable(error) {
-                        mode = .assertion
-                    } else if mode == .attestation {
-                        try markCurrentKeyRejected()
-                    }
+                    if mode == .attestation, Self.isRetryable(error) { mode = .assertion }
                     throw error
                 }
             } catch is CancellationError {
@@ -953,8 +954,13 @@ final class PushNotificationCoordinator {
         automaticRetryAvailable = false
     }
 
-    private func markCurrentKeyRejected() throws {
-        try persistAppAttestKeyID(document.appAttestKeyID, rejected: true)
+    private func discardUnusableKey() throws -> Bool {
+        guard automaticRetryAvailable else {
+            try persistAppAttestKeyID(document.appAttestKeyID, rejected: true)
+            return false
+        }
+        try rotateInvalidKey()
+        return true
     }
 
     private func persistAppAttestKeyID(_ keyID: String?, rejected: Bool) throws {
