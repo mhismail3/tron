@@ -23,6 +23,7 @@ and the two cross-module contracts live in this directory.
 | `MacTerminalSSH/` | Mac Terminal's SSH client package | [Terminal](../Sources/UI/Terminal/README.md) |
 | `ShareExtension/` | app-group share handoff | [Core](../Core/README.md#contract) |
 | `BroadcastExtension/` | whole-screen `screen.broadcast` (ReplayKit) | [State](../Sources/State/README.md) |
+| `NotificationService/` | opens sealed push alerts | [Notifications](../Sources/Notifications/README.md#contract) |
 
 Cross-module contracts:
 

@@ -7,7 +7,8 @@ protocol="$(PYTHONPATH="$root/scripts" python3 -c 'from gateway_protocol_contrac
 app="$tmp/TronMobile.app"
 ext="$app/PlugIns/com.tron.mobile.ShareExtension.appex"
 broadcast="$app/PlugIns/com.tron.mobile.BroadcastUpload.appex"
-mkdir -p "$ext/_CodeSignature" "$broadcast/_CodeSignature" "$app/_CodeSignature"
+notification="$app/PlugIns/com.tron.mobile.NotificationService.appex"
+mkdir -p "$ext/_CodeSignature" "$broadcast/_CodeSignature" "$notification/_CodeSignature" "$app/_CodeSignature"
 cat >"$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.tron.mobile</string>
@@ -31,8 +32,12 @@ cat >"$broadcast/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.tron.mobile.BroadcastUpload</string>
 </dict></plist>
 PLIST
-touch "$app/_CodeSignature/CodeResources" "$ext/_CodeSignature/CodeResources" "$broadcast/_CodeSignature/CodeResources"
-touch "$app/embedded.mobileprovision" "$ext/embedded.mobileprovision" "$broadcast/embedded.mobileprovision"
+cat >"$notification/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.NotificationService</string>
+</dict></plist>
+PLIST
+for bundle in "$app" "$ext" "$broadcast" "$notification"; do touch "$bundle/_CodeSignature/CodeResources" "$bundle/embedded.mobileprovision"; done
 fakebin="$tmp/bin"
 mkdir -p "$fakebin"
 cat >"$fakebin/codesign" <<'SH'
@@ -48,6 +53,10 @@ else
   if [[ "$path" == *BroadcastUpload.appex ]]; then
     cat >&2 <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>${BROADCAST_KEYCHAIN:-$team.com.tron.shared}</string></array><key>get-task-allow</key><true/></dict></plist>
+PLIST
+  elif [[ "$path" == *NotificationService.appex ]]; then
+    cat >&2 <<PLIST
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.NotificationService</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>${NOTIFICATION_KEYCHAIN:-$team.com.tron.push-seal}</string></array><key>get-task-allow</key><true/></dict></plist>
 PLIST
   elif [[ "$path" == *.appex ]]; then
     cat >&2 <<PLIST
@@ -66,7 +75,7 @@ cat >"$fakebin/security" <<'SH'
 set -eu
 path="${@: -1}"
 team="${PROFILE_TEAM:-MYGKXH6TY4}"
-if [[ "$path" == *BroadcastUpload.appex/* ]]; then
+if [[ "$path" == *BroadcastUpload.appex/* || "$path" == *NotificationService.appex/* ]]; then
   cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ProvisionedDevices</key><array><string>fixture-device</string></array><key>Entitlements</key><dict><key>application-identifier</key><string>$team.*</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>$team.*</string></array><key>get-task-allow</key><true/></dict></dict></plist>
 PLIST
@@ -84,7 +93,7 @@ chmod +x "$fakebin/security"
 : >"$tmp/codesign.log"
 PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" \
   python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile
-grep -c -- '--verify' "$tmp/codesign.log" | grep -Fxq 3
+grep -c -- '--verify' "$tmp/codesign.log" | grep -Fxq 4
 python3 - "$app/Info.plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "rb") as handle: document = plistlib.load(handle)
@@ -120,6 +129,11 @@ fi
 if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" BROADCAST_KEYCHAIN=MYGKXH6TY4.com.tron.mobile \
   python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile >/dev/null 2>&1; then
   echo "validator accepted a broadcast extension that can read the app's own keychain" >&2
+  exit 1
+fi
+if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" NOTIFICATION_KEYCHAIN=MYGKXH6TY4.com.tron.shared \
+  python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile >/dev/null 2>&1; then
+  echo "validator accepted a notification service extension that can read the broadcast pass group" >&2
   exit 1
 fi
 mv "$broadcast" "$tmp/broadcast.appex"

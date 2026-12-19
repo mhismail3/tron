@@ -19,11 +19,11 @@ EXPECTED = {
     "Release": ("release", "production", "com.tron.mobile", "production", "production", "NO"),
 }
 SHARE_GROUPS = ["group.com.tron.shared"]
-BROADCAST_KEYCHAIN = "com.tron.shared"
+EXTENSION_KEYCHAIN = {"broadcast": "com.tron.shared", "notification service": "com.tron.push-seal"}
 
 
 def extensions(bundle: str) -> dict[str, str]:
-    return {f"{bundle}.ShareExtension": "share", f"{bundle}.BroadcastUpload": "broadcast"}
+    return {f"{bundle}.ShareExtension": "share", f"{bundle}.BroadcastUpload": "broadcast", f"{bundle}.NotificationService": "notification service"}
 
 CANONICAL_TEAM_ID = "MYGKXH6TY4"
 
@@ -230,10 +230,10 @@ def validate(app: Path, config: str, require_profile: bool) -> None:
         groups = SHARE_GROUPS if wanted[identifier] == "share" else None
         check_entitlements(f"{wanted[identifier]} extension", signing, None, None, config, identifier, groups)
         check_profile(f"{wanted[identifier]} extension", signing, None, config, identifier, groups)
-        if wanted[identifier] == "broadcast" and config != "Test":
+        if wanted[identifier] in EXTENSION_KEYCHAIN and config != "Test":
             keychain = signing["entitlements"].get("keychain-access-groups")
-            if keychain != [f"{CANONICAL_TEAM_ID}.{BROADCAST_KEYCHAIN}"]:
-                fail(f"broadcast extension keychain groups {keychain!r}, expected only the shared broadcast pass group")
+            if keychain != [f"{CANONICAL_TEAM_ID}.{EXTENSION_KEYCHAIN[wanted[identifier]]}"]:
+                fail(f"{wanted[identifier]} extension keychain groups {keychain!r}, expected only {EXTENSION_KEYCHAIN[wanted[identifier]]}")
     if set(found) != set(wanted):
         fail(f"expected embedded extensions {sorted(wanted)}, found {sorted(found)}")
     print(f"validated signed {config} artifact: {app}")

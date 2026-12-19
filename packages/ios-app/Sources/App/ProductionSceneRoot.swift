@@ -117,6 +117,7 @@ struct ProductionSceneRoot: View {
                 configurePushNotifications()
                 await owner.model.start(scenePhase: appScenePhase(scenePhase))
                 await reconcilePushNotifications()
+                await owner.pushNotifications.logDeliveredFallbacks()
             }
             .onChange(of: owner.model.connectionState) { old, new in
                 Task {
@@ -168,7 +169,10 @@ struct ProductionSceneRoot: View {
                 switch appScenePhase(phase) {
                 case .active:
                     owner.pathDiagnostics.setSceneActive(true)
-                    Task { await reconcilePushNotifications() }
+                    Task {
+                        await reconcilePushNotifications()
+                        await owner.pushNotifications.logDeliveredFallbacks()
+                    }
                     owner.model.becameActive()
                 case .inactive:
                     owner.pathDiagnostics.setSceneActive(false)

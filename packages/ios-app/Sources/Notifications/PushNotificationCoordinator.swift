@@ -111,8 +111,6 @@ struct KeychainPushCredentialStore: PushCredentialStoring {
     }
 }
 
-struct KeychainPushError: Error { let status: OSStatus }
-
 struct PushSealKey: Encodable, Equatable, Sendable {
     let kid: String
     let publicKey: String
@@ -125,13 +123,10 @@ struct PushSealKey: Encodable, Equatable, Sendable {
 }
 
 struct KeychainPushSealKeyStore: Sendable {
-    private let accessGroup = "MYGKXH6TY4.com.tron.push-seal"
-    private let service = "com.tron.push-seal.v1"
-
     func create() throws -> PushSealKey {
         let privateKey = Curve25519.KeyAgreement.PrivateKey()
         let key = PushSealKey(privateKey.publicKey)
-        var item = identity(kid: key.kid)
+        var item = PushSealKeychain.item(kid: key.kid)
         item[kSecValueData] = privateKey.rawRepresentation
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(item as CFDictionary, nil)
@@ -140,24 +135,14 @@ struct KeychainPushSealKeyStore: Sendable {
     }
 
     func load(kid: String) throws -> PushSealKey? {
-        var query = identity(kid: kid)
-        query[kSecReturnData] = true
-        query[kSecMatchLimit] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw KeychainPushError(status: status) }
-        let key = PushSealKey(try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: data).publicKey)
+        guard let privateKey = try PushSealKeychain.privateKey(kid: kid) else { return nil }
+        let key = PushSealKey(privateKey.publicKey)
         guard key.kid == kid else { throw PushRegistrationError.invalidCredentialState }
         return key
     }
 
     func delete(kid: String) {
-        SecItemDelete(identity(kid: kid) as CFDictionary)
-    }
-
-    private func identity(kid: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: accessGroup, kSecAttrService: service, kSecAttrAccount: kid]
+        SecItemDelete(PushSealKeychain.item(kid: kid) as CFDictionary)
     }
 }
 
@@ -491,6 +476,7 @@ final class PushNotificationCoordinator {
         }
     }
     private var logTail: Task<Void, Never>?
+    private var loggedFallbacks: Set<String> = []
     private var automaticRetryAvailable = true
 
     convenience init(log: AppLog) {
@@ -623,6 +609,19 @@ final class PushNotificationCoordinator {
     func receiveRegistrationFailure() {
         guard registrationAdmitted else { return }
         diagnostic = .stoppedUnavailable
+    }
+
+    func logDeliveredFallbacks() async {
+        var counts: [String: Int] = [:]
+        for notification in await UNUserNotificationCenter.current().deliveredNotifications() {
+            guard let raw = (notification.request.content.userInfo["tron"] as? [AnyHashable: Any])?["fallback"] as? String,
+                  let reason = PushAlertFallback(rawValue: raw),
+                  loggedFallbacks.insert(notification.request.identifier).inserted else { continue }
+            counts[reason.rawValue, default: 0] += 1
+        }
+        for (reason, count) in counts.sorted(by: { $0.key < $1.key }) {
+            await log.recordCausal(name: "push.decrypt-fallback", outcome: reason, count: count, level: "warning")
+        }
     }
 
     func retryFence(for review: ChangeReview, connection: PushConnectionIdentity) -> PushRetryFence? {

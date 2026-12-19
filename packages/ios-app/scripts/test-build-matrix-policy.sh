@@ -87,6 +87,10 @@ for name, (bundle, route, apns, attest, blur, flags) in expected.items():
         assert plistlib.loads((root / "TronMobileTest.entitlements").read_bytes()) == {"keychain-access-groups": [
             "$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)", "$(AppIdentifierPrefix)com.tron.push-seal"]}, name
 info_plist = (root / "Sources/Info.plist").read_text()
+assert plistlib.loads((root / "NotificationService/NotificationService.entitlements").read_bytes()) == {
+    "keychain-access-groups": ["$(AppIdentifierPrefix)com.tron.push-seal"]}
+assert plistlib.loads((root / "NotificationService/Info.plist").read_bytes())["ITSAppUsesNonExemptEncryption"] \
+    == plistlib.loads(info_plist.encode())["ITSAppUsesNonExemptEncryption"]
 assert "TRON_PUSH_ROUTE" in info_plist
 assert "TRONGatewayProtocolVersion" in info_plist and "TRONGatewayMinProtocolVersion" in info_plist
 for entitlement in (root / "TronMobileDevelopment.entitlements", root / "TronMobileLocalDevice.entitlements", root / "TronMobileRelease.entitlements", root / "ShareExtension" / "ShareExtensionDevelopment.entitlements", root / "ShareExtension" / "ShareExtensionProduction.entitlements"):

@@ -22,8 +22,8 @@ module.
   [Core](../Core/README.md#contract).
 - Backgrounding checkpoints the composer draft and the snapshot cache inside one UIApplication
   assertion; it retires the transport epoch but never tears down accepted Gateway work.
-- Both packaged targets (app and share extension) declare the required-reason UserDefaults privacy
-  manifest; archive verification fails if either is absent.
+- The app and every extension carry a privacy manifest, and archive verification fails if one is
+  absent; the app and share extension declare the required-reason UserDefaults API.
 - `Icons/AppIcon.icon` and `Icons/AppIconBeta.icon` are the shipping and development/test app
   icons. Each separates the original raster deer silhouette (including antialiased edges) from
   its cream or amber/white background and color. Icon Composer supplies glass, specular
