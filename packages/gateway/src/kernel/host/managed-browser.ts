@@ -4,7 +4,14 @@ import { readFileSync, accessSync, constants } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import nativeBrowser from "pi-agent-browser-native";
-import type { ExtensionFactory } from "../pi/coding-agent.js";
+import type { ExtensionAPI, ExtensionFactory } from "../pi/coding-agent.js";
+import { currentToolCallSignal } from "./extension-execution-context.js";
+
+export interface BrowserWork {
+  turnSignal(): AbortSignal;
+  taskStopSignal(): AbortSignal | undefined;
+  begin(method: string, cancel: () => void): { progress(): void; settle(): void };
+}
 
 function pinnedArtifact(gateway: string, pinFile: string, name: string, lock: { packages: Record<string, { version?: string; resolved?: string; integrity?: string }> }): void {
   const pin = JSON.parse(readFileSync(join(gateway, pinFile), "utf8")) as { version: string; artifact: { path: string; integrity: string } };
@@ -18,7 +25,7 @@ function pinnedArtifact(gateway: string, pinFile: string, name: string, lock: { 
   if (metadata.version !== pin.version) throw new Error(`Managed browser dependency ${name} does not match its artifact pin`);
 }
 
-export function browserExtension(agentDir: string): ExtensionFactory {
+export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork): ExtensionFactory {
   const gateway = fileURLToPath(new URL("../../..", import.meta.url));
   const lock = JSON.parse(readFileSync(join(gateway, "package-lock.json"), "utf8")) as {
     packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
@@ -30,5 +37,35 @@ export function browserExtension(agentDir: string): ExtensionFactory {
   const engine = require.resolve("agent-browser/package.json", { paths: [dirname(browser)] });
   const engineExecutable = join(dirname(engine), "bin", "agent-browser.js");
   accessSync(engineExecutable, constants.X_OK);
-  return (pi) => nativeBrowser(pi, { ownedProfilePath: join(agentDir, "browser", "profile"), engineExecutable });
+  return (pi) => {
+    const work = beginLoad?.();
+    const registerTool: ExtensionAPI["registerTool"] = tool => {
+      if (tool.name === "agent_browser_web_search") return pi.registerTool(tool);
+      pi.registerTool({
+        ...tool,
+        async execute(id, params, cancellation, update, ctx) {
+          if (!work) throw new Error("Browser execution requires a live session");
+          const stop = new AbortController();
+          const signal = AbortSignal.any([stop.signal, work.turnSignal(), cancellation, currentToolCallSignal(), ctx.signal, work.taskStopSignal()]
+            .filter(s => s !== undefined));
+          if (signal.aborted) throw new Error("Browser operation cancelled before dispatch");
+          const handle = work.begin(tool.name, () => stop.abort());
+          try {
+            signal.throwIfAborted();
+            const result = await tool.execute(id, params, signal, update && (value => {
+              if (signal.aborted) return;
+              handle.progress();
+              update(value);
+            }), ctx);
+            signal.throwIfAborted();
+            return result;
+          } catch (error) {
+            if (signal.aborted) throw new Error("Browser operation interrupted; the effect is unknown. Observe again; do not replay it.");
+            throw error;
+          } finally { handle.settle(); }
+        },
+      });
+    };
+    nativeBrowser({ ...pi, registerTool }, { ownedProfilePath: join(agentDir, "browser", "profile"), engineExecutable });
+  };
 }

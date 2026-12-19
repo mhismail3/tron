@@ -271,6 +271,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private extensionHost: RemotePiExtensionHost;
   public lifecycle: ExtensionLifecycleCoordinator;
   private hasBoundSession = false;
+  private browserLoad: { turn: AbortController } | undefined;
   protected readonly runtimeGeneration = randomUUID();
   private readonly createdAt = new Date().toISOString();
   private forkBoundary: ForkBoundaryAnchor | undefined;
@@ -1195,12 +1196,26 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           return this.applyReloadSettings(manager, sessionManager.getSessionId(), { cwd: trust.cwd, home: profile.chapter, modelRuntime,
             session: { settings: readSessionSettings(branch), requestPins: readSessionRequestPins(branch), fixed: this.explicitReloadSettings(readSessionFixedSettings(branch)) } });
         });
+      const browser = managedBrowserExtension(this.dependencies.agentDir, () => {
+        this.browserLoad?.turn.abort();
+        const load = { turn: new AbortController() };
+        this.browserLoad = load;
+        return {
+          turnSignal: () => load.turn.signal,
+          taskStopSignal: sessionContext.taskStopSignal,
+          begin: (method, cancellation) => {
+            const work = this.dependencies.workRegistry;
+            if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
+            return work.begin({ kind: "foreground-agent-operation", method, sessionId: this.id, hostEpoch: work.runtimeEpoch, cancellation });
+          },
+        };
+      });
       const extensionFactories = profile.extensions !== "ordinary"
-        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), managedBrowserExtension(this.dependencies.agentDir),
+        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), browser,
           ...(modelRuntimePolicy?.extensions(sessionContext) ?? []),
           { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
-            managedBrowserExtension(this.dependencies.agentDir),
+            browser,
             ...piBuiltinExtensions(this.dependencies.agentDir, (url) => {
               const operationId = currentMcpAuthOperationId();
               if (!operationId || !this.dependencies.mcpAuth) {
@@ -2296,6 +2311,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   }
 
   private onEvent(event: AgentSessionEvent): void {
+    if (this.browserLoad && (event.type === "agent_start" || event.type === "agent_end")) {
+      this.browserLoad.turn.abort();
+      if (event.type === "agent_start") this.browserLoad.turn = new AbortController();
+    }
     this.revision += 1;
     this.touch();
     if (event.type === "entry_appended") {
@@ -4049,6 +4068,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   }
 
   private notifySessionRetired(): void {
+    this.browserLoad?.turn.abort();
+    this.browserLoad = undefined;
     for (const retire of this.dependencies.modules.observers("sessionRetired")) {
       try { retire(this.id); } catch { this.dependencies.persistenceDiagnostic?.(this.id, "session-retired-observer-failed"); }
     }
