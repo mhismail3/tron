@@ -81,8 +81,11 @@ for name, (bundle, route, apns, attest, blur, flags) in expected.items():
         assert document.get("aps-environment") == entitlements[1], name
         assert document.get("com.apple.developer.devicecheck.appattest-environment") == entitlements[2], name
         assert document.get("com.apple.developer.usernotifications.time-sensitive") is True, name
+        assert "$(AppIdentifierPrefix)com.tron.push-seal" in document.get("keychain-access-groups", []), name
     else:
-        assert 'CODE_SIGN_ENTITLEMENTS: ""' in source[source.index("        Test:", source.index("  TronMobile:")):source.index("  TronShareExtension:")], name
+        assert "CODE_SIGN_ENTITLEMENTS: TronMobileTest.entitlements" in source[source.index("        Test:", source.index("  TronMobile:")):source.index("  TronShareExtension:")], name
+        assert plistlib.loads((root / "TronMobileTest.entitlements").read_bytes()) == {"keychain-access-groups": [
+            "$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)", "$(AppIdentifierPrefix)com.tron.push-seal"]}, name
 info_plist = (root / "Sources/Info.plist").read_text()
 assert "TRON_PUSH_ROUTE" in info_plist
 assert "TRONGatewayProtocolVersion" in info_plist and "TRONGatewayMinProtocolVersion" in info_plist

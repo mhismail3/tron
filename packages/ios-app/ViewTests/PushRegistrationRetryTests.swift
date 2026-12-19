@@ -1,5 +1,7 @@
+import CryptoKit
 import DeviceCheck
 import Foundation
+import Security
 @testable import TronMobile
 @testable import TronMobileCore
 import XCTest
@@ -41,12 +43,14 @@ final class PushRegistrationRetryTests: XCTestCase {
 
         func respond(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
             guard let url = request.url else { throw URLError(.badURL) }
-            let isChallenge = url.path == "/v3/attestation/challenge"
+            let isChallenge = url.path.hasSuffix("/attestation/challenge")
             lock.withLock { requestPaths.append(url.path) }
+            let status = isChallenge ? 200 : lock.withLock { scriptedStatuses.isEmpty ? 401 : scriptedStatuses.removeFirst() }
             let body = isChallenge
                 ? Data(#"{"challengeId":"challenge-000001","challenge":"challenge-body-000001","expiresAt":"2026-11-12T20:00:00Z"}"#.utf8)
-                : Data("{}".utf8)
-            let status = isChallenge ? 200 : lock.withLock { scriptedStatuses.isEmpty ? 401 : scriptedStatuses.removeFirst() }
+                : status == 201
+                    ? Data(#"{"installationId":"installation-1","grantId":"grant-000001","grantSecret":"\#(String(repeating: "s", count: 43))","route":"\#(PushRoute.current?.rawValue ?? "")"}"#.utf8)
+                    : Data("{}".utf8)
             guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
                 throw URLError(.badServerResponse)
             }
@@ -192,7 +196,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         let harness = try makeHarness(flagged: true)
         await connect(harness)
         try await eventually("the one automatic rejected-key retry finishes") {
-            harness.ledger.count(path: "/v3/installations") == 1
+            harness.ledger.count(path: "/v4/installations") == 1
                 && harness.coordinator.diagnostic == .stoppedRejected
         }
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "the automatic retry generates exactly one key")
@@ -227,7 +231,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         XCTAssertEqual(harness.credentials.saveCount, savesBeforeCapture, "capturing the fence writes nothing")
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "presenting the card rotates nothing")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 1, "presenting the card registers nothing")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 1, "presenting the card registers nothing")
         XCTAssertEqual(counter.attempted, 0, "presenting the card answers nothing")
 
         try await harness.gate.approve(card, answer: answerOnce(counter))
@@ -236,12 +240,12 @@ final class PushRegistrationRetryTests: XCTestCase {
         XCTAssertEqual(counter.attempted, 2, "the duplicate reached the answer boundary and was refused there")
 
         try await eventually("the accepted card's single attempt is rejected once more") {
-            harness.ledger.count(path: "/v3/installations") == 2
+            harness.ledger.count(path: "/v4/installations") == 2
                 && harness.coordinator.diagnostic == .stoppedRejected
         }
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 2, "exactly one fresh key after the accepted card")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 2, "no automatic chain after the card attempt")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 2, "no automatic chain after the card attempt")
         XCTAssertEqual(harness.ledger.attestedKeys.count, 2)
         if harness.ledger.attestedKeys.count == 2 {
             XCTAssertNotEqual(harness.ledger.attestedKeys[0], harness.ledger.attestedKeys[1], "the card attempt proves with the fresh key")
@@ -263,7 +267,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         XCTAssertEqual(counter.attempted, 0, "a coordinator for B never answers for a connected A")
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1)
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 1)
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 1)
     }
 
     func testConnectionChangeAfterAcceptanceRefusesRotation() async throws {
@@ -278,7 +282,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         XCTAssertEqual(counter.accepted, 1, "the accepted answer is not undone")
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "a runtime change after acceptance rotates nothing")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 1)
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 1)
     }
 
     func testUnflaggedStoredKeyRejectedInAssertionRotatesExactlyOnce() async throws {
@@ -289,7 +293,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         }
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "one launch rotates one key: the in-loop assertion rotation")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 2, "assertion then attestation, then no chain")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 2, "assertion then attestation, then no chain")
         XCTAssertEqual(harness.ledger.attestedKeys.count, 1)
         XCTAssertGreaterThan(harness.credentials.saveCount, 0)
     }
@@ -298,12 +302,12 @@ final class PushRegistrationRetryTests: XCTestCase {
         let harness = try makeHarness(flagged: false, assertionInvalidKey: true)
         await connect(harness)
         try await eventually("the invalid-key recovery and its rejection settle") {
-            harness.ledger.count(path: "/v3/installations") >= 1
+            harness.ledger.count(path: "/v4/installations") >= 1
                 && harness.coordinator.diagnostic == .stoppedRejected
         }
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "one launch generates one fresh key: the invalid-key recovery, with no second automatic rotation")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 1, "one registration attempt with the fresh key, then no chain")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 1, "one registration attempt with the fresh key, then no chain")
         XCTAssertEqual(harness.coordinator.diagnostic, .stoppedRejected)
         XCTAssertGreaterThan(harness.credentials.saveCount, 0)
     }
@@ -312,12 +316,12 @@ final class PushRegistrationRetryTests: XCTestCase {
         let harness = try makeHarness(flagged: true, installationStatuses: [503, 401, 503, 401])
         await connect(harness)
         try await eventually("the transient attestation retry ends at its one assertion rejection") {
-            harness.ledger.count(path: "/v3/installations") == 2
+            harness.ledger.count(path: "/v4/installations") == 2
                 && harness.coordinator.diagnostic == .stoppedRejected
         }
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 1, "the flagged key rotates once; the 503 retry and the assertion 401 spend no second rotation")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 2, "one attestation that fails transiently, one assertion that is rejected, then no chain")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 2, "one attestation that fails transiently, one assertion that is rejected, then no chain")
         XCTAssertEqual(try XCTUnwrap(harness.credentials.load()).appAttestKeyRejected, true)
 
         let card = try retryCardReview()
@@ -326,13 +330,69 @@ final class PushRegistrationRetryTests: XCTestCase {
         try await harness.gate.approve(card, answer: answerOnce(counter))
         XCTAssertEqual(counter.accepted, 1)
         try await eventually("the accepted card makes its single fresh attempt") {
-            harness.ledger.count(path: "/v3/installations") == 4
+            harness.ledger.count(path: "/v4/installations") == 4
                 && harness.coordinator.diagnostic == .stoppedRejected
         }
         try await settle()
         XCTAssertEqual(harness.ledger.keysGenerated, 2, "the accepted card rotates exactly once more")
-        XCTAssertEqual(harness.ledger.count(path: "/v3/installations"), 4, "the card also stops after its transient attestation and assertion rejection")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 4, "the card also stops after its transient attestation and assertion rejection")
         XCTAssertEqual(try XCTUnwrap(harness.credentials.load()).appAttestKeyRejected, true)
+    }
+
+    private static let sealGroup = "MYGKXH6TY4.com.tron.push-seal"
+
+    private func sealItems() throws -> [String: [String: Any]] {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: Self.sealGroup,
+            kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true, kSecReturnData: true,
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [:] }
+        XCTAssertEqual(status, errSecSuccess, "the seal group is readable")
+        let items = (result as? [[String: Any]]) ?? []
+        return Dictionary(uniqueKeysWithValues: items.compactMap { item in
+            (item[kSecAttrAccount as String] as? String).map { ($0, item) }
+        })
+    }
+
+    private func deleteSealItem(_ kid: String) {
+        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: Self.sealGroup, kSecAttrAccount: kid] as CFDictionary)
+    }
+
+    func testTransferForANewProfileCreatesOneSealKeyAndSendsItsPublicHalf() async throws {
+        let harness = try makeHarness(flagged: false, installationStatuses: [201])
+        let gateway = SnapshotCacheFixtureGateway(offline: false)
+        let client = GatewayClient(socketFactory: GatewaySocketFactory { _ in SnapshotCacheFixtureSocket(gateway: gateway) })
+        let profile = GatewayProfile(id: "seal-profile", label: "Seal", host: "seal.example.test", port: 9847,
+                                     machineId: "cache-fixture-machine", deviceId: "fixture-device")
+        let connection = try await client.connectForLifecycle(profile: profile, token: "fixture-only-token")
+        try await client.activateEvents(connectionID: connection.id)
+        let existing = Set(try sealItems().keys)
+        addTeardownBlock { [self] in
+            for kid in ((try? sealItems()) ?? [:]).keys where !existing.contains(kid) { deleteSealItem(kid) }
+        }
+        await harness.coordinator.reconcile(profile: profile, connected: true, gatewayRuntimeEpoch: "epoch-1", previewsEnabled: false, client: client)
+        try await eventually("registration settles") {
+            harness.coordinator.diagnostic == .complete || harness.coordinator.diagnostic.rawValue.hasPrefix("Stopped")
+        }
+        XCTAssertEqual(harness.coordinator.diagnostic, .complete, "the v4 grant transfers")
+        let created = try sealItems().filter { !existing.contains($0.key) }
+
+        XCTAssertEqual(created.count, 1, "a new profile's transfer creates exactly one seal key")
+        let (kid, item) = try XCTUnwrap(created.first)
+        XCTAssertEqual(item[kSecAttrAccessible as String] as? String, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: try XCTUnwrap(item[kSecValueData as String] as? Data))
+        let publicKey = privateKey.publicKey.rawRepresentation
+        let encode = { (data: Data) in
+            data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        XCTAssertEqual(kid, encode(Data(SHA256.hash(data: publicKey).prefix(8))), "the item is named by its kid")
+        let sent = await gateway.params["push.registration.upsert"]?.objectValue
+        XCTAssertEqual(sent?["sealKey"], .object(["kid": .string(kid), "publicKey": .string(encode(publicKey))]),
+                       "the transfer sends exactly the public half")
+        XCTAssertEqual(harness.ledger.count(path: "/v4/attestation/challenge"), 1)
+        XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 1)
     }
 
     func testOnlyAPushRetryCardWithATapYieldsAFence() async throws {

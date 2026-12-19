@@ -14,10 +14,14 @@ notification inbox.
 
 - **Registration.** Only after a Gateway profile exists; the user's permission decision is
   authoritative and denial never blocks pairing or chat. The app obtains an opaque APNs token,
-  proves its signed Development or Release identity to the fixed Tron Push origin with App Attest,
-  and transfers only the returned endpoint-scoped installation grant to the authenticated Gateway.
-  A grant records the relay origin and route that issued it; a mismatched grant is replaced through
-  the Worker, never transferred. A Gateway whose relay origin differs is treated as unavailable.
+  proves its signed Development or Release identity to the fixed Tron Push origin with App Attest
+  through the relay's v4 routes (the challenge names the App Attest key and route), and transfers only
+  the returned endpoint-scoped installation grant to the authenticated Gateway, with the public half of
+  that grant's seal key as `sealKey {kid, publicKey}`. A grant records the relay origin, route and seal
+  `kid` that issued it; a mismatched or keyless (v3) grant, or one whose seal key is missing, is
+  replaced through the Worker, never transferred. v4 does not know an App Attest key attested only on v3,
+  so that key's first v4 assertion is refused and the phone attests a new key, spending the launch's one
+  automatic rotation. A Gateway whose relay origin differs is treated as unavailable.
   The stored registration acknowledgement is dropped before a register request is sent, because a
   lost response may mean the Gateway already removed the grant; a re-allowed permission re-registers.
 - **Retries.** One bounded, profile-generation-owned operation: a fresh challenge and proof per
@@ -43,6 +47,14 @@ notification inbox.
 - **State.** There is no Push screen. Every registration stage change is recorded as a `push.registration`
   app-log event (outcome = stage label), which reaches the uploaded diagnostics log; retry after a stop is
   the agent's `push_retry` card.
+- **Seal keys.** A profile's grant carries one CryptoKit `Curve25519.KeyAgreement.PrivateKey`: a
+  replacement grant reuses the current grant's key while it loads, otherwise a new key is created. It is
+  stored as one
+  generic-password item per `kid` (unpadded base64url of the first 8 bytes of SHA-256 of the raw public
+  key; service `com.tron.push-seal.v1`) in the access group `com.tron.push-seal`, which only the app
+  holds (the Broadcast extension keeps `com.tron.shared`), `AfterFirstUnlockThisDeviceOnly`. The grant
+  stores only the `kid`. A new key is deleted only when saving its grant fails; otherwise keys are kept
+  (rotation and deletion: #2958).
 - **Secrets.** App Attest keys, token bytes and grants use a Keychain namespace separate from Gateway
   credentials; an unreadable Keychain document is never overwritten with an empty one (push fails
   closed while the Gateway stays usable). The app shows no push credential state and accepts no relay URL or push
@@ -105,7 +117,8 @@ notification inbox.
 scripts/validate-push-service-config.sh config/PushService.xcconfig
 ```
 
-Registration tests inject notification, App Attest and HTTP seams. Delivered-read tests use real
+Registration tests inject notification, App Attest and HTTP seams; seal keys use the real Keychain,
+whose group the test host holds through `TronMobileTest.entitlements`. Delivered-read tests use real
 Notification Center local deliveries and production chat visibility over a fixture Gateway;
 `HostedDeliveredNotificationFixture` owns exact-ID cleanup. Neither suite proves APNs delivery.
 `TRON_PUSH_SERVICE_ORIGIN` is shared with the Mac payload, so a change installs the Mac first.
