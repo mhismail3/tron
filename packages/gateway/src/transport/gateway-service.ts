@@ -287,6 +287,7 @@ export interface GatewayServiceDependencies {
   knowledge?: ProfileStore;
   home?: HomeOwner;
   tasks?: TaskOwners;
+  releaseClient?: (client: string) => void;
   homeTriggers?: { versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string };
   providerUsage?: ProviderUsageOwner;
   mcpAdmin?: McpAdminService;
@@ -403,6 +404,7 @@ export class GatewayService {
   releaseClient(clientID: string): void {
     this.sessionListPages.releaseClient(clientID);
     this.automationPages.releaseClient(clientID);
+    this.dependencies.releaseClient?.(clientID);
   }
 
   async recoverySnapshot(sessionId: string): Promise<SessionSnapshot | undefined> {

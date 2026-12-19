@@ -1169,6 +1169,11 @@ package actor GatewayClient {
         )
     }
 
+    package func sendChecked(_ method: String, _ params: JSONValue, connectionID: Int, check: @escaping GatewaySendCheck) async throws {
+        _ = try await requestOnce(id: uuidSource.next().uuidString, method, params, timeout: .seconds(30),
+                                  epochExpectation: .id(connectionID), check: check)
+    }
+
     private enum EpochExpectation {
         case current
         case id(Int)
@@ -1234,7 +1239,8 @@ package actor GatewayClient {
         _ params: P,
         timeout: Duration,
         epochExpectation: EpochExpectation,
-        correlation: String? = nil
+        correlation: String? = nil,
+        check: GatewaySendCheck? = nil
     ) async throws -> JSONValue {
         guard let epoch = connection, epoch.info != nil, epoch.eventsActivated else {
             throw Self.definitelyNotSentFailure()
@@ -1286,7 +1292,14 @@ package actor GatewayClient {
                     guard await self?.claimSend(id: id, epochID: epochID) == true else { return }
                     let result: Result<Void, Error>
                     do {
-                        try await socket.send(data)
+                        if let check {
+                            guard try await socket.sendIfAllowed(data, check: check) else {
+                                await self?.fail(id: id, epochID: epochID, error: Self.definitelyNotSentFailure())
+                                return
+                            }
+                        } else {
+                            try await socket.send(data)
+                        }
                         result = .success(())
                     } catch {
                         result = .failure(error)

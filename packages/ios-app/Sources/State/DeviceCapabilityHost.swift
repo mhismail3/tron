@@ -6,6 +6,7 @@ import TronMobileCore
 @Observable
 final class DeviceCapabilityHost {
     typealias Send = @MainActor (String, JSONValue) async throws -> Void
+    typealias SendPicture = @MainActor (JSONValue, @escaping GatewaySendCheck) async throws -> Void
     typealias Open = @MainActor (URL) async -> Bool
     typealias Capture = @MainActor () async -> (mimeType: String, data: Data)?
 
@@ -32,11 +33,16 @@ final class DeviceCapabilityHost {
     @ObservationIgnored private var seen: [String] = []
     @ObservationIgnored private var held: [Held] = []
 
+    @ObservationIgnored private var captureGeneration = 0
+
     private static let screenCaptureAllowedKey = "screenCaptureAllowed.v1"
 
     var screenCaptureAllowed: Bool {
         didSet {
-            if !screenCaptureAllowed { ScreenBroadcastPublisher.shared.update(nil) }
+            if !screenCaptureAllowed {
+                captureGeneration &+= 1
+                ScreenBroadcastPublisher.shared.update(nil)
+            }
             defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey)
         }
     }
@@ -67,21 +73,35 @@ final class DeviceCapabilityHost {
         }
     }
 
-    func handle(_ invoke: DeviceInvoke) async {
+    @discardableResult
+    func receive(_ invoke: DeviceInvoke, sendPicture: @escaping SendPicture) -> Task<Void, Never> {
+        let generation = captureGeneration
+        let allowed = screenCaptureAllowed
+        return Task {
+            await handle(invoke, sendPicture: sendPicture, admitted: { [weak self] in
+                allowed && self?.captureGeneration == generation
+            })
+        }
+    }
+
+    private func handle(_ invoke: DeviceInvoke, sendPicture: SendPicture, admitted: @escaping GatewaySendCheck) async {
         guard !seen.contains(invoke.invocationId) else { return }
         seen.append(invoke.invocationId)
         if seen.count > Self.seenLimit { seen.removeFirst(seen.count - Self.seenLimit) }
         guard let deadline = GatewayTimestamp.parse(invoke.deadline), deadline > now() else { return }
         if invoke.capabilityId == Self.screenCapture {
-            guard screenCaptureAllowed else {
+            guard admitted() else {
                 return await answer(invoke.invocationId, deadline, "refused", "Let Tron see this screen is off on this iPhone.")
             }
             guard let picture = await capture() else {
                 return await answer(invoke.invocationId, deadline, "error", "The Tron app could not take a picture of its screen.")
             }
-            guard deadline > now() else { return }
-            return await answer(invoke.invocationId, deadline, "ok", nil,
-                                image: .object(["mimeType": .string(picture.mimeType), "data": .string(picture.data.base64EncodedString())]))
+            guard admitted(), deadline > now() else { return }
+            try? await sendPicture(.object([
+                "commandId": .string(Self.commandID()), "invocationId": .string(invoke.invocationId), "outcome": .string("ok"),
+                "image": .object(["mimeType": .string(picture.mimeType), "data": .string(picture.data.base64EncodedString())]),
+            ])) { [now] in admitted() && deadline > now() }
+            return
         }
         if let running, running.deadline > now() {
             return await answer(invoke.invocationId, deadline, "error", "Another shortcut is still running on the iPhone.")
@@ -123,10 +143,9 @@ final class DeviceCapabilityHost {
         return true
     }
 
-    private func answer(_ invocationID: String, _ deadline: Date, _ outcome: String, _ text: String?, image: JSONValue? = nil) async {
+    private func answer(_ invocationID: String, _ deadline: Date, _ outcome: String, _ text: String?) async {
         var params: [String: JSONValue] = ["commandId": .string(Self.commandID()), "invocationId": .string(invocationID), "outcome": .string(outcome)]
         if let text { params["text"] = .string(text) }
-        if let image { params["image"] = image }
         do { try await send("device.result", .object(params)) }
         catch let failure as GatewayFailure where failure.answeredByGateway != true { held.append(Held(deadline: deadline, params: params)) }
         catch {}

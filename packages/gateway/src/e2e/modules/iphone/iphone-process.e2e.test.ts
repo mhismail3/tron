@@ -170,7 +170,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await ok(mac, "session.prompt", { commandId: "capture-prompt-4", sessionId, text: "Look once more." });
     const pending = await waitFor(async () => phone.events.filter(event => event.topic === "device.invoke")[2]?.payload, "the pending capture");
     await ok(phone, "device.manifest", { commandId: "withdraw", appBuild: "1", capabilities: ["shortcut.run"] });
-    await ok(phone, "device.manifest", { commandId: "regrant", appBuild: "1", capabilities: ["shortcut.run", "screen.capture"] });
+    await ok(phone, "device.manifest", { commandId: "screen-regrant", appBuild: "1", capabilities: ["shortcut.run", "screen.capture"] });
     const stale = await phone.request("device.result", { commandId: "old-shot", invocationId: pending.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
     expect(stale.error?.code).toBe("not_found");
     session = await settled(mac, sessionId, "Regrant handled.");
@@ -206,6 +206,25 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await ok(app, "device.result", { commandId: "app-list-result", invocationId: list.invocationId, outcome: "ok", text: "Make GIF" });
     session = await settled(mac, sessionId, "List handled.");
     expect(toolText(session, "app-list")).toContain("Make GIF");
+
+    gateway.provider.script(script("return (await tools.iphone_screen_capture({})).text;", "broadcast-replace", "Replacement handled."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-3", sessionId, text: "Look again." });
+    const old = await waitFor(async () => broadcast.events.filter(event => event.topic === "device.invoke")[1]?.payload, "the displaced broadcast");
+    const replacement = await gateway.connect({ token });
+    await ok(replacement, "device.manifest", { commandId: "new-broadcast", appBuild: "1", capabilities: ["screen.broadcast"] });
+    for (const [index, client] of [broadcast, replacement].entries()) {
+      const late = await client.request("device.result", { commandId: `displaced-${index}`, invocationId: old.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+      expect(late.error?.code).toBe("not_found");
+    }
+    session = await settled(mac, sessionId, "Replacement handled.");
+    expect(toolText(session, "broadcast-replace")).toContain("unavailable");
+
+    gateway.provider.script(script("return (await tools.iphone_screen_capture({})).text;", "broadcast-drop", "Disconnect handled."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-4", sessionId, text: "Look once more." });
+    await waitFor(async () => replacement.events.find(event => event.topic === "device.invoke"), "the new broadcast");
+    await replacement.close();
+    session = await settled(mac, sessionId, "Disconnect handled.");
+    expect(toolText(session, "broadcast-drop")).toContain("unavailable");
     expect(gateway.provider.errors).toEqual([]);
   });
 

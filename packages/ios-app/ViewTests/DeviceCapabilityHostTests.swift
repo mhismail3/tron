@@ -15,6 +15,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         var opens = true
         var captures = 0
         var duringCapture: (() -> Void)?
+        var beforeSend: (() -> Void)?
         let defaults = UserDefaults(suiteName: "DeviceCapabilityHostTests-\(UUID().uuidString)")!
     }
 
@@ -29,6 +30,15 @@ final class DeviceCapabilityHostTests: XCTestCase {
             defaults: phone.defaults,
             now: { phone.now }
         )
+    }
+
+    private func receive(_ host: DeviceCapabilityHost, _ phone: Phone, _ invoke: DeviceInvoke) async {
+        await host.receive(invoke) { params, check in
+            phone.beforeSend?()
+            guard check() else { return }
+            guard phone.connected else { throw GatewayFailure(code: "disconnected", message: "offline", retryable: true, details: nil) }
+            phone.sent.append(("device.result", params.objectValue ?? [:]))
+        }.value
     }
 
     private func invoke(_ id: String, _ phone: Phone, name: String = "Toggle Dark Mode & More", input: String? = nil, seconds: TimeInterval = 60) -> DeviceInvoke {
@@ -60,8 +70,8 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertEqual(phone.sent.first?.0, "device.manifest")
         XCTAssertEqual(phone.sent.first?.1["capabilities"], JSONValue.array([.string("shortcut.list"), .string("shortcut.run")]))
 
-        await host.handle(invoke("inv-1", phone, input: "a+b=c"))
-        await host.handle(invoke("inv-1", phone, input: "a+b=c"))
+        await receive(host, phone, invoke("inv-1", phone, input: "a+b=c"))
+        await receive(host, phone, invoke("inv-1", phone, input: "a+b=c"))
         XCTAssertEqual(phone.opened.count, 1, "a repeated invoke never runs twice")
         let opened = try XCTUnwrap(phone.opened.first)
         let items = try XCTUnwrap(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems)
@@ -80,11 +90,11 @@ final class DeviceCapabilityHostTests: XCTestCase {
     func testNoOutputErrorAndCancelAreReportedHonestly() async throws {
         let phone = Phone()
         let host = host(phone)
-        await host.handle(invoke("quiet", phone))
+        await receive(host, phone, invoke("quiet", phone))
         try await fire(host, try callback(phone.opened[0], "x-success", ""))
-        await host.handle(invoke("broken", phone))
+        await receive(host, phone, invoke("broken", phone))
         try await fire(host, try callback(phone.opened[1], "x-error", "&errorMessage=No%20such%20shortcut"))
-        await host.handle(invoke("cancelled", phone))
+        await receive(host, phone, invoke("cancelled", phone))
         try await fire(host, try callback(phone.opened[2], "x-cancel", ""))
         XCTAssertEqual(results(phone).map { $0["outcome"]?.stringValue }, ["ok", "error", "refused"])
         XCTAssertNil(results(phone)[0]["text"], "no output is reported as absent text, never invented")
@@ -94,22 +104,22 @@ final class DeviceCapabilityHostTests: XCTestCase {
     func testNeverRunsOrAnswersAfterTheDeadline() async throws {
         let phone = Phone()
         let host = host(phone)
-        await host.handle(invoke("late", phone, seconds: -1))
+        await receive(host, phone, invoke("late", phone, seconds: -1))
         XCTAssertEqual(phone.opened, [], "an invoke already past its deadline never runs")
 
-        await host.handle(invoke("slow", phone, seconds: 5))
+        await receive(host, phone, invoke("slow", phone, seconds: 5))
         let opened = try XCTUnwrap(phone.opened.first)
         phone.now = phone.now.addingTimeInterval(6)
         try await fire(host, try callback(opened, "x-success", "&result=too%20late"))
         XCTAssertEqual(results(phone).count, 0, "a result after the deadline is never sent")
-        await host.handle(invoke("next", phone))
+        await receive(host, phone, invoke("next", phone))
         XCTAssertEqual(phone.opened.count, 2, "an expired run does not block the next one")
     }
 
     func testResultFromABackgroundedRoundTripIsSentAfterReconnectOnlyWithinTheDeadline() async throws {
         let phone = Phone()
         let host = host(phone)
-        await host.handle(invoke("away", phone, seconds: 30))
+        await receive(host, phone, invoke("away", phone, seconds: 30))
         phone.connected = false
         try await fire(host, try callback(phone.opened[0], "x-success", "&result=done"))
         XCTAssertEqual(results(phone).count, 0)
@@ -117,7 +127,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.connected(appBuild: "8")
         XCTAssertEqual(results(phone).map { $0["text"]?.stringValue }, ["done"])
 
-        await host.handle(invoke("expired", phone, seconds: 30))
+        await receive(host, phone, invoke("expired", phone, seconds: 30))
         phone.connected = false
         try await fire(host, try callback(phone.opened[1], "x-success", "&result=done"))
         phone.now = phone.now.addingTimeInterval(31)
@@ -132,7 +142,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let unrelated = await host.callback(try XCTUnwrap(URL(string: "tron://pair?host=x")))
         XCTAssertFalse(unrelated)
         phone.opens = false
-        await host.handle(invoke("closed", phone))
+        await receive(host, phone, invoke("closed", phone))
         XCTAssertEqual(results(phone).first?["outcome"]?.stringValue, "error")
     }
 
@@ -145,7 +155,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         }
         await host.connected(appBuild: "8")
         XCTAssertEqual(phone.sent.last?.1["capabilities"], JSONValue.array([.string("shortcut.list"), .string("shortcut.run")]))
-        await host.handle(capture("off"))
+        await receive(host, phone, capture("off"))
         XCTAssertEqual(phone.captures, 0, "nothing is captured while the toggle is off")
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
         XCTAssertNil(results(phone).last?["image"])
@@ -156,13 +166,13 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.connected(appBuild: "8")
         XCTAssertEqual(phone.sent.last { $0.0 == "device.manifest" }?.1["capabilities"],
                        JSONValue.array([.string("shortcut.list"), .string("shortcut.run"), .string("screen.capture")]))
-        await host.handle(capture("on"))
+        await receive(host, phone, capture("on"))
         XCTAssertEqual(phone.captures, 1)
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "ok")
         XCTAssertEqual(results(phone).last?["image"], JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string("/9j/")]))
 
         host.screenCaptureAllowed = false
-        await host.handle(capture("late"))
+        await receive(host, phone, capture("late"))
         XCTAssertEqual(phone.captures, 1, "an invoke after the toggle went off is refused on the device")
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
 
@@ -171,16 +181,24 @@ final class DeviceCapabilityHostTests: XCTestCase {
             host.screenCaptureAllowed = false
             host.screenCaptureAllowed = true
         }
-        await host.handle(capture("regranted"))
+        await receive(host, phone, capture("regranted"))
         phone.duringCapture = nil
         XCTAssertEqual(results(phone).compactMap { $0["image"] }.count, 1, "regrant cannot authorize an older picture")
 
+        phone.beforeSend = {
+            host.screenCaptureAllowed = false
+            host.screenCaptureAllowed = true
+        }
+        await receive(host, phone, capture("queued"))
+        phone.beforeSend = nil
+        XCTAssertEqual(results(phone).compactMap { $0["image"] }.count, 1, "a queued write still checks the original grant")
+
         phone.connected = false
-        await host.handle(capture("disconnected"))
+        await receive(host, phone, capture("disconnected"))
         phone.connected = true
         await host.connected(appBuild: "8")
         XCTAssertEqual(results(phone).compactMap { $0["image"] }.count, 1, "a reconnect must not deliver a held picture")
-        await host.handle(capture("fresh"))
+        await receive(host, phone, capture("fresh"))
         XCTAssertEqual(results(phone).last?["invocationId"]?.stringValue, "fresh")
         XCTAssertNotNil(results(phone).last?["image"])
     }
