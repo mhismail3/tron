@@ -15,7 +15,7 @@ struct HostedWorkerToolFixture: View {
                 NavigationStack { ToolDetailSheet(tool: Self.codemodeWithDisplay) }
                     .environment(\.canonicalResourceSessionID, "fixture-chat")
                     .environment(\.displayPresentationHandler) { _ in HostedPresentationProbe.record?("display-direct", "") }
-                    .environment(\.toolDisplayHandoff) { id, command in HostedPresentationProbe.record?("display-handoff", "\(id) \(command.route.display.displayId)") }
+                    .environment(\.toolDisplayHandoff) { id, command in HostedPresentationProbe.record?("display-handoff", "\(id) \(command.display.displayId)") }
                     .tronSettingsLayout()
             } else if surface.hasPrefix("worker-thinking") {
                 ThinkingTraceDetailSheet(inline: MarkdownPresentation.Inline(source: Self.thought),

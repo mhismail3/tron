@@ -45,7 +45,6 @@ struct ChatView: View {
     @State private var composerResourceResults: [ComposerResourceEntry] = []
     @State private var deferredViewportProjectionBaseline: InstalledChatTranscript?
     @State private var hasDeferredViewportProjection = false
-    @State private var floatingDisplayCompletionTracker = DisplayFloatingCompletionTracker()
     @State private var viewportActivation = 0
     @State private var homeSheet: HomeSheetRoute?
     @State private var confirmingClearQueue = false
@@ -140,12 +139,6 @@ struct ChatView: View {
                 commit: appendDictation
             ))
             .overlay(alignment: .top) { topBlur }
-            .overlay {
-                ChatFloatingDisplayHost(
-                    route: $sessionPresentation.floatingDisplay,
-                    onOpenSheet: { sessionPresentation.presentDisplay(.showSheet($0)) }
-                )
-            }
             .overlay { ChatAnnotationBubbleHost(presenter: annotationPresenter, composer: composerResponder) }
             #if HOSTED_TEST
             .overlay(alignment: .topLeading) {
@@ -282,17 +275,10 @@ struct ChatView: View {
         .environment(\.pendingExtensionInteractionPresenter) { interaction in
             presentPendingExtensionInteraction(interaction)
         }
-        .environment(\.displayPresentationHandler) { command in
-            sessionPresentation.presentDisplay(withImageGallery(command))
+        .environment(\.displayPresentationHandler) { route in
+            sessionPresentation.presentDisplay(withImageGallery(route), profileID: model.selectedGatewayProfileID())
         }
         .environment(\.chatProviders, providers)
-        .onChange(of: transcriptPresentation.installed?.tag) { _, _ in
-            reconcileFloatingDisplayCompletion()
-        }
-        .onChange(of: presentationActivity) { _, activity in
-            guard activity.allowsPresentationPublication else { return }
-            admitPendingFloatingDisplay()
-        }
         .modifier(ChatLiveHapticsModifier(facts: liveHapticFacts) { selectedAuthoritativeSnapshot?.transcript ?? [] })
     }
 
@@ -320,77 +306,16 @@ struct ChatView: View {
         sessionPresentation.requestInteractionPresentation(interaction)
     }
 
-    private var completedDisplayPresentations: [DisplayProjection] {
-        transcriptPresentation.installed?.completedDisplayPresentations ?? []
-    }
-
-    private func withImageGallery(_ command: DisplayPresentationCommand) -> DisplayPresentationCommand {
-        guard case .showSheet(var route) = command, route.display.kind == .image,
-              let installed = transcriptPresentation.installed else { return command }
+    private func withImageGallery(_ route: DisplayRoute) -> DisplayRoute {
+        guard route.display.kind == .image, let installed = transcriptPresentation.installed else { return route }
         let tools = installed.displayImageRun(containing: route.display.presentationIdentity)
-        guard tools.count > 1 else { return command }
+        guard tools.count > 1 else { return route }
+        var route = route
         route.gallery = tools.compactMap { tool in
             tool.display.map { DisplayRoute(sessionID: route.sessionID, display: $0,
                                             technicalTool: installed.resolveToolDetails(callIDs: [tool.id])?.first) }
         }
-        return .showSheet(route)
-    }
-
-    private func reconcileFloatingDisplayCompletion() {
-        let current = transcriptPresentation.installed?.completedDisplayPresentations
-        guard let transition = floatingDisplayCompletionTracker.transition(to: current) else {
-            if current == nil { sessionPresentation.pendingFloatingDisplay = nil }
-            return
-        }
-        admitNewFloatingDisplay(previous: transition.previous, current: transition.current)
-    }
-
-    private func admitNewFloatingDisplay(
-        previous: [DisplayProjection],
-        current: [DisplayProjection]
-    ) {
-        let admission = DisplayFloatingAdmissionPolicy.admission(
-            previous: previous,
-            current: current,
-            sceneActive: scenePhase == .active,
-            presentationReady: isTranscriptReady,
-            allowsPresentation: presentationActivity.allowsPresentationPublication,
-            hasFloatingDisplay: sessionPresentation.floatingDisplay != nil,
-            consumedRevisionIDs: sessionPresentation.automaticallyPresentedDisplayIDs.ids
-        )
-        switch admission {
-        case .none:
-            break
-        case .deferred(let display):
-            if sessionPresentation.pendingFloatingDisplay == nil {
-                sessionPresentation.pendingFloatingDisplay = DisplayRoute(sessionID: sessionID, display: display)
-            }
-        case .present(let display):
-            let key = display.presentationIdentity
-            sessionPresentation.automaticallyPresentedDisplayIDs.formUnion([key])
-            sessionPresentation.floatingDisplay = DisplayRoute(sessionID: sessionID, display: display)
-        }
-    }
-
-    private func admitPendingFloatingDisplay() {
-        guard scenePhase == .active, isTranscriptReady,
-              composerCatalogActivity.allowsPresentationPublication,
-              sessionPresentation.floatingDisplay == nil,
-              let route = sessionPresentation.pendingFloatingDisplay else {
-            if scenePhase != .active { sessionPresentation.pendingFloatingDisplay = nil }
-            return
-        }
-        guard completedDisplayPresentations.contains(where: {
-            $0.presentationIdentity == route.display.presentationIdentity
-        }) else {
-            sessionPresentation.pendingFloatingDisplay = nil
-            return
-        }
-        let key = route.display.presentationIdentity
-        sessionPresentation.pendingFloatingDisplay = nil
-        guard !sessionPresentation.automaticallyPresentedDisplayIDs.contains(key) else { return }
-        sessionPresentation.automaticallyPresentedDisplayIDs.formUnion([key])
-        sessionPresentation.floatingDisplay = route
+        return route
     }
 
     var body: some View {
@@ -521,11 +446,6 @@ struct ChatView: View {
     }
 
     private func handleAppear() {
-        if floatingDisplayCompletionTracker.baseline == nil {
-            _ = floatingDisplayCompletionTracker.transition(
-                to: transcriptPresentation.installed?.completedDisplayPresentations
-            )
-        }
         _ = ensureInteractionTraceContext()
         recordComposerAvailability()
         scrollCoordinator.viewportObservationChanged(
@@ -2288,7 +2208,6 @@ struct ChatView: View {
             sessionPresentation.markOpeningReady()
             sessionPresentation.permitsExtensionInteractionPresentation = true
             intakeLatestTranscriptProjectionIfNeeded()
-            admitPendingFloatingDisplay()
             #if HOSTED_TEST
             if ProcessInfo.processInfo.arguments.contains("--tron-hosted-hold-opening-tail") {
                 for _ in 0..<120 where !Task.isCancelled {

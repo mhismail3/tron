@@ -157,7 +157,7 @@ struct ChatTranscriptSheetHost: ViewModifier {
         )
     }
 
-    private func stageDisplayHandoff(toolID: String, command: DisplayPresentationCommand) {
+    private func stageDisplayHandoff(toolID: String, command: DisplayRoute) {
         guard let state = toolRun else { return }
         displayHandoff.stage(
             command,

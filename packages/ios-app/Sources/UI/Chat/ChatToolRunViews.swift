@@ -178,19 +178,19 @@ struct ToolRunResolvedState: Equatable {
 }
 
 struct ToolDisplayHandoff {
-    private var pending: (command: DisplayPresentationCommand, toolID: String, runtime: String, installation: Int, profile: String?)?
-    mutating func stage(_ command: DisplayPresentationCommand, toolID: String, runtime: String, installation: Int, profile: String?) {
+    private var pending: (command: DisplayRoute, toolID: String, runtime: String, installation: Int, profile: String?)?
+    mutating func stage(_ command: DisplayRoute, toolID: String, runtime: String, installation: Int, profile: String?) {
         pending = (command, toolID, runtime, installation, profile)
     }
     mutating func cancel() { pending = nil }
-    mutating func consume(source: SessionSnapshot?, installation: Int, profile: String?, active: Bool) -> DisplayPresentationCommand? {
+    mutating func consume(source: SessionSnapshot?, installation: Int, profile: String?, active: Bool) -> DisplayRoute? {
         defer { pending = nil }
         guard let pending, let source, active, pending.runtime == source.runtimeGeneration,
               pending.installation == installation, pending.profile == profile,
-              pending.command.route.sessionID == source.sessionId,
+              pending.command.sessionID == source.sessionId,
               let row = source.transcript.last(where: { $0.role == .toolResult && $0.toolCallId == pending.toolID }),
-              row.display == pending.command.route.display
-                || row.view?.body.contains(.display(display: pending.command.route.display)) == true else { return nil }
+              row.display == pending.command.display
+                || row.view?.body.contains(.display(display: pending.command.display)) == true else { return nil }
         return pending.command
     }
 }
@@ -312,10 +312,9 @@ struct ToolRunView: View {
 
     private func displayHandler(for tool: ChatToolDescriptor) -> DisplayPresentationHandler {
         { command in
-            var route = command.route
+            var route = command
             route.technicalTool = resolveDetails([tool.id], installationTag)?.first
-            presentDisplay?(DisplayPresentationPolicy.activationSurface(for: route.display) == .floating
-                ? .showFloating(route) : .showSheet(route))
+            presentDisplay?(route)
         }
     }
 
@@ -356,7 +355,7 @@ struct ToolRunView: View {
 
 struct LiveToolRunDetails: View {
     let initial: ToolRunResolvedState
-    let onDisplay: (String, DisplayPresentationCommand) -> Void
+    let onDisplay: (String, DisplayRoute) -> Void
     let onDismiss: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.tronPresentationActivity) private var activity
@@ -494,7 +493,7 @@ struct ToolActivityChip: View {
 struct ToolRunDetailSheet: View {
     let run: ChatToolRunPresentation
     let tools: [ChatToolPresentation]
-    var onDisplay: ((String, DisplayPresentationCommand) -> Void)? = nil
+    var onDisplay: ((String, DisplayRoute) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.canonicalResourceSessionID) private var sessionID
     @PresentationState private var selectedToolRoute: ToolDetailRoute?

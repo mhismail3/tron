@@ -83,10 +83,7 @@ final class ChatSessionPresentation {
     var contextOpensTasks = false
     var showActivity = false
     var queuedMessageEditor: QueuedMessageEditorRoute?
-    var displaySheet: DisplayRoute?
-    var floatingDisplay: DisplayRoute?
-    var pendingFloatingDisplay: DisplayRoute?
-    var automaticallyPresentedDisplayIDs = BoundedChatIdentityLedger()
+    var displaySheet: DisplayDestination?
     var suppressedInteractionScope: ExtensionInteractionScope?
     var requestedInteractionScope: ExtensionInteractionScope?
     var permitsExtensionInteractionPresentation = false
@@ -118,19 +115,17 @@ final class ChatSessionPresentation {
         open = ChatOpenPresentationState(sessionID: sessionID)
     }
 
-    func presentDisplay(_ command: DisplayPresentationCommand) {
-        let route: DisplayRoute
-        switch command {
-        case .showSheet(let value), .showFloating(let value): route = value
-        }
+    func presentDisplay(_ route: DisplayRoute, profileID: String?) {
         guard route.sessionID == sessionID else { return }
-        automaticallyPresentedDisplayIDs.formUnion([route.display.presentationIdentity])
-        if pendingFloatingDisplay?.id == route.id { pendingFloatingDisplay = nil }
-        switch command {
-        case .showSheet:
-            if displaySheet?.id != route.id { displaySheet = route }
-        case .showFloating:
-            if floatingDisplay?.id != route.id { floatingDisplay = route }
+        if route.display.kind.isLive {
+            guard let profileID else { return }
+            if case .computer(let current) = displaySheet, current.profileID == profileID {
+                current.source = route.display
+            } else {
+                displaySheet = .computer(ComputerRoute(profileID: profileID, sessionID: sessionID, source: route.display))
+            }
+        } else {
+            displaySheet = .artifact(route)
         }
     }
 
@@ -149,13 +144,9 @@ final class ChatSessionPresentation {
         attachmentDestination = nil
         queuedAttachmentDestination = nil
         cancelImports()
-        if !preservingReadonlyPreviews || displaySheet.map({ !Self.isReadonlyAttachment($0) }) == true { displaySheet = nil }
-        floatingDisplay = nil
-        pendingFloatingDisplay = nil
-    }
-
-    private static func isReadonlyAttachment(_ route: DisplayRoute) -> Bool {
-        route.display.artifact != nil && [.image, .markdown, .text, .code, .pdf, .document].contains(route.display.kind)
+        if preservingReadonlyPreviews, case .artifact(let route) = displaySheet,
+           route.display.artifact != nil, [.image, .markdown, .text, .code, .pdf, .document].contains(route.display.kind) { return }
+        displaySheet = nil
     }
 
     var needsOpeningResume: Bool { shouldBeginOpening(retryingFailure: false) }

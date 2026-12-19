@@ -194,8 +194,8 @@ struct ToolViewBlockView: View {
 }
 
 extension EnvironmentValues {
-    @Entry var toolDisplayHandoff: ((String, DisplayPresentationCommand) -> Void)?
-    @Entry var toolDisplayActivation: ((DisplayPresentationCommand) -> Void)?
+    @Entry var toolDisplayHandoff: ((String, DisplayRoute) -> Void)?
+    @Entry var toolDisplayActivation: ((DisplayRoute) -> Void)?
 }
 
 struct ToolViewDisplayLink: View {
@@ -210,8 +210,7 @@ struct ToolViewDisplayLink: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         if let sessionID, let activate {
             Button {
-                let route = DisplayRoute(sessionID: sessionID, display: display)
-                activate(DisplayPresentationPolicy.activationSurface(for: display) == .floating ? .showFloating(route) : .showSheet(route))
+                activate(DisplayRoute(sessionID: sessionID, display: display))
             } label: { label.foregroundStyle(accent) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("tool-view-display-\(display.displayId)")
