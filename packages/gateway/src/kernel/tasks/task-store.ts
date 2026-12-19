@@ -85,7 +85,6 @@ interface TaskRecordBody {
   stopIntent: { operationId: string; requestedAt: string } | null;
   spend: { sourceDigest: string; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number } | null;
   resumes?: { taskId: string; operationId: string; instruction?: string };
-  queuedAt?: string;
   reportRef: { resultId: string; sessionId: string; entryId: string; digest: string } | null;
   terminalEvidence: {
     outcome: typeof OUTCOMES[number];
@@ -611,7 +610,7 @@ function validateAuthorityReferences(task: TaskRecord<TaskParent>, authorization
 function validateTask(value: unknown, parentSessionId: string | undefined): TaskRecord<TaskParent> {
   const parent = parentSessionId === undefined ? ["homeId", "generation", "routeGeneration"] : ["parent"];
   if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", ...parent, "intent", "intentDigest", "target",
-    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "wake"], ["resumes", "queuedAt", "checkins", "stall", "title"])
+    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "wake"], ["resumes", "checkins", "stall", "title"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
     || !timestamp(value.createdAt) || (value.createdAt as number) > 9_999_999_999_999
     || !timestamp(value.updatedAt) || (value.updatedAt as number) < (value.createdAt as number)
@@ -633,7 +632,6 @@ function validateTask(value: unknown, parentSessionId: string | undefined): Task
     || (value.spend.cacheReadTokens === undefined) !== (value.spend.cacheWriteTokens === undefined)
     || (value.spend.cacheReadTokens !== undefined && (!count(value.spend.cacheReadTokens) || !count(value.spend.cacheWriteTokens))))) invalid();
   if (value.title !== undefined && (!text(value.title, 4 * TASK_TITLE_CHARACTERS) || /[\r\n]/u.test(value.title as string) || [...value.title as string].length > TASK_TITLE_CHARACTERS)) invalid();
-  if (value.queuedAt !== undefined && (!text(value.queuedAt, 64) || !Number.isFinite(Date.parse(value.queuedAt as string)))) invalid();
   if (value.resumes !== undefined && (!keys(value.resumes, ["taskId", "operationId"], ["instruction"]) || !identifier(value.resumes.taskId)
     || value.resumes.taskId === value.taskId || !identifier(value.resumes.operationId)
     || (value.resumes.instruction !== undefined && !text(value.resumes.instruction, 32 * 1_024)))) invalid();

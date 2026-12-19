@@ -20,7 +20,7 @@ const IDENTITY_KEYS = new Set([
 ]);
 const TIMESTAMP_KEYS = new Set([
   "timestamp", "createdAt", "updatedAt", "startedAt", "completedAt", "finishedAt",
-  "lastProgressAt", "queuedAt", "settledAt", "deliveredAt",
+  "lastProgressAt", "settledAt", "deliveredAt",
 ]);
 const DURATION_KEYS = new Set(["durationMs", "elapsedMs", "latencyMs", "ageMs"]);
 const COUNTER_KEYS = new Set(["sequence", "eventSequence", "revision", "progressSequence", "callCount"]);

@@ -53,6 +53,7 @@ import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
 import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
 import { browserDeclarationBackup, migrateBrowserDeclaration } from "../../admin/browser-declaration-migration.js";
+import { migrateTaskQueuedAt, taskQueuedAtBackup } from "../../admin/task-queued-at-migration.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
 import { decisionPatterns } from "../../modules/decisions/decision-admission.js";
 
@@ -588,6 +589,36 @@ describe("retired task budget migration", () => {
     await expect(migrateBudgetTask(home)).rejects.toThrow("injected directory synchronization failure");
     expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
     expect(await migrateBudgetTask(home)).toBeUndefined();
+  });
+});
+
+describe("retired task queuedAt migration", () => {
+  it("backs up first, strips only the top-level queuedAt once leaving every other byte, restores byte-exact and is a no-op on rerun", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-task-queued-at-"));
+    roots.push(home);
+    const tasks = join(home, "state/home/tasks");
+    await mkdir(tasks, { recursive: true });
+    const queued = { version: 1, taskId: "queued", revision: 3, resumes: { taskId: "a", operationId: "b" }, queuedAt: "2026-11-01T00:00:00.000Z", intent: { text: "é \"queuedAt\": x" }, spend: null };
+    const paths = ["1791619489646-queued.json", "1791619489647-mention.json", "1791619489648-plain.json"].map(name => join(tasks, name));
+    const before = [queued, { version: 1, taskId: "mention", intent: { text: "{\"queuedAt\": 1}" } }, { version: 1, taskId: "plain" }]
+      .map(value => Buffer.from(`${JSON.stringify(value, null, 2)}\n`));
+    for (const [index, path] of paths.entries()) await writeFile(path, before[index]!);
+    const migrated = await migrateTaskQueuedAt(home);
+    expect(migrated).toMatchObject({ backup: taskQueuedAtBackup(home), files: 1 });
+    expect(await readFile(paths[0]!, "utf8")).toBe(before[0]!.toString("utf8").replace('  "queuedAt": "2026-11-01T00:00:00.000Z",\n', ""));
+    for (const index of [1, 2]) expect(await readFile(paths[index]!)).toEqual(before[index]);
+    expect(await readFile(join(taskQueuedAtBackup(home), "files/state/home/tasks/1791619489646-queued.json"))).toEqual(before[0]);
+    const after = await readFile(paths[0]!);
+    expect(await migrateTaskQueuedAt(home)).toBeUndefined();
+    expect(await readFile(paths[0]!)).toEqual(after);
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    for (const [index, path] of paths.entries()) expect(await readFile(path)).toEqual(before[index]);
+    publication.failBefore = join(taskQueuedAtBackup(home), "manifest.json");
+    await expect(migrateTaskQueuedAt(home)).rejects.toThrow("injected write failure");
+    for (const [index, path] of paths.entries()) expect(await readFile(path)).toEqual(before[index]);
+    await writeFile(paths[0]!, JSON.stringify(queued));
+    await expect(migrateTaskQueuedAt(home)).rejects.toThrow("is not in the task store's JSON form");
+    expect(await readFile(paths[0]!, "utf8")).toBe(JSON.stringify(queued));
   });
 });
 
