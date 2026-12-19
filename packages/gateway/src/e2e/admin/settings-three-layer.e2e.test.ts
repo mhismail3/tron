@@ -16,6 +16,7 @@ import { displayOwnerOf, homeOwnerOf } from "../../../test-support/gateway-regis
 import { NotificationGrantStore } from "../../notifications/grant-store.js";
 import { NotificationService, readNotificationPolicy } from "../../notifications/notification-service.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
+import { pushRecipient } from "../../../test-support/push-seal-open.js";
 
 const evidence: Array<Record<string, unknown>> = [];
 afterEach(disposeFixtures);
@@ -507,7 +508,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     try {
       await notifications.initialize();
       await notifications.upsertGrant({ deviceId: "device_abcdefgh", installationId: "install_abcdefgh", grantId: "grant_abcdefgh",
-        secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin });
+        secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin, sealKey: pushRecipient().sealKey });
       const set = (value: boolean) => f.service.invoke(f.client, "settings.change", {
         commandId: randomUUID(), target: { kind: "global" },
         changes: [{ key: "notifications.push.finished", layer: "global", op: "set", value }],

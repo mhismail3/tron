@@ -23,6 +23,7 @@ import { INVOCATION_RECEIPT_TYPE } from "../../kernel/receipts/invocation-receip
 import { waitFor } from "../../../test-support/wait-for.js";
 import { MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../../version.js";
 import * as durableJson from "../../foundation/durable-json.js";
+import { openRelayBody, pushRecipient } from "../../../test-support/push-seal-open.js";
 function barrier() {
   let release!: () => void;
   const promise = new Promise<void>((resolve) => { release = resolve; });
@@ -252,7 +253,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     const server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      payloads.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      payloads.push(openRelayBody(Buffer.concat(chunks).toString("utf8")));
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "accepted_by_apns", apnsId: "fixture-apns" }));
     });
@@ -262,7 +263,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("relay not bound");
     const relay = new PushRelayClient("https://push.example.test", async (_url, init) =>
-      await fetch(`http://127.0.0.1:${address.port}/v3/notifications`, init) as never);
+      await fetch(`http://127.0.0.1:${address.port}/v4/notifications`, init) as never);
     const store = new NotificationGrantStore(root);
     let registry: RuntimeRegistry | undefined;
     let gateway: GatewayServer | undefined;
@@ -273,7 +274,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await notifications.initialize();
     await notifications.upsertGrant({ deviceId: "device_abcdefgh", installationId: "install_abcdefgh",
       grantId: "grant_abcdefgh", secret: Buffer.alloc(32, 9).toString("base64url"), previewsEnabled,
-      relayOrigin: "https://push.example.test" });
+      relayOrigin: "https://push.example.test", sealKey: pushRecipient().sealKey });
     const value = await fixture([
       fauxAssistantMessage([fauxToolCall("notify", { message: "Ordinary update" }, { id: "ordinary-title-explicit" })], { stopReason: "toolUse" }),
       fauxAssistantMessage("The update was queued."),

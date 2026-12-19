@@ -10,5 +10,6 @@
   {"id": "context-guidance"},
   {"id": "context-tools"},
   {"id": "decision-patterns-context"},
-  {"id": "task-queued-at"}
+  {"id": "task-queued-at"},
+  {"id": "notifications-v4"}
 ]

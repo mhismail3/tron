@@ -8,6 +8,7 @@ import { createNotifyModule } from "../../notifications/notify-module.js";
 import { NotificationGrantStore } from "../../notifications/grant-store.js";
 import { NotificationService } from "../../notifications/notification-service.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
+import { openRelayBody, pushRecipient } from "../../../test-support/push-seal-open.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "../../config.js";
 import { TrustService } from "../resources/trust-service.js";
@@ -117,7 +118,7 @@ describe("notification-hooks", () => {
     const envelopes: Array<Record<string, unknown>> = [];
     const relayOrigin = "https://relay.lock.invalid";
     const relay = new PushRelayClient(relayOrigin, async (_url, init) => {
-      envelopes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      envelopes.push(openRelayBody(String(init.body)));
       return new Response(JSON.stringify({ status: "accepted_by_apns" }), { status: 200 }) as never;
     });
     const store = new NotificationGrantStore(home);
@@ -128,7 +129,7 @@ describe("notification-hooks", () => {
       await notifications.initialize();
       await notifications.upsertGrant({
         deviceId: "device-hooks", installationId: "installation-hooks", grantId: "grant-hooks-0001",
-        secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin,
+        secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin, sealKey: pushRecipient().sealKey,
       });
       host = await ModuleHost.start([createNotifyModule(() => ({ notifications: available, machineId: "machine-hooks" }))], {
         tronHome: home, log: { log: () => {} },
@@ -154,7 +155,7 @@ describe("notification-hooks", () => {
         expect.objectContaining({ notificationKind: "agent_finished", sessionId: "session-hooks", machineId: "machine-hooks" }),
         expect.objectContaining({ notificationKind: "ask", sessionId: "session-hooks", machineId: "machine-hooks" }),
       ]));
-      expect(envelopes.filter((envelope) => !("machineId" in envelope)).map(({ notificationKind, title, message }) => ({ notificationKind, title, message })),
+      expect(envelopes.filter((envelope) => envelope.machineId === "").map(({ notificationKind, title, message }) => ({ notificationKind, title, message })),
         "with previews off the relay sees only generic text for an agent alert and a decision alert").toEqual([
         { notificationKind: "explicit", title: "Tron", message: "Tron has an update. Open Tron to view it." },
         { notificationKind: "ask", title: "Decisions", message: "Tron needs your input. Open Tron to respond." },

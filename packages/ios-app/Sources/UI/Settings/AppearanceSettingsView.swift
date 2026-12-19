@@ -164,6 +164,7 @@ struct AppearanceSettingsView: View {
                     .accessibilityIdentifier("settings-push-previews")
                 }
                 .tronSettingsVisualTheme(inheriting: .tronAccent)
+                .tronSettingsCaption("Alert content is end-to-end encrypted from your Mac to this iPhone. The push relay and Apple cannot read it.")
             }
             .tronSheetContentInsets()
         }

@@ -85,10 +85,9 @@ export class PushRelayClient {
     secret: string;
     requestId: string;
     relayEnvelope: string;
-    api: "v3" | "v4";
   }): Promise<RelayNotificationResult> {
     if (!this.origin) return { status: "retryable", reason: "relay_unavailable" };
-    const path = `/${input.api}/notifications`;
+    const path = "/v4/notifications";
     const body = input.relayEnvelope;
     if (Buffer.byteLength(body) > REQUEST_MAX_BYTES) throw new GatewayError("invalid_request", "Notification request exceeds its bounded payload");
     const response = await this.request("POST", path, input.grantId, input.secret, input.requestId, body);
@@ -113,9 +112,9 @@ export class PushRelayClient {
       : { status: "ambiguous", reason: relayError ?? `http_${response.status}` };
   }
 
-  async revoke(grantId: string, secret: string, requestId: string, api: "v3" | "v4"): Promise<"revoked" | "retryable"> {
+  async revoke(grantId: string, secret: string, requestId: string): Promise<"revoked" | "retryable"> {
     if (!this.origin) return "retryable";
-    const path = `/${api}/grants/${encodeURIComponent(grantId)}`;
+    const path = `/v4/grants/${encodeURIComponent(grantId)}`;
     const response = await this.request("DELETE", path, grantId, secret, requestId, "");
     const text = await boundedBody(response);
     if (response.status === 404) return "revoked";

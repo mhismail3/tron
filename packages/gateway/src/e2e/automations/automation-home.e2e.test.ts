@@ -13,6 +13,7 @@ import { SessionManager } from "../../kernel/pi/coding-agent.js";
 import { AutomationStore } from "../../automations/automation-store.js";
 import { INVOCATION_RECEIPT_TYPE, makeInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
+import { pushRecipient } from "../../../test-support/push-seal-open.js";
 
 const owned: LockGateway[] = [];
 const retainedRoots = new Set<string>();
@@ -585,7 +586,7 @@ it("real Gateway: paused crash claims and a partial canonical batch recover exac
     expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Initialize push-crash Home." })).ok).toBe(true);
     await gateway.settled(sessionId);
     expect((await phone.request("push.registration.upsert", { commandId: gateway.commandId(), installationId: "automation-crash-installation", grantId: "automation-crash-grant",
-      secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: "https://relay.lock.invalid" })).ok).toBe(true);
+      secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: "https://relay.lock.invalid", sealKey: pushRecipient().sealKey })).ok).toBe(true);
     expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
     const automation = await setup.create("Crash-proof batch");
     const originalIds = [await setup.fire(automation), await setup.fire(automation), await setup.fire(automation)];
@@ -639,7 +640,7 @@ it("real Gateway: paused crash claims and a partial canonical batch recover exac
     expect(messagesAfter).toEqual(messagesBefore);
     expect(gateway.record().providerRequests).toHaveLength(0);
     expect(relayRequests).toHaveLength(1);
-    expect(relayRequests[0].path).toBe("/v3/notifications");
+    expect(relayRequests[0].path).toBe("/v4/notifications");
     const notificationAfter = JSON.parse(await readFile(`${gateway.tronHome}/state/notifications.json`, "utf8"));
     expect(notificationAfter.receipts).toEqual(notificationBefore.receipts);
     await writeFile("test-results/2094/push-crash-restart-trace.json", JSON.stringify({ survivingIds, messagesBefore, messagesAfter, recovered, relayRequests, receipts: notificationAfter.receipts }, null, 2));
@@ -665,7 +666,7 @@ it("real Gateway: a singleton partial input resumes with one model turn and push
     expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Initialize singleton fixture." })).ok).toBe(true);
     await gateway.settled(sessionId);
     expect((await phone.request("push.registration.upsert", { commandId: gateway.commandId(), installationId: "singleton-installation", grantId: "singleton-grant",
-      secret: Buffer.alloc(32, 9).toString("base64url"), previewsEnabled: false, relayOrigin: "https://relay.lock.invalid" })).ok).toBe(true);
+      secret: Buffer.alloc(32, 9).toString("base64url"), previewsEnabled: false, relayOrigin: "https://relay.lock.invalid", sealKey: pushRecipient().sealKey })).ok).toBe(true);
     expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
     const automation = await setup.create("Singleton recovery");
     const runId = await setup.fire(automation);
