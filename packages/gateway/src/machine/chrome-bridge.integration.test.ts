@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test-support/wait-for.js";
+import { createTestRegistry } from "../../test-support/gateway-registry.js";
+import { TrustService } from "../kernel/resources/trust-service.js";
 import { ChromeBridge } from "./chrome-bridge.js";
 import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
 import { ChromeOperator } from "./chrome-operator.js";
@@ -71,6 +73,85 @@ describe("Chrome bridge native host boundary", () => {
     await waitFor(() => peer.received.length === 2);
     peer.send({ id: peer.received[1]!.id, ok: false, error: "Tab 7 is not in the Tron tab group" });
     await expect(failing).rejects.toThrow("Tab 7 is not in the Tron tab group");
+  });
+
+  async function runtimes() {
+    const root = await mkdtemp("/tmp/tron-chrome-");
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const agentDir = join(root, "agent");
+    const registry = await createTestRegistry({ tronHome: root, agentDir, trust: new TrustService(agentDir),
+      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+    cleanups.push(() => registry.dispose());
+    await registry.initialize();
+    const peer = await extension(join(root, "state/chrome-bridge"));
+    const session = async () => {
+      const slot = await registry.create(root);
+      await slot.setTools(["computer", "chrome"]);
+      const tool = (name: string) => slot.runtime.session.agent.state.tools.find(tool => tool.name === name)!;
+      return { slot, chrome: tool("chrome"), computer: tool("computer") };
+    };
+    return { peer, a: await session(), b: await session(), work: registry.administrativeWorkRegistry };
+  }
+
+  it("keeps a stopped Chrome request exclusive even after Pi abandons it, until its late reply", async () => {
+    const { peer, a, b, work } = await runtimes();
+    const controller = new AbortController();
+    const pending = a.chrome.execute("opening", { action: "open", url: "https://example.com/" }, controller.signal);
+    const open = await waitFor(() => peer.received[0], "Chrome open");
+    expect(open.op).toBe("open");
+    controller.abort();
+    await expect(pending).resolves.toMatchObject({ isError: true, details: { abandonedAfterCancellationMs: expect.any(Number) } });
+    expect(work.facts()).toContainEqual(expect.objectContaining({ method: "computer", sessionId: a.slot.id }));
+    const click = () => b.computer.execute("competing", { tool: "click", arguments: {} });
+    await expect(click()).rejects.toThrow("Computer is busy");
+    await expect(b.chrome.execute("closing", { action: "close", tab: 7 })).rejects.toThrow("Computer is busy");
+    peer.send({ id: open.id, ok: true, result: { tab: 7 } });
+    await waitFor(() => !work.hasSessionWork(a.slot.id), "original request retired");
+    await expect(click()).rejects.toThrow("Observe");
+    const tabs = b.chrome.execute("listing", { action: "tabs" });
+    const listing = await waitFor(() => peer.received[1], "next Chrome request");
+    expect(listing.op).toBe("tabs");
+    peer.send({ id: listing.id, ok: true, result: [{ tab: 7 }] });
+    await expect(tabs).resolves.toMatchObject({ details: { tabs: [{ tab: 7 }] } });
+    expect(peer.received.map(message => message.op)).toEqual(["open", "tabs"]);
+  });
+
+  it("prevents dispatch after Stop, and never acts on a late focused-target result", async () => {
+    const { peer, a, work } = await runtimes();
+    const key = { action: "press", tab: 7, key: "return" };
+    await expect(a.chrome.execute("cancelled", key, AbortSignal.abort())).rejects.toThrow();
+    const pending = a.chrome.execute("submit", key);
+    const active = await waitFor(() => peer.received[0], "focused target");
+    await work.requestCancellation();
+    peer.send({ id: active.id, ok: true, result: { keyWindow: true, target: { label: "Post" } } });
+    await expect(pending).rejects.toThrow("may have completed");
+    expect(a.slot.snapshot().extensionPresentation.pendingInteractions).toEqual([]);
+    await expect(a.chrome.execute("late", key)).rejects.toThrow("nothing was sent");
+    expect(peer.received.map(message => message.op)).toEqual(["active"]);
+  });
+
+  it("rejects an intervening owner's refs and stale approval without releasing its in-flight request", async () => {
+    const { peer, a, b } = await runtimes();
+    const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });
+    const observe = await waitFor(() => peer.received[0], "Chrome snapshot");
+    peer.send({ id: observe.id, ok: true, result: { elements: [{ ref: "e0", name: "Post" }] } });
+    await snapshot;
+    const click = { action: "click", tab: 7, ref: "e0" };
+    const pending = a.chrome.execute("post", click);
+    const point = await waitFor(() => peer.received[1], "Chrome point");
+    peer.send({ id: point.id, ok: true, result: { title: "Studio", url: "https://example.com/", target: { label: "Post" } } });
+    const card = await waitFor(() => a.slot.snapshot().extensionPresentation.pendingInteractions[0], "Chrome approval");
+    if (card.method !== "change") throw new Error("Expected a native change");
+    const next = b.chrome.execute("observe", { action: "snapshot", tab: 7 });
+    const second = await waitFor(() => peer.received[2], "other runtime snapshot");
+    await a.slot.respondToInteraction(card.id, card.hostEpoch, card.presentationRevision,
+      { digest: card.review.digest, approved: true }, false, { deviceId: "phone", commandId: "approve" });
+    await expect(pending).rejects.toThrow("used during approval");
+    await expect(a.chrome.execute("repeat", click)).rejects.toThrow("Computer is busy");
+    peer.send({ id: second.id, ok: true, result: { elements: [{ ref: "e0", name: "Delete" }] } });
+    await next;
+    await expect(a.chrome.execute("old-ref", click)).rejects.toThrow("new Chrome snapshot");
+    expect(peer.received.map(message => message.op)).toEqual(["snapshot", "point", "snapshot"]);
   });
 
   it("asks a stale extension to reload instead of admitting it", async () => {
@@ -254,10 +335,11 @@ describe("Chrome extension and module", () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
-    const failed = createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")));
+    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); });
+    const failed = module();
     await (await failed.start(host(join(root, "h".repeat(100))))).stop?.();
     expect(failed.tools).toEqual(["computer"]);
-    const started = createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")));
+    const started = module();
     await (await started.start(host(join(root, "home")))).stop?.();
     expect(started.tools).toEqual(["computer", "chrome"]);
   });

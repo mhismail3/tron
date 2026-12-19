@@ -7,7 +7,8 @@ import type { ConsoleGate } from "../machine/console-probe.js";
 import { lockedUseTurn } from "../machine/locked-use.js";
 import type { ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
-import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/native-change.js";
+import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
+import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
 import { changeReview } from "../kernel/settings/settings-types.js";
 
 const CHROME_PARAMETERS = Type.Object({
@@ -20,9 +21,8 @@ const CHROME_PARAMETERS = Type.Object({
   timeoutMs: Type.Optional(Type.Integer({ minimum: 0, maximum: 20_000 })),
 }, { additionalProperties: false });
 
-export async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, params: ComputerParams, signal?: AbortSignal): Promise<ComputerToolResult> {
+async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, params: ComputerParams, signal?: AbortSignal): Promise<ComputerToolResult> {
   const result = await gate.busy(() => computer.invoke(params.tool, params.arguments, signal));
-  if (signal?.aborted) { computer.invalidateObservation(); signal.throwIfAborted(); }
   const text = JSON.stringify(result.output);
   if (result.status === "refused") throw new Error(`Computer action refused: ${text.slice(0, 8192)}`);
   const bounded = Buffer.from(text).subarray(0, 48 * 1024).toString("utf8");
@@ -35,19 +35,30 @@ export async function runComputer(gate: ConsoleGate, computer: CuaComputerClient
   };
 }
 
-export function createTronComputerExtension(input: { sessionId: () => string; gate: ConsoleGate; chrome?: ChromeBridge | undefined; requestChange: NativeChangeRequest }): ExtensionFactory {
+export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; chrome?: ChromeBridge | undefined }): ExtensionFactory {
   return (pi) => {
-    let turn = lockedUseTurn(input.sessionId(), randomUUID());
-    const computer = new CuaComputerClient({ canonicalSessionID: input.sessionId(), runtimeLoadID: randomUUID() },
-      (unlock) => input.gate.admit(input.sessionId(), unlock ? turn : undefined));
-    const finish = async () => { try { await computer.endTurn(); } finally { await input.gate.endTurn(turn); } };
-    pi.on("session_shutdown", async () => { try { await computer.close(); } finally { await input.gate.endTurn(turn); } });
-    pi.on("before_agent_start", async () => { computer.invalidateObservation(); turn = lockedUseTurn(input.sessionId(), randomUUID()); });
-    pi.on("agent_end", finish);
-    pi.registerTool(computerTool((params, signal) => runComputer(input.gate, computer, params, signal)));
-    const bridge = input.chrome;
+    const { session, gate, execution, chrome: bridge } = input;
+    let turn = lockedUseTurn(session.sessionId(), randomUUID());
+    let ended = new AbortController();
+    const nativeSource = Symbol(), chromeSource = Symbol();
+    const computer = new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() },
+      (unlock) => gate.admit(session.sessionId(), unlock ? turn : undefined));
+    pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
+    pi.on("before_agent_start", async () => {
+      ended.abort();
+      ended = new AbortController();
+      computer.invalidateObservation();
+      turn = lockedUseTurn(session.sessionId(), randomUUID());
+    });
+    pi.on("agent_end", async () => { ended.abort(); try { await computer.endTurn(); } finally { await gate.endTurn(turn); } });
+    pi.registerTool(computerTool((params, cancellation) => {
+      if (params.tool === "help") return runComputer(gate, computer, params, cancellation);
+      return execution.run(session, nativeSource, ended.signal, cancellation, (signal, continuing) => {
+        if (!continuing) computer.invalidateObservation();
+        return runComputer(gate, computer, params, signal);
+      });
+    }));
     if (!bridge) return;
-    const operator = new ChromeOperator(bridge, (tool, args, signal) => input.gate.busy(() => computer.invoke(tool, args, signal)));
     pi.registerTool({
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
@@ -56,19 +67,24 @@ export function createTronComputerExtension(input: { sessionId: () => string; ga
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
-      execute: async (toolCallId, params, signal, _update, context) => {
-        const native = nativeChangeConfirmer(context, input.requestChange, signal);
-        const confirm: ChromeConfirm | undefined = native && (async (action, page) => {
-          const review = changeReview({ subject: "chrome.action", sessionId: input.sessionId(), toolCallId, action, url: page.url }, {
-            title: "Allow Tron to act in your Chrome once", requiresTap: true,
-            reason: "This click or key may send, post, buy, sign in or change an account as you.",
-            items: [{ label: "Chrome action", before: `Not done on ${page.title || "the page"}`, after: `Tron will ${action} once`, exact: page.url }],
-          });
-          return (await native(review, async () => true)) === true;
-        });
-        const result = await operator.run(params, confirm, signal);
-        return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
-      },
+      execute: (toolCallId, params, cancellation, _update, context) =>
+        execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
+          const native = nativeChangeConfirmer(context, session.requestChange, signal);
+          const confirm: ChromeConfirm | undefined = native && ((action, page) => review(async () => {
+            const card = changeReview({ subject: "chrome.action", sessionId: session.sessionId(), toolCallId, action, url: page.url }, {
+              title: "Allow Tron to act in your Chrome once", requiresTap: true,
+              reason: "This click or key may send, post, buy, sign in or change an account as you.",
+              items: [{ label: "Chrome action", before: `Not done on ${page.title || "the page"}`, after: `Tron will ${action} once`, exact: page.url }],
+            });
+            return (await native(card, async () => true)) === true;
+          }));
+          const operator = new ChromeOperator({ request: (op, args) => {
+            signal.throwIfAborted();
+            return bridge.request(op, args);
+          } }, (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
+          const result = await operator.run(params, confirm, signal);
+          return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
+        }, { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
     });
   };
 }

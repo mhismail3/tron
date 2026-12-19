@@ -70,11 +70,13 @@ export class ChromeOperator {
         if (!focus.keyWindow) throw new Error("The Tron Chrome window is not the focused Chrome window; nothing was typed");
         if (!focus.focused) throw new Error(`The field did not take focus after the click (${clicked}); nothing was typed`);
         const located = await this.locate(point, false, signal);
-        await this.act("type_text", { pid: located.pid, text: request.text, delay_ms: TYPING_DELAY_MS }, signal);
+        const confirmed = await this.act("type_text", { pid: located.pid, text: request.text, delay_ms: TYPING_DELAY_MS }, signal);
+        const typing = confirmed ? `Typed ${request.text.length} characters with real key events`
+          : `Typed ${request.text.length} characters: delivery unverified; do not retype`;
         let value: string;
         try { ({ value } = await this.bridge.request("value", at) as { value: string }); }
-        catch (error) { return { text: `Typed ${request.text.length} characters with real key events; readback failed: ${error instanceof Error ? error.message : String(error)}. Read the page before typing again; do not retype.` }; }
-        return { text: `Typed ${request.text.length} characters with real key events; the field now reads ${JSON.stringify(value.slice(0, 200))}${value === request.text ? " (matches)" : " (does not match; read before typing again)"}` };
+        catch (error) { return { text: `${typing}; readback failed: ${error instanceof Error ? error.message : String(error)}. Read the page before typing again; do not retype.` }; }
+        return { text: `${typing}; the field now reads ${JSON.stringify(value.slice(0, 200))}${value === request.text ? " (matches)" : " (does not match; read before typing again)"}` };
       }
       case "press": {
         const key = String(request.key ?? "").toLowerCase();
@@ -91,7 +93,9 @@ export class ChromeOperator {
           active = fresh;
         }
         const located = await this.locate(active, false, signal);
-        await this.act("press_key", { pid: located.pid, key: enter ? "return" : key }, signal);
+        if (!await this.act("press_key", { pid: located.pid, key: enter ? "return" : key }, signal)) {
+          throw new Error("Key delivery unverified. Observe the page; do not replay it.");
+        }
         return { text: `Pressed ${key} with a real key event; observe the page before the next action.` };
       }
       default: throw new Error("Unknown chrome action");
@@ -118,11 +122,12 @@ export class ChromeOperator {
     const located = await this.locate(point, true, signal);
     const scale = located.width / point.window.width;
     const top = point.window.height - point.innerHeight * point.zoom;
-    await this.act("click", { pid: located.pid, window_id: located.window, x: Math.round(point.x * point.zoom * scale), y: Math.round((top + point.y * point.zoom) * scale) }, signal);
+    const confirmed = await this.act("click", { pid: located.pid, window_id: located.window, x: Math.round(point.x * point.zoom * scale), y: Math.round((top + point.y * point.zoom) * scale) }, signal);
     const { hit } = await this.bridge.request("hit", { tab }) as { hit: { trusted: boolean; target: boolean } | null };
     const name = point.target.label || point.target.tag;
     if (hit?.trusted && hit.target) return `Clicked "${name}" with a real mouse event; the page saw a trusted pointer event on the target.`;
     if (hit) throw new Error(`The click landed on the page but not on the target (trusted=${hit.trusted}); take a new snapshot before acting again`);
+    if (!confirmed) throw new Error("Click delivery unverified. Observe the page; do not replay it.");
     return `Clicked "${name}" with a real mouse event, but the page did not confirm it (it may have navigated); observe before acting again.`;
   }
 
@@ -142,9 +147,10 @@ export class ChromeOperator {
     return { pid, window, width: typeof width === "number" ? width : 0 };
   }
 
-  private async act(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<void> {
+  private async act(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<boolean> {
     const result = await this.cua(tool, args, signal);
     if (result.status === "refused") throw new Error(`Mac input refused: ${JSON.stringify(result.output).slice(0, 500)}`);
+    return result.status === "completed";
   }
 }
 

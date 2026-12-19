@@ -1,0 +1,55 @@
+import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
+import type { SessionContext } from "../kernel/host/module-host.js";
+
+type Snapshot = { tab: number; disconnected: AbortSignal };
+type Chrome = { action: string; tab: number | undefined; disconnected: AbortSignal };
+type Call = { busy: boolean; source?: symbol; snapshot?: Snapshot };
+export type BeginComputerWork = (sessionId: string, cancel: () => void) => { settle(): void };
+export type ComputerSession = Pick<SessionContext, "sessionId" | "taskStopSignal" | "requestChange">;
+type Review = (ask: () => Promise<boolean>) => Promise<boolean>;
+
+export class ComputerExecution {
+  private latest?: Call;
+
+  constructor(private readonly begin: BeginComputerWork) {}
+
+  async run<T>(session: ComputerSession, source: symbol, ended: AbortSignal, cancellation: AbortSignal | undefined,
+    work: (signal: AbortSignal, continuing: boolean, review: Review) => Promise<T>, chrome?: Chrome): Promise<T> {
+    const stop = new AbortController();
+    const signal = AbortSignal.any([stop.signal, ended, cancellation, currentToolCallSignal(), session.taskStopSignal(), chrome?.disconnected].filter(s => s !== undefined));
+    signal.throwIfAborted();
+    if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
+    const continuing = this.latest?.source === source;
+    const call: Call = { busy: true };
+    if (chrome) {
+      if (continuing && this.latest?.snapshot?.disconnected === chrome.disconnected) call.snapshot = this.latest.snapshot;
+      if ((chrome.action === "click" || chrome.action === "type") && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
+        throw new Error("Take a new Chrome snapshot of this tab before using a ref.");
+      }
+      if (chrome.action === "snapshot" && chrome.tab !== undefined) call.snapshot = { tab: chrome.tab, disconnected: chrome.disconnected };
+    }
+    this.latest = call;
+    let handle: ReturnType<BeginComputerWork> | undefined;
+    try {
+      handle = this.begin(session.sessionId(), () => stop.abort());
+      const result = await work(signal, continuing, async ask => {
+        signal.throwIfAborted();
+        call.busy = false;
+        if (!await ask()) return false;
+        signal.throwIfAborted();
+        if (this.latest !== call) throw new Error("Computer was used during approval. Nothing was sent; observe again and request a new approval.");
+        call.busy = true;
+        return true;
+      });
+      signal.throwIfAborted();
+      call.source = source;
+      return result;
+    } catch (error) {
+      if (signal.aborted) throw new Error("Computer operation interrupted; it may have completed. Observe again; do not replay it.");
+      throw error;
+    } finally {
+      call.busy = false;
+      handle?.settle();
+    }
+  }
+}
