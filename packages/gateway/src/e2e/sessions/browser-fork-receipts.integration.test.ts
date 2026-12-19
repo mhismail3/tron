@@ -1,6 +1,6 @@
 import { createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { existsSync, readdirSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, readdirSync } from "node:fs";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import WebSocket from "ws";
 import { promisify } from "node:util";
@@ -13,6 +13,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
+import { currentExtensionOwner } from "../../kernel/host/extension-execution-context.js";
 import { admitBrowserToolReference } from "../../display/browser-tool-reference.js";
 import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
@@ -305,6 +306,55 @@ describe("packaged agent-browser receipts", () => {
       await rm(root,{recursive:true,force:true});
     });
   });
+  it("retains the builtin browser after Pi abandonment and refuses dispatch during drain", async () => {
+    const root = await mkdtemp("/tmp/browser-work-");
+    roots.push(root);
+    const agentDir = join(root, "agent");
+    const registry = await createTestRegistry({ agentDir, tronHome: join(root, "tron"), trust: new TrustService(agentDir),
+      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+    registries.push(registry);
+    await registry.initialize();
+    const slot = await registry.create(root);
+    await slot.setTools(["agent_browser", "agent_browser_action", "read"]);
+    const tool = (name: string) => slot.runtime.session.agent.state.tools.find(tool => tool.name === name)!;
+    const work = registry.administrativeWorkRegistry;
+    slot.runtime.session.sessionManager.appendMessage(fauxAssistantMessage("Browser journal fixture"));
+    const updates: unknown[] = [];
+    const update = (value: unknown) => updates.push(value);
+    await tool("agent_browser").execute("metadata", { args: ["session"] }, undefined, update);
+    expect(updates.length).toBeGreaterThan(0);
+    updates.length = 0;
+    const fifo = join(root, "agent-browser.json");
+    execFileSync("/usr/bin/mkfifo", [fifo]);
+    const holdConfig = () => waitFor(() => {
+      try { return openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENXIO") throw error; return false; }
+    }, "native config read");
+    const stop = new AbortController();
+    const pending = tool("agent_browser").execute("held", { args: ["get", "cdp-url"] }, stop.signal, update);
+    const writer = await holdConfig();
+    try {
+      stop.abort();
+      await expect(pending).resolves.toMatchObject({ isError: true, details: { abandonedAfterCancellationMs: expect.any(Number) } });
+      expect(work.facts()).toContainEqual(expect.objectContaining({ kind: "foreground-agent-operation", method: "agent_browser",
+        sessionId: slot.id, cancellable: true, hostEpoch: work.runtimeEpoch }));
+    } finally { closeSync(writer); }
+    await waitFor(() => !work.hasSessionWork(slot.id), "abandoned adapter settled");
+    const action = tool("agent_browser_action").execute("deferred", { action: "click", selector: "#fixture" }, undefined, update);
+    const next = await holdConfig();
+    try {
+      const drain = registry.beginAdministrativeDrain();
+      expect(drain.blockers).toContainEqual(expect.objectContaining({ method: "agent_browser_action", sessionId: slot.id }));
+      await expect(tool("agent_browser").execute("refused", { args: ["get", "cdp-url"] })).rejects.toThrow("draining");
+      await work.requestCancellation();
+    } finally { closeSync(next); }
+    await expect(action).rejects.toThrow("do not replay");
+    expect(updates).toEqual([]);
+    expect(registry.administrativeDrainSnapshot().blockerCount).toBe(0);
+    await writeFile(join(root, "control"), "outside browser");
+    await expect(tool("read").execute("control", { path: "control" })).resolves.toMatchObject({ content: [{ text: "outside browser" }] });
+  });
+
   it("registers direct and parent-sealed packaged native views, reloads the parent receipt, and clears aborted stash", async () => {
     const forkStat = await readFile(join(installedFork, "package.json"), "utf8");
     expect(JSON.parse(forkStat)).toMatchObject({ name: "pi-agent-browser-native", version: "0.9.47-tron.1" });
@@ -410,8 +460,17 @@ describe("packaged agent-browser receipts", () => {
       } finally { views.close(viewer.leaseId); }
     }
 
+    const owners = new Map<string, string | undefined>();
+    const work = registry.administrativeWorkRegistry;
+    const unobserve = work.observeSessions(() => {
+      for (const fact of work.facts()) if (fact.method === "agent_browser" && fact.sessionId === slot.id && !owners.has(fact.token)) {
+        owners.set(fact.token, currentExtensionOwner()?.source);
+      }
+    });
     await slot.prompt("run nested browser");
     await waitFor(() => toolResult(slot, "browser-nested-parent") !== undefined && !slot.isBusy, "the nested browser parent's result and an idle slot");
+    unobserve();
+    expect([...owners.values()]).toEqual(["builtin:agent-browser", "builtin:agent-browser"]);
     const nestedParent = toolResult(slot, "browser-nested-parent");
     const nested = nestedParent?.details?.tronNested?.browserLiveViews?.[0];
     expect(nestedParent).toMatchObject({ details: { tronNested: { complete: true, browserLiveViews: [{ toolCallId: expect.stringContaining("browser-nested-parent/") }] } } });

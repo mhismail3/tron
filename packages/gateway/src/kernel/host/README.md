@@ -41,6 +41,13 @@ construction; native admission throws that exact fact before SDK open, without a
 module workflow mirror or another runtime owner. The same policy supplies the exact
 identity refusal; native frames keep lineage selection and physical replacement checks.
 
+`managed-browser.ts` binds the [pinned browser](../../../docs/pi-sdk-maintenance.md#managed-native-browser-artifact)
+to the runtime's foreground work registry at registration. Direct, nested and deferred
+browser calls keep their handles through native tool promise settlement, even when
+Pi abandons the waiter. Drain refuses new work; cancellation suppresses subsequent
+updates and results. This does not serialize calls, cover autonomous lifecycle work
+or prove the browser daemon idle. The independent web search is not browser work.
+
 `extension-execution-context.ts` owns the single call-time extension-owner and
 invocation context stores shared by host callbacks and their consumers.
 `extension-registration.ts` owns callback/command/tool weak maps and registration

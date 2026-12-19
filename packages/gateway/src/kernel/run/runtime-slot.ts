@@ -1195,12 +1195,20 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           return this.applyReloadSettings(manager, sessionManager.getSessionId(), { cwd: trust.cwd, home: profile.chapter, modelRuntime,
             session: { settings: readSessionSettings(branch), requestPins: readSessionRequestPins(branch), fixed: this.explicitReloadSettings(readSessionFixedSettings(branch)) } });
         });
+      const browser = managedBrowserExtension(this.dependencies.agentDir, {
+        taskStopSignal: sessionContext.taskStopSignal,
+        begin: (method, cancellation) => {
+          const work = this.dependencies.workRegistry;
+          if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
+          return work.begin({ kind: "foreground-agent-operation", method, sessionId: this.id, hostEpoch: work.runtimeEpoch, cancellation });
+        },
+      });
       const extensionFactories = profile.extensions !== "ordinary"
-        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), managedBrowserExtension(this.dependencies.agentDir),
+        ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), browser,
           ...(modelRuntimePolicy?.extensions(sessionContext) ?? []),
           { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
-            managedBrowserExtension(this.dependencies.agentDir),
+            browser,
             ...piBuiltinExtensions(this.dependencies.agentDir, (url) => {
               const operationId = currentMcpAuthOperationId();
               if (!operationId || !this.dependencies.mcpAuth) {
