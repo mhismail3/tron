@@ -16,6 +16,7 @@ import {
   RuntimeRegistry,
 } from "../../kernel/session/runtime-registry.js";
 import { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
+import { HomeTaskReportOwner } from "../../kernel/delegation/task-report.js";
 import { invocationReceipts } from "../../kernel/receipts/invocation-receipts.js";
 import { RunMarkerCompletionConflictError, type RunMarkerStore } from "../../kernel/run/run-markers.js";
 import { imageDimensions } from "../../../test-fixtures/pi-sdk/computer-use-image.js";
@@ -3364,7 +3365,7 @@ export default function (pi) {
     expect(registry.attentionProjection(slot.id)).toMatchObject({ completionRevision: 2, isUnread: true });
   });
 
-  it.each(["during", "after"] as const)("keeps a failed completion interrupted when its attention fails %s an extension continuation", async (ordering) => {
+  it.each((["during", "after"] as const).flatMap(ordering => (["ordinary", "automation", "task-worker"] as const).map(owner => [ordering, owner] as const)))("keeps a failed completion interrupted when its attention fails %s an extension continuation (%s operation)", async (ordering, owner) => {
     const root = await temporaryRoot("tron-attention-failure-continuation-");
     const agentDir = join(root, "agent");
     const cwd = join(root, "workspace");
@@ -3411,7 +3412,10 @@ export default function (pi) {
     });
     registries.push(registry);
     await initializeRegistry(registry);
-    const slot = await registry.create(cwd);
+    const operationId = owner === "automation" ? "automation:failed-completion" : "task-failed-completion";
+    const slot = await registry.create(cwd, undefined, owner === "task-worker"
+      ? new HomeTaskReportOwner({ taskId: "failed-completion", parentSessionId: "parent", operationId }, async () => {})
+      : undefined);
     const model = faux.getModel();
     await slot.setModel(model.provider, model.id);
     const attention = (registry as unknown as {
@@ -3429,7 +3433,8 @@ export default function (pi) {
       throw new Error("attention persistence failed");
     });
 
-    await slot.prompt("first");
+    await (owner === "ordinary" ? slot.prompt("first") : slot.prompt("first", [], undefined, undefined, undefined,
+      { operationId, origin: { kind: "gateway", title: "Owned", confidence: "boundary" }, onTerminal: () => {} }));
     if (ordering === "after") {
       await waitFor(() => faux.state.callCount === 2 && !slot.runtime.session.isStreaming, "the continuation to settle");
       failure.resolve();
@@ -3438,7 +3443,9 @@ export default function (pi) {
     expect(slot.snapshot().phase).toBe("interrupted");
 
     complete.mockRestore();
-    await slot.reconcileAttention();
+    if (owner === "ordinary") await slot.reconcileAttention();
+    else if (owner === "automation") await registry.reconcileStoredAutomationMarkers(new Map([[slot.id, new Set([operationId])]]));
+    else await registry.delegation.acknowledge(slot.id, operationId, { slot, release: () => {} });
     expect(slot.snapshot().phase).toBe("idle");
   });
 

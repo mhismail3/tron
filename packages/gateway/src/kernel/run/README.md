@@ -88,9 +88,9 @@ order on the K3 host; native frames do not select product modules or keep anothe
   admission, edit/removal and flush lifetime; `queue-input.ts` owns shared input types; `kernel/resources/prompt-bounds.ts` owns the attachment bound.
 - `completion-facts.ts` / `run-attention.ts`: canonical completion evidence,
   runtime ownership lane, full settlement/reconciliation and rebind scope. While a failed
-  completion still holds a run marker this slot clears, the idle phase reads `interrupted`,
-  whatever the order of the failure and a continuation run. Automation and task-worker
-  completions, whose markers other owners clear, still write a raw `interrupted` (#3009).
+  completion still holds its run marker, the idle phase reads `interrupted`, whatever the
+  order of the failure and a continuation run; every marker owner that clears it on a live
+  slot (including automation and task-worker owners) calls `runAttention.markerCleared`.
 - `run-terminal.ts`: operation observation and the bounded presentation latch,
   final-run notification and canonical terminal classification. K5 owns held task/wake dispatch.
   A waiting episode is claimed before notification admission suspends, so overlapping

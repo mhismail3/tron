@@ -1463,6 +1463,7 @@ export class RuntimeRegistry implements SessionOperations {
       for (const marker of markers) {
         if (marker.operationId.startsWith("automation:") && terminal.has(marker.operationId)) {
           await this.markers.clear(sessionId, marker.operationId);
+          this.slots.get(sessionId)?.runAttention.markerCleared(marker.operationId);
         }
       }
       if ((await this.markers.evidenceFor(sessionId)).length === 0) this.noteRecoveredMarkerCleared(sessionId);
