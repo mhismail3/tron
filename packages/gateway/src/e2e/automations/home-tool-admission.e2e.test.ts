@@ -25,7 +25,7 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
       const request = JSON.parse(control.toString());
       const reply: Record<string, unknown> = { version: 1, status: request.operation, loadID: request.loadID, ...identity, commandID: request.commandID };
       if (request.operation === "hello") reply.status = "ready";
-      if (request.operation === "automationEndpoint") Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation });
+      if (request.operation === "automationEndpoint") Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation, pid: process.pid });
       if (request.operation === "stop") reply.status = "joined";
       return { control: Buffer.from(JSON.stringify(reply)), jpeg: null };
     },

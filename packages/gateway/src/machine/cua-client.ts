@@ -5,6 +5,7 @@ import { constants } from "node:fs";
 import { mkdtemp, open as openFile, realpath, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ComputerSettlement } from "./computer-settlement.js";
 import { openNativeCaptureClient, type NativeAutomationEndpoint, type NativeCaptureBinding } from "./native-capture-client.js";
 import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
 
@@ -61,7 +62,7 @@ function driverObject(call: DriverReply, operation: string): Record<string, unkn
   return output as Record<string, unknown>;
 }
 
-function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation: string): CuaComputerResult {
+function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation: string) {
   const object = driverObject(call, operation);
   const refused = object.status === "refused" || object.status === "background_unavailable" || object.effect === "refused" || object.refusal !== undefined
     || (typeof object.code === "string" && object.activated !== true && object.effect !== "confirmed" && object.status !== "completed");
@@ -71,8 +72,9 @@ function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation
     || (typeof object.status === "string" && !["ok", "completed", "success", "activated", "passed", "matched", "verified", "confirmed", "refused"].includes(object.status));
   const indeterminate = object.status === "indeterminate" || object.execution_state === "unknown"
     || ["indeterminate", "unverifiable", "partial", "suspected_noop", "suspectedNoop"].includes(String(object.effect));
-  const status = indeterminate ? "outcomeUnknown" : refused ? "refused" : uncertain ? "outcomeUnknown" : "completed";
-  return { status, output: status === "completed" ? object : failureDetail(operation, object), endpointGeneration };
+  const status: CuaComputerResult["status"] = indeterminate ? "outcomeUnknown" : refused ? "refused" : uncertain ? "outcomeUnknown" : "completed";
+  const terminal = object.execution_state !== "unknown" && (status !== "outcomeUnknown" || indeterminate);
+  return { status, terminal, output: status === "completed" ? object : failureDetail(operation, object), endpointGeneration };
 }
 
 function publicHelp(text: string): string {
@@ -95,7 +97,7 @@ export class CuaComputerClient {
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
-  constructor(private readonly binding: NativeCaptureBinding, private readonly admit: (unlock: boolean) => Promise<void>) {}
+  constructor(private readonly binding: NativeCaptureBinding, private readonly settlement: ComputerSettlement, private readonly admit: (unlock: boolean) => Promise<void>) {}
 
   async endTurn(): Promise<void> {
     await this.pending?.catch(() => {});
@@ -115,6 +117,7 @@ export class CuaComputerClient {
     if (!arguments_ || typeof arguments_ !== "object" || Array.isArray(arguments_)
       || Object.keys(arguments_).some((name) => name.startsWith("_") || RESERVED.has(name))
       || Buffer.byteLength(JSON.stringify(arguments_)) > 64 * 1024) throw new Error("Invalid or reserved computer arguments");
+    const recovery = tool === "help" ? undefined : this.settlement.check(IMAGES.has(tool));
     if (!observation && !this.observed) throw new Error("Observe the current desktop/window before another action");
     if (tool === "get_desktop_state" && arguments_.include_screenshot === false) {
       throw new Error("get_desktop_state always captures the display. For a tree only, use get_window_state with include_screenshot: false");
@@ -142,13 +145,13 @@ export class CuaComputerClient {
     else if (tool === "get_window_state") { this.observed = false; this.pixelObserved = false; this.windowReferences = undefined; }
     else if (tool === "get_desktop_state") { this.observed = false; this.desktopObserved = false; }
     const accepted = JSON.parse(JSON.stringify(arguments_)) as Record<string, unknown>;
-    const work = this.execute(tool, accepted, observation, signal);
+    const work = this.execute(tool, accepted, observation, recovery, signal);
     this.pending = work;
     void work.then(() => { if (this.pending === work) this.pending = undefined; }, () => { if (this.pending === work) this.pending = undefined; });
     return work;
   }
 
-  private async execute(tool: string, arguments_: Record<string, unknown>, observation: boolean, signal?: AbortSignal): Promise<CuaComputerResult> {
+  private async execute(tool: string, arguments_: Record<string, unknown>, observation: boolean, recovery: string | undefined, signal?: AbortSignal): Promise<CuaComputerResult> {
     let directory: string | undefined;
     try {
       if (tool === "help") {
@@ -169,7 +172,7 @@ export class CuaComputerClient {
       const endpoint = await native.automationEndpoint(screenshot);
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended during bootstrap");
-      if (endpoint.generation !== this.endpoint?.generation || endpoint.socket !== this.endpoint.socket) {
+      if (endpoint.generation !== this.endpoint?.generation || endpoint.socket !== this.endpoint.socket || endpoint.pid !== this.endpoint.pid) {
         this.invalidateObservation();
         if (!observation) throw new Error("Computer endpoint changed; input refused. Observe the new session first");
         this.endpoint = endpoint;
@@ -201,8 +204,10 @@ export class CuaComputerClient {
       }
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
-      const call = await this.driver(["call", tool, JSON.stringify(args), "--socket", endpoint.socket], tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal);
+      const token = observation ? undefined : this.settlement.beginInput(endpoint.pid);
+      const call = await this.driver(["call", tool, JSON.stringify(args), "--socket", endpoint.socket], tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token);
       const result = parseCuaOutput(call, endpoint.generation, tool);
+      if (token && result.terminal) this.settlement.finish(token);
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
       if (result.status !== "completed") {
         this.invalidateObservation();
@@ -244,6 +249,7 @@ export class CuaComputerClient {
             ? { pid: output.pid, window: output.window_id, snapshot: output.snapshot_id } : undefined;
         }
       }
+      if (recovery && (tool === "get_window_state" ? this.windowReferences : this.desktopObserved)) this.settlement.finish(recovery);
       return { ...result, ...(image ? { image } : {}) };
     } catch (error) {
       this.invalidateObservation();
@@ -253,11 +259,19 @@ export class CuaComputerClient {
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal): Promise<DriverReply> {
+  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal, token?: string): Promise<DriverReply> {
+    let notStarted = false;
     try {
-      const { stdout } = await execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
+      const reply = execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
+      notStarted = reply.child !== undefined && reply.child.pid === undefined;
+      if (token && reply.child?.pid) {
+        try { this.settlement.launched(token, reply.child.pid); }
+        catch { await reply.catch(() => {}); throw new Error("Computer dispatch identity unavailable"); }
+      }
+      const { stdout } = await reply;
       return { stdout, failed: false };
     } catch (error) {
+      if (token && notStarted) this.settlement.finish(token);
       const failure = error as { killed?: unknown; code?: unknown; stdout?: unknown };
       if (signal?.aborted) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
       if (failure.killed === true) throw new Error(`Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`);

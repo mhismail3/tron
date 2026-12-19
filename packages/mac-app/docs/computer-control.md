@@ -35,10 +35,14 @@ refuses the scripting path, not a request to grant broader access. This switch d
 suppress Accessibility, direct screen capture, or a target application's own dialogs. Cua's
 telemetry is disabled in both daemon and CLI environments. History, PiP, browser,
 agent, installer and backend-configuration surfaces are not exposed by `computer`.
-The native helper owns a private0700 directory and a fresh UUID-scoped socket for
+The native helper owns a private 0700 directory and a fresh UUID-scoped socket for
 each child generation; the pathname stays below macOS's 104-byte `sockaddr_un` limit, otherwise
 automation is disabled. It exposes only a running, same-user UNIX socket. No
-endpoint is reused after restart. Startup failure leaves permission/capture
+endpoint is reused after restart. The host returns the PID of that exact child
+together with the socket and generation. The pinned CLI's explicit `--socket`
+never falls back to a default or a successor. Even a delayed CLI can only contact
+the old generation; the Gateway requires both processes to have exited for
+process-based retirement. Startup failure leaves permission/capture
 services available. Retirement seals startup, closes the pipe, and shares one
 retained wait for actual child exit across every caller; it does not equate a
 proxy's exit with native completion.
@@ -93,9 +97,10 @@ coordinates are not misclassified as screenshot pixels. Cua can exit0 with a ref
 or an unverifiable result. An action object without an affirmative outcome marker
 is also `outcomeUnknown`, while marker-free observation payloads remain valid. The adapter parses these
 outcomes: refusal is not success, and `unverifiable`/partial results remain
-`outcomeUnknown`. It never retries a mutation. Waiter cancellation does not kill
-an already-admitted CLI call; Stop prevents subsequent actions and waits for that
-invocation, which its deadline bounds (10 s; `type_text` 125 s). A command may complete after Stop was requested. Host/transport loss
+`outcomeUnknown`. It never retries a mutation. Stop aborts the CLI and prevents further dispatch; the original
+daemon call may still finish. CLI deadlines are 10 s (`type_text` 125 s).
+[Gateway recovery](../../gateway/src/machine/README.md#computer-execution-recovery)
+distinguishes a retired dispatch from a verified effect. Host/transport loss
 leaves its effect uncertain, not safe to replay. Crash containment is not a claim
 that process death proves physical key/button release in every failure scenario.
 
@@ -135,7 +140,7 @@ The service reserves two cleanup replies independently of eight ordinary replies
 | pull | generation/readSequence → latest JPEG or empty |
 | suspend | actual stream join; only a clean join allows the retained target to resume |
 | stop | terminal scope retirement, joined or retirementFailed, optional diagnostic |
-| automationEndpoint | read-only Cua socket/generation check; optional `screenshot: true` requests Screen Recording preflight, not pixels or input authority |
+| automationEndpoint | read-only Cua socket/generation/PID check; optional `screenshot: true` requests Screen Recording preflight, not pixels or input authority |
 
 The Gateway derives screenshot intent from the same decision that supplies Cua’s image
 output file. Every dispatch except help checks the endpoint; an action cannot switch

@@ -15,7 +15,7 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "restart" | "ready")[], host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "restart" | "ready")[], host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
@@ -35,7 +35,7 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
           return { control: Buffer.from(JSON.stringify({ version: 1, status })), jpeg: null };
         }
         const generation = boundary.generation;
-        Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation });
+        Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation, pid: boundary.daemon });
       }
       if (request.operation === "stop") reply.status = "joined";
       return { control: Buffer.from(JSON.stringify(reply)), jpeg: null };
@@ -49,11 +49,11 @@ vi.mock("node:child_process", async original => {
   const { readFileSync } = await import("node:fs");
   const run = promisify(actual.execFile);
   const execFile = Object.assign((...args: any[]) => (actual.execFile as any)(...args), {
-    [promisify.custom]: async (file: string, args: string[], options: any) => {
+    [promisify.custom]: (file: string, args: string[], options: any) => {
       if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
         boundary.probes++;
         const lockedByDriver = boundary.lockFile !== "" && (() => { try { readFileSync(boundary.lockFile); return true; } catch { return false; } })();
-        return { stdout: JSON.stringify({ ...boundary.console, locked: boundary.console.locked || lockedByDriver }), stderr: "" };
+        return Promise.resolve({ stdout: JSON.stringify({ ...boundary.console, locked: boundary.console.locked || lockedByDriver }), stderr: "" });
       }
       return file === DRIVER ? run(process.execPath, [boundary.driver, ...args], { ...options, timeout: options.timeout && options.timeout / boundary.deadlineScale }) : run(file, args, options);
     },
@@ -67,7 +67,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function heldAssertions(owner = process.pid): Promise<number> {
@@ -78,6 +78,15 @@ async function heldAssertions(owner = process.pid): Promise<number> {
   });
   const { stdout } = await execute("/usr/bin/pmset", ["-g", "assertions"]);
   return stdout.split("\n").filter(line => holders.some(pid => line.includes(`pid ${pid}(osascript)`)) && line.includes("Tron active computer turn")).length;
+}
+
+function backendProcess() {
+  const backend = spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: ["pipe", "ignore", "ignore"] });
+  const exit = once(backend, "exit");
+  const retire = async () => { backend.stdin.end(); await exit; };
+  cleanups.push(retire);
+  boundary.daemon = backend.pid!;
+  return retire;
 }
 
 async function fixture() {
@@ -95,7 +104,7 @@ async function fixture() {
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
   await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }));
   const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
-  if (mode === 'hold') await fs.readFile(${JSON.stringify(release)});
+  if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
   if (mode === 'permissions' && tool === 'set_value') {
     const reason = 'PRIVATE_TARGET';
@@ -147,7 +156,7 @@ async function fixture() {
     slot, result,
     lockAlerts: () => alerts.filter(alert => /locked|asleep/u.test(`${alert.title} ${alert.message}`)).length,
     root,
-    mode: (value: "" | "hold" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
+    mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
     lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown> },
     release: () => writeFile(release, "released"),
@@ -244,12 +253,18 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
 
   it("redacts computer failures without treating unknown Automation consent or driver policy as an OS denial", async () => {
     const f = await fixture();
+    const retire = backendProcess();
     await f.mode("permissions");
     const set = (value: string): [string, string, Record<string, unknown>] =>
       [value, "computer", { tool: "set_value", arguments: { pid: 1, window_id: 2, element_token: "s00000001:0", value } }];
     await f.turn([window("first"), set("automation_denied"), window("second"), set("plain"),
       window("third"), set("automation_timeout"), desktop("policy"),
-      window("fourth"), set("unknown"), window("fifth"), set("approved")]);
+      window("fourth"), set("unknown"), window("unconfirmed")]);
+    expect(JSON.stringify(f.result("unconfirmed").content)).toContain("Cua execution is unresolved");
+    await retire();
+    boundary.daemon = process.pid;
+    boundary.states.push("restart");
+    await f.turn([window("fifth"), set("approved")]);
     expect(f.result("approved").isError).not.toBe(true);
     expect(JSON.stringify(f.result("approved").content)).toContain("confirmed");
     for (const [id, detail] of [["automation_denied", "automation_denied"], ["plain", "automation_consent_required"],
@@ -368,6 +383,26 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     }
     await waitFor(async () => await heldAssertions() === 0, "assertion release at turn end");
     if (!stop) expect(f.result("desktop").isError).not.toBe(true);
+  });
+
+  it("does not treat an aborted input CLI or a replacement endpoint as Cua retirement", async () => {
+    const f = await fixture();
+    const retire = backendProcess();
+    await f.mode("holdClick");
+    const turn = f.turn([window("observe"), click("sent", "s00000001:0")]);
+    await waitFor(async () => (await f.lastCall().catch(() => undefined))?.tool === "click", "driver accepted click");
+    await f.slot.abort("agent");
+    await turn;
+    boundary.daemon = process.pid;
+    boundary.states.push("restart");
+    await f.turn([window("replacement")]);
+    expect(JSON.stringify(f.result("replacement").content)).toContain("Cua execution is unresolved");
+    expect((await f.lastCall()).tool).toBe("click");
+    await retire();
+    await f.turn([click("replay", "s00000001:0"), window("fresh")]);
+    expect(JSON.stringify(f.result("replay").content)).toContain("effect is unknown");
+    expect(f.result("fresh").isError).not.toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_window_state");
   });
 
   it("ends a driver call that never answers at its deadline as an uncertain effect and leaves no driver process", async () => {
