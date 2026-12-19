@@ -1157,7 +1157,6 @@ private struct LiveDisplayView: View {
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityLabel(display.altText)
-                    .tronDocumentTopBlurSurface()
             } else if rendersCurrentResult, let failure {
                 ScrollView {
                     TronInfoCard(icon: "rectangle.slash", text: failure.message, accent: .tronAccent)
@@ -1170,6 +1169,7 @@ private struct LiveDisplayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LiveActivityHost(activity: viewingActivity).allowsHitTesting(false))
+        .ignoresSafeArea(.container, edges: rendersCurrentResult && image != nil ? .top : [])
         .task(id: PresentationActivityTaskID(source: source, presentationActive: active)) {
             guard !Task.isCancelled else { return }
             let request = UUID()
