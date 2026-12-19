@@ -19,7 +19,6 @@ export default defineConfig({
         CHALLENGE_SECRET: "test-challenge-secret-with-enough-entropy",
         ANALYTICS_ACCOUNT_ID: "test-account",
         ANALYTICS_READ_TOKEN: "test-analytics-token",
-        OPERATOR_INSTALLATION_ID: "installation-identifier-00001",
       },
     },
   })],

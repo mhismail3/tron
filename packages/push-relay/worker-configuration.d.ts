@@ -1,6 +1,5 @@
 import type { InstallationRegistry } from "./src/installation-registry";
 import type { ProviderToken } from "./src/provider-token";
-import type { PushRegistry } from "./src/registry";
 import type { TokenIndex } from "./src/token-index";
 
 declare global {
@@ -15,7 +14,6 @@ declare global {
       ANALYTICS_READ_TOKEN?: string;
       OPERATOR_INSTALLATION_ID?: string;
       METRICS_DATASET: string;
-      PUSH_REGISTRY: DurableObjectNamespace<PushRegistry>;
       INSTALLATION_REGISTRY: DurableObjectNamespace<InstallationRegistry>;
       PROVIDER_TOKEN: DurableObjectNamespace<ProviderToken>;
       TOKEN_INDEX: DurableObjectNamespace<TokenIndex>;

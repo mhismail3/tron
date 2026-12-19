@@ -1,25 +1,6 @@
 import * as x509 from "@peculiar/x509";
 import { encode } from "cbor-x";
-import type { NotificationRequest } from "../src/contracts";
 import { base64Url, concatBytes, decodeBase64Url, ownedBuffer, sha256, utf8 } from "../src/crypto";
-
-export const notification = {
-  version: 1,
-  kind: "agent_alert",
-  notificationKind: "ask",
-  requestId: "request-identifier-0001",
-  message: "Tron needs your input.",
-  expiresAt: "2099-01-01T00:00:00.000Z",
-} satisfies NotificationRequest;
-
-export const testGrant = {
-  grantId: "grant-identifier-00001",
-  secret: "test-grant-secret-with-enough-entropy",
-  installationId: "installation-identifier-00001",
-  bindingHash: "ab".repeat(32),
-  deviceToken: "cd".repeat(48),
-  keyId: "k".repeat(43),
-};
 
 const algorithm = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" } as const;
 const notBefore = new Date(Date.now() - 24 * 60 * 60 * 1000);

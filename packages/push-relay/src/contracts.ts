@@ -57,20 +57,6 @@ export type InstallationRegistration = AttestationRegistration | AssertionRegist
 export const NOTIFICATION_KINDS = ["ask", "explicit", "agent_finished", "waiting"] as const;
 export type NotificationKind = typeof NOTIFICATION_KINDS[number];
 
-export interface NotificationRequest {
-  version: 1;
-  kind: "agent_alert";
-  notificationKind: NotificationKind;
-  interruptionLevel?: "time-sensitive";
-  requestId: string;
-  message: string;
-  title?: string;
-  sessionId?: string;
-  machineId?: string;
-  decisions?: { id?: string };
-  expiresAt: string;
-}
-
 export interface SealedNotificationRequest {
   version: 2;
   notificationKind: NotificationKind;
@@ -112,42 +98,6 @@ export interface RegistrationResult {
   route: PushRoute;
 }
 
-export interface StoredInstallation extends Record<string, SqlStorageValue> {
-  installation_id: string;
-  key_id: string;
-  public_key_spki: string;
-  route: PushRoute;
-  apns_token: string;
-  token_hash: string;
-  assertion_counter: number;
-  enabled: number;
-}
-
-export interface StoredGrant extends Record<string, SqlStorageValue> {
-  grant_id: string;
-  installation_id: string;
-  binding_hash: string;
-  secret: string;
-  enabled: number;
-  hourly_window: number;
-  hourly_count: number;
-  daily_window: number;
-  daily_count: number;
-}
-
-export interface LedgerRow extends Record<string, SqlStorageValue> {
-  grant_id: string;
-  body_hash: string;
-  state: string;
-  response_json: string | null;
-  quota_charged: number;
-  updated_at: number;
-}
-
-export const CHALLENGE_PATH = "/v3/attestation/challenge";
-export const INSTALLATIONS_PATH = "/v3/installations";
-export const NOTIFICATIONS_PATH = "/v3/notifications";
-export const GRANT_PATH_PREFIX = "/v3/grants/";
 export const V4_CHALLENGE_PATH = "/v4/attestation/challenge";
 export const V4_INSTALLATIONS_PATH = "/v4/installations";
 export const V4_NOTIFICATIONS_PATH = "/v4/notifications";
@@ -164,9 +114,5 @@ export const DISABLED_RETENTION_SECONDS = 30 * 24 * 60 * 60;
 export const IDLE_RETENTION_SECONDS = 180 * 24 * 60 * 60;
 export const OUTBOX_RETRY_SECONDS = 60;
 export const REGISTRATION_HOURLY_LIMIT = 10;
-export const MAX_MESSAGE_BYTES = 512;
-export const MAX_TITLE_BYTES = 256;
-export const REGISTRY_NAME = "push-registry-v3";
-export const OPERATOR_ALERT_PATH = "/internal/operator-alert";
 export const ALERT_CONDITIONS = ["error-rate", "provider-token", "invalid-token"] as const;
 export type AlertCondition = typeof ALERT_CONDITIONS[number];
