@@ -1418,8 +1418,7 @@ extension AppModel {
     }
 
     func announceDeviceCapabilities() async {
-        let profile = deviceHost.screenCaptureAllowed ? profiles.selected : nil
-        ScreenBroadcastPublisher.shared.update(profile, log: appLog)
+        ScreenBroadcastPublisher.shared.update(deviceHost.screenCaptureAllowed ? .profile(profiles.selected) : .disable, log: appLog)
         guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
         await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }

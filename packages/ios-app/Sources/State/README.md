@@ -52,11 +52,14 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   that grant even if immediately turned back on. Pictures never enter the reconnect queue.
   While it is on, the app keeps a broadcast pass (selected profile and its
   token, shared Keychain group `com.tron.shared`, scoped to the containing app ID). `ScreenBroadcastPublisher`
-  serializes updates off the UI thread. An unchanged pass keeps its Keychain identity. Turning off
-  invalidates pending publication, signals active broadcasts and queues deletion with read-back.
-  A failed deletion is logged as `device.screen-broadcast-pass` / `revocation-unknown`; reissue
-  requires successful removal. A Darwin signal can only stop a viewer, not authorize it or establish
-  durable absence: a new extension could still see an old item if deletion failed.
+  serializes updates off the UI thread. Ordinary reconnect keeps an unchanged pass. Off invalidates
+  pending publication, signals running broadcasts and queues a bundle-scoped Keychain denial before
+  deletion with read-back. A cold profile refresh cannot clear denial. Only an explicit off-to-on
+  change can clear it, after verifying the old pass is gone; a failed regrant can require toggling again.
+  Off requested is not revocation confirmed: a fresh extension could still use a retained pass before
+  the denial commits (including interruption) or if both persistence and removal fail. A Darwin signal
+  only retires a running grant. Unverified deletion logs `device.screen-broadcast-pass` /
+  `revocation-unknown`. Neither this toggle nor a successful write establishes a private-entry barrier.
   The user starts ReplayKit from Control Center. The extension hosts only `screen.broadcast` and
   pins one `ScreenBroadcastGrant` through reconnects. Pause, disconnect and finish clear the frame;
   resume needs a fresh sample. The extension checks for retirement every three seconds and checks

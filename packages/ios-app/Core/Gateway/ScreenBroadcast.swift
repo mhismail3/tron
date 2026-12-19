@@ -31,6 +31,41 @@ package struct ScreenBroadcastPassStore: Sendable {
 
     var notification: String { "\(app).screen-broadcast.revoked" }
 
+    private var denial: [String: Any] {
+        var query = identity
+        query[kSecAttrService as String] = "com.tron.mobile.screen-broadcast.revoked"
+        return query
+    }
+
+    func isDenied() throws -> Bool {
+        let status = SecItemCopyMatching(denial as CFDictionary, nil)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw KeychainGatewayTokenStore.KeychainError(status: status) }
+        return true
+    }
+
+    func deny() throws {
+        var item = denial
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+    }
+
+    func regrant() throws {
+        try remove()
+        let status = SecItemDelete(denial as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+    }
+
+    func authorizedEntry() throws -> Entry? {
+        guard try !isDenied() else { return nil }
+        return try read()
+    }
+
     struct Entry: Equatable {
         let pass: ScreenBroadcastPass
         let reference: Data
@@ -85,7 +120,7 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
         var token: Int32 = 0
         guard notify_register_check(store.notification, &token) == NOTIFY_STATUS_OK else { return nil }
         var changed: Int32 = 0
-        guard notify_check(token, &changed) == NOTIFY_STATUS_OK, let entry = try? store.read() else {
+        guard notify_check(token, &changed) == NOTIFY_STATUS_OK, let entry = try? store.authorizedEntry() else {
             notify_cancel(token)
             return nil
         }
@@ -104,7 +139,7 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
     package func admit(_ body: () -> Bool) -> Bool {
         lock.withLock {
             var changed: Int32 = 0
-            guard !retired, (try? store.read()) == entry,
+            guard !retired, (try? store.authorizedEntry()) == entry,
                   notify_check(token, &changed) == NOTIFY_STATUS_OK, changed == 0 else {
                 retired = true
                 return false
@@ -165,48 +200,71 @@ package final class ScreenBroadcastFrames: @unchecked Sendable {
 
 package final class ScreenBroadcastPublisher: @unchecked Sendable {
     package static let shared = ScreenBroadcastPublisher()
-    private let queue = DispatchQueue(label: "com.tron.screen-broadcast-pass")
+
+    package enum Change: Sendable {
+        case disable
+        case enable
+        case profile(GatewayProfile?)
+    }
+
+    private let store: ScreenBroadcastPassStore
+    let queue = DispatchQueue(label: "com.tron.screen-broadcast-pass")
     private let lock = NSLock()
     private var revision = 0
     private var removalRequired = false
 
+    init(store: ScreenBroadcastPassStore = .shared) {
+        self.store = store
+    }
+
     @MainActor
-    package func update(_ profile: GatewayProfile?, log: AppLog = .shared) {
-        let store = ScreenBroadcastPassStore.shared
+    package func update(_ change: Change, log: AppLog = .shared) {
         let ticket = lock.withLock { revision += 1; return revision }
-        if profile == nil { notify_post(store.notification) }
+        switch change {
+        case .disable, .profile(nil): notify_post(store.notification)
+        default: break
+        }
         queue.async { [self] in
             do {
-                if profile == nil || removalRequired {
-                    removalRequired = true
+                switch change {
+                case .disable, .profile(nil):
+                    if case .disable = change { try store.deny() }
                     try store.remove()
-                    removalRequired = false
+                case .enable:
+                    try store.regrant()
+                case .profile(let profile?):
+                    guard current(ticket) else { return }
+                    try publish(profile, ticket: ticket)
                 }
-                guard let profile, current(ticket) else { return }
-                guard profile.isEnabled, let token = try KeychainGatewayTokenStore().read(profileID: profile.id), !token.isEmpty else {
-                    throw KeychainGatewayTokenStore.KeychainError(status: errSecItemNotFound)
-                }
-                let pass = ScreenBroadcastPass(profile: profile, token: token)
-                if let previous = try store.read() {
-                    guard previous.pass != pass else { return }
-                    notify_post(store.notification)
-                    try store.remove()
-                }
-                guard current(ticket) else { return }
-                try store.insert(pass)
-                if !current(ticket) { try store.remove() }
+                removalRequired = false
             } catch {
                 notify_post(store.notification)
                 var failure = error
-                if !removalRequired {
-                    do { try store.remove() }
-                    catch { removalRequired = true; failure = error }
-                }
+                do { try store.remove(); removalRequired = false }
+                catch { removalRequired = true; failure = error }
                 let status = (failure as? KeychainGatewayTokenStore.KeychainError)?.status ?? errSecInternalError
                 let outcome = removalRequired ? "revocation-unknown" : "failed"
                 Task { await log.recordCausal(name: "device.screen-broadcast-pass", outcome: outcome, level: "warning", details: "status=\(status)") }
             }
         }
+    }
+
+    private func publish(_ profile: GatewayProfile, ticket: Int) throws {
+        let denied = try store.isDenied()
+        if removalRequired || denied { try store.remove() }
+        guard !denied else { return }
+        guard profile.isEnabled, let token = try KeychainGatewayTokenStore().read(profileID: profile.id), !token.isEmpty else {
+            throw KeychainGatewayTokenStore.KeychainError(status: errSecItemNotFound)
+        }
+        let pass = ScreenBroadcastPass(profile: profile, token: token)
+        if let previous = try store.read() {
+            guard previous.pass != pass else { return }
+            notify_post(store.notification)
+            try store.remove()
+        }
+        guard current(ticket) else { return }
+        try store.insert(pass)
+        if !current(ticket) { try store.remove() }
     }
 
     private func current(_ ticket: Int) -> Bool { lock.withLock { revision == ticket } }

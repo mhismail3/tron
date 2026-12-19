@@ -39,9 +39,9 @@ final class DeviceCapabilityHost {
 
     var screenCaptureAllowed: Bool {
         didSet {
-            if !screenCaptureAllowed {
-                captureGeneration &+= 1
-                ScreenBroadcastPublisher.shared.update(nil)
+            if !screenCaptureAllowed { captureGeneration &+= 1 }
+            if oldValue != screenCaptureAllowed {
+                ScreenBroadcastPublisher.shared.update(screenCaptureAllowed ? .enable : .disable)
             }
             defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey)
         }
