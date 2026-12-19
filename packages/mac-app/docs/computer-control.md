@@ -8,7 +8,7 @@ input-recovery mirror. Browser automation remains with `agent_browser`.
 ## Owners and permissions
 
 One bundled `Tron Native Host.app` is an accessory Aqua application. The wrapper
-alone requests permissions and controls helper registration/retirement; permission requests occur
+alone initiates the Native Host’s explicit AX and Screen Recording requests and controls helper registration/retirement; permission requests occur
 only from an explicit user action, never from status polling, setup readiness checks or view
 appearance. The
 Native Host needs Accessibility and Screen Recording; Full Disk Access remains
@@ -130,7 +130,14 @@ The service reserves two cleanup replies independently of eight ordinary replies
 | pull | generation/readSequence → latest JPEG or empty |
 | suspend | actual stream join; only a clean join allows the retained target to resume |
 | stop | terminal scope retirement, joined or retirementFailed, optional diagnostic |
-| automationEndpoint | read-only Cua socket/generation bootstrap; no JPEG/input authority |
+| automationEndpoint | read-only Cua socket/generation check; optional `screenshot: true` requests Screen Recording preflight, not pixels or input authority |
+
+The Gateway derives screenshot intent from the same decision that supplies Cua’s image
+output file. Every dispatch except help checks the endpoint; an action cannot switch
+generation or socket. `consoleLocked`, `displayAsleep` and `consoleUnknown` refuse unsafe
+admission. A failed screen preflight or ScreenCaptureKit’s explicit user decline gives
+`permissionUnavailable`; neither identifies which consent is missing. A generic stream
+error is not proof of denial. Broad AX trust is not a gate for a target-specific operation.
 
 Native demand expiry requests Stop after15 seconds without demand and joins it.
 Timeout itself never releases the stream reservation. Joined retirement with a

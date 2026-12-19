@@ -59,7 +59,7 @@ public enum NativeCaptureCatalog {
         guard admission() else { throw NativeWindowCaptureError.stopped }
         let content: SCShareableContent
         do { content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) }
-        catch { throw NativeWindowCaptureError.sourceUnavailable }
+        catch { throw NativeWindowCaptureError.screenCapture(error, otherwise: .sourceUnavailable) }
         guard admission() else { throw NativeWindowCaptureError.stopped }
         guard CGPreflightScreenCaptureAccess() else { throw NativeWindowCaptureError.permissionUnavailable }
         var sources: [NativeCaptureSource] = []

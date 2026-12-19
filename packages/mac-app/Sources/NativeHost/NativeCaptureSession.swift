@@ -1,5 +1,24 @@
+import CoreGraphics
 import Foundation
 import TronComputerControl
+
+public func requireNativeConsole() throws {
+    let display = CGMainDisplayID()
+    try checkConsole(CGSessionCopyCurrentDictionary() as? [String: Any],
+                     asleep: display == kCGNullDirectDisplay ? nil : CGDisplayIsAsleep(display) != 0)
+}
+
+func checkConsole(_ session: [String: Any]?, asleep: Bool?) throws {
+    guard let session, let asleep,
+          session[kCGSessionUserIDKey as String] as? UInt32 == getuid(),
+          session[kCGSessionOnConsoleKey as String] as? Bool == true,
+          session[kCGSessionLoginDoneKey as String] as? Bool == true else { throw NativeCaptureHostError.consoleUnknown }
+    if let value = session["CGSSessionScreenIsLocked"] {
+        guard let locked = value as? Bool else { throw NativeCaptureHostError.consoleUnknown }
+        if locked { throw NativeCaptureHostError.consoleLocked }
+    }
+    if asleep { throw NativeCaptureHostError.displayAsleep }
+}
 
 struct NativeCaptureHostFrame: Sendable {
     let generation: UUID
@@ -197,11 +216,14 @@ actor NativeCaptureSession {
             switch request.operation {
             case "hello": return response(request, status: "ready")
             case "automationEndpoint":
+                try requireNativeConsole()
+                if request.screenshot == true && !CGPreflightScreenCaptureAccess() { return .error(.permissionUnavailable) }
                 guard let endpoint = operations.automationEndpoint() else { return .error(.unavailable) }
                 return response(request, status: "automationEndpoint", fields: [
                     "socket": endpoint.socket, "generation": endpoint.generation.uuidString,
                 ])
             case "catalog":
+                try requireNativeConsole()
                 guard !catalogued, !usedStream else { return .error(.stale) }
                 catalogued = true
                 let values = try await operations.catalog { [fence] in fence.admits() }
@@ -215,6 +237,7 @@ actor NativeCaptureSession {
                 }
                 return response(request, status: "catalog", fields: ["sources": entries])
             case "start":
+                try requireNativeConsole()
                 guard !usedStream, let target = targets[request.handle!] else { return .error(.stale) }
                 let requested = Selection(handle: request.handle!, region: request.region)
                 guard selection == nil || selection == requested else { return .error(.stale) }

@@ -57,7 +57,6 @@ export class CuaComputerClient {
   private observed = false;
   private desktopObserved = false;
   private pixelObserved = false;
-  private refreshEndpoint = false;
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
@@ -82,6 +81,9 @@ export class CuaComputerClient {
       || Object.keys(arguments_).some((name) => name.startsWith("_") || RESERVED.has(name))
       || Buffer.byteLength(JSON.stringify(arguments_)) > 64 * 1024) throw new Error("Invalid or reserved computer arguments");
     if (!observation && !this.observed) throw new Error("Observe the current desktop/window before another action");
+    if (tool === "get_desktop_state" && arguments_.include_screenshot === false) {
+      throw new Error("get_desktop_state always captures the display. For a tree only, use get_window_state with include_screenshot: false");
+    }
     const target = arguments_.target as { kind?: unknown; pid?: unknown; window_id?: unknown } | undefined;
     const pid = arguments_.pid ?? target?.pid, window = arguments_.window_id ?? target?.window_id;
     if (!observation && arguments_.from_zoom === true) throw new Error("Use the current full-window screenshot, not an unowned zoom context");
@@ -127,17 +129,16 @@ export class CuaComputerClient {
       }
       await this.admit(true);
       this.activity.hold();
-      if (!this.endpoint || (observation && this.refreshEndpoint)) {
-        if (!observation) throw new Error("Observe before establishing a computer endpoint");
-        const native = await openNativeCaptureClient(this.binding);
-        let endpoint: NativeAutomationEndpoint;
-        try { endpoint = await native.automationEndpoint(); }
-        finally { await native.close(); }
-        signal?.throwIfAborted();
-        if (this.closed) throw new Error("Computer session ended during bootstrap");
-        this.endpoint = endpoint; this.refreshEndpoint = false;
+      const screenshot = IMAGES.has(tool) && arguments_.include_screenshot !== false;
+      const native = await openNativeCaptureClient(this.binding);
+      const endpoint = await native.automationEndpoint(screenshot);
+      signal?.throwIfAborted();
+      if (this.closed) throw new Error("Computer session ended during bootstrap");
+      if (endpoint.generation !== this.endpoint?.generation || endpoint.socket !== this.endpoint.socket) {
+        this.invalidateObservation();
+        if (!observation) throw new Error("Computer endpoint changed; input refused. Observe the new session first");
+        this.endpoint = endpoint;
       }
-      const endpoint = this.endpoint!;
       if (observation) {
         const started = await this.driver(["call", "start_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket], DEADLINE_MS, signal);
         const activation = parseCuaOutput(started.stdout, endpoint.generation);
@@ -156,7 +157,7 @@ export class CuaComputerClient {
         }
       }
       let imagePath: string | undefined;
-      if (IMAGES.has(tool) && args.include_screenshot !== false) {
+      if (screenshot) {
         directory = await mkdtemp(join(tmpdir(), "tron-computer-"));
         directory = await realpath(directory);
         imagePath = join(directory, "observation.png");
@@ -207,8 +208,8 @@ export class CuaComputerClient {
       return { ...result, ...(image ? { image } : {}) };
     } catch (error) {
       this.invalidateObservation();
-      this.refreshEndpoint = true;
-      if (error instanceof ConsoleUnavailableError) { await this.activity.release(); throw error; }
+      await this.activity.release();
+      if (error instanceof ConsoleUnavailableError) throw error;
       throw new Error(`Computer operation unavailable or uncertain; observe before acting again. ${error instanceof Error ? error.message : String(error)}`);
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
