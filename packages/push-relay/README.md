@@ -13,11 +13,14 @@ parsed, so an oversized or unreadable response falls back to the HTTP status.
 ## Ownership and trust boundary
 
 1. The official iOS app obtains an APNs token and an Apple App Attest key.
-2. `POST /v3/attestation/challenge` returns a five-minute one-use challenge.
-3. `POST /v3/installations` verifies a new attestation or a subsequent
-   assertion. The Worker stores the opaque APNs token and issues one random
-   HMAC grant for the attested installation plus pairing-binding hash.
-4. iOS transfers that grant over its authenticated Gateway connection.
+2. `POST /v4/attestation/challenge` returns a five-minute one-use challenge
+   bound to that key (v3: `/v3/attestation/challenge`, unbound).
+3. `POST /v4/installations` (v3: `/v3/installations`) verifies a new
+   attestation or a subsequent assertion. The Worker stores the opaque APNs
+   token and issues one random HMAC grant for the attested installation plus
+   pairing-binding hash.
+4. iOS transfers that grant, with its seal public key on v4, over its
+   authenticated Gateway connection.
 5. The Gateway signs `POST /v3/notifications` with the endpoint-scoped grant.
 6. The Worker resolves the APNs token, applies quota and durable request
    idempotency, and submits one fixed alert to APNs.

@@ -51,6 +51,7 @@ struct PushGrant: Codable, Equatable, Sendable {
     let tokenHash: String
     var relayOrigin: String? = nil
     var route: PushRoute? = nil
+    var sealKid: String? = nil
     var acknowledgedRuntime: String? = nil
     var acknowledgedRegistrationRevision: String? = nil
     var acknowledgedPreviews: Bool? = nil
@@ -111,6 +112,54 @@ struct KeychainPushCredentialStore: PushCredentialStoring {
 }
 
 struct KeychainPushError: Error { let status: OSStatus }
+
+struct PushSealKey: Encodable, Equatable, Sendable {
+    let kid: String
+    let publicKey: String
+
+    init(_ key: Curve25519.KeyAgreement.PublicKey) {
+        let raw = key.rawRepresentation
+        kid = Data(SHA256.hash(data: raw).prefix(8)).base64URLEncodedString()
+        publicKey = raw.base64URLEncodedString()
+    }
+}
+
+struct KeychainPushSealKeyStore: Sendable {
+    private let accessGroup = "MYGKXH6TY4.com.tron.push-seal"
+    private let service = "com.tron.push-seal.v1"
+
+    func create() throws -> PushSealKey {
+        let privateKey = Curve25519.KeyAgreement.PrivateKey()
+        let key = PushSealKey(privateKey.publicKey)
+        var item = identity(kid: key.kid)
+        item[kSecValueData] = privateKey.rawRepresentation
+        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainPushError(status: status) }
+        return key
+    }
+
+    func load(kid: String) throws -> PushSealKey? {
+        var query = identity(kid: kid)
+        query[kSecReturnData] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainPushError(status: status) }
+        let key = PushSealKey(try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: data).publicKey)
+        guard key.kid == kid else { throw PushRegistrationError.invalidCredentialState }
+        return key
+    }
+
+    func delete(kid: String) {
+        SecItemDelete(identity(kid: kid) as CFDictionary)
+    }
+
+    private func identity(kid: String) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: accessGroup, kSecAttrService: service, kSecAttrAccount: kid]
+    }
+}
 
 enum PushAuthorization: Equatable, Sendable {
     case notDetermined, denied, allowed
@@ -203,6 +252,12 @@ enum PushRegistrationError: Error {
 }
 
 struct PushWorkerClient: Sendable {
+    private struct ChallengeRequest: Encodable, Sendable {
+        let version: Int
+        let keyId: String
+        let route: PushRoute
+    }
+
     struct Challenge: Decodable, Sendable {
         let challengeId: String
         let challenge: String
@@ -267,8 +322,11 @@ struct PushWorkerClient: Sendable {
         self.transport = transport
     }
 
-    func challenge() async throws -> Challenge {
-        try await post(path: "/v3/attestation/challenge", body: Optional<Data>.none, acceptedStatus: 200, as: Challenge.self)
+    func challenge(keyId: String, route: PushRoute) async throws -> Challenge {
+        try await post(
+            path: "/v4/attestation/challenge", body: ChallengeRequest(version: 1, keyId: keyId, route: route),
+            acceptedStatus: 200, as: Challenge.self
+        )
     }
 
     func register(
@@ -286,7 +344,7 @@ struct PushWorkerClient: Sendable {
             attestationObject: mode == "attestation" ? encodedProof : nil,
             assertionObject: mode == "assertion" ? encodedProof : nil
         )
-        return try await post(path: "/v3/installations", body: request, acceptedStatus: 201, as: RegistrationResponse.self)
+        return try await post(path: "/v4/installations", body: request, acceptedStatus: 201, as: RegistrationResponse.self)
     }
 
     static func canonicalData(_ payload: RegistrationPayload) throws -> Data {
@@ -299,20 +357,19 @@ struct PushWorkerClient: Sendable {
 
     private func post<Body: Encodable, Response: Decodable>(
         path: String,
-        body: Body?,
+        body: Body,
         acceptedStatus: Int,
         as type: Response.Type
     ) async throws -> Response {
-        let timeout: TimeInterval = path == "/v3/installations" ? 60 : 15
+        let timeout: TimeInterval = path == "/v4/installations" ? 60 : 15
         var request = URLRequest(url: configuration.endpoint(path), timeoutInterval: timeout)
         request.httpMethod = "POST"
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            request.httpBody = try encoder.encode(body)
-            guard let bodySize = request.httpBody?.count, bodySize <= 16 * 1024 else { throw PushRegistrationError.invalidResponse }
-        }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let encoded = try encoder.encode(body)
+        guard encoded.count <= 16 * 1024 else { throw PushRegistrationError.invalidResponse }
+        request.httpBody = encoded
         let (data, response) = try await transport.data(for: request, maximumBytes: 16 * 1024)
         guard response.url == request.url,
               response.statusCode == acceptedStatus else {
@@ -385,6 +442,7 @@ private struct PushRegistrationTransfer: Encodable, Sendable {
     let secret: String
     let previewsEnabled: Bool
     let relayOrigin: String
+    let sealKey: PushSealKey
 }
 
 private struct PushRegistrationRemoval: Encodable, Sendable { let commandId: String }
@@ -409,6 +467,7 @@ final class PushNotificationCoordinator {
     }
 
     private let credentials: any PushCredentialStoring
+    private let sealKeys = KeychainPushSealKeyStore()
     private let notifications: PushNotificationSystem
     private let appAttest: PushAppAttestClient
     private let worker: PushWorkerClient?
@@ -640,10 +699,13 @@ final class PushNotificationCoordinator {
         }
         try validateRegistration(generation: generation, profileID: admittedContext.profile.id, token: token)
         let tokenHash = Self.hash("tron-apns-token-v1\0" + token)
-        if let grant = document.grants[admittedContext.profile.id],
+        let currentGrant = document.grants[admittedContext.profile.id]
+        let currentSealKey = try currentGrant?.sealKid.flatMap { try loadSealKey(kid: $0) }
+        if let grant = currentGrant,
            grant.tokenHash == tokenHash,
            grant.relayOrigin == worker.relayOrigin,
-           grant.route == PushRoute.current {
+           grant.route == PushRoute.current,
+           let sealKey = currentSealKey {
             if let runtimeIdentity = admittedContext.runtimeIdentity,
                let registrationRevision = admittedContext.registrationRevision,
                grant.acknowledgedRuntime == runtimeIdentity,
@@ -655,6 +717,7 @@ final class PushNotificationCoordinator {
             diagnostic = .transferringGrant
             switch try await transfer(
                 grant,
+                sealKey: sealKey,
                 relayOrigin: worker.relayOrigin,
                 client: admittedContext.client,
                 generation: generation,
@@ -687,14 +750,6 @@ final class PushNotificationCoordinator {
         while true {
             try validateRegistration(generation: generation, profileID: admittedContext.profile.id, token: token)
             do {
-                diagnostic = .requestingChallenge
-                let challenge = try await worker.challenge()
-                try validateRegistration(generation: generation, profileID: admittedContext.profile.id, token: token)
-                guard challenge.challengeId.utf8.count <= 160,
-                      challenge.challenge.utf8.count <= 512,
-                      !challenge.challengeId.isEmpty,
-                      !challenge.challenge.isEmpty else { throw PushRegistrationError.invalidResponse }
-
                 var keyID = document.appAttestKeyID
                 if keyID == nil {
                     diagnostic = .generatingKey
@@ -706,6 +761,14 @@ final class PushNotificationCoordinator {
                 guard let keyID, !keyID.isEmpty, keyID.utf8.count <= 512 else {
                     throw PushRegistrationError.invalidCredentialState
                 }
+                let credentialID = try Self.canonicalAppAttestCredentialID(keyID)
+                diagnostic = .requestingChallenge
+                let challenge = try await worker.challenge(keyId: credentialID, route: route)
+                try validateRegistration(generation: generation, profileID: admittedContext.profile.id, token: token)
+                guard challenge.challengeId.utf8.count <= 160,
+                      challenge.challenge.utf8.count <= 512,
+                      !challenge.challengeId.isEmpty,
+                      !challenge.challenge.isEmpty else { throw PushRegistrationError.invalidResponse }
                 let bindingHash = Self.hash(
                     "tron-push-binding-v1\0\(admittedContext.profile.machineId)\0\(profileDeviceID)"
                 )
@@ -713,7 +776,7 @@ final class PushNotificationCoordinator {
                     version: 1,
                     challengeId: challenge.challengeId,
                     challenge: challenge.challenge,
-                    keyId: try Self.canonicalAppAttestCredentialID(keyID),
+                    keyId: credentialID,
                     apnsToken: token,
                     route: route,
                     bindingHash: bindingHash
@@ -754,6 +817,12 @@ final class PushNotificationCoordinator {
                           response.grantSecret.utf8.count <= 512 else {
                         throw PushRegistrationError.invalidResponse
                     }
+                    let sealKey: PushSealKey
+                    if let currentSealKey { sealKey = currentSealKey }
+                    else {
+                        do { sealKey = try sealKeys.create() }
+                        catch { throw PushRegistrationError.persistence }
+                    }
                     let grant = PushGrant(
                         profileID: admittedContext.profile.id,
                         installationID: response.installationId,
@@ -761,17 +830,22 @@ final class PushNotificationCoordinator {
                         grantSecret: response.grantSecret,
                         tokenHash: tokenHash,
                         relayOrigin: worker.relayOrigin,
-                        route: payload.route
+                        route: payload.route,
+                        sealKid: sealKey.kid
                     )
                     var updated = document
                     updated.grants[admittedContext.profile.id] = grant
                     updated.appAttestKeyRejected = false
                     do { try credentials.save(updated) }
-                    catch { throw PushRegistrationError.persistence }
+                    catch {
+                        if currentSealKey == nil { sealKeys.delete(kid: sealKey.kid) }
+                        throw PushRegistrationError.persistence
+                    }
                     document = updated
                     diagnostic = .transferringGrant
                     let transferResult = try await transfer(
                         grant,
+                        sealKey: sealKey,
                         relayOrigin: worker.relayOrigin,
                         client: admittedContext.client,
                         generation: generation,
@@ -905,8 +979,14 @@ final class PushNotificationCoordinator {
 
     private enum GrantTransferResult { case ready, rotate, configurationMismatch, unavailable }
 
+    private func loadSealKey(kid: String) throws -> PushSealKey? {
+        do { return try sealKeys.load(kid: kid) }
+        catch { throw PushRegistrationError.persistence }
+    }
+
     private func transfer(
         _ grant: PushGrant,
+        sealKey: PushSealKey,
         relayOrigin: String,
         client: GatewayClient,
         generation: Int,
@@ -926,7 +1006,8 @@ final class PushNotificationCoordinator {
                     grantId: grant.grantID,
                     secret: grant.grantSecret,
                     previewsEnabled: previewsEnabled,
-                    relayOrigin: relayOrigin
+                    relayOrigin: relayOrigin,
+                    sealKey: sealKey
                 )
             )
             try validateRegistration(generation: generation, profileID: profileID, token: token)

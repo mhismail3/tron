@@ -16,6 +16,7 @@
 	<array>
 		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 		<string>$(AppIdentifierPrefix)com.tron.shared</string>
+		<string>$(AppIdentifierPrefix)com.tron.push-seal</string>
 	</array>
 </dict>
 </plist>

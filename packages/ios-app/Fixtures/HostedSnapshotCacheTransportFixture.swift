@@ -65,6 +65,9 @@ actor SnapshotCacheFixtureGateway {
         case "mac.replace.plan":
             return .object(["path": .string("full"), "reason": .string("Full signed build"), "revision": .string(String(repeating: "a", count: 40)),
                 "migrations": .array([.string("budget-task")]), "startable": .bool(true)])
+        case "push.registration.upsert":
+            return .object(["available": .bool(true), "registered": .bool(true), "deviceRegistered": .bool(true),
+                "enabledDeviceCount": .number(1), "relayOrigin": params[method]?.objectValue?["relayOrigin"] ?? .null])
         case "mac.replace.start":
             return .object(["operationId": .string("fixture"), "outcome": .string("started"), "path": .string("full"), "reason": .string("Full signed build")])
         default: return .object([:])
