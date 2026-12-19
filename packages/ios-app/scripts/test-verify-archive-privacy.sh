@@ -21,6 +21,8 @@ fi
 if [[ "$*" == *"-dvv"* ]]; then
   if [[ "$path" == *Broadcast*.appex ]]; then
     echo 'Identifier=com.tron.mobile.BroadcastUpload' >&2
+  elif [[ "$path" == *NotificationService.appex ]]; then
+    echo 'Identifier=com.tron.mobile.NotificationService' >&2
   elif [[ "$path" == *.appex ]]; then
     echo 'Identifier=com.tron.mobile.ShareExtension' >&2
   else
@@ -31,6 +33,10 @@ fi
 if [[ "$path" == *Broadcast*.appex ]]; then
   cat >&2 <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
+PLIST
+elif [[ "$path" == *NotificationService.appex ]]; then
+  cat >&2 <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.NotificationService</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.push-seal</string></array><key>get-task-allow</key><false/></dict></plist>
 PLIST
 elif [[ "$path" == *.appex ]]; then
   cat >&2 <<'PLIST'
@@ -52,6 +58,10 @@ if [[ "$path" == *Broadcast*.appex/* ]]; then
   cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
 PLIST
+elif [[ "$path" == *NotificationService.appex/* ]]; then
+  cat <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.NotificationService</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.push-seal</string></array><key>get-task-allow</key><false/></dict></dict></plist>
+PLIST
 elif [[ "$path" == *.appex/* ]]; then
   cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
@@ -71,12 +81,20 @@ fixture() {
   local app="$applications/TronMobile.app"
   local extension="$app/PlugIns/TronShareExtension.appex"
   local broadcast="$app/PlugIns/TronBroadcastExtension.appex"
-  mkdir -p "$app/_CodeSignature" "$extension/_CodeSignature" "$broadcast/_CodeSignature"
+  local notification="$app/PlugIns/TronNotificationService.appex"
+  mkdir -p "$app/_CodeSignature" "$extension/_CodeSignature" "$broadcast/_CodeSignature" "$notification/_CodeSignature"
   cp "$manifest" "$broadcast/PrivacyInfo.xcprivacy"
   touch "$broadcast/_CodeSignature/CodeResources" "$broadcast/embedded.mobileprovision"
   cat >"$broadcast/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.tron.mobile.BroadcastUpload</string>
+</dict></plist>
+PLIST
+  cp "$manifest" "$notification/PrivacyInfo.xcprivacy"
+  touch "$notification/_CodeSignature/CodeResources" "$notification/embedded.mobileprovision"
+  cat >"$notification/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.NotificationService</string>
 </dict></plist>
 PLIST
   cp "$manifest" "$app/PrivacyInfo.xcprivacy"

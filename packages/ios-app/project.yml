@@ -144,6 +144,10 @@ targets:
         embed:
           codeSign: true
           removeHeadersOnCopy: true
+      - target: TronNotificationService
+        embed:
+          codeSign: true
+          removeHeadersOnCopy: true
       - target: TronMobileCore
         embed:
           codeSign: true
@@ -226,6 +230,28 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.testhost.BroadcastUpload
           CODE_SIGN_ENTITLEMENTS: ""
 
+  TronNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+        excludes:
+          - "**/*.module.json"
+          - "**/README.md"
+      - path: Sources/Notifications/SealedPushAlert.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.NotificationService
+        INFOPLIST_FILE: NotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: NotificationService/NotificationService.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Development:
+          PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.beta.NotificationService
+        Test:
+          PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.testhost.NotificationService
+          CODE_SIGN_ENTITLEMENTS: ""
+
   TronMobileE2ETests:
     type: bundle.unit-test
     platform: iOS
@@ -279,6 +305,8 @@ targets:
         excludes:
           - "**/*.module.json"
           - "**/README.md"
+      - path: ../protocol-fixtures/push-seal.json
+        buildPhase: resources
     dependencies:
       - target: TronMobile
       - target: TronMobileCore
@@ -326,6 +354,7 @@ schemes:
         TronMobile: all
         TronShareExtension: all
         TronBroadcastExtension: all
+        TronNotificationService: all
         TronMobileE2ETests: [test]
     run:
       config: Development
@@ -341,6 +370,7 @@ schemes:
         TronMobile: all
         TronShareExtension: all
         TronBroadcastExtension: all
+        TronNotificationService: all
     run:
       config: LocalDevice
       debugEnabled: false
@@ -355,6 +385,7 @@ schemes:
         TronMobile: all
         TronShareExtension: all
         TronBroadcastExtension: all
+        TronNotificationService: all
         TronMobileUITests: [test]
         TronMobileViewTests: [test]
         TronMobileE2ETests: [test]
@@ -372,6 +403,7 @@ schemes:
         TronMobile: all
         TronShareExtension: all
         TronBroadcastExtension: all
+        TronNotificationService: all
         TronMobileProfiling: [test]
     run:
       config: DevicePerformance
@@ -387,6 +419,7 @@ schemes:
         TronMobile: all
         TronShareExtension: all
         TronBroadcastExtension: all
+        TronNotificationService: all
     profile:
       config: Release
     analyze:

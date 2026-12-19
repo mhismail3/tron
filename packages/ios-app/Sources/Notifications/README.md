@@ -2,13 +2,14 @@
 
 ## Purpose
 
-Remote alert registration through Tron Push, notification taps, and the Gateway-backed
-notification inbox.
+Remote alert registration through Tron Push, opening sealed alerts, notification taps, and the
+Gateway-backed notification inbox.
 
 ## Owns
 
 `AppDelegate`, `PushNotificationCoordinator`, `NotificationInboxCoordinator`,
-`DeliveredNotificationRead`.
+`DeliveredNotificationRead`, `SealedPushAlert`; the `TronNotificationService` extension
+(`NotificationService/`) is its only other host.
 
 ## Contract
 
@@ -51,10 +52,24 @@ notification inbox.
   replacement grant reuses the current grant's key while it loads, otherwise a new key is created. It is
   stored as one
   generic-password item per `kid` (unpadded base64url of the first 8 bytes of SHA-256 of the raw public
-  key; service `com.tron.push-seal.v1`) in the access group `com.tron.push-seal`, which only the app
-  holds (the Broadcast extension keeps `com.tron.shared`), `AfterFirstUnlockThisDeviceOnly`. The grant
+  key; service `com.tron.push-seal.v1`, `PushSealKeychain`) in the access group `com.tron.push-seal`, which
+  only the app and the Notification Service Extension hold (the Broadcast extension keeps
+  `com.tron.shared`), `AfterFirstUnlockThisDeviceOnly`. The grant
   stores only the `kid`. A new key is deleted only when saving its grant fails; otherwise keys are kept
   (rotation and deletion: #2958).
+- **Sealed alerts.** A relay v4 alert arrives with `mutable-content` and the relay's per-kind generic
+  title and body. The `TronNotificationService` extension (bundle `com.tron.mobile[.beta|.testhost].NotificationService`;
+  entitlement: only `keychain-access-groups` `com.tron.push-seal`; links CryptoKit, Security and
+  UserNotifications, not `TronMobileCore`) compiles `SealedPushAlert.swift` from this module. It
+  loads the private key named by `tron.kid`, rebuilds the AAD from the clear `tron.{kid, requestId,
+  kind, level, expiresAt}` and opens `tron.sealed` with CryptoKit HPKE (the Gateway's
+  `push-seal.ts` layout). An open alert gets its title, body, `threadIdentifier` = session and
+  `userInfo.sessionId/machineId`, so tap routing and delivered reads treat it like any routed alert.
+  Any failure, an alert at or past its sealed expiry, or `serviceExtensionTimeWillExpire` delivers
+  the relay's generic content unchanged except `userInfo.tron.fallback` = `payload`, `key`,
+  `keychain`, `open`, `expired` or `timeout`. A fallback alert carries no route: tapping it opens
+  Tron, and delivered reads skip it. On every scene activation the app counts delivered fallback
+  alerts it has not yet counted in this process, by reason, as `push.decrypt-fallback` events.
 - **Secrets.** App Attest keys, token bytes and grants use a Keychain namespace separate from Gateway
   credentials; an unreadable Keychain document is never overwritten with an empty one (push fails
   closed while the Gateway stays usable). The app shows no push credential state and accepts no relay URL or push
@@ -109,7 +124,8 @@ notification inbox.
 
 ## Signals
 
-`push.registration` app-log events, one per stage change.
+`push.registration` app-log events, one per stage change. `push.decrypt-fallback` (warning,
+outcome = reason, count) when delivered alerts fell back to generic content.
 
 ## Verify
 
@@ -118,7 +134,9 @@ scripts/validate-push-service-config.sh config/PushService.xcconfig
 ```
 
 Registration tests inject notification, App Attest and HTTP seams; seal keys use the real Keychain,
-whose group the test host holds through `TronMobileTest.entitlements`. Delivered-read tests use real
+whose group the test host holds through `TronMobileTest.entitlements`. `SealedPushAlertTests` opens
+the Gateway-sealed [protocol fixture](../../../protocol-fixtures/push-seal.json) through that group and
+checks the `key`, `open` and `expired` fallbacks; it does not run the extension process. Delivered-read tests use real
 Notification Center local deliveries and production chat visibility over a fixture Gateway;
 `HostedDeliveredNotificationFixture` owns exact-ID cleanup. Neither suite proves APNs delivery.
 `TRON_PUSH_SERVICE_ORIGIN` is shared with the Mac payload, so a change installs the Mac first.

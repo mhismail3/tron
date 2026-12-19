@@ -16,6 +16,7 @@
     "Core": {"name": "core", "layer": "L1"},
     "E2ETests": {"name": "e2e-tests", "layer": "L5"},
     "MacTerminalSSH": {"name": "mac-terminal-ssh", "layer": "L3"},
+    "NotificationService": {"name": "notification-service", "layer": "L5"},
     "ProfilingTests": {"name": "profiling", "layer": "L5"},
     "ShareExtension": {"name": "share-extension", "layer": "L5"},
     "Sources/Auth": {"name": "auth", "layer": "L3"},
