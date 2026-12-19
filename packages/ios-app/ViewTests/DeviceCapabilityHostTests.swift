@@ -1,7 +1,6 @@
 import CoreVideo
 import Foundation
 import notify
-import Security
 @testable import TronMobile
 @testable import TronMobileCore
 import XCTest
@@ -208,8 +207,8 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
         let pass = ScreenBroadcastPass(profile: GatewayProfile(id: "synthetic", label: "Fixture", host: "localhost",
                                                              port: 9847, machineId: "fixture"), token: UUID().uuidString)
-        try store.remove()
-        defer { XCTAssertNoThrow(try store.remove()) }
+        try store.regrant()
+        defer { XCTAssertNoThrow(try store.regrant()) }
         XCTAssertNil(ScreenBroadcastGrant(store: store))
         try store.insert(pass)
         let first = try XCTUnwrap(ScreenBroadcastGrant(store: store))
@@ -228,22 +227,62 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertFalse(last.admit { true })
         let fresh = try XCTUnwrap(ScreenBroadcastGrant(store: store))
         XCTAssertTrue(fresh.admit { true }, "a past signal is not a durable revocation for a new extension")
-        let denial: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccessGroup as String: store.accessGroup,
-            kSecAttrService as String: "com.tron.mobile.screen-broadcast.revoked",
-            kSecAttrAccount as String: try XCTUnwrap(Bundle.main.bundleIdentifier),
-        ]
-        XCTAssertEqual(SecItemAdd(denial as CFDictionary, nil), errSecSuccess)
-        defer { XCTAssertEqual(SecItemDelete(denial as CFDictionary), errSecSuccess) }
+        try store.deny()
         XCTAssertNotNil(try store.read(), "the old credential is still present")
         XCTAssertNil(ScreenBroadcastGrant(store: store), "a fresh extension must honor durable denial before deletion")
         XCTAssertFalse(fresh.admit { true }, "the retained pass cannot submit after denial")
         fresh.retire()
         XCTAssertFalse(fresh.admit { true })
         let inaccessible = ScreenBroadcastPassStore(accessGroup: "unentitled.\(UUID().uuidString)")
+        XCTAssertThrowsError(try inaccessible.deny())
+        XCTAssertThrowsError(try inaccessible.isDenied())
         XCTAssertThrowsError(try inaccessible.remove())
+        XCTAssertThrowsError(try inaccessible.regrant())
         XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
+    }
+
+    func testBroadcastRegrantAfterInterruptedWithdrawal() throws {
+        let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
+        let profile = GatewayProfile(id: UUID().uuidString, label: "Fixture", host: "localhost", port: 9847, machineId: "fixture")
+        let tokens = KeychainGatewayTokenStore()
+        try store.regrant()
+        try tokens.save(UUID().uuidString, profileID: profile.id)
+        defer {
+            XCTAssertNoThrow(try store.regrant())
+            XCTAssertNoThrow(try tokens.delete(profileID: profile.id))
+        }
+
+        let publisher = ScreenBroadcastPublisher(store: store)
+        publisher.update(.profile(profile))
+        publisher.queue.sync {}
+        let original = try XCTUnwrap(store.read())
+        let running = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        try store.deny()
+        let restarted = ScreenBroadcastPublisher(store: store)
+        restarted.update(.profile(profile))
+        restarted.queue.sync {}
+        XCTAssertNil(try store.read(), "cold refresh removes the retained pass but cannot override off")
+        XCTAssertTrue(try store.isDenied())
+        XCTAssertNil(ScreenBroadcastGrant(store: store))
+
+        let reissued = ScreenBroadcastPublisher(store: store)
+        reissued.update(.enable)
+        reissued.update(.profile(profile))
+        reissued.queue.sync {}
+        let replacement = try XCTUnwrap(store.read())
+        XCTAssertEqual(original.pass, replacement.pass)
+        XCTAssertNotEqual(original.reference, replacement.reference)
+        XCTAssertFalse(running.admit { true })
+        XCTAssertTrue(try XCTUnwrap(ScreenBroadcastGrant(store: store)).admit { true })
+        reissued.update(.profile(profile))
+        reissued.queue.sync {}
+        XCTAssertEqual(try store.read(), replacement, "ordinary reconnect keeps the current grant")
+
+        reissued.update(.disable)
+        reissued.queue.sync {}
+        XCTAssertTrue(try store.isDenied())
+        XCTAssertNil(try store.read())
+        XCTAssertNil(ScreenBroadcastGrant(store: store))
     }
 
     func testBroadcastRetiresFramesAndQueuedSubmissions() throws {
