@@ -107,6 +107,41 @@ One installation holds at most eight grants. v4 has no global installation,
 grant or challenge caps; App Attest bounds new keys. Changing
 `CHALLENGE_SECRET` invalidates only outstanding challenges.
 
+Two limits answer 429 `rate_limited`. The `CHALLENGE_LIMITER` Workers Rate
+Limiting binding admits 120 challenges a minute per `cf-connecting-ip` (per
+Cloudflare location, approximate; a ceiling that tolerates carrier NAT). After
+the challenge check, an existing installation admits 10 registration attempts
+per UTC hour, counted in its object before the assertion is verified; the
+attestation that creates it counts as the first. The Rate Limiting binding's
+window is at most 60 seconds, so this hourly limit is a counter in the object,
+which is exact and holds the key's other state. A key with no object yet has
+nothing to count: its keyId is the caller's choice, and only one attestation
+per key can succeed. Neither refusal writes a `RELAY_METRICS` point, because
+the operator alert divides by every point and these requests are caller
+controlled; Cloudflare's Workers metrics show them as 429 responses.
+
+### Token takeover
+
+An APNs token belongs to one app install on one phone, so at most one v4
+installation owns it. A `TokenIndex` object, named by
+base64url(SHA-256(`tron-apns-token-v1` ‖ `apnsToken`)), records the owner's
+`installationId` and registration time. Every successful registration marks
+its own claim pending in the same transaction, then sends it to the index; a
+failed send is retried by the object's alarm every 60 seconds until the index
+accepts it. The index makes the newer registration the owner (ties go to the
+larger `installationId`) and records the other installation in a durable
+outbox. It sends that installation "disable", retrying by alarm every 60
+seconds until acknowledged. The receiver disables itself and every grant, as an
+APNs invalid-token response does, only while it still holds that token and
+registered it no later than the displacement. Otherwise it acknowledges without
+change, so a late message cannot disable a newer registration. A disabled
+installation's key cannot re-register by assertion; the phone attests a new
+key. Dispatch does not consult the index: until the disable lands, a stale grant
+still reaches only the phone that owns the token. v3 and v4 installations do not
+displace each other. The index asks its owner, 180 days after the last claim
+and then every 180 days, whether it still holds the token, and deletes itself
+once it does not.
+
 ## v4 dispatch contract
 
 `POST /v4/notifications` and `DELETE /v4/grants/{grantId}` use the v3 headers
@@ -327,7 +362,8 @@ npx wrangler secret list --name tron-push-relay --format json
 Confirm the deployed migration tag, Durable Object bindings,
 workers.dev/custom origin, and secret names. Production and sandbox are fresh
 services whose SQLite classes are `PushRegistry` (`v1`), `ProviderToken`
-(`v2`) and, after Deploy B on sandbox, `InstallationRegistry` (`v3`). In the dashboard (Workers → service → Settings → Observability) confirm
+(`v2`) and, after Deploy B on sandbox, `InstallationRegistry` (`v3`) and
+`TokenIndex` (`v4`). In the dashboard (Workers → service → Settings → Observability) confirm
 Workers Logs and Traces are off on both services and that no retained logs
 exist; `wrangler.toml` sets `[observability] enabled = false` because Cloudflare
 enables logs for new Workers by default and invocation logs would record
@@ -362,6 +398,9 @@ OPERATOR_INSTALLATION_ID
 
 `ANALYTICS_ACCOUNT_ID` is the Cloudflare account ID. `ANALYTICS_READ_TOKEN` is
 an API token with only the Account Analytics Read permission on that account.
+The `CHALLENGE_LIMITER` binding is not a secret and needs no setup: its
+`namespace_id` (`1001` production, `1002` sandbox) names an account-scoped
+counter namespace; there is nothing to create first.
 `CHALLENGE_SECRET` is at least 32 random bytes, for example from
 `openssl rand -base64 32`, set independently per service and never reused.
 `OPERATOR_INSTALLATION_ID` is the maintainer's relay installation ID on that
@@ -388,12 +427,14 @@ command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI
    `npx wrangler secret put <NAME> --env <env>` before step 2.
    Deploy B (S3–S5, sandbox only) also needs `CHALLENGE_SECRET` set on sandbox
    with `npx wrangler secret put CHALLENGE_SECRET --env sandbox`; it adds the
-   `v3` migration (`InstallationRegistry`), so its first deploy is step 2's
-   `npx wrangler deploy --env sandbox`. Deploy B also serves v4 dispatch and
-   revocation (S4); that adds no migration or secret beyond the above, because
-   the `InstallationRegistry` tables are created on first use. Production stays
-   on Deploy A until Deploy C.
-2. A release that adds a migration (such as `v2` or `v3`) deploys with
+   `v3` (`InstallationRegistry`) and `v4` (`TokenIndex`) migrations, so its
+   first deploy is step 2's `npx wrangler deploy --env sandbox`. Deploy B also
+   serves v4 dispatch and revocation (S4) and the token takeover and
+   registration limits (S5); they add no secret beyond the above. The
+   `CHALLENGE_LIMITER` binding needs no setup, and both classes create their
+   tables on first use. Confirm the sandbox dry run lists `env.TOKEN_INDEX` and
+   `env.CHALLENGE_LIMITER`. Production stays on Deploy A until Deploy C.
+2. A release that adds a migration (such as `v2`, `v3` or `v4`) deploys with
    `npx wrangler deploy --env sandbox`; Wrangler refuses
    `versions upload` while a migration is pending. Otherwise upload with
    `npx wrangler versions upload --env sandbox` and promote that version with
@@ -431,5 +472,4 @@ or hashes. Cloudflare and Apple necessarily observe routing and v3 alert
 content; for v4 they see only the per-kind generic alert and the sealed blob.
 
 Recommended infrastructure controls outside this source package are a
-Cloudflare request-size rule, challenge-route rate limit, and aggregate
-emergency kill switch.
+Cloudflare request-size rule and an aggregate emergency kill switch.

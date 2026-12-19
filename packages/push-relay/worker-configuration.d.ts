@@ -1,6 +1,7 @@
 import type { InstallationRegistry } from "./src/installation-registry";
 import type { ProviderToken } from "./src/provider-token";
 import type { PushRegistry } from "./src/registry";
+import type { TokenIndex } from "./src/token-index";
 
 declare global {
   namespace Cloudflare {
@@ -17,6 +18,8 @@ declare global {
       PUSH_REGISTRY: DurableObjectNamespace<PushRegistry>;
       INSTALLATION_REGISTRY: DurableObjectNamespace<InstallationRegistry>;
       PROVIDER_TOKEN: DurableObjectNamespace<ProviderToken>;
+      TOKEN_INDEX: DurableObjectNamespace<TokenIndex>;
+      CHALLENGE_LIMITER: RateLimit;
       RELAY_METRICS: AnalyticsEngineDataset;
     }
   }

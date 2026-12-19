@@ -7,10 +7,13 @@ import {
   DAILY_LIMIT,
   DISABLED_RETENTION_SECONDS,
   HOURLY_LIMIT,
+  IDLE_RETENTION_SECONDS,
   INSTALLATION_DAILY_LIMIT,
   INSTALLATION_HOURLY_LIMIT,
   MAX_GRANTS_PER_INSTALLATION,
+  OUTBOX_RETRY_SECONDS,
   RECEIPT_RETENTION_SECONDS,
+  REGISTRATION_HOURLY_LIMIT,
   ROUTES,
   V4_GRANT_PATH_PREFIX,
   V4_NOTIFICATIONS_PATH,
@@ -23,17 +26,22 @@ import {
   type SignedRequest,
 } from "./contracts";
 import { base64Url, canonicalRegistration, randomOpaqueId, sha256, utf8 } from "./crypto";
+import { tokenIndexName } from "./token-index";
 
-const IDLE_RETENTION_SECONDS = 180 * 24 * 60 * 60;
 const DAY_SECONDS = 24 * 60 * 60;
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS installation (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    installation_id TEXT NOT NULL,
     route TEXT NOT NULL,
     public_key_spki TEXT NOT NULL,
     apns_token TEXT NOT NULL,
     assertion_counter INTEGER NOT NULL,
+    registered_at INTEGER NOT NULL,
+    claim_pending INTEGER NOT NULL DEFAULT 1,
+    registration_window INTEGER NOT NULL DEFAULT 0,
+    registration_count INTEGER NOT NULL DEFAULT 0,
     last_used_at INTEGER NOT NULL,
     disabled_at INTEGER,
     hourly_window INTEGER NOT NULL DEFAULT 0,
@@ -68,7 +76,7 @@ const SCHEMA = `
 
 export type RegistrationOutcome =
   | { ok: true; result: RegistrationResult }
-  | { ok: false; status: 401 | 409 | 503; error: string };
+  | { ok: false; status: 401 | 409 | 429 | 503; error: string };
 
 export interface ShardReply {
   status: number;
@@ -81,10 +89,15 @@ type Admission =
   | { send: { route: PushRoute; apnsToken: string } };
 
 interface StoredInstallation extends Record<string, SqlStorageValue> {
+  installation_id: string;
   route: PushRoute;
   public_key_spki: string;
   apns_token: string;
   assertion_counter: number;
+  registered_at: number;
+  claim_pending: number;
+  registration_window: number;
+  registration_count: number;
   last_used_at: number;
   disabled_at: number | null;
   hourly_window: number;
@@ -118,10 +131,11 @@ export async function installationIdFor(keyId: string): Promise<string> {
 export class InstallationRegistry extends DurableObject<Env> {
   async register(registration: InstallationRegistration, installationId: string, challengeExpiresAt: number): Promise<RegistrationOutcome> {
     if (this.consumed(registration.challengeId)) return refused(401, "invalid_attestation");
+    const existing = this.installation();
+    if (existing && !this.admitRegistration(existing)) return refused(429, "rate_limited");
     const route = ROUTES[registration.route];
     const appId = `${this.env.APPLE_TEAM_ID}.${route.bundleId}`;
     const clientDataHash = await sha256(canonicalRegistration(registration));
-    const existing = this.installation();
     let publicKeySpki: string;
     let counter: number;
     try {
@@ -174,13 +188,15 @@ export class InstallationRegistry extends DurableObject<Env> {
       sql.exec("INSERT INTO consumed_challenges (challenge_id, expires_at) VALUES (?, ?)", registration.challengeId, challengeExpiresAt);
       if (registration.proof === "attestation") {
         sql.exec(
-          "INSERT INTO installation (singleton, route, public_key_spki, apns_token, assertion_counter, last_used_at) VALUES (1, ?, ?, ?, ?, ?)",
-          registration.route, publicKeySpki, registration.apnsToken, counter, now,
+          `INSERT INTO installation (singleton, installation_id, route, public_key_spki, apns_token, assertion_counter, registered_at,
+           registration_window, registration_count, last_used_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          installationId, registration.route, publicKeySpki, registration.apnsToken, counter, Date.now(),
+          Math.floor(now / 3600) * 3600, now,
         );
       } else {
         sql.exec(
-          "UPDATE installation SET apns_token = ?, assertion_counter = ?, last_used_at = ? WHERE singleton = 1",
-          registration.apnsToken, counter, now,
+          "UPDATE installation SET apns_token = ?, assertion_counter = ?, registered_at = ?, claim_pending = 1, last_used_at = ? WHERE singleton = 1",
+          registration.apnsToken, counter, Date.now(), now,
         );
       }
       let grantId = grant?.grant_id;
@@ -203,7 +219,10 @@ export class InstallationRegistry extends DurableObject<Env> {
         result: { version: 1, installationId, grantId: grantId!, grantSecret: grantSecret!, route: registration.route },
       };
     });
-    if (outcome.ok) await this.armBy(now + IDLE_RETENTION_SECONDS);
+    if (outcome.ok) {
+      await this.armBy(now + IDLE_RETENTION_SECONDS);
+      if (!(await this.claimToken())) await this.armBy(epochSeconds() + OUTBOX_RETRY_SECONDS);
+    }
     return outcome;
   }
 
@@ -250,7 +269,28 @@ export class InstallationRegistry extends DurableObject<Env> {
     return { status: 200, body: { version: 1, revoked: true } };
   }
 
+  async disableToken(tokenName: string, displacedAt: number): Promise<void> {
+    const installation = this.installation();
+    if (!installation || installation.disabled_at !== null || await tokenIndexName(installation.apns_token) !== tokenName) return;
+    const now = epochSeconds();
+    const disabled = this.ctx.storage.transactionSync(() => {
+      const current = this.installation();
+      if (!current || current.disabled_at !== null || current.apns_token !== installation.apns_token
+        || Number(current.registered_at) > displacedAt) return false;
+      this.ctx.storage.sql.exec("UPDATE installation SET disabled_at = ?", now);
+      this.ctx.storage.sql.exec("UPDATE grants SET disabled_at = ? WHERE disabled_at IS NULL", now);
+      return true;
+    });
+    if (disabled) await this.armBy(now + DISABLED_RETENTION_SECONDS);
+  }
+
+  async holdsToken(tokenName: string): Promise<boolean> {
+    const installation = this.installation();
+    return installation !== undefined && installation.disabled_at === null && await tokenIndexName(installation.apns_token) === tokenName;
+  }
+
   async alarm(): Promise<void> {
+    const claimed = await this.claimToken();
     const installation = this.installation();
     if (!installation) return;
     const now = epochSeconds();
@@ -271,7 +311,29 @@ export class InstallationRegistry extends DurableObject<Env> {
       oldestReceipt === null ? Infinity : Number(oldestReceipt) + RECEIPT_RETENTION_SECONDS,
       oldestRevocation === null ? Infinity : Number(oldestRevocation) + DISABLED_RETENTION_SECONDS,
     );
-    await this.ctx.storage.setAlarm(Math.max(next, now + DAY_SECONDS) * 1000);
+    await this.ctx.storage.setAlarm(Math.min(Math.max(next, now + DAY_SECONDS), claimed ? Infinity : now + OUTBOX_RETRY_SECONDS) * 1000);
+  }
+
+  private admitRegistration(installation: StoredInstallation): boolean {
+    const hour = Math.floor(epochSeconds() / 3600) * 3600;
+    const count = Number(installation.registration_window) === hour ? Number(installation.registration_count) : 0;
+    if (count >= REGISTRATION_HOURLY_LIMIT) return false;
+    this.ctx.storage.sql.exec("UPDATE installation SET registration_window = ?, registration_count = ? WHERE singleton = 1", hour, count + 1);
+    return true;
+  }
+
+  private async claimToken(): Promise<boolean> {
+    const installation = this.installation();
+    if (!installation || Number(installation.claim_pending) === 0 || installation.disabled_at !== null) return true;
+    const tokenName = await tokenIndexName(installation.apns_token);
+    try {
+      const index = this.env.TOKEN_INDEX.get(this.env.TOKEN_INDEX.idFromName(tokenName));
+      await index.claim(tokenName, installation.installation_id, Number(installation.registered_at));
+    } catch {
+      return false;
+    }
+    if (this.created()) this.ctx.storage.sql.exec("UPDATE installation SET claim_pending = 0 WHERE registered_at = ?", installation.registered_at);
+    return true;
   }
 
   private admit(requestId: string, grantId: string, bodyHash: string, notification: SealedNotificationRequest): Admission {
@@ -401,6 +463,6 @@ export class InstallationRegistry extends DurableObject<Env> {
 
 function epochSeconds(): number { return Math.floor(Date.now() / 1000); }
 
-function refused(status: 401 | 409 | 503, error: string): RegistrationOutcome {
+function refused(status: 401 | 409 | 429 | 503, error: string): RegistrationOutcome {
   return { ok: false, status, error };
 }

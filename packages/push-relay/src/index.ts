@@ -19,6 +19,7 @@ import { dispatchNotification, isV4GrantPath, issueChallenge, registerInstallati
 export { InstallationRegistry } from "./installation-registry";
 export { ProviderToken } from "./provider-token";
 export { PushRegistry } from "./registry";
+export { TokenIndex } from "./token-index";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -49,7 +50,7 @@ export default {
     }
     if (expectsBody && body.byteLength === 0) return json({ error: "invalid_body_size" }, 413);
     if (!expectsBody && body.byteLength !== 0) return json({ error: "unexpected_body" }, 400);
-    if (url.pathname === V4_CHALLENGE_PATH) return issueChallenge(env, body);
+    if (url.pathname === V4_CHALLENGE_PATH) return issueChallenge(env, request, body);
     if (url.pathname === V4_INSTALLATIONS_PATH) return registerInstallation(env, body);
     if (url.pathname === V4_NOTIFICATIONS_PATH) return dispatchNotification(env, request, body);
     if (url.pathname.startsWith(V4_GRANT_PATH_PREFIX)) return revokeGrant(env, request, url.pathname);
