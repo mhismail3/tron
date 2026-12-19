@@ -230,13 +230,18 @@ enum PushRegistrationError: Error {
     case invalidConfiguration
     case invalidCredentialState
     case invalidResponse
-    case rejected(Int)
+    case rejected(Int, reason: String? = nil)
     case persistence
     case invalidAppAttestKey
     case retryExhausted
 }
 
 struct PushWorkerClient: Sendable {
+    private struct Refusal: Decodable {
+        let error: String?
+        let reason: String?
+    }
+
     private struct ChallengeRequest: Encodable, Sendable {
         let version: Int
         let keyId: String
@@ -358,7 +363,11 @@ struct PushWorkerClient: Sendable {
         let (data, response) = try await transport.data(for: request, maximumBytes: 16 * 1024)
         guard response.url == request.url,
               response.statusCode == acceptedStatus else {
-            throw PushRegistrationError.rejected(response.statusCode)
+            let refusal = try? JSONDecoder().decode(Refusal.self, from: data)
+            let reason = [refusal?.reason, refusal?.error].compactMap { $0 }.first {
+                (1...64).contains($0.utf8.count) && $0.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" }
+            }
+            throw PushRegistrationError.rejected(response.statusCode, reason: reason)
         }
         return try JSONDecoder().decode(type, from: data)
     }
@@ -469,12 +478,15 @@ final class PushNotificationCoordinator {
 
     private(set) var diagnostic: PushRegistrationDiagnostic = .idle {
         didSet {
+            let details = rejectionDetail
+            rejectionDetail = nil
             guard diagnostic != oldValue else { return }
             let previous = logTail, log = log, stage = diagnostic.rawValue
             let level = stage.hasPrefix("Stopped") ? "warning" : nil
-            logTail = Task { await previous?.value; await log.recordCausal(name: "push.registration", outcome: stage, level: level) }
+            logTail = Task { await previous?.value; await log.recordCausal(name: "push.registration", outcome: stage, level: level, details: details) }
         }
     }
+    private var rejectionDetail: String?
     private var logTail: Task<Void, Never>?
     private var loggedFallbacks: Set<String> = []
     private var automaticRetryAvailable = true
@@ -670,12 +682,15 @@ final class PushNotificationCoordinator {
             catch is CancellationError { return }
             catch let error as PushRegistrationError {
                 guard self.registrationIsValid(generation: generation) else { return }
-                if case .rejected(401) = error, self.automaticRetryAvailable, self.document.appAttestKeyRejected == true {
+                if case .rejected(401, _) = error, self.automaticRetryAvailable, self.document.appAttestKeyRejected == true {
                     do { try self.rotateInvalidKey() }
                     catch { self.diagnostic = .stoppedPersistence; return }
                     self.diagnostic = .idle
                     Task { @MainActor [weak self] in self?.scheduleRegistration() }
                     return
+                }
+                if case let .rejected(status, reason) = error {
+                    self.rejectionDetail = "status=\(status)" + (reason.map { " reason=\($0)" } ?? "")
                 }
                 self.diagnostic = Self.diagnostic(for: error)
             } catch {
@@ -871,10 +886,10 @@ final class PushNotificationCoordinator {
                     return
                 } catch is CancellationError {
                     throw CancellationError()
-                } catch PushRegistrationError.rejected(401) {
+                } catch PushRegistrationError.rejected(401, let reason) {
                     guard mode == .assertion, automaticRetryAvailable else {
                         try markCurrentKeyRejected()
-                        throw PushRegistrationError.rejected(401)
+                        throw PushRegistrationError.rejected(401, reason: reason)
                     }
                     try rotateInvalidKey()
                     mode = .attestation
@@ -958,7 +973,7 @@ final class PushNotificationCoordinator {
     }
 
     private static func isRetryable(_ error: Error) -> Bool {
-        if case PushRegistrationError.rejected(let status) = error {
+        if case PushRegistrationError.rejected(let status, _) = error {
             return (500...599).contains(status)
         }
         let value = error as NSError

@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { decode } from "cbor-x";
+import { decode, decodeMultiple } from "cbor-x";
 import { BasicConstraintsExtension, KeyUsageFlags, KeyUsagesExtension, X509Certificate, cryptoProvider } from "@peculiar/x509";
 import { APPLE_APP_ATTESTATION_ROOT_PEM } from "./apple-app-attestation-root";
 import type { AttestationEnvironment } from "./contracts";
@@ -169,26 +169,26 @@ async function presented<T>(verify: () => Promise<T>): Promise<T> {
   try {
     return await verify();
   } catch (error) {
-    throw new AttestationRejected(error instanceof Error ? error.message : "invalid_attestation");
+    throw new AttestationRejected(error instanceof Error && /^[a-z_]{1,64}$/.test(error.message) ? error.message : "malformed_proof");
   }
 }
 
 function decodeAuthenticatorData(value: Uint8Array, requireAttestation: boolean): DecodedAuthenticatorData {
   if (value.byteLength < 37) throw new Error("invalid_authenticator_data");
-  const flags = value[32];
   const counter = new DataView(value.buffer, value.byteOffset + 33, 4).getUint32(0, false);
   const result: DecodedAuthenticatorData = { rpIdHash: value.slice(0, 32), counter };
   if (!requireAttestation) {
-    if (value.byteLength !== 37 || flags !== 0) throw new Error("invalid_assertion_authenticator_data");
+    extensionsOnly(cborItems(value.slice(37)));
     return result;
   }
-  if (flags !== 0x40 || value.byteLength < 55) throw new Error("missing_attested_credential_data");
+  if (value.byteLength < 55) throw new Error("missing_attested_credential_data");
   const credentialLength = new DataView(value.buffer, value.byteOffset + 53, 2).getUint16(0, false);
   const coseOffset = 55 + credentialLength;
   if (credentialLength < 1 || coseOffset >= value.byteLength) throw new Error("invalid_credential_id");
   result.aaguid = value.slice(37, 53);
   result.credentialId = value.slice(55, coseOffset);
-  const coseValue = decode(value.slice(coseOffset));
+  const [coseValue, ...extensions] = cborItems(value.slice(coseOffset));
+  extensionsOnly(extensions);
   const coseMap = coseValue instanceof Map ? coseValue : undefined;
   const coseObject = !coseMap && typeof coseValue === "object" && coseValue !== null && !Array.isArray(coseValue)
     ? coseValue as Record<string, unknown> : undefined;
@@ -204,6 +204,16 @@ function decodeAuthenticatorData(value: Uint8Array, requireAttestation: boolean)
   if (x.byteLength !== 32 || y.byteLength !== 32) throw new Error("invalid_credential_public_key");
   result.credentialPublicKey = concatBytes(new Uint8Array([4]), x, y);
   return result;
+}
+
+function cborItems(value: Uint8Array): unknown[] {
+  return value.byteLength === 0 ? [] : decodeMultiple(value) as unknown[];
+}
+
+function extensionsOnly(items: unknown[]): void {
+  const map = (value: unknown) => value instanceof Map
+    || (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype);
+  if (items.length > 1 || (items.length === 1 && !map(items[0]))) throw new Error("invalid_authenticator_extensions");
 }
 
 function appleNonce(der: Uint8Array): Uint8Array | undefined {

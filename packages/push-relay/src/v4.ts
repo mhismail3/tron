@@ -28,19 +28,24 @@ export async function issueChallenge(env: Env, request: Request, body: Uint8Arra
   });
 }
 
-export async function registerInstallation(env: Env, body: Uint8Array): Promise<Response> {
+export async function registerInstallation(env: Env, request: Request, body: Uint8Array): Promise<Response> {
   if (!env.CHALLENGE_SECRET || !env.APPLE_TEAM_ID) return json({ error: "service_not_configured" }, 503);
   const parsed = validateRegistration(parseJson(body));
   if (!parsed.ok) return json({ error: parsed.error }, 400);
   const registration = parsed.value;
   if (!isCanonicalKeyId(registration.keyId)) return json({ error: "invalid_registration" }, 400);
   const expiresAt = await verifiedChallengeExpiry(env.CHALLENGE_SECRET, registration);
-  if (expiresAt === undefined) return json({ error: "invalid_attestation" }, 401);
+  if (typeof expiresAt === "string") return json({ error: "invalid_attestation", reason: expiresAt }, 401);
   const installationId = await installationIdFor(registration.keyId);
   try {
     const shard = env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(installationId));
     const outcome = await shard.register(registration, installationId, expiresAt);
-    return outcome.ok ? json(outcome.result, 201) : json({ error: outcome.error }, outcome.status);
+    if (outcome.ok) return json(outcome.result, 201);
+    const caller = request.headers.get("cf-connecting-ip") ?? "";
+    if (outcome.reason && (await env.CHALLENGE_LIMITER.limit({ key: `registration-refused:${caller}` })).success) {
+      env.RELAY_METRICS.writeDataPoint({ blobs: ["registration_refused", outcome.reason, registration.route, "v4"], doubles: [1] });
+    }
+    return json({ error: outcome.error, ...(outcome.reason ? { reason: outcome.reason } : {}) }, outcome.status);
   } catch {
     return json({ error: "temporarily_unavailable" }, 503);
   }
@@ -90,13 +95,13 @@ async function shardReply(call: () => Promise<ShardReply>): Promise<Response> {
   }
 }
 
-async function verifiedChallengeExpiry(secret: string, claim: { challengeId: string; route: PushRoute; keyId: string; challenge: string }): Promise<number | undefined> {
-  if (!CHALLENGE.test(claim.challenge)) return undefined;
+async function verifiedChallengeExpiry(secret: string, claim: { challengeId: string; route: PushRoute; keyId: string; challenge: string }): Promise<number | "challenge_mismatch" | "challenge_expired"> {
+  if (!CHALLENGE.test(claim.challenge)) return "challenge_mismatch";
   const bytes = decodeBase64Url(claim.challenge);
   const expiresAt = new DataView(bytes.buffer).getUint32(0);
-  if (expiresAt < Math.floor(Date.now() / 1000)) return undefined;
   const expected = await challengeMac(secret, claim, expiresAt);
-  return constantTimeEqual(expected, bytes.subarray(4)) ? expiresAt : undefined;
+  if (!constantTimeEqual(expected, bytes.subarray(4))) return "challenge_mismatch";
+  return expiresAt < Math.floor(Date.now() / 1000) ? "challenge_expired" : expiresAt;
 }
 
 async function challengeMac(secret: string, claim: { challengeId: string; route: PushRoute; keyId: string }, expiresAt: number): Promise<Uint8Array> {

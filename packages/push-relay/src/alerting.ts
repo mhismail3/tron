@@ -28,7 +28,7 @@ async function recentOutcomes(env: Env): Promise<OutcomeCount[]> {
     method: "POST",
     signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${env.ANALYTICS_READ_TOKEN}` },
-    body: `SELECT blob1 AS status, blob2 AS reason, SUM(_sample_interval) AS dispatches FROM ${env.METRICS_DATASET} WHERE timestamp > NOW() - INTERVAL '30' MINUTE GROUP BY status, reason FORMAT JSON`,
+    body: `SELECT blob1 AS status, blob2 AS reason, SUM(_sample_interval) AS dispatches FROM ${env.METRICS_DATASET} WHERE timestamp > NOW() - INTERVAL '30' MINUTE AND blob1 != 'registration_refused' GROUP BY status, reason FORMAT JSON`,
   });
   if (!response.ok) throw new Error(`analytics_query_${response.status}`);
   const { data } = await response.json<{ data: { status: string; reason: string; dispatches: number | string }[] }>();

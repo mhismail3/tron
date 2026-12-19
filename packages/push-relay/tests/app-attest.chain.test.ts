@@ -37,6 +37,6 @@ describe("App Attest certificate chain", () => {
   test("rejects a leaf certificate with bytes after its DER encoding", async () => {
     const { rootPem, chain, input } = await attestation();
     const rejection = verifyAttestationAgainstTrustedRoot(input([concatBytes(chain[0], new Uint8Array([0, 0])), chain[1]]), rootPem);
-    await expect(rejection).rejects.toEqual(new AttestationRejected("Unexpected data after the ASN.1 structure: 2 trailing bytes"));
+    await expect(rejection).rejects.toEqual(new AttestationRejected("malformed_proof"));
   });
 });

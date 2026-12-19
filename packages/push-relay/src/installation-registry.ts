@@ -76,7 +76,7 @@ const SCHEMA = `
 
 export type RegistrationOutcome =
   | { ok: true; result: RegistrationResult }
-  | { ok: false; status: 401 | 409 | 429 | 503; error: string };
+  | { ok: false; status: 401 | 409 | 429 | 503; error: string; reason?: string };
 
 export interface ShardReply {
   status: number;
@@ -130,7 +130,7 @@ export async function installationIdFor(keyId: string): Promise<string> {
 
 export class InstallationRegistry extends DurableObject<Env> {
   async register(registration: InstallationRegistration, installationId: string, challengeExpiresAt: number): Promise<RegistrationOutcome> {
-    if (this.consumed(registration.challengeId)) return refused(401, "invalid_attestation");
+    if (this.consumed(registration.challengeId)) return refused(401, "invalid_attestation", "challenge_replayed");
     const existing = this.installation();
     if (existing && !this.admitRegistration(existing)) return refused(429, "rate_limited");
     const route = ROUTES[registration.route];
@@ -162,7 +162,7 @@ export class InstallationRegistry extends DurableObject<Env> {
         });
       }
     } catch (error) {
-      if (error instanceof AttestationRejected) return refused(401, "invalid_attestation");
+      if (error instanceof AttestationRejected) return refused(401, "invalid_attestation", error.message);
       throw error;
     }
 
@@ -467,6 +467,6 @@ export class InstallationRegistry extends DurableObject<Env> {
 
 function epochSeconds(): number { return Math.floor(Date.now() / 1000); }
 
-function refused(status: 401 | 409 | 429 | 503, error: string): RegistrationOutcome {
-  return { ok: false, status, error };
+function refused(status: 401 | 409 | 429 | 503, error: string, reason?: string): RegistrationOutcome {
+  return { ok: false, status, error, ...(reason ? { reason } : {}) };
 }
