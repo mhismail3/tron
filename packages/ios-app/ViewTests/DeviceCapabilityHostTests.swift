@@ -167,6 +167,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
     @MainActor private final class Broadcast {
         var sent: [[String: JSONValue]] = []
         var allowed = false
+        var revokeDuringPicture = false
         var pictures = 0
         var shown = 0
         var now = Date(timeIntervalSince1970: 1_000)
@@ -177,7 +178,11 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let host = ScreenBroadcastHost(
             send: { method, params in XCTAssertEqual(method, "device.result"); phone.sent.append(params.objectValue ?? [:]) },
             allowed: { phone.allowed },
-            picture: { phone.pictures += 1; return Data([0xFF, 0xD8, 0xFF]) },
+            picture: {
+                phone.pictures += 1
+                if phone.revokeDuringPicture { phone.allowed = false }
+                return Data([0xFF, 0xD8, 0xFF])
+            },
             shown: { phone.shown += 1 },
             now: { phone.now }
         )
@@ -201,5 +206,11 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.handle(late)
         XCTAssertEqual(phone.sent.count, 2, "an invoke past its deadline is never answered")
         XCTAssertEqual(phone.pictures, 1)
+
+        phone.revokeDuringPicture = true
+        await host.handle(invoke("revoked-during-encode"))
+        XCTAssertEqual(phone.pictures, 2)
+        XCTAssertEqual(phone.shown, 1)
+        XCTAssertEqual(phone.sent.compactMap { $0["image"] }.count, 1, "revocation must suppress the encoded picture")
     }
 }
