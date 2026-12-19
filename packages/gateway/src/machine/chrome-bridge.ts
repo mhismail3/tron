@@ -7,6 +7,8 @@ import { CHROME_EXTENSION_ID, CHROME_HOST_NAME, chromeExtensionFiles } from "./c
 
 const ORIGIN = `chrome-extension://${CHROME_EXTENSION_ID}/`;
 const FRAME_LIMIT = 16 * 1024 * 1024;
+const HANDSHAKE_LIMIT = 4096;
+const HANDSHAKE_DEADLINE_MS = 5_000;
 const REQUEST_DEADLINE_MS = 30_000;
 type Log = (level: "info" | "warning", message: string) => void;
 
@@ -46,6 +48,7 @@ export function chromeHostManifest(root: string): string {
 export class ChromeBridge {
   private peer: { socket: Socket; worker: string } | undefined;
   private connection = new AbortController();
+  private latest = { reason: "no native host has contacted this Gateway" };
 
   get disconnected(): AbortSignal { return this.connection.signal; }
   private readonly sockets = new Set<Socket>();
@@ -73,7 +76,9 @@ export class ChromeBridge {
 
   request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     const peer = this.peer;
-    if (!peer?.socket.writable || peer.socket.destroyed) return Promise.reject(new Error("Chrome is not connected: Chrome must be running with the Tron extension and its native host installed"));
+    if (!peer?.socket.writable || peer.socket.destroyed) {
+      return Promise.reject(new Error(`Chrome is not connected: ${this.latest.reason}. This bridge request was not sent.`));
+    }
     const id = randomUUID();
     return new Promise((resolve, reject) => {
       signal?.throwIfAborted();
@@ -97,44 +102,67 @@ export class ChromeBridge {
 
   private admit(socket: Socket, log: Log): void {
     this.sockets.add(socket);
-    let buffer = Buffer.alloc(0), admitted = false;
-    const refuse = (reason: string) => { log("warning", `Chrome bridge refused a host connection: ${reason}`); socket.destroy(); };
+    const attempt = { reason: "awaiting native host origin" };
+    this.latest = attempt;
+    let buffer = Buffer.alloc(0);
+    let phase: "origin" | "version" | "connected" | "refused" = "origin";
+    const refuse = (reason: string, reload = false) => {
+      phase = "refused";
+      attempt.reason = reason;
+      log("warning", `Chrome bridge refused a host connection: ${reason}`);
+      if (reload) socket.end(framed({ op: "reload" }));
+      else socket.destroy();
+    };
+    const deadline = setTimeout(() => {
+      if (phase === "refused") socket.destroy();
+      else refuse(`${phase} handshake timed out`);
+    }, HANDSHAKE_DEADLINE_MS);
     socket.on("data", (chunk: Buffer) => {
-      if (socket.destroyed) return;
+      if (socket.destroyed || socket.writableEnded) return;
       buffer = Buffer.concat([buffer, chunk]);
-      if (!admitted) {
+      if (phase === "origin") {
         const end = buffer.indexOf(10);
-        if (end < 0) { if (buffer.length > 4096) refuse("oversized handshake"); return; }
+        if ((end < 0 ? buffer.length : end) > HANDSHAKE_LIMIT) return refuse("oversized handshake");
+        if (end < 0) return;
         let hello: { origin?: unknown } | null;
-        try { hello = JSON.parse(buffer.subarray(0, end).toString("utf8")) as typeof hello; } catch { refuse("malformed handshake"); return; }
-        if (hello?.origin !== ORIGIN) { refuse(`unexpected origin ${JSON.stringify(hello?.origin)}`); return; }
-        admitted = true; buffer = buffer.subarray(end + 1);
+        try { hello = JSON.parse(buffer.subarray(0, end).toString("utf8")) as typeof hello; } catch { return refuse("malformed handshake"); }
+        if (hello?.origin !== ORIGIN) return refuse("unexpected origin");
+        phase = "version";
+        attempt.reason = "awaiting extension version";
+        buffer = buffer.subarray(end + 1);
         socket.write(framed({ id: "version", op: "version", args: {} }));
       }
       while (buffer.length >= 4) {
         const size = buffer.readUInt32LE(0);
-        if (size > FRAME_LIMIT) { refuse("oversized frame"); return; }
+        if (size > (phase === "version" ? HANDSHAKE_LIMIT : FRAME_LIMIT)) return refuse("oversized frame");
         if (buffer.length < 4 + size) return;
         const frame = buffer.subarray(4, 4 + size);
         buffer = buffer.subarray(4 + size);
         let reply: { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; worker?: unknown; retired?: unknown } | null;
-        try { reply = JSON.parse(frame.toString("utf8")) as typeof reply; } catch { continue; }
-        if (typeof reply !== "object" || reply === null) continue;
-        if (reply.id === "version") {
-          if (reply.ok !== true || reply.result !== this.version) {
-            log("warning", `Chrome extension ${JSON.stringify(reply.result ?? null)} is not ${this.version}; asking it to reload (if it stays stale, press Reload on the Tron extension in chrome://extensions)`);
-            socket.end(framed({ op: "reload" }));
-            return;
+        try { reply = JSON.parse(frame.toString("utf8")) as typeof reply; } catch { reply = null; }
+        if (typeof reply !== "object" || reply === null) {
+          if (phase === "version") return refuse("invalid version reply");
+          continue;
+        }
+        if (phase === "version") {
+          if (reply.id === undefined && typeof reply.retired === "string") continue;
+          if (reply.id !== "version" || reply.ok !== true || typeof reply.result !== "string" || !/^\d+(?:\.\d+){0,3}$/u.test(reply.result)) {
+            return refuse("invalid version reply");
           }
-          if (this.peer?.socket === socket || typeof reply.worker !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(reply.worker)) {
-            refuse("invalid worker"); return;
+          if (reply.result !== this.version) return refuse("extension version mismatch; reload requested", true);
+          if (typeof reply.worker !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(reply.worker)) return refuse("invalid worker");
+          clearTimeout(deadline);
+          phase = "connected";
+          for (const older of this.sockets) {
+            if (older === socket) break;
+            older.destroy();
           }
           const previous = this.peer;
           this.peer = { socket, worker: reply.worker };
-          if (previous) { this.failPending(); previous.socket.destroy(); }
+          if (previous) this.failPending();
           log("info", "Chrome bridge connected");
-        }
-        if (this.peer?.socket !== socket) continue;
+        } else if (reply.id === "version") return refuse("duplicate version reply");
+        if (this.peer?.socket !== socket) return;
         const id = reply.id;
         const terminal = typeof id === "string" && id !== "version" &&
           ((reply.ok === true && reply.result !== null && typeof reply.result === "object") || (reply.ok === false && typeof reply.error === "string"));
@@ -153,8 +181,11 @@ export class ChromeBridge {
     });
     socket.on("error", () => {});
     socket.on("close", () => {
+      clearTimeout(deadline);
       this.sockets.delete(socket);
+      if (phase === "origin" || phase === "version") attempt.reason = `host disconnected during ${phase} handshake`;
       if (this.peer?.socket !== socket) return;
+      if (phase === "connected") attempt.reason = "previous peer disconnected";
       this.peer = undefined;
       this.failPending();
     });
