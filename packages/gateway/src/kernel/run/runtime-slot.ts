@@ -1864,6 +1864,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       const hostEpoch = this.ui.hostEpoch;
       await this.disposeRuntime();
       await this.runPersistence.retryDurableWrite("marker:clear:all", () => this.dependencies.markers.clear(closedID));
+      this.runAttention.markerCleared(undefined);
       this.phase = "idle";
       this.operation = undefined;
       this.pendingExtensionCommand = undefined;
@@ -2233,10 +2234,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     const key = operationId ?? "all";
     if (operationId) await this.runPersistence.durableWrites.get(`marker:mark:${operationId}`)?.waiter;
     const sessionId = this.id;
-    return this.runPersistence.trackOwnershipWrite(
+    await this.runPersistence.trackOwnershipWrite(
       () => this.runPersistence.retryDurableWrite(`marker:clear:${key}`, () => this.dependencies.markers.clear(sessionId, operationId)),
       existingOwner ?? (operationId ? this.runWork.get(operationId) : undefined),
     );
+    this.runAttention.markerCleared(operationId);
   }
 
 
@@ -3961,7 +3963,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         await this.runTerminal.notifyAgentTerminal(interruptedSource, "interrupted");
       }
       await this.disposeRuntime();
-      if (!hadAdmittedWork) await this.dependencies.markers.clear(sessionID);
+      if (!hadAdmittedWork) {
+        await this.dependencies.markers.clear(sessionID);
+        this.runAttention.markerCleared(undefined);
+      }
       this.phase = hadAdmittedWork ? "interrupted" : "idle";
       this.operation = undefined;
       this.pendingExtensionCommand = undefined;

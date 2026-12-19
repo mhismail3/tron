@@ -36,6 +36,22 @@ export class RunAttentionOwner {
   readonly completionOwnershipQueue: CompletionOwnershipItem[] = [];
   attentionBarrier: Promise<void> | undefined;
   rebindAttentionDisposition: SessionAttentionRebindDisposition = "migrate";
+  private readonly interruptedRecoveryOperations = new Set<string>();
+
+  get awaitsInterruptedRecovery(): boolean { return this.interruptedRecoveryOperations.size > 0; }
+
+  markerCleared(operationId: string | undefined): void {
+    const size = this.interruptedRecoveryOperations.size;
+    if (operationId === undefined) this.interruptedRecoveryOperations.clear();
+    else this.interruptedRecoveryOperations.delete(operationId);
+    if (this.interruptedRecoveryOperations.size === size) return;
+    this.operations.revision += 1;
+    this.operations.publishSnapshot();
+  }
+
+  private clearsMarker(operationId: string | undefined): boolean {
+    return !operationId?.startsWith("automation:") && operationId !== this.operations.ownedTurns.worker?.identity.operationId;
+  }
 
   constructor(private readonly operations: RunOperations<unknown>) {}
 
@@ -176,6 +192,7 @@ export class RunAttentionOwner {
 
   private async settleAssistantCompletion(item: CompletionOwnershipItem): Promise<void> {
     const { completion } = item;
+    let markerHeld = true;
     try {
       let lastError: unknown;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -193,8 +210,9 @@ export class RunAttentionOwner {
         }
       }
       if (lastError !== undefined) throw lastError;
-      if (!completion.operationId?.startsWith("automation:") && completion.operationId !== this.operations.ownedTurns.worker?.identity.operationId) {
+      if (this.clearsMarker(completion.operationId)) {
         await this.operations.clearMarkerOwnership(completion.operationId, item.fallbackWork);
+        markerHeld = false;
       }
       this.admitCompletionObservation(item);
       const completionWorkOwner = completion.operationId ?? this.operations.runTerminal.completionOperationId(completion.id);
@@ -221,7 +239,11 @@ export class RunAttentionOwner {
       this.operations.revision += 1;
       this.operations.publishSnapshot();
     } catch (error) {
-      this.operations.phase = "interrupted";
+      const operationId = completion.operationId ?? this.operations.runTerminal.completionOperationId(completion.id);
+      if (markerHeld && operationId && this.clearsMarker(operationId)) {
+        this.interruptedRecoveryOperations.add(operationId);
+        this.operations.phase = this.operations.compactionOperation ? "compacting" : "idle";
+      } else this.operations.phase = "interrupted";
       this.operations.revision += 1;
       this.operations.publishSnapshot();
       throw error;
