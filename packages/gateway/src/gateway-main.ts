@@ -239,7 +239,7 @@ const modelQueue = new ModelQueueOwner({
   tronHome: config.tronHome,
   runtime: modelRuntime,
   usage: providerUsage,
-  queue: role => sessions.modelQueueOf(role),
+  queue: (role, scope) => sessions.modelQueueOf(role, scope),
   dailySpendCents,
   log: (record) => {
     if (record.event === "model-queue.usage-failed") logger.log("error", `Model usage ledger ${record.code}`, { event: record.event, source: "models", code: record.code });

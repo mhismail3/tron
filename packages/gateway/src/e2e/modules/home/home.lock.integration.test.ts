@@ -72,6 +72,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-home> | tools profile,delegate,task | on cache_warming_decision×1,before_provider_request×1",
   "<inline:tron-home-research> | tools history",
   "<inline:tron-web-research> | tools web_search",
+  "<inline:tron-model-queue> | on session_start×1,agent_settled×1,agent_before_settle×1",
   "<inline:tron-tool-search> | tools tool_search",
 ];
 const WORKER_EXTENSIONS = [

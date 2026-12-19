@@ -1,6 +1,6 @@
 import type { ExtensionFactory, SessionEntry } from "../kernel/pi/coding-agent.js";
 
-const MODEL_QUEUE_ENTRY = "tron.model-queue";
+export const MODEL_QUEUE_ENTRY = "tron.model-queue";
 
 export function readWorkerQueueSelection(entries: readonly SessionEntry[], afterIndex: number): { provider: string; id: string } | undefined {
   for (let index = entries.length - 1; index > afterIndex; index -= 1) {
@@ -30,7 +30,7 @@ export interface ModelQueueSource {
   record(role: ModelQueueRole, model: string, error: string): void;
 }
 
-export function exhaustedText(role: ModelQueueRole, models: readonly QueueModelState[]): string {
+export function exhaustedText(role: ModelQueueRole | "home", models: readonly QueueModelState[]): string {
   if (models.length === 0) return `No ${role} models are configured (model.queue[role=${role}]).`;
   return `All ${role} models are unavailable: ${models.map(entry => `${entry.model} — ${entry.reason ?? "unavailable"}`).join("; ")}.`;
 }
@@ -71,6 +71,7 @@ const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"] as 
 
 interface QueueOptions {
   virtualModel?: boolean;
+  home?: boolean;
   stopSignal?: () => AbortSignal | undefined;
 }
 
@@ -109,6 +110,9 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
       });
     }
 
+    const target = options.home ? "home" : role;
+    const failures = new Map<string, string>();
+    if (options.home) pi.on("agent_settled", () => { failures.clear(); });
     let waited = false;
     pi.on("agent_before_settle", async (event, ctx) => {
       if (event.outcome !== "error") return undefined;
@@ -124,20 +128,29 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
       const failedModel = `${failed.message.provider}/${failed.message.model}`;
       const reason = braked ? error.slice(SPEND_BRAKE.length) : limited ? usageLimitReason(error) : `provider error (${upstreamErrorInfo(error, failed.message.provider).category}): ${brief(error)}`;
       const retry = { type: "context_edit" as const, targetId: failed.id, replacement: null };
-      if (!limited && !braked && !waited) {
+      if (!limited && !braked && !options.home && !waited) {
         waited = true;
         if (!await pause(PROVIDER_ERROR_WAIT_MS, options.stopSignal?.())) return undefined;
         return { entries: [{ type: "custom" as const, customType: MODEL_QUEUE_ENTRY, data: { role, waitedMs: PROVIDER_ERROR_WAIT_MS, reason, next: failedModel } }, retry], continue: true };
       }
       if (limited) source.record(role, failedModel, error);
       const models = await source.availability(role);
-      const states = models.map(entry => entry.model === failedModel ? { model: entry.model, available: false, reason } : entry);
-      const start = states.findIndex(entry => entry.model === failedModel) + 1;
-      const next = (virtual ? states : states.slice(start)).find(entry => entry.available);
-      if (next && (virtual || await pi.setModel(find(next.model) as Parameters<typeof pi.setModel>[0]).catch(() => false))) {
+      if (!options.home) failures.clear();
+      failures.set(failedModel, reason);
+      const states = models.map(entry => failures.has(entry.model) ? { model: entry.model, available: false, reason: failures.get(entry.model)! } : entry);
+      const start = options.home ? 0 : states.findIndex(entry => entry.model === failedModel) + 1;
+      for (const next of virtual ? states : states.slice(start)) {
+        if (!next.available) continue;
+        if (!virtual && !await pi.setModel(find(next.model) as Parameters<typeof pi.setModel>[0]).catch(() => false)) {
+          if (!options.home) break;
+          next.available = false;
+          next.reason = "model selection failed";
+          failures.set(next.model, next.reason);
+          continue;
+        }
         return {
           entries: [
-            { type: "custom" as const, customType: MODEL_QUEUE_ENTRY, data: { role, skipped: failedModel, reason, next: next.model } },
+            { type: "custom" as const, customType: MODEL_QUEUE_ENTRY, data: { role: target, skipped: failedModel, reason, next: next.model } },
             retry,
           ],
           continue: true,
@@ -145,7 +158,7 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
       }
       const unavailable = states.some(entry => entry.model === failedModel) ? states : [...states, { model: failedModel, available: false, reason }];
       return { entries: [{ type: "custom_message" as const, customType: MODEL_QUEUE_ENTRY, display: true,
-        content: exhaustedText(role, unavailable), details: { role, skipped: failedModel, reason, inbound: { kind: "models-exhausted", role,
+        content: exhaustedText(target, unavailable), details: { role: target, skipped: failedModel, reason, inbound: { kind: "models-exhausted", role: target,
           models: unavailable.map(entry => ({ model: entry.model, ...(entry.reason ? { reason: entry.reason } : {}) })) } } }] };
     });
   };

@@ -830,7 +830,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     };
   }
 
-  public async applyLiveRunSettings(session: AgentSession): Promise<ReturnType<SettingsManager["getSettings"]> | undefined> {
+  public async applyLiveRunSettings(session: AgentSession, phase: "activation" | "request"): Promise<ReturnType<SettingsManager["getSettings"]> | undefined> {
     const owners = this.dependencies.settings();
     if (!owners) return;
     if (this.runtime.session !== session) throw new GatewayError("conflict", "Runtime changed before settings application");
@@ -842,6 +842,15 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     if (this.runtime.session !== session) throw new GatewayError("conflict", "Runtime changed during settings resolution");
     if (JSON.stringify(previousPins) !== JSON.stringify(requestPins)) {
       await this.persistSessionSettings({ settings: explicitSettings, requestPins });
+    }
+    if (this.usesHomeSettings) {
+      const row = admission.find(row => row.key === "model.ref[role=chat]");
+      if (row && phase === "request") row.value = undefined;
+      if (row && phase === "activation") {
+        const policy = this.dependencies.modules.policy("modelRuntimeInstalled")?.();
+        const configured = (row.value ?? session.model) as { provider: string; id: string } | undefined;
+        if (policy && configured) row.value = await policy.homeModel(configured, session);
+      }
     }
     await applyModelAdmission(session, admission, Boolean(this.ownedTurns.worker) || this.liveProfile().modelSelection?.physicalOnly === true,
       owners.model.owner.admitModelChoice);
@@ -1157,7 +1166,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       const sessionContext: SessionContext = {
         sessionId: () => this.id,
         cwd: () => this.cwd,
-        modelRuntime, profile: () => this.liveProfile(),
+        modelRuntime, profile: () => profile,
         fixedSettings: () => readSessionFixedSettings(this.sessionManager.getBranch()),
         workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
@@ -1188,6 +1197,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         });
       const extensionFactories = profile.extensions !== "ordinary"
         ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), managedBrowserExtension(this.dependencies.agentDir),
+          ...(modelRuntimePolicy?.extensions(sessionContext) ?? []),
           { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
             managedBrowserExtension(this.dependencies.agentDir),
@@ -1254,9 +1264,15 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         ["model.ref[role=chat]", "model.thinking[role=chat]", "tools.active"], { storeState: false },
       ) : undefined;
       const profileModel = launchDefaults?.keys.find(row => row.key === "model.ref[role=chat]" && (profile.launchDefaults === "settings-home-recipe" || row.layer === "session"))?.value as { provider: string; id: string } | undefined;
-      const selectedProfileModel = profile.launchDefaults === "settings-home-recipe" && profileModel
-        ? modelRuntime.getPhysicalModel(profileModel.provider, profileModel.id) : undefined;
-      if (profileModel && profile.launchDefaults === "settings-home-recipe" && !selectedProfileModel) throw new GatewayError("conflict", "Home's configured profile model is unavailable or virtual");
+      let selectedProfileModel;
+      if (profile.launchDefaults === "settings-home-recipe" && profileModel) {
+        selectedProfileModel = modelRuntime.getPhysicalModel(profileModel.provider, profileModel.id);
+        if (!selectedProfileModel && modelRuntimePolicy) {
+          const fallback = await modelRuntimePolicy.homeModel(profileModel);
+          selectedProfileModel = modelRuntime.getPhysicalModel(fallback.provider, fallback.id);
+        }
+        if (!selectedProfileModel) throw new GatewayError("conflict", "Home's configured profile model is unavailable or virtual");
+      }
       const launchThinking = launchDefaults?.keys.find(row => row.key === "model.thinking[role=chat]")?.value as ThinkingLevel | undefined;
       const created = await createAgentSessionFromServices({
         preamble: await this.dependencies.modules.policy("commonCore")!(await this.dependencies.workspace.describe(), sha),
@@ -1303,7 +1319,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         profile.compaction === "disabled" ? { disabled: true } : { session: () => readSessionSettings(compactionSession.sessionManager.getBranch()) });
       const taskWorker = this.ownedTurns.worker;
       requestPipeline.install(created.session, {
-        applySettings: () => this.applyLiveRunSettings(created.session),
+        applySettings: () => this.applyLiveRunSettings(created.session, "request"),
         settingsApplied: () => {
           if (this.dependencies.settings()) {
             this.emit("session.diagnostic", safeJson({
@@ -1654,7 +1670,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       await this.captureFixedDefaults();
       this.newSettingsSessions.delete(session);
     }
-    await this.applyLiveRunSettings(session);
+    await this.applyLiveRunSettings(session, "request");
     this.revision += 1;
     this.publishSnapshot();
   }
@@ -3165,16 +3181,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return { delivered };
   }
 
-  public async assertHomeWakeAdmissible(session: AgentSession): Promise<void> {
+  public assertHomeWakeIdle(session: AgentSession): void {
     if ((this.phase !== "idle" && this.phase !== "interrupted") || this.operation !== undefined || this.activeOperationId !== undefined
       || this.heldQueue.entries.length > 0 || this.manualCompaction.pendingManualCompaction !== undefined || this.compactionOperation !== undefined
       || this.isAgentAdmissionSettling || session.isStreaming) {
       throw new GatewayError("busy", "Tron Home is busy; finished results wait for its next idle moment", true);
-    }
-    const model = session.model;
-    if (!model) throw new GatewayError("conflict", "Tron Home has no model to wake with", false, { reason: "model-unavailable" });
-    if (!this.modelRuntime.hasConfiguredAuth(model.provider) && (await this.modelRuntime.checkAuth(model.provider)) === undefined) {
-      throw new GatewayError("conflict", "Tron Home has no usable credential to wake with", false, { reason: "auth-unavailable" });
     }
   }
 

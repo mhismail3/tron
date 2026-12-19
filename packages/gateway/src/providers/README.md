@@ -180,6 +180,11 @@ failures. OpenCode Go's usage endpoint retains its distinct entitlement/auth/oth
   queue, `model-queue-session.ts` adds the worker's choice (from its fixed model and
   thinking settings and their recorded source) and the live subagent queue availability
   to the turn frame. Briefs carry only the task.
+- Home checks its configured chat model at prompt and wake admission, then uses
+  [the worker queue](../../docs/settings-contract.md) for fallback. The Home extension
+  advances immediately after Pi exhausts retries; its failed set lasts until
+  `agent_settled`. Its `tron.model-queue` entries carry role `home`, so they never
+  override a worker choice or the next Home activation.
 - A worker's provider error after Pi's retries (`model-queue-extension.ts`): the first in an
   operation waits 60 s (task Stop or drain cancels it) and retries the same model; a later one
   moves down the queue without recording the model in the shared usage ledger, so other

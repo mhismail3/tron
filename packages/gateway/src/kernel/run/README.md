@@ -123,7 +123,9 @@ order on the K3 host; native frames do not select product modules or keep anothe
   skills) by splitting the marked system block there, so another project's first request
   reads that prefix; the mark count is unchanged. Before each provider request it awaits the one guard
   a module may register through `SessionContext.requestGuard`; a refusal ends that request with an error
-  message before anything is sent.
+  message before anything is sent. Home resolves its physical model at activation,
+  before wake credential checks and input sizing. Request settings still clamp thinking,
+  but do not reapply the recipe model over an in-flight fallback.
 - `turn-frame.ts`: the `<turn-frame>` of an agent-turn request (none while Pi compacts or summarizes a
   branch), after the newest user input or tool results. It is written to the session JSONL as a hidden
   `tron.turn-frame.v1` custom message just before the request is sent, so every later request replays it
