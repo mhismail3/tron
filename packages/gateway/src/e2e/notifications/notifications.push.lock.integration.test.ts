@@ -20,7 +20,7 @@ describe("gateway/notifications push lock", () => {
     expect(answer(responses.rename!), "the rename").toEqual({ ok: true, result: { updated: true }, error: null });
     const ISO = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
     const envelope = (notificationKind: string, title: string, message: string, extra: Record<string, unknown> = {}) => ({
-      method: "POST", path: "/v3/notifications", grantId: "lock-grant-0001", envelope: { version: 1, kind: "agent_alert", notificationKind,
+      method: "POST", path: "/v4/notifications", grantId: "lock-grant-0001", envelope: { version: 2, notificationKind,
         machineId: "lock-machine", sessionId, title, message, requestId: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u), expiresAt: ISO, ...extra } });
     expect(relayRequests, "a hidden chat pushes finished, input needed, finished, error and stopped; the presented ask and end push nothing").toEqual([
       envelope("agent_finished", "Tron", "Tron has an update. Open Tron to view it."),

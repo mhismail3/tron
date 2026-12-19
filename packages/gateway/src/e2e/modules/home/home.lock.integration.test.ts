@@ -9,6 +9,7 @@ import { waitFor } from "../../../../test-support/wait-for.js";
 import { NotificationGrantStore } from "../../../notifications/grant-store.js";
 import { NotificationService } from "../../../notifications/notification-service.js";
 import { PushRelayClient } from "../../../notifications/relay-client.js";
+import { openRelayBody, pushRecipient } from "../../../../test-support/push-seal-open.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
 import { decodeTaskStatusResult } from "../../../protocol/types.js";
@@ -120,7 +121,7 @@ describe("gateway/home scenario lock", () => {
       home: true,
       notifications: async (tronHome) => {
         const relay = new PushRelayClient(RELAY_ORIGIN, async (url, init) => {
-          relayRequests.push({ method: String(init.method), path: new URL(url).pathname, envelope: init.body ? JSON.parse(String(init.body)) : null });
+          relayRequests.push({ method: String(init.method), path: new URL(url).pathname, envelope: init.body ? openRelayBody(String(init.body)) : null });
           return new Response(JSON.stringify({ status: "accepted_by_apns" }), { status: 200 }) as never;
         });
         notifications = new NotificationService(new NotificationGrantStore(tronHome), relay, async () => ({ inputNeeded: true, finished: true, waiting: true }), Date.now, () => {}, () => {}, () => {},
@@ -168,7 +169,7 @@ describe("gateway/home scenario lock", () => {
     const phone = await gateway.connect("phone", { clientRole: "mobile" });
     const registered = await phone.request("push.registration.upsert", {
       commandId: gateway.commandId(), installationId: "lock-installation", grantId: "lock-grant-0001",
-      secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: RELAY_ORIGIN,
+      secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: RELAY_ORIGIN, sealKey: pushRecipient().sealKey,
     });
     expect(registered.ok, JSON.stringify(registered)).toBe(true);
     const undesignated = await phone.request("home.status", {});
@@ -465,8 +466,8 @@ describe("gateway/home scenario lock", () => {
     expect(await Promise.all([homeSessionId, workerSessionId].map((sessionId) => loadedExtensions(gateway, sessionId))),
       "each runtime's extensions in load order: tools, handlers, commands").toEqual([HOME_EXTENSIONS, WORKER_EXTENSIONS]);
 
-    const PUSH = { method: "POST", path: "/v3/notifications", envelope: { expiresAt: "<timestamp>", kind: "agent_alert", machineId: "lock-machine",
-      message: "Tron has an update. Open Tron to view it.", notificationKind: "agent_finished", requestId: "<id>", sessionId: "<id>", title: "Home", version: 1 } };
+    const PUSH = { method: "POST", path: "/v4/notifications", envelope: { expiresAt: "<timestamp>", machineId: "lock-machine",
+      message: "Tron has an update. Open Tron to view it.", notificationKind: "agent_finished", requestId: "<id>", sessionId: "<id>", title: "Home", version: 2 } };
     expect(normalizeTraceValue(relayRequests as unknown as TraceValue, gateway.normalization), "each Home activation pushes finished; the worker pushes nothing").toEqual([PUSH, PUSH]);
 
     const homeRoot = join(gateway.tronHome, "state", "home");

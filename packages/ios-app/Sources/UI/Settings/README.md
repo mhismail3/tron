@@ -22,9 +22,9 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
 
 - **Layout.** The gear opens one Settings sheet: a plain list of row containers with no section headers:
   Appearance (one sheet: Color Mode, Theme color, Text Font, Code Font, Dashboard and
-  Notifications, whose Show previews switch is `AppLocalBehaviorSettings.pushPreviewsEnabled`, off by default in a Release (public) build and on in
-  every other build role, an explicit choice always kept;
-  push registration sends it, and off makes the Gateway replace agent text with fixed copy),
+  Notifications, whose Show previews switch is `AppLocalBehaviorSettings.pushPreviewsEnabled`, on by default, an explicit choice always kept;
+  push registration sends it, and off makes the Gateway replace agent text with fixed copy; its caption says
+  alert content is end-to-end encrypted, sealed by the Mac to this iPhone's key),
   Connections, Model Providers and MCP Servers. Every destination
   uses the selected theme's `tronPrimary`; semantic statuses retain their colors. The leading toolbar holds
   Notifications and Mac Terminal (`apple.terminal`), which opens `MacTerminalSheet`.

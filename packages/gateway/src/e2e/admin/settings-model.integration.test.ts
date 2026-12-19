@@ -54,6 +54,9 @@ import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/dec
 import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
 import { browserDeclarationBackup, migrateBrowserDeclaration } from "../../admin/browser-declaration-migration.js";
 import { migrateTaskQueuedAt, taskQueuedAtBackup } from "../../admin/task-queued-at-migration.js";
+import { migrateNotificationsV4, notificationsV4Backup } from "../../admin/notifications-v4-migration.js";
+import { NotificationGrantStore, notificationHash } from "../../notifications/grant-store.js";
+import { pushRecipient } from "../../../test-support/push-seal-open.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
 import { decisionPatterns } from "../../modules/decisions/decision-admission.js";
 
@@ -619,6 +622,58 @@ describe("retired task queuedAt migration", () => {
     await writeFile(paths[0]!, JSON.stringify(queued));
     await expect(migrateTaskQueuedAt(home)).rejects.toThrow("is not in the task store's JSON form");
     expect(await readFile(paths[0]!, "utf8")).toBe(JSON.stringify(queued));
+  });
+});
+
+describe("notifications-v4 migration", () => {
+  it("backs up first, drops keyless grants with their targets and v3 tombstones once, settles version 4 so the store loads, restores byte-exact and is a no-op on rerun", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-notifications-v4-"));
+    roots.push(home);
+    const path = join(home, "state/notifications.json");
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    const at = "2026-12-18T00:00:00.000Z";
+    const later = "2099-01-01T00:00:00.000Z";
+    const secret = Buffer.alloc(32, 7).toString("base64url");
+    const { sealKey } = pushRecipient();
+    const grant = (name: string, extra: Record<string, unknown> = {}) => ({ deviceId: `device-${name}`, installationId: `installation-${name}`, grantId: `grant-${name}`,
+      secret, previewsEnabled: true, relayOrigin: "https://relay.example.test", ...extra, active: true, createdAt: at, updatedAt: at });
+    const target = (name: string) => ({ grantId: `grant-${name}`, requestId: `request-${name}`, relayEnvelope: "{}", message: "m", attempts: 0, nextAttemptAt: at, outcome: "pending" });
+    const intent = (name: string, targets: string[]) => ({ id: `intent-${name}`, dedupeKey: notificationHash(name), sessionKey: notificationHash("session"), kind: "explicit",
+      createdAt: at, expiresAt: later, targets: targets.map(target) });
+    const receipt = (name: string, grantIds: string[]) => ({ dedupeKey: notificationHash(name), sessionKey: notificationHash("session"), grantIds, createdAt: at, expiresAt: later, result: "queued" });
+    const inbox = (name: string) => ({ id: `intent-${name}`, dedupeKey: notificationHash(name), requestIds: [`request-${name}`], kind: "explicit", createdAt: at, updatedAt: at,
+      title: "t", message: "m", sessionId: "session-1", outcome: "queued" });
+    const tombstone = (name: string, extra: Record<string, unknown> = {}) => ({ grantId: `grant-${name}`, secret, requestId: `revoke-${name}`, createdAt: at, attempts: 2, nextAttemptAt: at, ...extra });
+    const before = Buffer.from(`${JSON.stringify({ version: 3,
+      grants: [grant("sealed", { sealKey }), grant("keyless")],
+      pending: [intent("both", ["sealed", "keyless"]), intent("only", ["keyless"])],
+      receipts: [receipt("both", ["grant-sealed", "grant-keyless"]), receipt("only", ["grant-keyless"])],
+      revocations: [tombstone("old-v3"), tombstone("old-v4", { api: "v4" })],
+      inbox: [inbox("both"), inbox("only")],
+    }, null, 2)}\n`);
+    await writeFile(path, before, { mode: 0o600 });
+    const migrated = await migrateNotificationsV4(home);
+    expect(migrated).toMatchObject({ backup: notificationsV4Backup(home), files: 1 });
+    expect(await readFile(join(notificationsV4Backup(home), "files/state/notifications.json"))).toEqual(before);
+    const after = await readFile(path);
+    const document = JSON.parse(after.toString("utf8"));
+    expect(document, "keyless grants, their targets and v3 tombstones are gone; an emptied intent fails").toEqual({ version: 4,
+      grants: [grant("sealed", { sealKey })],
+      pending: [intent("both", ["sealed"])],
+      receipts: [receipt("both", ["grant-sealed", "grant-keyless"]), { ...receipt("only", ["grant-keyless"]), result: "failed" }],
+      revocations: [tombstone("old-v4")],
+      inbox: [inbox("both"), { ...inbox("only"), outcome: "failed", updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u) }],
+    });
+    await new NotificationGrantStore(home).initialize();
+    expect((await new NotificationGrantStore(home).snapshot()).grants.map(item => item.grantId), "the store loads the migrated document").toEqual(["grant-sealed"]);
+    expect(await migrateNotificationsV4(home)).toBeUndefined();
+    expect(await readFile(path)).toEqual(after);
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(path)).toEqual(before);
+    await expect(new NotificationGrantStore(home).initialize(), "the current store refuses the restored v3 document").rejects.toThrow("Notification state is malformed or oversized");
+    publication.failBefore = join(notificationsV4Backup(home), "manifest.json");
+    await expect(migrateNotificationsV4(home)).rejects.toThrow("injected write failure");
+    expect(await readFile(path)).toEqual(before);
   });
 });
 

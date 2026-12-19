@@ -59,7 +59,9 @@ Gateway-backed notification inbox.
   `com.tron.shared`), `AfterFirstUnlockThisDeviceOnly`. The grant
   stores only the `kid`. A new key is deleted only when saving its grant fails; otherwise keys are kept
   (rotation and deletion: #2958).
-- **Sealed alerts.** A relay v4 alert arrives with `mutable-content` and the relay's per-kind generic
+- **Sealed alerts.** Every alert is sealed by the Gateway to this iPhone's key, so alert content is
+  end-to-end encrypted: the relay and APNs see only the kind, level, request ID, `kid`, expiry and a
+  fixed-size blob. A relay v4 alert arrives with `mutable-content` and the relay's per-kind generic
   title and body. The `TronNotificationService` extension (bundle `com.tron.mobile[.beta|.testhost].NotificationService`;
   entitlement: only `keychain-access-groups` `com.tron.push-seal`; links CryptoKit, Security and
   UserNotifications, not `TronMobileCore`) compiles `SealedPushAlert.swift` from this module. It

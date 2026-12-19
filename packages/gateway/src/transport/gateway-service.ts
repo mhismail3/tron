@@ -902,7 +902,7 @@ export class GatewayService {
           secret: string(params.secret, "secret", { min: 43, max: 171 }),
           previewsEnabled: params.previewsEnabled === undefined ? false : boolean(params.previewsEnabled, "previewsEnabled"),
           relayOrigin: string(params.relayOrigin, "relayOrigin", { min: 1, max: 512 }),
-          ...(params.sealKey === undefined ? {} : { sealKey: params.sealKey as SealKey }),
+          sealKey: params.sealKey as SealKey,
         };
         if (await notifications.registrationIsCurrent(input)) {
           return safeJson(await notifications.status(client.identity));

@@ -21,7 +21,7 @@ export interface PushGrant {
   secret: string;
   previewsEnabled: boolean;
   relayOrigin?: string;
-  sealKey?: SealKey;
+  sealKey: SealKey;
   active: boolean;
   disabledReason?: "invalid_token";
   createdAt: string;
@@ -67,7 +67,6 @@ export interface RevocationTombstone {
   createdAt: string;
   attempts: number;
   nextAttemptAt: string;
-  api?: "v4";
 }
 
 export type NotificationInboxOutcome = "queued" | "accepted_by_apns" | "failed" | "ambiguous" | "expired";
@@ -87,7 +86,7 @@ export interface NotificationInboxEntry {
 }
 
 export interface NotificationDocument {
-  version: 3;
+  version: 4;
   grants: PushGrant[];
   pending: PendingIntent[];
   receipts: NotificationReceipt[];
@@ -140,11 +139,11 @@ function stringList(value: unknown, maximum: number): value is string[] {
 function isGrant(value: unknown): value is PushGrant {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return exact(v, ["deviceId", "installationId", "grantId", "secret", "previewsEnabled", "active", "createdAt", "updatedAt"], ["disabledReason", "relayOrigin", "sealKey"])
+  return exact(v, ["deviceId", "installationId", "grantId", "secret", "previewsEnabled", "sealKey", "active", "createdAt", "updatedAt"], ["disabledReason", "relayOrigin"])
     && id(v.deviceId) && id(v.installationId) && id(v.grantId) && isEndpointSecret(v.secret)
     && typeof v.previewsEnabled === "boolean"
     && (v.relayOrigin === undefined || (typeof v.relayOrigin === "string" && v.relayOrigin.length <= 512))
-    && (v.sealKey === undefined || isSealKey(v.sealKey))
+    && isSealKey(v.sealKey)
     && typeof v.active === "boolean"
     && (v.disabledReason === undefined || v.disabledReason === "invalid_token")
     && timestamp(v.createdAt) && timestamp(v.updatedAt);
@@ -185,8 +184,8 @@ function isReceipt(value: unknown): value is NotificationReceipt {
 function isRevocation(value: unknown): value is RevocationTombstone {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return exact(v, ["grantId", "secret", "requestId", "createdAt", "attempts", "nextAttemptAt"], ["api"])
-    && (v.api === undefined || v.api === "v4") && id(v.grantId) && isEndpointSecret(v.secret) && id(v.requestId) && timestamp(v.createdAt)
+  return exact(v, ["grantId", "secret", "requestId", "createdAt", "attempts", "nextAttemptAt"])
+    && id(v.grantId) && isEndpointSecret(v.secret) && id(v.requestId) && timestamp(v.createdAt)
     && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0 && timestamp(v.nextAttemptAt);
 }
 function isInboxEntry(value: unknown): value is NotificationInboxEntry {
@@ -207,7 +206,7 @@ function isInboxEntry(value: unknown): value is NotificationInboxEntry {
 function validateNotificationDocument(value: unknown): NotificationDocument {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("not object");
   const v = value as Record<string, unknown>;
-  if (!exact(v, ["version", "grants", "pending", "receipts", "revocations", "inbox"]) || v.version !== 3) throw new Error("shape");
+  if (!exact(v, ["version", "grants", "pending", "receipts", "revocations", "inbox"]) || v.version !== 4) throw new Error("shape");
   if (!Array.isArray(v.grants) || v.grants.length > MAXIMUM_PUSH_GRANTS || !v.grants.every(isGrant)) throw new Error("grants");
   if (!Array.isArray(v.pending) || v.pending.length > MAXIMUM_PENDING_INTENTS || !v.pending.every(isIntent)) throw new Error("pending");
   if (!Array.isArray(v.receipts) || v.receipts.length > MAXIMUM_NOTIFICATION_RECEIPTS || !v.receipts.every(isReceipt)) throw new Error("receipts");
@@ -223,7 +222,7 @@ function validateNotificationDocument(value: unknown): NotificationDocument {
 }
 
 const empty = (): NotificationDocument => ({
-  version: 3, grants: [], pending: [], receipts: [], revocations: [], inbox: [],
+  version: 4, grants: [], pending: [], receipts: [], revocations: [], inbox: [],
 });
 
 export class NotificationGrantStore {

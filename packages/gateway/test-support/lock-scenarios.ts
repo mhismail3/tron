@@ -9,6 +9,7 @@ import { HomeTaskReportOwner } from "../src/kernel/delegation/task-report.js";
 import { NotificationGrantStore } from "../src/notifications/grant-store.js";
 import { NotificationService } from "../src/notifications/notification-service.js";
 import { PushRelayClient } from "../src/notifications/relay-client.js";
+import { openRelayBody, pushRecipient } from "./push-seal-open.js";
 import { startLockGateway, type LockClient, type LockGateway, type LockGatewayOptions } from "./gateway-lock-harness.js";
 import { homeOwnerOf } from "./gateway-registry.js";
 import type { TraceValue } from "./scenario-lock.js";
@@ -366,7 +367,7 @@ export async function notificationsPushScenario(own: (release: () => Promise<voi
         relayRequests.push({
           method: String(init.method), path: new URL(url).pathname,
           grantId: (init.headers as Record<string, string> | undefined)?.["x-tron-grant-id"] ?? null,
-          envelope: init.body ? JSON.parse(String(init.body)) as TraceValue : null,
+          envelope: init.body ? openRelayBody(String(init.body)) as TraceValue : null,
         });
         return new Response(JSON.stringify({ status: "accepted_by_apns" }), { status: 200 }) as never;
       });
@@ -388,7 +389,7 @@ export async function notificationsPushScenario(own: (release: () => Promise<voi
   const responses: Record<string, { ok: boolean; result?: unknown; error?: unknown }> = {};
   const registered = await phone.request("push.registration.upsert", {
     commandId: gateway.commandId(), installationId: "lock-installation", grantId: "lock-grant-0001",
-    secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: PUSH_RELAY_ORIGIN,
+    secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin: PUSH_RELAY_ORIGIN, sealKey: pushRecipient().sealKey,
   });
   responses.registered = registered;
 

@@ -12,8 +12,9 @@ tool and explicit lifecycle result notifications.
 `notification-service.ts` (`NotificationService`), `grant-store.ts`, `relay-client.ts`,
 `notify-module.ts` (optional-owner descriptor), `tron-notify-extension.ts` and `push-seal.ts`.
 Store: `state/notifications.json`, one bounded
-owner-only document holding grants, pending intents, receipts, revocation tombstones
-and the inbox (caps in `grant-store.ts`). It never stores raw
+owner-only version 4 document holding grants (each with its `sealKey`), pending intents, receipts,
+revocation tombstones and the inbox (caps in `grant-store.ts`); the `notifications-v4` start-up
+migration ([admin](../admin/README.md)) converts a version 3 document. It never stores raw
 APNs tokens; secrets and message content stay out of RPC projections, logs and JSONL. The
 three automatic-kind switches are Global settings (`notifications.push.inputNeeded|finished|waiting`,
 default on, live, agent-changeable), resolved through the settings owner at each admission; the
@@ -90,22 +91,21 @@ document holds no policy.
   the existing service for these two kernel calls; it adds no persistence or retry owner.
 - **Registration.** `push.registration.upsert|remove`. Upsert derives `deviceId`
   from the connection and takes an installation ID, endpoint-scoped grant ID/secret,
-  the issuing relay origin, the iPhone's Show previews boolean and an optional
+  the issuing relay origin, the iPhone's Show previews boolean and a required
   `sealKey {kid, publicKey}` (canonical base64url X25519 public key; `kid` is the first 8 bytes of
   its SHA-256, refused otherwise); an identical registration, `kid` included, writes nothing, and a
   rotated `kid` replaces the stored key. The key stays in the grant store, out of logs, RPC results
-  and JSONL. A grant cannot gain or lose a key without a new grant ID. `hello`/`system.info` carry
+  and JSONL. `hello`/`system.info` carry
   `pushRegistrationRevision` so a phone re-registers after rotation. A grant from
   another origin or rejected by the relay is rotated by iOS through App Attest, never
   reactivated. Upsert, remove and `device.revoke` share one lane per device;
   revocation disables push before removing the bearer and keeps a tombstone.
 - **Relay.** The origin comes only from maintainer-owned `config/PushService.xcconfig`
-  (exact public HTTPS). A grant with a `sealKey` uses `/v4/notifications` and `/v4/grants/{id}`; every
+  (exact public HTTPS). Delivery uses `/v4/notifications` and revocation `/v4/grants/{id}`; every
   target is sealed with `sealPushAlert` (title, body, route and expiry: the agent text with previews
   on, the preview-disabled copy above with previews off) and the body is the relay's v4
-  `{version: 2, notificationKind, interruptionLevel?, requestId, kid, sealed, expiresAt}`, with no text.
-  A grant without one keeps the plaintext `/v3` routes: a bridge for phones registered before seal
-  keys, removed with a run-once migration in #2960. No category/action metadata,
+  `{version: 2, notificationKind, interruptionLevel?, requestId, kid, sealed, expiresAt}`, with no text,
+  so alert content is end-to-end encrypted between the Mac and the iPhone. No category/action metadata,
   no redirects, a `TIMEOUT_MS` deadline, `REQUEST_MAX_BYTES` request and
   `RESPONSE_MAX_BYTES` response bounds, HMAC over method, path, timestamp, request ID and body hash.
   Transient outcomes retry with the same request ID after the relay's `retryAfterSeconds`
