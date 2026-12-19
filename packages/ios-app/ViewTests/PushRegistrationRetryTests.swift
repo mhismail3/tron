@@ -38,8 +38,12 @@ final class PushRegistrationRetryTests: XCTestCase {
         private var generated: [String] = []
         private var attested: [String] = []
         private var scriptedStatuses: [Int]
+        private let rejectionReason: String?
 
-        init(installationStatuses: [Int] = []) { scriptedStatuses = installationStatuses }
+        init(installationStatuses: [Int] = [], rejectionReason: String?) {
+            scriptedStatuses = installationStatuses
+            self.rejectionReason = rejectionReason
+        }
 
         func respond(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
             guard let url = request.url else { throw URLError(.badURL) }
@@ -50,7 +54,7 @@ final class PushRegistrationRetryTests: XCTestCase {
                 ? Data(#"{"challengeId":"challenge-000001","challenge":"challenge-body-000001","expiresAt":"2026-11-12T20:00:00Z"}"#.utf8)
                 : status == 201
                     ? Data(#"{"installationId":"installation-1","grantId":"grant-000001","grantSecret":"\#(String(repeating: "s", count: 43))","route":"\#(PushRoute.current?.rawValue ?? "")"}"#.utf8)
-                    : Data("{}".utf8)
+                    : Data((rejectionReason.map { #"{"error":"invalid_attestation","reason":"\#($0)"}"# } ?? "{}").utf8)
             guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
                 throw URLError(.badServerResponse)
             }
@@ -110,14 +114,17 @@ final class PushRegistrationRetryTests: XCTestCase {
         let log: AppLog
     }
 
-    private func makeHarness(flagged: Bool, assertionInvalidKey: Bool = false, installationStatuses: [Int] = [], authorization: PushAuthorization = .allowed) throws -> Harness {
+    private func makeHarness(
+        flagged: Bool, assertionInvalidKey: Bool = false, installationStatuses: [Int] = [],
+        rejectionReason: String? = "unknown_attestation_key", authorization: PushAuthorization = .allowed
+    ) throws -> Harness {
         let credentials = CredentialMemory(PushCredentialDocument(
             appAttestKeyID: Ledger.key(1),
             apnsToken: String(repeating: "ab", count: 32),
             grants: [:],
             appAttestKeyRejected: flagged ? true : nil
         ))
-        let ledger = Ledger(installationStatuses: installationStatuses)
+        let ledger = Ledger(installationStatuses: installationStatuses, rejectionReason: rejectionReason)
         let appAttest = PushAppAttestClient(
             isSupported: { true },
             generateKey: { ledger.nextKey() },
@@ -296,6 +303,45 @@ final class PushRegistrationRetryTests: XCTestCase {
         XCTAssertEqual(harness.ledger.count(path: "/v4/installations"), 2, "assertion then attestation, then no chain")
         XCTAssertEqual(harness.ledger.attestedKeys.count, 1)
         XCTAssertGreaterThan(harness.credentials.saveCount, 0)
+    }
+
+    func testOnlyAKeySpecificRefusalReasonRotatesTheKey() async throws {
+        let stale = try makeHarness(flagged: false, rejectionReason: "challenge_expired")
+        await connect(stale)
+        try await eventually("the fresh-challenge retry is refused too") {
+            stale.ledger.count(path: "/v4/installations") == 2 && stale.coordinator.diagnostic == .stoppedRejected
+        }
+        try await settle()
+        XCTAssertEqual(stale.ledger.count(path: "/v4/attestation/challenge"), 2, "a challenge refusal retries once with a fresh challenge")
+        XCTAssertEqual(stale.ledger.count(path: "/v4/installations"), 2, "then stops")
+        XCTAssertEqual(stale.ledger.keysGenerated, 0, "a challenge refusal keeps the key")
+        XCTAssertEqual(try XCTUnwrap(stale.credentials.load()).appAttestKeyID, Ledger.key(1))
+        XCTAssertNotEqual(try XCTUnwrap(stale.credentials.load()).appAttestKeyRejected, true)
+
+        for reason in ["invalid_authenticator_extensions", "invalid_relying_party", "invalid_assertion_signature", "assertion_replay", nil] {
+            let unrecognized = try makeHarness(flagged: false, rejectionReason: reason)
+            await connect(unrecognized)
+            try await eventually("the refusal stops registration") { unrecognized.coordinator.diagnostic == .stoppedRejected }
+            try await settle()
+            XCTAssertEqual(unrecognized.ledger.count(path: "/v4/installations"), 1, "\(reason ?? "no reason") is not retried")
+            XCTAssertEqual(unrecognized.ledger.keysGenerated, 0, "\(reason ?? "no reason") keeps the key")
+            XCTAssertNotEqual(try XCTUnwrap(unrecognized.credentials.load()).appAttestKeyRejected, true)
+            var stopped: String?
+            for _ in 0..<500 where stopped == nil {
+                stopped = await unrecognized.log.snapshot().last { $0.outcome == "Stopped: rejected" }?.message
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            XCTAssertTrue(stopped?.hasSuffix("status=401" + (reason.map { " reason=\($0)" } ?? "")) == true, "the reason is logged: \(stopped ?? "none")")
+        }
+
+        let unknownKey = try makeHarness(flagged: false, rejectionReason: "unknown_attestation_key")
+        await connect(unknownKey)
+        try await eventually("the rotated key's attestation settles") {
+            unknownKey.ledger.count(path: "/v4/installations") == 2 && unknownKey.coordinator.diagnostic == .stoppedRejected
+        }
+        try await settle()
+        XCTAssertEqual(unknownKey.ledger.keysGenerated, 1, "unknown_attestation_key rotates the key once")
+        XCTAssertEqual(unknownKey.ledger.attestedKeys, [Ledger.key(100)])
     }
 
     func testInvalidKeyAssertionRecoveryConsumesTheOneLaunchBudget() async throws {
