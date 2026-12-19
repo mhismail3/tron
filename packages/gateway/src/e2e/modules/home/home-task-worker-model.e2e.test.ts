@@ -318,6 +318,19 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("honours an explicitly configured unguarded Home model without admitting it as a fallback (#3011)", async () => {
+    const neon = fauxProvider({ provider: "antigravity-acp", api: "antigravity-acp", models: [{ id: "gemini" }] });
+    const f = await fixture(false, undefined, undefined, { providers: [neon.provider] });
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    await home.setModel("antigravity-acp", "gemini");
+    neon.setResponses([fauxAssistantMessage("Ready.")]);
+    await home.prompt("Use the configured Home model");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "explicit Home choice");
+    expect(neon.state.callCount).toBe(1);
+    expect((await queueOwnerOf(f.registry)!.availability("worker", undefined, ["antigravity-acp/gemini"])).models[0]?.available).toBe(false);
+  });
+
   it.each(["resume", "child"])("refuses a %s on a model whose usage is now full before any model request", async route => {
     let full = false;
     const f = await fixture(false, undefined, undefined, { providerUsage: { read: async (_, provider) => ({ providers: [{

@@ -9,7 +9,7 @@ import { createModelQueueExtension, MODEL_QUEUE_ENTRY, subagentModelsText } from
 export async function admitHomeModel(queue: ModelQueueOwner | undefined, configured: ModelRef, session?: AgentSession) {
   if (!queue) return configured;
   const primary = `${configured.provider}/${configured.id}`;
-  const choice = (await queue.availability("worker", undefined, [primary])).models[0]!;
+  const choice = (await queue.availability("worker", undefined, [primary], true)).models[0]!;
   if (choice.available) return configured;
   const alternatives = (await queue.queue("worker", "home")).filter(model => model !== primary);
   const { models } = await queue.availability("worker", undefined, alternatives);

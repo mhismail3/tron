@@ -274,7 +274,8 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 At each activation (prompt or wake), Home checks its configured physical chat model first.
 If unavailable, or after a usage-limit error, spend brake or provider error that exhausts Pi's
 retries, Home uses the first available worker-queue model not already failed in that activation.
-Context overflow does not trigger provider failover. A switch keeps the same input and clamps
+A configured model that runs its own tools may be used as primary, never as an automatic
+alternative. Context overflow does not trigger provider failover. A switch keeps the same input and clamps
 Home's thinking to the selected model. A `tron.model-queue` entry records the skipped model,
 reason and destination; exhaustion names the unavailable models. The Home recipe is unchanged,
 so a later activation returns to the configured model when it is available.
