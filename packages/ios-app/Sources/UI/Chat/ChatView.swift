@@ -3193,11 +3193,7 @@ struct ChatView: View {
                     runtimeGeneration: selectedAuthoritativeSnapshot?.runtimeGeneration
                 )
                 composerResourcePicker = nil
-                let promptBehavior = ChatPromptBehavior(rawValue: submission.behavior)
-                let tracksPrompt = promptBehavior == .ordinary || promptBehavior == .steer
-                scrollCoordinator.submitted(
-                    promptID: tracksPrompt && !submission.isExtensionCommand ? submission.presentationID : nil
-                )
+                scrollCoordinator.submitted()
                 let layoutGeneration = layoutTransaction.join(.submission)
                 _ = layoutTransaction.join(.transcriptGrowth)
                 let submittedAttachments = model.composerDrafts.submittedAttachments(for: target)
