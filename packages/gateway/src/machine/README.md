@@ -116,7 +116,9 @@ The iPhone pins the private host identity at enrollment
   sleep refuses with `mac_locked` or `display_asleep`. An unreadable or inactive session
   refuses as `console_unknown`, not as a lock that could trigger unlock. Native Host checks
   again before supplying the socket, catalog or stream, and checks Screen Recording only
-  for image requests, not AX-only calls. The first locked/asleep refusal of each episode queues one
+  for image requests, not AX-only calls. Only `get_window_state` supports `include_screenshot: false`;
+  `get_desktop_state` always captures the display and refuses that opt-out before dispatch.
+  The first locked/asleep refusal of each episode queues one
   iPhone notification; an unlocked read ends the episode. Browser/CDP tools never pass
   this gate. While a computer turn runs, one `osascript` child holds a
   `PreventUserIdleDisplaySleep` assertion ("Tron active computer turn"), created only

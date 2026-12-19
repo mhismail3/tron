@@ -81,6 +81,9 @@ export class CuaComputerClient {
       || Object.keys(arguments_).some((name) => name.startsWith("_") || RESERVED.has(name))
       || Buffer.byteLength(JSON.stringify(arguments_)) > 64 * 1024) throw new Error("Invalid or reserved computer arguments");
     if (!observation && !this.observed) throw new Error("Observe the current desktop/window before another action");
+    if (tool === "get_desktop_state" && arguments_.include_screenshot === false) {
+      throw new Error("get_desktop_state always captures the display. For a tree only, use get_window_state with include_screenshot: false");
+    }
     const target = arguments_.target as { kind?: unknown; pid?: unknown; window_id?: unknown } | undefined;
     const pid = arguments_.pid ?? target?.pid, window = arguments_.window_id ?? target?.window_id;
     if (!observation && arguments_.from_zoom === true) throw new Error("Use the current full-window screenshot, not an unowned zoom context");

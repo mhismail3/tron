@@ -213,6 +213,9 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
 
   it("rechecks host readiness before cached input and checks screen permission only for images", async () => {
     const f = await fixture();
+    await f.turn([["no-image", "computer", { tool: "get_desktop_state", arguments: { include_screenshot: false } }]]);
+    expect(JSON.stringify(f.result("no-image").content)).toContain("always captures");
+    expect(await f.dispatched()).toBe(false);
     boundary.states = ["permissionUnavailable", "consoleUnknown", "permissionUnavailable", "ready", "restart"];
     await f.turn([window("ax"), click("input", "s00000001:0"), desktop("image")]);
     expect(f.result("ax").isError).not.toBe(true);
