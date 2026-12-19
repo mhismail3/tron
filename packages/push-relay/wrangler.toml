@@ -12,10 +12,6 @@ crons = ["*/10 * * * *"]
 METRICS_DATASET = "tron_push_relay"
 
 [[durable_objects.bindings]]
-name = "PUSH_REGISTRY"
-class_name = "PushRegistry"
-
-[[durable_objects.bindings]]
 name = "PROVIDER_TOKEN"
 class_name = "ProviderToken"
 
@@ -53,6 +49,10 @@ new_sqlite_classes = ["InstallationRegistry"]
 tag = "v4"
 new_sqlite_classes = ["TokenIndex"]
 
+[[migrations]]
+tag = "v5"
+deleted_classes = ["PushRegistry"]
+
 # Isolated physical-device validation target. Named-environment bindings and
 # migrations are intentionally independent from the historical production
 # service, so `--env sandbox` can never rename or write its Durable Object.
@@ -65,10 +65,6 @@ enabled = false
 
 [env.sandbox.vars]
 METRICS_DATASET = "tron_push_relay_sandbox"
-
-[[env.sandbox.durable_objects.bindings]]
-name = "PUSH_REGISTRY"
-class_name = "PushRegistry"
 
 [[env.sandbox.durable_objects.bindings]]
 name = "PROVIDER_TOKEN"
@@ -106,6 +102,10 @@ new_sqlite_classes = ["InstallationRegistry"]
 [[env.sandbox.migrations]]
 tag = "v4"
 new_sqlite_classes = ["TokenIndex"]
+
+[[env.sandbox.migrations]]
+tag = "v5"
+deleted_classes = ["PushRegistry"]
 
 # Secrets are configured manually and independently on each service:
 # - APNS_KEY_P8

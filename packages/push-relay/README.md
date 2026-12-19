@@ -14,21 +14,21 @@ parsed, so an oversized or unreadable response falls back to the HTTP status.
 
 1. The official iOS app obtains an APNs token and an Apple App Attest key.
 2. `POST /v4/attestation/challenge` returns a five-minute one-use challenge
-   bound to that key (v3: `/v3/attestation/challenge`, unbound).
-3. `POST /v4/installations` (v3: `/v3/installations`) verifies a new
+   bound to that key.
+3. `POST /v4/installations` verifies a new
    attestation or a subsequent assertion. The Worker stores the opaque APNs
    token and issues one random HMAC grant for the attested installation plus
    pairing-binding hash.
-4. iOS transfers that grant, with its seal public key on v4, over its
+4. iOS transfers that grant, with its seal public key, over its
    authenticated Gateway connection.
-5. The Gateway signs `POST /v4/notifications` (v3: `/v3/notifications`) with the
+5. The Gateway signs `POST /v4/notifications` with the
    endpoint-scoped grant.
 6. The Worker resolves the APNs token, applies quota and durable request
    idempotency, and submits one fixed alert to APNs.
 
 A grant can address only its installation. The model cannot select a token,
 topic, APNs environment, badge, sound, priority, provider URL, or payload
-object. The fixed alert names `tron-notification.caf`, which the iOS target bundles as a supported 1.46-second CAF resource. Alerts carrying a `sessionId` set `thread-id` to it; `waiting` alerts are `passive` unless the request names a level. Both keys are additive: an older Gateway or app still delivers, without them. The Worker maps these exact routes:
+object. The fixed alert names `tron-notification.caf`, which the iOS target bundles as a supported 1.46-second CAF resource. `waiting` alerts are `passive` unless the request names a level. The Worker maps these exact routes:
 
 | Route | App Attest app ID suffix | App Attest environment | APNs |
 | --- | --- | --- | --- |
@@ -86,22 +86,19 @@ Its source-file SHA-256 at import was
 `c778d09ac341f7fd9f8f3b19e2b815af6aed4ad4490e1e92c05cb355212a5013`.
 Review Apple PKI announcements before changing it.
 
-## v4 registration contract
+### Challenge and installation storage
 
-v4 keeps one `InstallationRegistry` Durable Object per installation instead of
-the single v3 `PushRegistry`. The v3 routes above are unchanged until their
-removal (#2962).
+Each installation has its own `InstallationRegistry` Durable Object.
 
 `POST /v4/attestation/challenge` takes
 `{"version":1,"keyId":"...","route":"beta"}` and stores nothing. `keyId` is the
 canonical unpadded base64url of the 32-byte App Attest credential ID (43
-characters). The response has the v3 shape, `version`, `challengeId`,
+characters). The response contains `version`, `challengeId`,
 `challenge` and `expiresAt` (five minutes), where `challenge` is the base64url
 of a 4-byte big-endian expiry in Unix seconds followed by
 `HMAC-SHA256(CHALLENGE_SECRET, "tron-challenge-v4\n<challengeId>\n<route>\n<keyId>\n<expiry>")`.
 
-`POST /v4/installations` takes the v3 registration body, and the client signs
-the same canonical JSON. Before it touches any object the Worker refuses a
+For `POST /v4/installations`, before touching any object the Worker refuses a
 non-canonical `keyId` (400) and a challenge whose HMAC, expiry, `challengeId`,
 `route` or `keyId` does not match (401 `invalid_attestation`). It then routes to
 the object named by `installationId` = base64url(SHA-256(`tron-installation-v1`
@@ -159,18 +156,16 @@ registered it no later than the displacement. Otherwise it acknowledges without
 change, so a late message cannot disable a newer registration. A disabled
 installation's key cannot re-register by assertion; the phone attests a new
 key. Dispatch does not consult the index: until the disable lands, a stale grant
-still reaches only the phone that owns the token. v3 and v4 installations do not
-displace each other. The index asks its owner, 180 days after the last claim
+still reaches only the phone that owns the token. The index asks its owner, 180 days after the last claim
 and then every 180 days, whether it still holds the token, and deletes itself
 once it does not.
 
 ## v4 dispatch contract
 
-`POST /v4/notifications` and `DELETE /v4/grants/{grantId}` use the v3 headers
-and canonical signed string below with their own paths (`/v4/notifications`,
-`/v4/grants/{grantId}`). The Worker routes both to the object named by the
+`POST /v4/notifications` and `DELETE /v4/grants/{grantId}` use the headers
+and canonical signed string below. Both route to the object named by the
 first 43 characters of the 86-character `grantId`; a grant ID of any other shape
-is refused 401 `invalid_signature` before any object. The body carries no text:
+is refused before any object. The notification body carries no text:
 
 ```json
 {
@@ -191,26 +186,22 @@ refused 400 `invalid_request`. Both happen before any object or APNs.
 The APNs payload is fixed apart from the passed-through fields. `aps.alert` is
 title `Tron` and a body from one table keyed by kind: `ask` "Input needed",
 `agent_finished` "A chat finished", every other kind "Tron has an update. Open
-Tron to view it." It sets `mutable-content: 1`, the v3 sound and
+Tron to view it." It sets `mutable-content: 1`, the fixed sound and
 interruption-level rules, no `thread-id` and no route data, and
 `tron: {requestId, kid, kind, level, expiresAt, sealed}`, where `level` is the
 request's `interruptionLevel` or the empty string, so a Notification Service
-Extension can rebuild the AAD. The `apns-id` and `apns-collapse-id` rules are
-v3's.
+Extension can rebuild the AAD. `apns-id` derives from the first 16 bytes of SHA-256 of the request ID;
+`apns-collapse-id` uses its first 64 characters.
 
 Each installation object holds its grants, the per-grant and per-installation
-quotas, the request ledger and invalid-token handling, with the v3 semantics
-under "Delivery semantics". Request IDs are unique per installation, not
-globally. Revocation is idempotent and an unknown grant answers 404 without
-writing; re-registration of a revoked binding rotates `grantId` and
-`grantSecret` as in v3.
+quotas, the request ledger and invalid-token handling. Request IDs are unique per
+installation. Revoking an unknown grant answers 404 without writing.
 
 Each object keeps `last_used_at`, written at registration and at most once a
 day by dispatch. One Durable Object alarm, rescheduled at most daily, deletes
 the whole object (token, keys, grants, counters and ledger) 180 days after last
 use, or 30 days after an APNs invalid-token response disabled it; before that it
-prunes ledger rows older than 7 days and grants revoked over 30 days ago. v3
-keeps its own pruning and has no idle cleanup.
+prunes ledger rows older than 7 days and grants revoked over 30 days ago.
 
 ## Dispatch authentication
 
@@ -225,7 +216,7 @@ The canonical signed string is:
 
 ```text
 POST
-/v3/notifications
+/v4/notifications
 <TIMESTAMP>
 <REQUEST_ID>
 <SHA256_HEX_OF_EXACT_BODY>
@@ -235,29 +226,8 @@ Authentication returns the digest of those exact raw body bytes to receipt
 admission, so the signed body identity and persisted idempotency identity cannot
 diverge or require a second body hash.
 
-The exact bounded body is:
-
-```json
-{
-  "version": 1,
-  "kind": "agent_alert",
-  "requestId": "stable opaque ID",
-  "message": "at most 512 UTF-8 bytes",
-  "title": "optional product title, at most 256 UTF-8 bytes",
-  "sessionId": "optional exact session route",
-  "machineId": "required with sessionId",
-  "decisions": "optional {} or {id}: id 1–160 of A-Z a-z 0-9 _ -",
-  "expiresAt": "RFC 3339 within 24 hours"
-}
-```
-
-`title`, `sessionId`, and `machineId` are omitted for generic alerts. The relay accepts the two route fields only as a pair and projects them as fixed top-level APNs custom data; clients admit them as opaque identifiers and resolve the machine against an already-paired Gateway profile. `decisions` is passed through as top-level APNs custom data; the app opens the Decision Center, on that card when `id` is set. A Gateway that sends it needs a relay that accepts it, so the relay deploys first. The model cannot provide these fields.
-
-Notification categories and notification action buttons are not supported. Unknown
-fields are refused before APNs; exact changes are reviewed in Tron's native chat card.
-
 Grant revocation signs an empty body with method `DELETE` and exact path
-`/v3/grants/{grantId}`. It is idempotent. Disabled grants are never re-enabled
+`/v4/grants/{grantId}`. It is idempotent. Disabled grants are never re-enabled
 with their prior capability: a later registration for the same installation and
 binding atomically rotates both `grantId` and `grantSecret`. The old signed revoke
 therefore resolves as an idempotent missing grant and cannot disable replacement
@@ -279,13 +249,11 @@ Each grant and installation admits at most 120 requests per hour and 1,000 routi
 requests per UTC day. `ask` input requests and explicit agent `notify` calls are
 exempt from the daily backstop, but remain subject to the hourly runaway guard.
 The quota counts unique newly admitted requests; replaying an admitted request ID
-does not consume another unit. One
-installation may own at most eight grants, and global installation/grant tables
-are transactionally bounded. Grant authority, the current installation token, and
+does not consume another unit. Grant authority, the current installation token, and
 quota counters are read together inside request admission, after asynchronous
 signature verification, so overlapping requests cannot use a retired token, spend
-the same final quota slot, or admit a grant revoked during authentication. Retries
-of an admitted request do not consume another quota unit.
+the same final quota slot, or admit a grant revoked during authentication.
+
 One `ProviderToken` Durable Object mints the APNs provider JWT and reissues it
 every 40 minutes, inside Apple's one-hour lifetime and above its 20-minute
 refresh floor; isolates fetch it and cache it until that expiry. The stored token
@@ -310,7 +278,7 @@ both admission and provider completion, including replay without double quota.
 Every dispatch that reaches a ledger outcome writes one Workers Analytics Engine
 point to `RELAY_METRICS` (dataset `tron_push_relay`, sandbox
 `tron_push_relay_sandbox`): blobs `status`, `reason` (empty when none), `route`,
-API version `v3` or `v4`; double `1`. Points carry no IDs, tokens or hashes. Provider
+API version `v4`; double `1`. Points carry no IDs, tokens or hashes. Provider
 throttling such as `TooManyProviderTokenUpdates` appears as its `reason`.
 
 ## Operator alerting
@@ -329,13 +297,11 @@ relay: delivery degraded (<condition>)", to the operator installation:
 | `provider-token` | at least 3 `provider_token_error`, `InvalidProviderToken`, `ExpiredProviderToken` or `TooManyProviderTokenUpdates` |
 | `invalid-token` | `invalid_token` above 20% |
 
-The cron calls the registry's internal `POST /internal/operator-alert` path,
-which the public `fetch` handler never forwards. The registry looks up the
-enabled installation named by `OPERATOR_INSTALLATION_ID`, admits at most one
-alert per condition per hour (a `service_limits` row
-`operator-alert:<condition>`, written only after APNs accepts the alert, so a
-failed send retries on the next run and fails that cron invocation), and sends through the relay's APNs sender on that
-installation's route. Operator alerts write no outcome point. The cron does
+The cron calls an internal RPC on the enabled installation named by
+`OPERATOR_INSTALLATION_ID`. There is no HTTP route. The object stores a
+per-condition timestamp in its key-value storage only after APNs accepts
+the fixed alert, suppressing repeats for one hour. A failed send fails
+that invocation and can retry on the next run. Operator alerts write no outcome point. The cron does
 nothing until `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN` and
 `OPERATOR_INSTALLATION_ID` are all set; a failed query fails that invocation,
 visible in the dashboard's Cron Events. When the Worker itself is down the cron
@@ -382,19 +348,12 @@ npx wrangler versions list --name tron-push-relay --json
 npx wrangler secret list --name tron-push-relay --format json
 ```
 
-Confirm the deployed migration tag, Durable Object bindings,
-workers.dev/custom origin, and secret names. Production and sandbox are fresh
-services whose SQLite classes are `PushRegistry` (`v1`), `ProviderToken`
-(`v2`) and, after Deploy B on sandbox, `InstallationRegistry` (`v3`) and
-`TokenIndex` (`v4`). In the dashboard (Workers → service → Settings → Observability) confirm
-Workers Logs and Traces are off on both services and that no retained logs
-exist; `wrangler.toml` sets `[observability] enabled = false` because Cloudflare
-enables logs for new Workers by default and invocation logs would record
-`DELETE /v3/grants/{grantId}` URLs. The retired Worker,
-its `RelayLedger` namespace, and `TRON_RELAY_SECRET` are not migration inputs and
-must not exist in the release account. Any other Durable Object class or
-migration state is a stop condition requiring deletion or Cloudflare review.
-Schema changes add new tables or classes, never alter existing ones.
+Repeat for `tron-push-relay-sandbox`. Check the migration tag, bindings,
+workers.dev/custom origin and secret names. Verify in the dashboard that
+Workers Logs and Traces are off and no logs are retained: invocation URLs
+can include grant IDs. Both services use the same migration sequence in
+independent namespaces. Stop on an unexpected class, binding or tag.
+The retired Worker, `RelayLedger` namespace and `TRON_RELAY_SECRET` must be absent.
 
 The named `sandbox` environment is a distinct service,
 `tron-push-relay-sandbox`, with its own SQLite Durable Object namespace and
@@ -402,11 +361,8 @@ secrets. It does not automatically replace the single client origin in
 `config/PushService.xcconfig`; isolated device validation must deliberately set
 that origin, rebuild and install matching Mac/iOS artifacts, then restore the
 production origin before release review. A bare deploy never counts as sandbox
-validation. Configure the secret names below independently for sandbox,
-then a maintainer may manually run `npx wrangler deploy --env sandbox`. No script
-in this package performs that mutation.
-
-Configure these Cloudflare secrets manually:
+validation. Configure these secrets independently per service; the last three
+are optional as a group and enable operator alerts:
 
 ```text
 APNS_KEY_P8
@@ -437,38 +393,24 @@ jq -r '.grants[] | "\(.deviceId) \(.installationId)"' ~/.tron/state/notification
 Sandbox and production installations differ; set each service's value from a
 phone registered against that service.
 
-After physical-device sandbox verification, an explicit production release
-review, and a rollback decision, a maintainer may manually run the production
-command `npx wrangler deploy --env=""`. It must not be invoked by an agent or CI.
-
 ### Deploy runbook
 
-1. Run the inventory above and both dry-run builds. Confirm the dry-run output
-   lists the `*/10 * * * *` schedule and the `METRICS_DATASET` variable.
-   Deploy A (S1 + S2) also needs `ANALYTICS_ACCOUNT_ID`, `ANALYTICS_READ_TOKEN`
-   and `OPERATOR_INSTALLATION_ID` set on the target service with
-   `npx wrangler secret put <NAME> --env <env>` before step 2.
-   Deploy B (S3–S5, sandbox only) also needs `CHALLENGE_SECRET` set on sandbox
-   with `npx wrangler secret put CHALLENGE_SECRET --env sandbox`; it adds the
-   `v3` (`InstallationRegistry`) and `v4` (`TokenIndex`) migrations, so its
-   first deploy is step 2's `npx wrangler deploy --env sandbox`. Deploy B also
-   serves v4 dispatch and revocation (S4) and the token takeover and
-   registration limits (S5); they add no secret beyond the above. The
-   `CHALLENGE_LIMITER` binding needs no setup, and both classes create their
-   tables on first use. Confirm the sandbox dry run lists `env.TOKEN_INDEX` and
-   `env.CHALLENGE_LIMITER`. Production stays on Deploy A until Deploy C.
-2. A release that adds a migration (such as `v2`, `v3` or `v4`) deploys with
-   `npx wrangler deploy --env sandbox`; Wrangler refuses
-   `versions upload` while a migration is pending. Otherwise upload with
-   `npx wrangler versions upload --env sandbox` and promote that version with
-   `npx wrangler versions deploy --env sandbox`.
-3. Prove delivery on a physical device against sandbox: register, receive an
-   alert, and check the outcome point in Analytics Engine. Confirm the cron
-   appears under the service's Triggers and its Cron Events succeed.
-4. Repeat steps 2–3 for production with `--env=""`.
-5. Rollback is `npx wrangler rollback [version-id] --env <env>`. It restores
-   code only; Durable Object migrations and stored data stay. Roll back the relay
-   and the Tron release together, as one coordinated manual action.
+1. Run inventory and both dry runs. Check `METRICS_DATASET`, the ten-minute
+   trigger, `CHALLENGE_LIMITER`, and the three retained SQLite classes
+   `ProviderToken`, `InstallationRegistry` and `TokenIndex`.
+2. From tag `v4`, migration `v5` permanently deletes the `PushRegistry`
+   namespace, including challenges, installations, tokens, grants, limits and
+   receipts. Confirm retirement and deletion approval for each service first.
+   There is **no rollback across this migration**. Recover by deploying a
+   forward fix; old clients must upgrade and register again. A migration
+   requires an atomic deploy, not a gradual version upload.
+3. From the reviewed checkout in `packages/push-relay`, only the maintainer
+   runs `../../scripts/tron-node exec npx --no-install wrangler deploy --env sandbox`.
+   Verify tag `v5`, retained classes and cron. Register a physical device,
+   receive a sealed notification and check its Analytics Engine outcome.
+4. After sandbox verification and production release review, the maintainer
+   runs `../../scripts/tron-node exec npx --no-install wrangler deploy --env=""`
+   and repeats the checks.
 
 ### APNs key rotation
 
@@ -491,8 +433,9 @@ be built with the manually verified public Worker origin.
 Do not add logging of request bodies, messages, APNs tokens, installation IDs,
 grant IDs/secrets, signatures, attestation objects, Apple receipts, certificate
 fields, or APNs response bodies. Metrics carry outcome classes only, never IDs
-or hashes. Cloudflare and Apple necessarily observe routing and v3 alert
-content; for v4 they see only the per-kind generic alert and the sealed blob.
+or hashes. Cloudflare and Apple observe routing, envelope metadata, the generic
+alert and the sealed blob, not the preview. Operator alerts carry only a fixed
+infrastructure message and request ID.
 
 Recommended infrastructure controls outside this source package are a
 Cloudflare request-size rule and an aggregate emergency kill switch.

@@ -1,4 +1,4 @@
-import type { ApnsEnvironment, Env, NotificationKind, NotificationRequest, RelayResult, SealedNotificationRequest } from "./contracts";
+import type { AlertCondition, ApnsEnvironment, Env, NotificationKind, RelayResult, SealedNotificationRequest } from "./contracts";
 import { readBoundedStream, stableProviderId, utf8 } from "./crypto";
 import { PROVIDER_TOKEN_NAME, type IssuedProviderToken } from "./provider-token";
 
@@ -15,9 +15,11 @@ const FALLBACK_ALERTS: Readonly<Record<NotificationKind, string>> = {
 
 let cachedProviderToken: IssuedProviderToken | undefined;
 
+type ApnsRequest = SealedNotificationRequest | { condition: AlertCondition; requestId: string; expiresAt: string };
+
 export async function sendToApns(
   env: Env,
-  request: NotificationRequest | SealedNotificationRequest,
+  request: ApnsRequest,
   target: { deviceToken: string; topic: string; environment: ApnsEnvironment },
 ): Promise<RelayResult> {
   if (!env.APNS_KEY_P8 || !env.APNS_KEY_ID || !env.APNS_TEAM_ID) {
@@ -74,39 +76,33 @@ export async function sendToApns(
   return { status: "permanent_failure", reason };
 }
 
-function buildApnsPayload(request: NotificationRequest | SealedNotificationRequest): string {
-  const interruptionLevel = request.interruptionLevel ? { "interruption-level": request.interruptionLevel }
-    : request.notificationKind === "waiting" ? { "interruption-level": "passive" } : {};
-  if (request.version === 2) {
+function buildApnsPayload(request: ApnsRequest): string {
+  if ("condition" in request) {
     return JSON.stringify({
       aps: {
-        alert: { title: "Tron", body: FALLBACK_ALERTS[request.notificationKind] },
+        alert: { title: "Tron", body: `Tron Push relay: delivery degraded (${request.condition})` },
         sound: TRON_NOTIFICATION_SOUND,
-        "mutable-content": 1,
-        ...interruptionLevel,
       },
-      tron: {
-        requestId: request.requestId,
-        kid: request.kid,
-        kind: request.notificationKind,
-        level: request.interruptionLevel ?? "",
-        expiresAt: request.expiresAt,
-        sealed: request.sealed,
-      },
+      tron: { kind: "agent_notification", requestId: request.requestId },
     });
   }
+  const interruptionLevel = request.interruptionLevel ? { "interruption-level": request.interruptionLevel }
+    : request.notificationKind === "waiting" ? { "interruption-level": "passive" } : {};
   return JSON.stringify({
     aps: {
-      alert: { title: request.title ?? "Tron", body: request.message },
+      alert: { title: "Tron", body: FALLBACK_ALERTS[request.notificationKind] },
       sound: TRON_NOTIFICATION_SOUND,
+      "mutable-content": 1,
       ...interruptionLevel,
-      ...(request.sessionId ? { "thread-id": request.sessionId } : {}),
     },
-    tron: { kind: "agent_notification", requestId: request.requestId },
-    ...(request.sessionId && request.machineId
-      ? { sessionId: request.sessionId, machineId: request.machineId }
-      : {}),
-    ...(request.decisions ? { decisions: request.decisions } : {}),
+    tron: {
+      requestId: request.requestId,
+      kid: request.kid,
+      kind: request.notificationKind,
+      level: request.interruptionLevel ?? "",
+      expiresAt: request.expiresAt,
+      sealed: request.sealed,
+    },
   });
 }
 

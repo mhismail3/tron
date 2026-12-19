@@ -2,7 +2,7 @@ import { V4_GRANT_PATH_PREFIX, type Env, type PushRoute, type SignedRequest } fr
 import { base64Url, concatBytes, constantTimeEqual, decodeBase64Url, hexBytes, hmacHex, randomOpaqueId } from "./crypto";
 import { installationIdFor, type ShardReply } from "./installation-registry";
 import { json } from "./response";
-import { isCanonicalKeyId, isOpaqueId, validateChallengeRequest, validateRegistration, validateSealedNotification } from "./validation";
+import { isOpaqueId, validateChallengeRequest, validateRegistration, validateSealedNotification } from "./validation";
 
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const CHALLENGE = /^[A-Za-z0-9_-]{48}$/;
@@ -33,7 +33,6 @@ export async function registerInstallation(env: Env, request: Request, body: Uin
   const parsed = validateRegistration(parseJson(body));
   if (!parsed.ok) return json({ error: parsed.error }, 400);
   const registration = parsed.value;
-  if (!isCanonicalKeyId(registration.keyId)) return json({ error: "invalid_registration" }, 400);
   const expiresAt = await verifiedChallengeExpiry(env.CHALLENGE_SECRET, registration);
   if (typeof expiresAt === "string") return json({ error: "invalid_attestation", reason: expiresAt }, 401);
   const installationId = await installationIdFor(registration.keyId);

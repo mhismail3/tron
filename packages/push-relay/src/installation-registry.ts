@@ -4,6 +4,7 @@ import { AttestationRejected, verifyAssertion, verifyAttestation } from "./app-a
 import { verifyGrantSignature } from "./authentication";
 import {
   ACTIVE_PROVIDER_ATTEMPT_SECONDS,
+  ALERT_CONDITIONS,
   DAILY_LIMIT,
   DISABLED_RETENTION_SECONDS,
   HOURLY_LIMIT,
@@ -17,6 +18,7 @@ import {
   ROUTES,
   V4_GRANT_PATH_PREFIX,
   V4_NOTIFICATIONS_PATH,
+  type AlertCondition,
   type Env,
   type InstallationRegistration,
   type PushRoute,
@@ -267,6 +269,23 @@ export class InstallationRegistry extends DurableObject<Env> {
     this.ctx.storage.sql.exec("UPDATE grants SET disabled_at = ? WHERE grant_id = ? AND disabled_at IS NULL", now, grantId);
     await this.armBy(now + DISABLED_RETENTION_SECONDS);
     return { status: 200, body: { version: 1, revoked: true } };
+  }
+
+  async alertOperator(condition: AlertCondition): Promise<number> {
+    if (!ALERT_CONDITIONS.includes(condition)) return 400;
+    const installation = this.installation();
+    if (!installation || installation.disabled_at !== null) return 404;
+    const key = `operator-alert:${condition}`;
+    const now = epochSeconds();
+    const last = this.ctx.storage.kv.get<number>(key);
+    if (last !== undefined && now - last < 3600) return 200;
+    const route = ROUTES[installation.route];
+    const result = await sendToApns(this.env, {
+      condition, requestId: randomOpaqueId(), expiresAt: new Date((now + 3600) * 1000).toISOString(),
+    }, { deviceToken: installation.apns_token, topic: route.topic, environment: route.apnsEnvironment });
+    if (result.status !== "accepted_by_apns") return 502;
+    this.ctx.storage.kv.put(key, now);
+    return 200;
   }
 
   async disableToken(tokenName: string, displacedAt: number): Promise<void> {

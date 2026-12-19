@@ -1,4 +1,4 @@
-import { OPERATOR_ALERT_PATH, REGISTRY_NAME, type AlertCondition, type Env } from "./contracts";
+import type { AlertCondition, Env } from "./contracts";
 
 const MINIMUM_DISPATCHES = 20;
 const ERROR_RATE = 0.05;
@@ -14,11 +14,11 @@ interface OutcomeCount {
 
 export async function alertOnDegradedDelivery(_controller: ScheduledController, env: Env): Promise<void> {
   if (!env.ANALYTICS_ACCOUNT_ID || !env.ANALYTICS_READ_TOKEN || !env.OPERATOR_INSTALLATION_ID) return;
-  const registry = env.PUSH_REGISTRY.get(env.PUSH_REGISTRY.idFromName(REGISTRY_NAME));
+  const registry = env.INSTALLATION_REGISTRY.getByName(env.OPERATOR_INSTALLATION_ID);
   const failed: string[] = [];
   for (const condition of degradedConditions(await recentOutcomes(env))) {
-    const response = await registry.fetch(`https://push.internal${OPERATOR_ALERT_PATH}`, { method: "POST", body: condition });
-    if (!response.ok) failed.push(`${condition}_${response.status}`);
+    const status = await registry.alertOperator(condition);
+    if (status !== 200) failed.push(`${condition}_${status}`);
   }
   if (failed.length > 0) throw new Error(`operator_alert_failed ${failed.join(" ")}`);
 }
