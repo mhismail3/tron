@@ -44,6 +44,9 @@ export function chromeHostManifest(root: string): string {
 
 export class ChromeBridge {
   private peer: Socket | undefined;
+  private connection = new AbortController();
+
+  get disconnected(): AbortSignal { return this.connection.signal; }
   private readonly sockets = new Set<Socket>();
   private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
 
@@ -135,6 +138,9 @@ export class ChromeBridge {
   }
 
   private failPending(): void {
+    const previous = this.connection;
+    this.connection = new AbortController();
+    previous.abort(new Error("Chrome disconnected; the effect is unknown"));
     for (const [id, waiter] of this.pending) { this.pending.delete(id); clearTimeout(waiter.timer); waiter.reject(new Error("Chrome disconnected; the effect is unknown")); }
   }
 }

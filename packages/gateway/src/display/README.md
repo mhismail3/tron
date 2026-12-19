@@ -33,20 +33,21 @@ extension attribution consumes that scope without depending on the live-view reg
 **Computer descriptor.** `computer-module.ts` owns `tron-computer` metadata and
 its per-session extension. Availability remains Mac-only, sampled when the
 runtime requests its extension; session identity is read at each operation.
-Child tasks get `computer` only through their `tools` list (`inherit` copies the parent's active tools). The module writes a 0600 scope module beside a private 0600
-Unix socket in a 0700 `/tmp` directory; the child holds one lease connection
-authenticated by a per-session token, and the Gateway owns one `CuaComputerClient`
-per lease (its own Cua session and Locked use turn, sharing the module's console
-gate), ends the turn at the child's `agent_end` and closes the client when the lease
-closes for any reason, including a killed child. At most 64 leases are open. Tron
-adds no lock across children or the parent. On the real Cua daemon and an AppKit
-fixture window, concurrent `type_text` (foreground and background) and foreground
-`click` from separate Cua sessions did not interleave; every other action,
-delivery mode, web content and observations are unproven, with the evidence files
-listed in `tools/computer-bench/surfaces.json`.
-Inferred from code, not observed: a child action queued behind long typing can pass
-its deadline (`machine/cua-client.ts` `DEADLINE_MS`) and report an unknown
-outcome while the daemon still runs it.
+Each extension load has a Cua session and Locked use turn. The module shares one
+execution fence across all loads, including inherited child tools. Non-help
+`computer` calls and whole `chrome` operations reject contention without queuing.
+Only a native approval wait yields the fence: any intervening operation invalidates
+that approval, even if it has already finished. The operator still rechecks the
+target. Switching load or tool invalidates Cua observations and Chrome snapshot
+refs; Chrome also binds refs to the tab and bridge connection.
+
+Stop revokes further dispatch, not effects already sent. Each operation keeps its
+Gateway work handle until its underlying adapter promise settles, even if Pi
+abandons the waiter. A late reply cannot advance the operation or publish success.
+No operation is automatically replayed. A deadline, disconnect or killed Cua CLI
+can leave an unknown effect: retiring the Gateway call does **not** prove Chrome
+or the Cua daemon idle. This fence does not cover managed browsers, capture,
+other processes or restarts, and grants no controller authority.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

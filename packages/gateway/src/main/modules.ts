@@ -88,7 +88,11 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createDisplayModule(() => owners().display),
     createArtifactsModule(async () => owners().sourceRoot?.()),
     createNativeCaptureModule(() => owners().display, gate),
-    createComputerModule(gate),
+    createComputerModule(gate, (sessionId, cancellation) => {
+      const work = registry().administrativeWorkRegistry;
+      if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
+      return work.begin({ kind: "foreground-agent-operation", method: "computer", hostEpoch: work.runtimeEpoch, sessionId, cancellation });
+    }),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
       automationName: automationId => owners().automationName?.(automationId) })),
