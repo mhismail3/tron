@@ -200,6 +200,7 @@ package final class ScreenBroadcastFrames: @unchecked Sendable {
 
 package final class ScreenBroadcastPublisher: @unchecked Sendable {
     package static let shared = ScreenBroadcastPublisher()
+
     package enum Change: Sendable {
         case disable
         case enable
@@ -229,31 +230,13 @@ package final class ScreenBroadcastPublisher: @unchecked Sendable {
                 case .disable, .profile(nil):
                     if case .disable = change { try store.deny() }
                     try store.remove()
-                    removalRequired = false
                 case .enable:
                     try store.regrant()
-                    removalRequired = false
                 case .profile(let profile?):
                     guard current(ticket) else { return }
-                    let denied = try store.isDenied()
-                    if removalRequired || denied {
-                        try store.remove()
-                        removalRequired = false
-                        if denied { return }
-                    }
-                    guard profile.isEnabled, let token = try KeychainGatewayTokenStore().read(profileID: profile.id), !token.isEmpty else {
-                        throw KeychainGatewayTokenStore.KeychainError(status: errSecItemNotFound)
-                    }
-                    let pass = ScreenBroadcastPass(profile: profile, token: token)
-                    if let previous = try store.read() {
-                        guard previous.pass != pass else { return }
-                        notify_post(store.notification)
-                        try store.remove()
-                    }
-                    guard current(ticket) else { return }
-                    try store.insert(pass)
-                    if !current(ticket) { try store.remove() }
+                    try publish(profile, ticket: ticket)
                 }
+                removalRequired = false
             } catch {
                 notify_post(store.notification)
                 var failure = error
@@ -264,6 +247,24 @@ package final class ScreenBroadcastPublisher: @unchecked Sendable {
                 Task { await log.recordCausal(name: "device.screen-broadcast-pass", outcome: outcome, level: "warning", details: "status=\(status)") }
             }
         }
+    }
+
+    private func publish(_ profile: GatewayProfile, ticket: Int) throws {
+        let denied = try store.isDenied()
+        if removalRequired || denied { try store.remove() }
+        guard !denied else { return }
+        guard profile.isEnabled, let token = try KeychainGatewayTokenStore().read(profileID: profile.id), !token.isEmpty else {
+            throw KeychainGatewayTokenStore.KeychainError(status: errSecItemNotFound)
+        }
+        let pass = ScreenBroadcastPass(profile: profile, token: token)
+        if let previous = try store.read() {
+            guard previous.pass != pass else { return }
+            notify_post(store.notification)
+            try store.remove()
+        }
+        guard current(ticket) else { return }
+        try store.insert(pass)
+        if !current(ticket) { try store.remove() }
     }
 
     private func current(_ ticket: Int) -> Bool { lock.withLock { revision == ticket } }

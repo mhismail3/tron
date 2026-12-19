@@ -265,6 +265,9 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertTrue(try store.isDenied())
         XCTAssertNil(ScreenBroadcastGrant(store: store))
 
+        try store.insert(original.pass)
+        let retained = try XCTUnwrap(store.read())
+        XCTAssertNil(ScreenBroadcastGrant(store: store))
         let reissued = ScreenBroadcastPublisher(store: store)
         reissued.update(.enable)
         reissued.update(.profile(profile))
@@ -272,15 +275,21 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let replacement = try XCTUnwrap(store.read())
         XCTAssertEqual(original.pass, replacement.pass)
         XCTAssertNotEqual(original.reference, replacement.reference)
+        XCTAssertNotEqual(retained.reference, replacement.reference, "enable must remove even an identical retained pass")
         XCTAssertFalse(running.admit { true })
         XCTAssertTrue(try XCTUnwrap(ScreenBroadcastGrant(store: store)).admit { true })
         reissued.update(.profile(profile))
         reissued.queue.sync {}
         XCTAssertEqual(try store.read(), replacement, "ordinary reconnect keeps the current grant")
 
+        reissued.queue.suspend()
         reissued.update(.disable)
+        reissued.update(.enable)
+        reissued.update(.profile(profile))
+        reissued.update(.disable)
+        reissued.queue.resume()
         reissued.queue.sync {}
-        XCTAssertTrue(try store.isDenied())
+        XCTAssertTrue(try store.isDenied(), "a superseded enable cannot clear the last off")
         XCTAssertNil(try store.read())
         XCTAssertNil(ScreenBroadcastGrant(store: store))
     }

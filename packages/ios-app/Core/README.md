@@ -43,9 +43,10 @@ the hosted test targets link.
 - **Checked sends.** An in-app screen result uses one original connection epoch. The app socket
   checks admission on the main actor in the same turn as URLSession submission. Refusal fails that
   request without disconnecting or retrying. Other socket implementations default to refusal.
-- **Broadcast transport.** The ReplayKit socket alone checks the original Keychain item's
-  persistent reference, profile and token before submitting its handshake or a write. An
-  inaccessible or changed item permanently retires that grant. A frame belongs to one
+- **Broadcast transport.** The ReplayKit grant checks for a bundle-scoped Keychain denial and
+  pins the pass's persistent reference, profile and token at startup. It checks both items
+  again before the socket handshake and every write. Denial, uncertainty or replacement
+  permanently retires that grant. A frame belongs to one
   connection. Local retirement and submission are serialized, but the last cross-process
   Keychain check and URLSession enqueue are not atomic. Already submitted data cannot be
   withdrawn. This does not inhibit app capture or revoke Gateway invocations.
