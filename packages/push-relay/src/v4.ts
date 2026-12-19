@@ -9,8 +9,10 @@ const CHALLENGE = /^[A-Za-z0-9_-]{48}$/;
 const GRANT_ID = /^[A-Za-z0-9_-]{86}$/;
 const INSTALLATION_ID_LENGTH = 43;
 
-export async function issueChallenge(env: Env, body: Uint8Array): Promise<Response> {
+export async function issueChallenge(env: Env, request: Request, body: Uint8Array): Promise<Response> {
   if (!env.CHALLENGE_SECRET) return json({ error: "service_not_configured" }, 503);
+  const caller = request.headers.get("cf-connecting-ip") ?? "";
+  if (!(await env.CHALLENGE_LIMITER.limit({ key: caller })).success) return json({ error: "rate_limited" }, 429);
   const parsed = validateChallengeRequest(parseJson(body));
   if (!parsed.ok) return json({ error: parsed.error }, 400);
   const challengeId = randomOpaqueId();

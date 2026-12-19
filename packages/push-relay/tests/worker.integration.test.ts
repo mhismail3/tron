@@ -779,28 +779,34 @@ describe("v4 registration and dispatch", () => {
   const json = { "content-type": "application/json" };
   const appId = () => `${env.APPLE_TEAM_ID}.com.tron.mobile.beta`;
 
+  let caller = "";
+  beforeEach(() => { caller = crypto.randomUUID(); });
+  const requestChallenge = (keyId: string, ip = caller) => SELF.fetch("https://push.test/v4/attestation/challenge", {
+    method: "POST", headers: { ...json, "cf-connecting-ip": ip }, body: JSON.stringify({ version: 1, keyId, route: "beta" }),
+  });
+
   async function challengeFor(keyId: string) {
-    const response = await SELF.fetch("https://push.test/v4/attestation/challenge", {
-      method: "POST", headers: json, body: JSON.stringify({ version: 1, keyId, route: "beta" }),
-    });
+    const response = await requestChallenge(keyId);
     expect(response.status).toBe(200);
     return response.json<{ challengeId: string; challenge: string; expiresAt: string }>();
   }
 
-  function fieldsFor(keyId: string, challenge: { challengeId: string; challenge: string }, apnsToken = testGrant.deviceToken) {
+  const tokenOf = (keyId: string) => [...decodeBase64Url(keyId)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  function fieldsFor(keyId: string, challenge: { challengeId: string; challenge: string }, apnsToken = tokenOf(keyId)) {
     return {
       version: 1 as const, challengeId: challenge.challengeId, challenge: challenge.challenge, keyId,
       apnsToken, route: "beta" as const, bindingHash: testGrant.bindingHash,
     };
   }
 
-  async function attestationRequest(key: Awaited<ReturnType<typeof appAttestKey>>, challenge = undefined as undefined | { challengeId: string; challenge: string }) {
-    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId));
+  async function attestationRequest(key: Awaited<ReturnType<typeof appAttestKey>>, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId)) {
+    const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId), apnsToken);
     const { object } = await attest(issuer, key, appId(), await sha256(canonicalRegistration(fields)));
     return { method: "POST", headers: json, body: JSON.stringify({ ...fields, proof: "attestation", attestationObject: object() }) };
   }
 
-  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = testGrant.deviceToken) {
+  async function assertionRequest(key: Awaited<ReturnType<typeof appAttestKey>>, counter: number, challenge = undefined as undefined | { challengeId: string; challenge: string }, apnsToken = tokenOf(key.keyId)) {
     const fields = fieldsFor(key.keyId, challenge ?? await challengeFor(key.keyId), apnsToken);
     const authenticatorData = new Uint8Array(37);
     authenticatorData.set(await sha256(utf8(appId())));
@@ -948,9 +954,9 @@ describe("v4 registration and dispatch", () => {
     waiting: "Tron has an update. Open Tron to view it.",
   } as const;
 
-  async function registered(key?: Awaited<ReturnType<typeof appAttestKey>>): Promise<V4Grant & { key: Awaited<ReturnType<typeof appAttestKey>> }> {
+  async function registered(key?: Awaited<ReturnType<typeof appAttestKey>>, apnsToken?: string): Promise<V4Grant & { key: Awaited<ReturnType<typeof appAttestKey>> }> {
     const attestationKey = key ?? await appAttestKey();
-    const response = await register(await attestationRequest(attestationKey));
+    const response = await register(await attestationRequest(attestationKey, undefined, apnsToken));
     expect(response.status).toBe(201);
     return { key: attestationKey, ...await response.json<V4Grant>() };
   }
@@ -989,6 +995,10 @@ describe("v4 registration and dispatch", () => {
   const shardFor = (grant: V4Grant) => env.INSTALLATION_REGISTRY.get(env.INSTALLATION_REGISTRY.idFromName(grant.installationId));
   const inShard = <R>(grant: V4Grant, callback: (state: DurableObjectState) => R) =>
     runInDurableObject(shardFor(grant), async (_instance: InstallationRegistry, state) => callback(state));
+  const tokenNameOf = async (token: string) => base64Url(await sha256(utf8(`tron-apns-token-v1${token}`)));
+  const tokenIndexOf = async (token: string) => env.TOKEN_INDEX.get(env.TOKEN_INDEX.idFromName(await tokenNameOf(token)));
+  const userTables = (state: DurableObjectState) =>
+    state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray();
   const receipts = (grant: V4Grant) => inShard(grant, (state) =>
     state.storage.sql.exec<{ request_id: string }>("SELECT request_id FROM relay_requests ORDER BY request_id").toArray().map((row) => row.request_id));
   function acceptingProvider() {
@@ -1010,7 +1020,7 @@ describe("v4 registration and dispatch", () => {
       const response = await dispatch(await signedV4(grant, fields));
       expect(await response.json()).toEqual({ status: "accepted_by_apns", apnsId: "provider-id" });
       const [url, init] = providerFetch.mock.calls[index];
-      expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${testGrant.deviceToken}`);
+      expect(url).toBe(`https://api.sandbox.push.apple.com/3/device/${tokenOf(grant.key.keyId)}`);
       expect(new Headers(init?.headers).get("apns-collapse-id")).toBe(fields.requestId);
       expect(JSON.parse(String(init?.body))).toEqual({
         aps: {
@@ -1159,7 +1169,7 @@ describe("v4 registration and dispatch", () => {
     const entered = deferred();
     const release = deferred();
     const providerFetch = vi.fn(async (url: string | URL | Request) => {
-      if (String(url).endsWith(testGrant.deviceToken)) {
+      if (String(url).endsWith(tokenOf(replaced.key.keyId))) {
         entered.resolve();
         await release.promise;
         return new Response('{"reason":"Unregistered"}', { status: 410 });
@@ -1189,7 +1199,7 @@ describe("v4 registration and dispatch", () => {
     });
     expect(await (await dispatch(request)).json()).toMatchObject({ status: "accepted_by_apns" });
     expect(providerFetch.mock.calls.map(([url]) => String(url))).toEqual([
-      `https://api.sandbox.push.apple.com/3/device/${testGrant.deviceToken}`,
+      `https://api.sandbox.push.apple.com/3/device/${tokenOf(replaced.key.keyId)}`,
       `https://api.sandbox.push.apple.com/3/device/${replacementToken}`,
     ]);
     expect(await inShard(replaced, (state) => state.storage.sql.exec("SELECT hourly_count FROM grants").one()), "a retry is not charged twice")
@@ -1219,6 +1229,9 @@ describe("v4 registration and dispatch", () => {
     at(181);
     expect(await runDurableObjectAlarm(shardFor(grant))).toBe(true);
     expect(await receipts(grant), "expired receipts are pruned").toEqual([]);
+    const tokenIndex = await tokenIndexOf(tokenOf(grant.key.keyId));
+    expect(await runDurableObjectAlarm(tokenIndex)).toBe(true);
+    expect(await runInDurableObject(tokenIndex, async (_instance, state) => userTables(state)), "a held token keeps its index").not.toEqual([]);
     expect(await lastUsed()).toBe(start + 100 * day);
     expect(await alarm()).toBe((start + 280 * day) * 1000);
 
@@ -1227,6 +1240,8 @@ describe("v4 registration and dispatch", () => {
     expect(await inShard(grant, (state) => state.storage.sql.exec(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray())).toEqual([]);
     expect(await alarm()).toBeNull();
+    expect(await runDurableObjectAlarm(tokenIndex)).toBe(true);
+    expect(await runInDurableObject(tokenIndex, async (_instance, state) => userTables(state)), "the index of a deleted installation deletes itself").toEqual([]);
     const idle = await dispatch(await signedV4(grant, v4Body({ requestId: "v4-idle-use-request-03" })));
     expect(idle.status).toBe(401);
   });
@@ -1243,5 +1258,129 @@ describe("v4 registration and dispatch", () => {
     expect(await runDurableObjectAlarm(shardFor(grant))).toBe(true);
     expect(await inShard(grant, (state) => state.storage.sql.exec(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\'").toArray())).toEqual([]);
+  });
+
+  test("a second key registering the same APNs token disables the first installation through both durable outboxes", async () => {
+    const sharedToken = "5a".repeat(32);
+    const first = await registered(undefined, sharedToken);
+    const providerFetch = acceptingProvider();
+    const tokenIndex = await tokenIndexOf(sharedToken);
+    const inIndex = <R>(callback: (state: DurableObjectState) => R) => runInDurableObject(tokenIndex, async (_instance, state) => callback(state));
+    await inIndex((state) => state.storage.sql.exec("CREATE TRIGGER claim_fault BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'storage fault'); END"));
+    await inShard(first, (state) => state.storage.sql.exec(
+      "CREATE TRIGGER disable_fault BEFORE UPDATE OF disabled_at ON installation BEGIN SELECT RAISE(ABORT, 'storage fault'); END"));
+
+    const second = await registered(undefined, sharedToken);
+    expect(await inShard(second, (state) => state.storage.sql.exec<{ claim_pending: number }>("SELECT claim_pending FROM installation").one().claim_pending),
+      "a failed claim stays in the new shard's outbox").toBe(1);
+    expect(await inShard(second, (state) => state.storage.getAlarm())).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect(await (await dispatch(await signedV4(first, v4Body({ requestId: "v4-before-takeover-0001" })))).json()).toMatchObject({ status: "accepted_by_apns" });
+
+    await inIndex((state) => state.storage.sql.exec("DROP TRIGGER claim_fault"));
+    expect(await runDurableObjectAlarm(shardFor(second))).toBe(true);
+    expect(await inShard(second, (state) => state.storage.sql.exec<{ claim_pending: number }>("SELECT claim_pending FROM installation").one().claim_pending)).toBe(0);
+    expect(await inIndex((state) => state.storage.sql.exec("SELECT installation_id FROM outbox").toArray()),
+      "the failed disable stays in the token index outbox").toEqual([{ installation_id: first.installationId }]);
+    expect(await inIndex((state) => state.storage.getAlarm())).toBeLessThanOrEqual(Date.now() + 60_000);
+    expect(await (await dispatch(await signedV4(first, v4Body({ requestId: "v4-before-takeover-0002" })))).json()).toMatchObject({ status: "accepted_by_apns" });
+
+    await inShard(first, (state) => state.storage.sql.exec("DROP TRIGGER disable_fault"));
+    expect(await runDurableObjectAlarm(tokenIndex)).toBe(true);
+    expect(await inIndex((state) => state.storage.sql.exec("SELECT installation_id FROM owner UNION ALL SELECT installation_id FROM outbox").toArray()))
+      .toEqual([{ installation_id: second.installationId }]);
+    const displaced = await dispatch(await signedV4(first, v4Body({ requestId: "v4-after-takeover-00001" })));
+    expect(displaced.status).toBe(401);
+    expect(await inShard(first, (state) => state.storage.sql.exec<{ disabled: number }>(
+      "SELECT COUNT(*) AS disabled FROM grants WHERE disabled_at IS NOT NULL").one().disabled)).toBe(1);
+    expect((await register(await assertionRequest(first.key, 1, undefined, sharedToken))).status, "a displaced key cannot come back").toBe(401);
+    expect(await (await dispatch(await signedV4(second, v4Body({ requestId: "v4-after-takeover-00002" })))).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(providerFetch.mock.calls.map(([url]) => String(url)).every((url) => url.endsWith(sharedToken))).toBe(true);
+    expect(providerFetch).toHaveBeenCalledTimes(3);
+  });
+
+  test("fences stale messages: an older claim keeps the newer owner, and an older or other-token disable is ignored", async () => {
+    const sharedToken = "6b".repeat(32);
+    const owner = await registered(undefined, sharedToken);
+    const providerFetch = acceptingProvider();
+    const tokenIndex = await tokenIndexOf(sharedToken);
+    await tokenIndex.claim(await tokenNameOf(sharedToken), "A".repeat(43), Date.now() - 60_000);
+    expect(await runInDurableObject(tokenIndex, async (_instance, state) =>
+      state.storage.sql.exec("SELECT installation_id FROM owner UNION ALL SELECT installation_id FROM outbox").toArray()))
+      .toEqual([{ installation_id: owner.installationId }]);
+    await runInDurableObject(shardFor(owner), async (instance: InstallationRegistry) => {
+      await instance.disableToken(await tokenNameOf(sharedToken), Date.now() - 60_000);
+      await instance.disableToken(await tokenNameOf("7c".repeat(32)), Date.now() + 60_000);
+    });
+    expect(await (await dispatch(await signedV4(owner))).json()).toMatchObject({ status: "accepted_by_apns" });
+    expect(providerFetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("an earlier claim acknowledged late cannot clear a newer token's pending claim in the same millisecond", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date());
+    const [first, second] = ["8d".repeat(32), "9e".repeat(32)];
+    const grant = await registered(undefined, first);
+    await registered(undefined, second);
+    await runInDurableObject(await tokenIndexOf(second), async (_instance, state) =>
+      state.storage.sql.exec("CREATE TRIGGER claim_fault BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'storage fault'); END"));
+    const body = async (counter: number, token: string) =>
+      JSON.parse((await assertionRequest(grant.key, counter, undefined, token)).body as string) as InstallationRegistration;
+    const [earlier, newer] = [await body(1, first), await body(2, second)];
+    const entered = deferred();
+    const release = deferred();
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const gatedInput = `tron-apns-token-v1${first}`;
+    let gated = false;
+    vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm, data) => {
+      if (!gated && new TextDecoder().decode(data as Uint8Array) === gatedInput) {
+        gated = true;
+        entered.resolve();
+        await release.promise;
+      }
+      return digest(algorithm, data);
+    });
+    const expiresAt = Math.floor(Date.now() / 1000) + 60;
+    await runInDurableObject(shardFor(grant), async (instance: InstallationRegistry, state) => {
+      const pending = instance.register(earlier, grant.installationId, expiresAt);
+      try {
+        await Promise.race([entered.promise, pending.then(() => { throw new Error("Registration bypassed claim gate"); })]);
+        expect(await instance.register(newer, grant.installationId, expiresAt)).toMatchObject({ ok: true });
+        release.resolve();
+        expect(await pending).toMatchObject({ ok: true });
+      } finally {
+        release.resolve();
+        await pending;
+      }
+      expect(state.storage.sql.exec("SELECT apns_token, claim_pending FROM installation").one(), "the newer claim stays pending")
+        .toEqual({ apns_token: second, claim_pending: 1 });
+    });
+  });
+
+  test("limits registrations per key to 10 an hour while another key registers", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);
+    const [busy, other] = [await appAttestKey(), await appAttestKey()];
+    expect((await register(await attestationRequest(busy))).status).toBe(201);
+    for (let counter = 1; counter <= 9; counter += 1) {
+      expect((await register(await assertionRequest(busy, counter))).status).toBe(201);
+    }
+    const limited = await register(await assertionRequest(busy, 10));
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: "rate_limited" });
+    expect((await register(await attestationRequest(other))).status, "another key is unaffected").toBe(201);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect((await register(await assertionRequest(busy, 11))).status, "the next hour admits the key again").toBe(201);
+  });
+
+  test("limits challenge issuance per caller IP to 120 a minute while another IP is served", async () => {
+    const statuses: number[] = [];
+    while (!statuses.includes(429) && statuses.length <= 240) {
+      statuses.push((await requestChallenge(testGrant.keyId, "198.51.100.7")).status);
+    }
+    const firstRefusal = statuses.indexOf(429);
+    expect(firstRefusal, "a burst is refused after at most two windows of 120").toBeGreaterThanOrEqual(120);
+    expect(firstRefusal).toBeLessThanOrEqual(240);
+    expect(statuses.slice(0, firstRefusal).every((status) => status === 200)).toBe(true);
+    expect((await requestChallenge(testGrant.keyId, "198.51.100.8")).status).toBe(200);
   });
 });
