@@ -49,10 +49,6 @@ export class RunAttentionOwner {
     this.operations.publishSnapshot();
   }
 
-  private clearsMarker(operationId: string | undefined): boolean {
-    return !operationId?.startsWith("automation:") && operationId !== this.operations.ownedTurns.worker?.identity.operationId;
-  }
-
   constructor(private readonly operations: RunOperations<unknown>) {}
 
   ensureAgentProjection(): void {
@@ -210,7 +206,7 @@ export class RunAttentionOwner {
         }
       }
       if (lastError !== undefined) throw lastError;
-      if (this.clearsMarker(completion.operationId)) {
+      if (!completion.operationId?.startsWith("automation:") && completion.operationId !== this.operations.ownedTurns.worker?.identity.operationId) {
         await this.operations.clearMarkerOwnership(completion.operationId, item.fallbackWork);
         markerHeld = false;
       }
@@ -240,7 +236,7 @@ export class RunAttentionOwner {
       this.operations.publishSnapshot();
     } catch (error) {
       const operationId = completion.operationId ?? this.operations.runTerminal.completionOperationId(completion.id);
-      if (markerHeld && operationId && this.clearsMarker(operationId)) {
+      if (markerHeld && operationId) {
         this.interruptedRecoveryOperations.add(operationId);
         this.operations.phase = this.operations.compactionOperation ? "compacting" : "idle";
       } else this.operations.phase = "interrupted";
