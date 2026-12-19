@@ -165,6 +165,16 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     session = await settled(mac, sessionId, "Refusal handled.");
     expect(toolText(session, "capture-off")).toContain("refused: Let Tron see this screen is off.");
     expect(toolText(session, "capture-off")).not.toContain("image");
+
+    gateway.provider.script(capture("capture-regrant", "Regrant handled."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-4", sessionId, text: "Look once more." });
+    const pending = await waitFor(async () => phone.events.filter(event => event.topic === "device.invoke")[2]?.payload, "the pending capture");
+    await ok(phone, "device.manifest", { commandId: "withdraw", appBuild: "1", capabilities: ["shortcut.run"] });
+    await ok(phone, "device.manifest", { commandId: "regrant", appBuild: "1", capabilities: ["shortcut.run", "screen.capture"] });
+    const stale = await phone.request("device.result", { commandId: "old-shot", invocationId: pending.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+    expect(stale.error?.code).toBe("not_found");
+    session = await settled(mac, sessionId, "Regrant handled.");
+    expect(toolText(session, "capture-regrant")).not.toContain("image");
     expect(gateway.provider.errors).toEqual([]);
   });
 
@@ -182,6 +192,8 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await ok(mac, "session.prompt", { commandId: "broadcast-prompt-1", sessionId, text: "Look at the phone." });
     const shot = await waitFor(async () => broadcast.events.find((event) => event.topic === "device.invoke")?.payload, "the broadcast invoke");
     expect(shot).toMatchObject({ capabilityId: "screen.broadcast", input: {} });
+    const crossed = await app.request("device.result", { commandId: "wrong-capture-client", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+    expect(crossed.error?.code, "the paired app cannot answer for the broadcast connection").toBe("not_found");
     await ok(broadcast, "device.result", { commandId: "broadcast-result", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
     let session = await settled(mac, sessionId, "Whole screen seen.");
     expect(toolText(session, "broadcast-capture")).toContain("the iPhone's whole screen");

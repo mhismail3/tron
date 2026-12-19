@@ -14,6 +14,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         var now = Date(timeIntervalSince1970: 1_000)
         var opens = true
         var captures = 0
+        var duringCapture: (() -> Void)?
         let defaults = UserDefaults(suiteName: "DeviceCapabilityHostTests-\(UUID().uuidString)")!
     }
 
@@ -24,7 +25,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
                 phone.sent.append((method, params.objectValue ?? [:]))
             },
             open: { url in phone.opened.append(url); return phone.opens },
-            capture: { phone.captures += 1; return ("image/jpeg", Data([0xFF, 0xD8, 0xFF])) },
+            capture: { phone.captures += 1; phone.duringCapture?(); return ("image/jpeg", Data([0xFF, 0xD8, 0xFF])) },
             defaults: phone.defaults,
             now: { phone.now }
         )
@@ -164,6 +165,24 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.handle(capture("late"))
         XCTAssertEqual(phone.captures, 1, "an invoke after the toggle went off is refused on the device")
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
+
+        host.screenCaptureAllowed = true
+        phone.duringCapture = {
+            host.screenCaptureAllowed = false
+            host.screenCaptureAllowed = true
+        }
+        await host.handle(capture("regranted"))
+        phone.duringCapture = nil
+        XCTAssertEqual(results(phone).compactMap { $0["image"] }.count, 1, "regrant cannot authorize an older picture")
+
+        phone.connected = false
+        await host.handle(capture("disconnected"))
+        phone.connected = true
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(results(phone).compactMap { $0["image"] }.count, 1, "a reconnect must not deliver a held picture")
+        await host.handle(capture("fresh"))
+        XCTAssertEqual(results(phone).last?["invocationId"]?.stringValue, "fresh")
+        XCTAssertNotNil(results(phone).last?["image"])
     }
 
     func testBroadcastGrantCannotFollowReissueOrReplacement() throws {
