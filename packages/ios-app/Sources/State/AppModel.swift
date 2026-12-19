@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import Security
 import TronMobileCore
 import UIKit
 
@@ -1420,12 +1419,7 @@ extension AppModel {
 
     func announceDeviceCapabilities() async {
         let profile = deviceHost.screenCaptureAllowed ? profiles.selected : nil
-        let stored = ScreenBroadcastPassStore.save(profile.flatMap { profile in
-            (try? profiles.token(for: profile)).flatMap { $0 }.map { ScreenBroadcastPass(profile: profile, token: $0) }
-        })
-        if stored != errSecSuccess {
-            await appLog.recordCausal(name: "device.screen-broadcast-pass", outcome: "failed", level: "warning", details: "status=\(stored)")
-        }
+        ScreenBroadcastPublisher.shared.update(profile, log: appLog)
         guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
         await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }

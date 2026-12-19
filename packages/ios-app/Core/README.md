@@ -40,6 +40,12 @@ the hosted test targets link.
   consumer); every target sets `SWIFT_PACKAGE_NAME = TronIOSApp` in `project.yml`. Test-only
   declarations stay `internal` behind `@testable import TronMobileCore`. A type has exactly one
   owner: no duplicate copies, re-export shims or compatibility typealiases.
+- **Broadcast transport.** The ReplayKit socket alone checks the original Keychain item's
+  persistent reference, profile and token before submitting its handshake or a write. An
+  inaccessible or changed item permanently retires that grant. A frame belongs to one
+  connection. Local retirement and submission are serialized, but the last cross-process
+  Keychain check and URLSession enqueue are not atomic. Already submitted data cannot be
+  withdrawn. This does not inhibit app capture or revoke Gateway invocations.
 - **Transport.** Epoch ownership, deadlines, the shared ping grid, frame and `JSONValue` ceilings
   and decoding are specified in [Gateway connection and events](../docs/events.md). Bounded waits
   and cancellation close the socket before awaiting the operation, because URLSession callbacks

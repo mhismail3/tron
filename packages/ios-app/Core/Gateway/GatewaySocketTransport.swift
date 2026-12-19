@@ -73,6 +73,12 @@ package struct GatewaySocketFactory: Sendable {
     static let urlSession = GatewaySocketFactory { request, pin in
         URLSessionGatewaySocketConnection(request: request, pinnedPublicKey: pin)
     }
+
+    package static func urlSession(admitSend: @escaping @Sendable (() -> Void) -> Bool) -> GatewaySocketFactory {
+        GatewaySocketFactory { request, pin in
+            URLSessionGatewaySocketConnection(request: request, pinnedPublicKey: pin, admitSend: admitSend)
+        }
+    }
 }
 
 private final class GatewayWebSocketDelegate: NSObject, URLSessionWebSocketDelegate, URLSessionTaskDelegate, @unchecked Sendable {
@@ -179,8 +185,10 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
     private let delegate: GatewayWebSocketDelegate
     private var closed = false
     private var activePing: GatewayPingCompletion?
+    private let admitSend: (@Sendable (() -> Void) -> Bool)?
 
-    init(request: URLRequest, pinnedPublicKey: String? = nil) {
+    init(request: URLRequest, pinnedPublicKey: String?, admitSend: (@Sendable (() -> Void) -> Bool)? = nil) {
+        self.admitSend = admitSend
         let configuration = URLSessionConfiguration.ephemeral
         configuration.waitsForConnectivity = pinnedPublicKey == nil
         configuration.timeoutIntervalForRequest = GatewayConnectionPolicy.requestInactivityTimeout
@@ -188,12 +196,28 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         self.delegate = delegate
         self.session = session
-        task = session.webSocketTask(with: request)
-        task.resume()
+        let task = session.webSocketTask(with: request)
+        self.task = task
+        if let admitSend {
+            if !admitSend({ task.resume() }) { session.invalidateAndCancel() }
+        } else {
+            task.resume()
+        }
     }
 
     func send(_ data: Data) async throws {
-        try await task.send(.data(data))
+        guard let admitSend else { return try await task.send(.data(data)) }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            guard !closed, !Task.isCancelled, admitSend({
+                task.send(.data(data)) { error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume() }
+                }
+            }) else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
+        }
     }
 
     func ping() async throws {

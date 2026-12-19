@@ -1,4 +1,6 @@
+import CoreVideo
 import Foundation
+import notify
 @testable import TronMobile
 @testable import TronMobileCore
 import XCTest
@@ -164,9 +166,64 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
     }
 
+    func testBroadcastGrantCannotFollowReissueOrReplacement() throws {
+        let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
+        let pass = ScreenBroadcastPass(profile: GatewayProfile(id: "synthetic", label: "Fixture", host: "localhost",
+                                                             port: 9847, machineId: "fixture"), token: UUID().uuidString)
+        try store.remove()
+        defer { XCTAssertNoThrow(try store.remove()) }
+        XCTAssertNil(ScreenBroadcastGrant(store: store))
+        try store.insert(pass)
+        let first = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(first.admit { true })
+        try store.remove()
+        try store.insert(pass)
+        XCTAssertFalse(first.admit { true }, "identical credentials reissued after off are a different grant")
+        let second = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(second.admit { true })
+        try store.remove()
+        try store.insert(ScreenBroadcastPass(profile: pass.profile, token: UUID().uuidString))
+        XCTAssertFalse(second.admit { XCTFail("replaced pass must not submit queued bytes"); return true })
+        let last = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertEqual(notify_post(store.notification), UInt32(NOTIFY_STATUS_OK))
+        XCTAssertFalse(last.admit { true }, "a revoke signal invalidates a running broadcast even while the old item remains")
+        XCTAssertFalse(last.admit { true })
+        let fresh = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(fresh.admit { true }, "a past signal is not a durable revocation for a new extension")
+        fresh.retire()
+        XCTAssertFalse(fresh.admit { true })
+        let inaccessible = ScreenBroadcastPassStore(accessGroup: "unentitled.\(UUID().uuidString)")
+        XCTAssertThrowsError(try inaccessible.remove())
+        XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
+    }
+
+    func testBroadcastRetiresFramesAndQueuedSubmissions() throws {
+        let frames = ScreenBroadcastFrames()
+        var marker: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
+        let pixel = try XCTUnwrap(marker)
+        let first = try XCTUnwrap(frames.begin())
+        frames.store(pixel)
+        XCTAssertTrue(frames.snapshot() === pixel)
+        frames.end()
+        frames.store(pixel)
+        XCTAssertNil(frames.snapshot())
+        let second = try XCTUnwrap(frames.begin())
+        XCTAssertNil(frames.snapshot())
+        XCTAssertFalse(frames.admit(first) { XCTFail("retired connection sent a frame") })
+        frames.store(pixel)
+        XCTAssertTrue(frames.admit(second) {})
+        frames.retire()
+        frames.store(pixel)
+        XCTAssertNil(frames.snapshot())
+        XCTAssertNil(frames.begin())
+        XCTAssertFalse(frames.admit(second) { XCTFail("retired broadcast sent a frame") })
+    }
+
     @MainActor private final class Broadcast {
         var sent: [[String: JSONValue]] = []
         var allowed = false
+        var revokeDuringPicture = false
         var pictures = 0
         var shown = 0
         var now = Date(timeIntervalSince1970: 1_000)
@@ -177,7 +234,11 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let host = ScreenBroadcastHost(
             send: { method, params in XCTAssertEqual(method, "device.result"); phone.sent.append(params.objectValue ?? [:]) },
             allowed: { phone.allowed },
-            picture: { phone.pictures += 1; return Data([0xFF, 0xD8, 0xFF]) },
+            picture: {
+                phone.pictures += 1
+                if phone.revokeDuringPicture { phone.allowed = false }
+                return Data([0xFF, 0xD8, 0xFF])
+            },
             shown: { phone.shown += 1 },
             now: { phone.now }
         )
@@ -201,5 +262,11 @@ final class DeviceCapabilityHostTests: XCTestCase {
         await host.handle(late)
         XCTAssertEqual(phone.sent.count, 2, "an invoke past its deadline is never answered")
         XCTAssertEqual(phone.pictures, 1)
+
+        phone.revokeDuringPicture = true
+        await host.handle(invoke("revoked-during-encode"))
+        XCTAssertEqual(phone.pictures, 2)
+        XCTAssertEqual(phone.shown, 1)
+        XCTAssertEqual(phone.sent.compactMap { $0["image"] }.count, 1, "revocation must suppress the encoded picture")
     }
 }
