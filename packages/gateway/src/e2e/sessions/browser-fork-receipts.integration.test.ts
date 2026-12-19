@@ -330,6 +330,13 @@ describe("packaged agent-browser receipts", () => {
       try { return openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENXIO") throw error; return false; }
     }, "native config read");
+    const retired = tool("agent_browser").execute("retired", { args: ["get", "cdp-url"] }, undefined, update);
+    const old = await holdConfig();
+    try {
+      await slot.runtime.session.reload();
+      expect(work.hasSessionWork(slot.id)).toBe(true);
+    } finally { closeSync(old); }
+    await expect(retired).rejects.toThrow("do not replay");
     const stop = new AbortController();
     const pending = tool("agent_browser").execute("held", { args: ["get", "cdp-url"] }, stop.signal, update);
     const writer = await holdConfig();

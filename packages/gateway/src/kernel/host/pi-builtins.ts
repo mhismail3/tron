@@ -10,8 +10,8 @@ import {
 } from "../pi/coding-agent.js";
 import { mcpServersIndex } from "../resources/context-index.js";
 
-export function managedBrowserExtension(agentDir: string, work?: BrowserWork): { name: string; factory: ExtensionFactory; builtin: true; replaceable: false } {
-  return { name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir, work) };
+export function managedBrowserExtension(agentDir: string, beginLoad?: () => BrowserWork): { name: string; factory: ExtensionFactory; builtin: true; replaceable: false } {
+  return { name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir, beginLoad) };
 }
 
 export function toolSearchExtension(): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {

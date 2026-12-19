@@ -8,6 +8,7 @@ import type { ExtensionAPI, ExtensionFactory } from "../pi/coding-agent.js";
 import { currentToolCallSignal } from "./extension-execution-context.js";
 
 export interface BrowserWork {
+  turnSignal(): AbortSignal;
   taskStopSignal(): AbortSignal | undefined;
   begin(method: string, cancel: () => void): { progress(): void; settle(): void };
 }
@@ -24,7 +25,7 @@ function pinnedArtifact(gateway: string, pinFile: string, name: string, lock: { 
   if (metadata.version !== pin.version) throw new Error(`Managed browser dependency ${name} does not match its artifact pin`);
 }
 
-export function browserExtension(agentDir: string, work?: BrowserWork): ExtensionFactory {
+export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork): ExtensionFactory {
   const gateway = fileURLToPath(new URL("../../..", import.meta.url));
   const lock = JSON.parse(readFileSync(join(gateway, "package-lock.json"), "utf8")) as {
     packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
@@ -37,10 +38,7 @@ export function browserExtension(agentDir: string, work?: BrowserWork): Extensio
   const engineExecutable = join(dirname(engine), "bin", "agent-browser.js");
   accessSync(engineExecutable, constants.X_OK);
   return (pi) => {
-    let ended = new AbortController();
-    pi.on("agent_start", () => { ended.abort(); ended = new AbortController(); });
-    pi.on("agent_end", () => ended.abort());
-    pi.on("session_shutdown", () => ended.abort());
+    const work = beginLoad?.();
     const registerTool: ExtensionAPI["registerTool"] = tool => {
       if (tool.name === "agent_browser_web_search") return pi.registerTool(tool);
       pi.registerTool({
@@ -48,7 +46,7 @@ export function browserExtension(agentDir: string, work?: BrowserWork): Extensio
         async execute(id, params, cancellation, update, ctx) {
           if (!work) throw new Error("Browser execution requires a live session");
           const stop = new AbortController();
-          const signal = AbortSignal.any([stop.signal, ended.signal, cancellation, currentToolCallSignal(), ctx.signal, work.taskStopSignal()]
+          const signal = AbortSignal.any([stop.signal, work.turnSignal(), cancellation, currentToolCallSignal(), ctx.signal, work.taskStopSignal()]
             .filter(s => s !== undefined));
           if (signal.aborted) throw new Error("Browser operation cancelled before dispatch");
           const handle = work.begin(tool.name, () => stop.abort());
