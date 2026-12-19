@@ -220,7 +220,7 @@ actor NativeCaptureSession {
                 if request.screenshot == true && !CGPreflightScreenCaptureAccess() { return .error(.permissionUnavailable) }
                 guard let endpoint = operations.automationEndpoint() else { return .error(.unavailable) }
                 return response(request, status: "automationEndpoint", fields: [
-                    "socket": endpoint.socket, "generation": endpoint.generation.uuidString,
+                    "socket": endpoint.socket, "generation": endpoint.generation.uuidString, "pid": endpoint.pid,
                 ])
             case "catalog":
                 try requireNativeConsole()

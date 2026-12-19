@@ -93,8 +93,7 @@ The iPhone pins the private host identity at enrollment
   Contract: [Mac computer control](../../../mac-app/docs/computer-control.md#direct-gateway-capture-client).
 - **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver, whose
   per-generation socket the Native Host owns; the Gateway gets only a read-only
-  `{socket, generation}` before each non-help call. Input refuses a changed socket or
-  generation; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
+  `{socket, generation, pid}` before each non-help call. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
   or `outcomeUnknown`, never success or replay. Failed calls return only the operation
   and bounded diagnostics, never driver text, target identifiers or images. An Apple
@@ -167,8 +166,40 @@ The iPhone pins the private host identity at enrollment
   a custom `--user-data-dir` too); the user loads `extension/` once with chrome://extensions,
   Developer mode, Load unpacked. Chrome 137+ ignores `--load-extension`, and an extension
   added through CDP `Extensions.loadUnpacked` does not survive a plain relaunch.
-- A native executor keeps its tool promise through native cleanup
-  ([native-tool settlement](../../docs/native-tool-settlement.md)).
+## Computer execution recovery
+
+The [module fence](../display/README.md) owns live calls. Before a Cua action or a
+Chrome operation that can change focus, tab, refs or input state, `computer-settlement.ts`
+claims one SQLite row under `state/computer-execution` with a synchronous commit.
+The row survives a Gateway crash. It holds only the boot UUID, an opaque dispatch
+token, process IDs for Cua and a retirement bit. A conflicting insert cannot replace
+it. Every release compares the original token. Neither a deadline nor a successful
+Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
+
+- Chrome: a terminal response identifies the request on the admitted socket.
+  After host loss the same extension worker can report its last completed tracked
+  ID on reconnect or when an old call finishes. Only a match to the stored digest of
+  worker UUID and request UUID counts. The Gateway never sends a recovery challenge
+  containing that ID. The new port gets no old page data. A different worker, clock
+  delay, reload or screenshot cannot establish retirement.
+- Cua: the pinned CLI renders the daemon's tool result (`cli.rs`, `run_call`).
+  A recognized terminal reply can still describe an indeterminate **effect**.
+  A missing or malformed reply or unknown execution state leaves the claim.
+  `end_session` is not proof: in [0.76.7](https://github.com/trycua/cua/blob/7c2380af8973b8359ef0691e505696370fcb0272/libs/cua-driver/rust/crates/cua-driver-core/src/tool.rs#L2857-L2923)
+  a worker can retain a lease after lifecycle dispatch ends. Without a terminal
+  reply, both the signed endpoint's daemon and the specific CLI must be gone
+  (signal zero returns ESRCH for both). A replacement endpoint, EPERM or PID
+  reuse is not enough. An unsuccessful spawn with no child did not dispatch.
+- While unresolved, all non-help Cua calls and all Chrome operations except
+  passive `tabs`, `read`, `wait` and field readback are blocked for this Gateway
+  home. Diagnostics do not prove retirement. Native capture and managed browser
+  tools are outside this boundary. If the original worker and its receipt are
+  lost, or the CLI identity was never recorded before a crash, only a verified
+  change of Mac boot session retires local execution. No manual row deletion.
+- After lost execution is retired, a **new** successful Chrome tab list/page read
+  or Cua window/desktop observation must precede further input. Resolve the
+  original effect separately at the target. Never replay uncertain input.
+  This is not isolation from other same-user processes or other Gateway homes.
 
 ## Invariants
 

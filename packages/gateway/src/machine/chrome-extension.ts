@@ -96,6 +96,8 @@ function serviceWorker(pageFunction: typeof page): void {
   const GROUP = "Tron";
   const hits = new Map<number, { trusted: boolean; target: boolean }>();
   const loads = new Map<number, () => void>();
+  const worker = crypto.randomUUID();
+  let retired: string | undefined;
   let port: any;
 
   const group = async () => (await chrome.tabGroups.query({ title: GROUP }))[0];
@@ -133,7 +135,6 @@ function serviceWorker(pageFunction: typeof page): void {
   };
 
   const operations: Record<string, (args: any) => Promise<unknown>> = {
-    version: async () => chrome.runtime.getManifest().version,
     tabs: async () => {
       const tron = await group();
       return tron ? (await chrome.tabs.query({ groupId: tron.id })).map(view) : [];
@@ -190,21 +191,33 @@ function serviceWorker(pageFunction: typeof page): void {
     close: async (args) => { await chrome.tabs.remove((await owned(args.tab)).id); return { closed: args.tab }; },
   };
 
-  const handle = async (message: any) => {
+  const handle = async (origin: any, message: any) => {
+    if (port !== origin) return;
     if (message?.op === "reload") { chrome.runtime.reload(); return; }
-    try {
-      const operation = operations[message?.op];
-      if (typeof message?.id !== "string" || !operation) throw new Error("Unknown Chrome bridge operation");
-      port?.postMessage({ id: message.id, ok: true, result: await operation(message.args ?? {}) });
-    } catch (error) {
-      port?.postMessage({ id: message?.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+    const id = message?.id;
+    if (id === "version" && message.op === "version") {
+      origin.postMessage({ id, ok: true, result: chrome.runtime.getManifest().version, worker, retired });
+      return;
     }
+    if (typeof id !== "string") return;
+    let reply;
+    try {
+      const operation = operations[message.op];
+      if (!operation) throw new Error("Unknown Chrome bridge operation");
+      reply = { id, ok: true, result: await operation(message.args ?? {}) };
+    } catch (error) {
+      reply = { id, ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    if (message.track) retired = id;
+    if (port === origin) origin.postMessage(reply);
+    else if (message.track) port?.postMessage({ retired });
   };
   const connect = () => {
     if (port) return;
-    port = chrome.runtime.connectNative("com.tron.chrome_bridge");
-    port.onMessage.addListener((message: unknown) => { void handle(message); });
-    port.onDisconnect.addListener(() => { void chrome.runtime.lastError; port = undefined; });
+    const origin = chrome.runtime.connectNative("com.tron.chrome_bridge");
+    port = origin;
+    origin.onMessage.addListener((message: unknown) => { void handle(origin, message); });
+    origin.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port === origin) port = undefined; });
   };
 
   chrome.runtime.onMessage.addListener((message: any, sender: any) => {

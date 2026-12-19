@@ -36,7 +36,7 @@ export type NativeCaptureFrame = Readonly<{
   generation: string; readSequence: number; sequence: string; width: number; height: number; jpeg: Buffer;
 }>;
 export type NativeCaptureJoin = Readonly<{ status: "joined"; diagnostic?: string }>;
-export type NativeAutomationEndpoint = Readonly<{ socket: string; generation: string }>;
+export type NativeAutomationEndpoint = Readonly<{ socket: string; generation: string; pid: number }>;
 
 function record(value: unknown): RecordValue {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Invalid native capture object");
@@ -152,7 +152,7 @@ class NativeCaptureClient {
         throw new NativeCaptureHostFailure(reply.status, operation);
       }
       const extra = expected === "catalog" ? ["sources"] : expected === "started" ? ["generation"] :
-        expected === "automationEndpoint" ? ["socket", "generation"] :
+        expected === "automationEndpoint" ? ["socket", "generation", "pid"] :
         operation === "pull" ? (reply.status === "empty" ? ["readSequence"] : ["readSequence", "generation", "sequence", "width", "height"]) :
         stopping && "diagnostic" in reply ? ["diagnostic"] : [];
       keys(reply, ["version", "status", "loadID", "bootID", "connectionID", "sessionID", ...(commandID ? ["commandID"] : []), ...extra]);
@@ -235,7 +235,9 @@ class NativeCaptureClient {
         || CONTROL_CHARACTER.test(socket) || basename(socket) !== "s" || basename(dirname(socket)) !== `tron-cua-${generation}`) {
       throw new Error("Invalid native automation socket");
     }
-    return Object.freeze({ socket, generation });
+    const pid = reply.pid;
+    if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1 || pid > 0x7fffffff) throw new Error("Invalid native automation process");
+    return Object.freeze({ socket, generation, pid });
   }
   async start(handle: string, signal?: AbortSignal, region?: NativeCaptureRegion): Promise<void> {
     region = region === undefined ? undefined : captureRegion(region);

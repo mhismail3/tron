@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { chromeReceipt, type ComputerSettlement } from "./computer-settlement.js";
 import { CHROME_EXTENSION_ID, CHROME_HOST_NAME, chromeExtensionFiles } from "./chrome-extension.js";
 
 const ORIGIN = `chrome-extension://${CHROME_EXTENSION_ID}/`;
@@ -43,38 +44,48 @@ export function chromeHostManifest(root: string): string {
 }
 
 export class ChromeBridge {
-  private peer: Socket | undefined;
+  private peer: { socket: Socket; worker: string } | undefined;
   private connection = new AbortController();
 
   get disconnected(): AbortSignal { return this.connection.signal; }
   private readonly sockets = new Set<Socket>();
-  private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private readonly pending = new Map<string, {
+    resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout;
+    token: string | undefined; signal: AbortSignal | undefined;
+  }>();
 
   private readonly server: Server;
 
-  private constructor(private readonly socketPath: string, private readonly version: string, log: Log) {
+  private constructor(private readonly socketPath: string, private readonly settlement: ComputerSettlement, private readonly version: string, log: Log) {
     this.server = createServer((socket) => { this.admit(socket, log); });
   }
 
-  static async start(root: string, node: string, log: Log): Promise<ChromeBridge> {
+  static async start(root: string, settlement: ComputerSettlement, node: string, log: Log): Promise<ChromeBridge> {
     await materialize(root, node);
     const socketPath = join(root, "s");
     if (Buffer.byteLength(socketPath) >= 104) throw new Error(`Chrome bridge socket path is too long for macOS: ${socketPath}`);
     await rm(socketPath, { force: true });
-    const bridge = new ChromeBridge(socketPath, (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version, log);
+    const bridge = new ChromeBridge(socketPath, settlement, (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version, log);
     await new Promise<void>((resolve, reject) => { bridge.server.once("error", reject); bridge.server.listen(socketPath, () => { bridge.server.off("error", reject); resolve(); }); });
     await chmod(socketPath, 0o600);
     return bridge;
   }
 
-  request(op: string, args: Record<string, unknown>): Promise<unknown> {
+  request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     const peer = this.peer;
-    if (!peer) return Promise.reject(new Error("Chrome is not connected: Chrome must be running with the Tron extension and its native host installed"));
+    if (!peer?.socket.writable || peer.socket.destroyed) return Promise.reject(new Error("Chrome is not connected: Chrome must be running with the Tron extension and its native host installed"));
     const id = randomUUID();
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const observing = op === "tabs" || op === "read";
+      const passive = observing || op === "wait" || op === "value";
+      const recovery = this.settlement.check(observing, passive);
+      const token = passive ? undefined : chromeReceipt(peer.worker, id);
+      const data = framed({ id, op, args, ...(token ? { track: true } : {}) });
+      if (token) this.settlement.claim(token, null);
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Chrome gave no answer within ${REQUEST_DEADLINE_MS / 1000} s; the effect is unknown`)); }, REQUEST_DEADLINE_MS);
-      this.pending.set(id, { resolve, reject, timer });
-      peer.write(framed({ id, op, args }));
+      this.pending.set(id, { resolve, reject, timer, token: token ?? recovery, signal });
+      peer.socket.write(data);
     });
   }
 
@@ -89,6 +100,7 @@ export class ChromeBridge {
     let buffer = Buffer.alloc(0), admitted = false;
     const refuse = (reason: string) => { log("warning", `Chrome bridge refused a host connection: ${reason}`); socket.destroy(); };
     socket.on("data", (chunk: Buffer) => {
+      if (socket.destroyed) return;
       buffer = Buffer.concat([buffer, chunk]);
       if (!admitted) {
         const end = buffer.indexOf(10);
@@ -105,7 +117,7 @@ export class ChromeBridge {
         if (buffer.length < 4 + size) return;
         const frame = buffer.subarray(4, 4 + size);
         buffer = buffer.subarray(4 + size);
-        let reply: { id?: unknown; ok?: unknown; result?: unknown; error?: unknown } | null;
+        let reply: { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; worker?: unknown; retired?: unknown } | null;
         try { reply = JSON.parse(frame.toString("utf8")) as typeof reply; } catch { continue; }
         if (typeof reply !== "object" || reply === null) continue;
         if (reply.id === "version") {
@@ -114,24 +126,35 @@ export class ChromeBridge {
             socket.end(framed({ op: "reload" }));
             return;
           }
+          if (this.peer?.socket === socket || typeof reply.worker !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(reply.worker)) {
+            refuse("invalid worker"); return;
+          }
           const previous = this.peer;
-          this.peer = socket;
-          if (previous) { this.failPending(); previous.destroy(); }
+          this.peer = { socket, worker: reply.worker };
+          if (previous) { this.failPending(); previous.socket.destroy(); }
           log("info", "Chrome bridge connected");
-          continue;
         }
-        if (this.peer !== socket) continue;
-        const waiter = typeof reply.id === "string" ? this.pending.get(reply.id) : undefined;
-        if (!waiter) continue;
-        this.pending.delete(reply.id as string); clearTimeout(waiter.timer);
+        if (this.peer?.socket !== socket) continue;
+        const id = reply.id;
+        const terminal = typeof id === "string" && id !== "version" &&
+          ((reply.ok === true && reply.result !== null && typeof reply.result === "object") || (reply.ok === false && typeof reply.error === "string"));
+        const key = terminal ? id : (id === undefined || id === "version") ? reply.retired : undefined;
+        if (typeof key !== "string") continue;
+        const waiter = this.pending.get(key);
+        try {
+          if (!waiter || waiter.signal?.aborted || reply.ok === false) this.settlement.retireChrome(chromeReceipt(this.peer.worker, key));
+          else if (terminal && waiter.token) this.settlement.finish(waiter.token);
+        } catch { refuse("could not record retirement"); return; }
+        if (!terminal || !waiter) continue;
+        this.pending.delete(key); clearTimeout(waiter.timer);
         if (reply.ok === true) waiter.resolve(reply.result);
-        else waiter.reject(new Error(typeof reply.error === "string" ? reply.error.slice(0, 2000) : "Chrome refused the operation"));
+        else waiter.reject(new Error(String(reply.error).slice(0, 2000)));
       }
     });
     socket.on("error", () => {});
     socket.on("close", () => {
       this.sockets.delete(socket);
-      if (this.peer !== socket) return;
+      if (this.peer?.socket !== socket) return;
       this.peer = undefined;
       this.failPending();
     });

@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test-support/wait-for.js";
 import { createTestRegistry } from "../../test-support/gateway-registry.js";
 import { TrustService } from "../kernel/resources/trust-service.js";
+import { ComputerSettlement } from "./computer-settlement.js";
 import { ChromeBridge } from "./chrome-bridge.js";
 import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
 import { ChromeOperator } from "./chrome-operator.js";
@@ -20,7 +21,9 @@ async function bridge() {
   const root = await mkdtemp("/tmp/tron-chrome-");
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const logs: string[] = [];
-  const owner = await ChromeBridge.start(root, process.execPath, (_level, message) => { logs.push(message); });
+  const settlement = new ComputerSettlement(join(root, "execution"));
+  cleanups.push(async () => settlement.close());
+  const owner = await ChromeBridge.start(root, settlement, process.execPath, (_level, message) => { logs.push(message); });
   cleanups.push(() => owner.close());
   const connected = () => logs.filter(line => line === "Chrome bridge connected").length;
   return { root, owner, logs, connected };
@@ -47,11 +50,11 @@ function chrome(root: string, origin: string) {
   return { host, received, send };
 }
 
-async function extension(root: string) {
+async function extension(root: string, worker = crypto.randomUUID(), retired?: unknown) {
   const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
   await waitFor(() => peer.received.length === 1);
   expect(peer.received.shift()).toEqual({ id: "version", op: "version", args: {} });
-  peer.send({ id: "version", ok: true, result: (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version });
+  peer.send({ id: "version", ok: true, worker, retired, result: (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version });
   return peer;
 }
 
@@ -116,6 +119,15 @@ describe("Chrome bridge native host boundary", () => {
     expect(peer.received.map(message => message.op)).toEqual(["open", "tabs"]);
   });
 
+  it("keeps Mac input fenced when the Chrome host disappears after dispatch", async () => {
+    const { a, b, peer } = await runtimes();
+    const pending = a.chrome.execute("open", { action: "open", url: "https://example.com/" });
+    await waitFor(() => peer.received[0], "dispatched Chrome request");
+    peer.host.stdin.end();
+    await expect(pending).rejects.toThrow("may have completed");
+    await expect(b.computer.execute("interleave", { tool: "click", arguments: {} })).rejects.toThrow("Chrome execution is unresolved");
+  });
+
   it("prevents dispatch after Stop, and never acts on a late focused-target result", async () => {
     const { peer, a, work } = await runtimes();
     const key = { action: "press", tab: 7, key: "return" };
@@ -152,6 +164,65 @@ describe("Chrome bridge native host boundary", () => {
     await next;
     await expect(a.chrome.execute("old-ref", click)).rejects.toThrow("new Chrome snapshot");
     expect(peer.received.map(message => message.op)).toEqual(["snapshot", "point", "snapshot"]);
+  });
+
+  it("accepts only the dispatching Chrome worker's exact late receipt and requires a successful observation", async () => {
+    const { root, owner, connected } = await bridge();
+    const worker = crypto.randomUUID();
+    await expect(owner.request("close", { tab: 7 })).rejects.toThrow("not connected");
+    const first = await extension(root, worker);
+    await waitFor(() => connected() === 1);
+    await expect(owner.request("close", { tab: 7 }, AbortSignal.abort())).rejects.toThrow();
+    const pending = owner.request("close", { tab: 7 });
+    const { id } = await waitFor(() => first.received[0], "Chrome close");
+    await extension(root, crypto.randomUUID(), id);
+    await expect(pending).rejects.toThrow("effect is unknown");
+    await expect(owner.request("close", { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
+    await extension(root, worker, crypto.randomUUID());
+    await waitFor(() => connected() === 3);
+    await expect(owner.request("close", { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
+    const recovered = await extension(root, worker, id);
+    await waitFor(() => connected() === 4);
+    await expect(owner.request("close", { tab: 7 })).rejects.toThrow("effect is unknown");
+    const failed = owner.request("read", { tab: 7 });
+    const read = await waitFor(() => recovered.received[0], "failed observation");
+    recovered.send({ id: read.id, ok: false, error: "tab gone" });
+    await expect(failed).rejects.toThrow("tab gone");
+    await expect(owner.request("close", { tab: 7 })).rejects.toThrow("effect is unknown");
+    const tabs = owner.request("tabs", {});
+    const listing = await waitFor(() => recovered.received[1], "fresh observation");
+    recovered.send({ id: listing.id, ok: true, result: [] });
+    await expect(tabs).resolves.toEqual([]);
+    const next = owner.request("open", { url: "https://example.com/" });
+    const opening = await waitFor(() => recovered.received[2], "new dispatch");
+    recovered.send({ retired: id });
+    recovered.send({ id: opening.id, ok: true, result: { tab: 9 } });
+    await expect(next).resolves.toEqual({ tab: 9 });
+    expect(recovered.received.map(message => message.op)).toEqual(["read", "tabs", "open"]);
+  });
+
+  it("keeps a crashed owner's claim and never clears its successor with stale cleanup", async () => {
+    const root = await mkdtemp("/tmp/tron-dispatch-");
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const source = new URL("./computer-settlement.ts", import.meta.url).href;
+    const child = spawnSync(process.execPath, ["--experimental-transform-types", "--input-type=module", "-e", `
+      import { ComputerSettlement } from ${JSON.stringify(source)};
+      const owner = new ComputerSettlement(process.argv[1]);
+      const token = owner.beginInput(process.pid);
+      owner.launched(token, process.ppid);
+      process.stdout.write(token, () => process.kill(process.pid, "SIGKILL"));
+    `, root], { encoding: "utf8" });
+    expect(child.signal, child.stderr).toBe("SIGKILL");
+    const owner = new ComputerSettlement(root);
+    cleanups.push(async () => owner.close());
+    expect(() => owner.check(true)).toThrow("Cua execution is unresolved");
+    expect(() => owner.beginInput(process.pid)).toThrow("outstanding");
+    owner.finish(child.stdout);
+    const next = owner.beginInput(process.pid);
+    owner.finish(child.stdout);
+    expect(() => owner.check(true)).toThrow("Cua execution is unresolved");
+    owner.finish(next);
+    expect(owner.check(false)).toBeUndefined();
   });
 
   it("asks a stale extension to reload instead of admitting it", async () => {
@@ -314,9 +385,14 @@ describe("Chrome extension and module", () => {
         query: async () => [{ id: active }],
         captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
-    runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, setTimeout, clearTimeout, URL });
-    listener!({ id: "shot", op: "screenshot", args: { tab: 5 } });
+    runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
+    listener!({ id: "shot", op: "screenshot", track: true, args: { tab: 5 } });
+    listener!({ id: "version", op: "version", retired: "shot" });
+    const before = posted.shift()!;
+    expect(before.retired).toBeUndefined();
     await waitFor(() => posted.length === 1);
+    listener!({ id: "version", op: "version", retired: "other" });
+    expect(posted[1]).toMatchObject({ worker: before.worker, retired: "shot" });
     return { reply: posted[0]!, captured };
   }
 

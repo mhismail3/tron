@@ -63,7 +63,7 @@ final class CuaProcessOwner: @unchecked Sendable {
                 try child.run()
                 process = child
                 input = stdin
-                endpointValue = NativeAutomationEndpoint(socket: socket, generation: generation)
+                endpointValue = NativeAutomationEndpoint(socket: socket, generation: generation, pid: child.processIdentifier)
                 return true
             } catch {
                 try? FileManager.default.removeItem(at: directory)

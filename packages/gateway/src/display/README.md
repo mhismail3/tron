@@ -46,8 +46,9 @@ Gateway work handle until its underlying adapter promise settles, even if Pi
 abandons the waiter. A late reply cannot advance the operation or publish success.
 No operation is automatically replayed. A deadline, disconnect or killed Cua CLI
 can leave an unknown effect: retiring the Gateway call does **not** prove Chrome
-or the Cua daemon idle. This fence does not cover managed browsers, capture,
-other processes or restarts, and grants no controller authority.
+or the Cua daemon idle. A [durable dispatch claim](../machine/README.md#computer-execution-recovery)
+keeps conflicting input blocked across Gateway restart. Neither fence covers
+managed browsers, capture or other processes, or grants controller authority.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

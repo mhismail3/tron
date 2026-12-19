@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { computerTool, type ComputerParams, type ComputerToolResult } from "./computer-contract.js";
+import type { ComputerSettlement } from "../machine/computer-settlement.js";
 import { CuaComputerClient } from "../machine/cua-client.js";
 import type { ConsoleGate } from "../machine/console-probe.js";
 import { lockedUseTurn } from "../machine/locked-use.js";
@@ -35,13 +36,13 @@ async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, param
   };
 }
 
-export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; chrome?: ChromeBridge | undefined }): ExtensionFactory {
+export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined }): ExtensionFactory {
   return (pi) => {
     const { session, gate, execution, chrome: bridge } = input;
     let turn = lockedUseTurn(session.sessionId(), randomUUID());
     let ended = new AbortController();
     const nativeSource = Symbol(), chromeSource = Symbol();
-    const computer = new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() },
+    const computer = new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
       (unlock) => gate.admit(session.sessionId(), unlock ? turn : undefined));
     pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
     pi.on("before_agent_start", async () => {
@@ -78,10 +79,8 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
             });
             return (await native(card, async () => true)) === true;
           }));
-          const operator = new ChromeOperator({ request: (op, args) => {
-            signal.throwIfAborted();
-            return bridge.request(op, args);
-          } }, (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
+          const operator = new ChromeOperator({ request: (op, args) => bridge.request(op, args, signal) },
+            (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
           const result = await operator.run(params, confirm, signal);
           return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
         }, { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
