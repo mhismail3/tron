@@ -114,7 +114,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
   in the bottom-left corner; while the session has running child tasks (the snapshot's
-  `runningChildTasks`) a matching circle left of it shows a pulse and the count and opens Manage
+  `runningChildTasks`) a matching circle left of it shows `ProcessActivityOrb`, with a count badge above one, and opens Manage
   Session › Tasks. The compact controls spring up once after both the navigation transition
   and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
   still allows drafting.

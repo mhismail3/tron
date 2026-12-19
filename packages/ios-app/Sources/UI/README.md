@@ -69,7 +69,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   on update, not only creation. Home and session composer placeholders share `inputPlaceholder`,
   accent ink at 60% opacity; typed text uses `promptText` and controls retain full primary ink. Normal usage labels, context-ring arcs and Changes states use primary;
   warning and failure colors remain semantic. Memory kind icons use smaller primary symbols.
-  `ProcessActivityOrb` (Home dashboard activity) defaults to primary ink for its dots; the composer's
+  `ProcessActivityOrb` (Home dashboard activity, running child tasks) defaults to primary ink for its dots; the composer's
   extension-content glyph shares that identity. Its Canvas renders synchronously.
   The iPad side-column scene panel is masked, not clipped: a clip stops at the layout frame and
   leaves black bars under the status bar and home indicator.
