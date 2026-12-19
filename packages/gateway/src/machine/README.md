@@ -157,10 +157,13 @@ The iPhone pins the private host identity at enrollment
   length-prefixed frames over the socket after a handshake carrying the origin Chrome passed it,
   and the bridge refuses any other origin. The socket's user-only permissions are the
   authentication boundary; no TCP port exists. One peer at a time; a disconnect fails pending
-  requests as effect unknown; each request has a 30 s deadline. On connect the bridge asks the
-  extension for its version (a hash of the rendered worker) and admits it only when it matches the
-  Gateway's; a stale extension is told to reload itself, and if it stays stale the user presses
-  Reload on it in chrome://extensions.
+  requests as effect unknown; each request has a 30 s deadline. A separate five-second deadline
+  covers origin and extension version together. A matching worker version and valid worker ID
+  replace older sockets; a version mismatch requests extension reload. Rejection or expiry
+  closes only the candidate, so an existing peer can continue and the extension's reconnect
+  alarm can open a fresh port after disconnect. No request is queued or replayed. Without
+  a peer, the error reports the latest connection attempt in this Gateway, not browser or
+  extension health. No host contact cannot distinguish a disabled extension from launch failure.
   `scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]` writes the
   host manifest into a Chrome user-data directory's `NativeMessagingHosts` (Chrome reads it from
   a custom `--user-data-dir` too); the user loads `extension/` once with chrome://extensions,

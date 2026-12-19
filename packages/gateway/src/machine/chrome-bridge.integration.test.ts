@@ -1,5 +1,6 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -50,11 +51,18 @@ function chrome(root: string, origin: string) {
   return { host, received, send };
 }
 
-async function extension(root: string, worker = crypto.randomUUID(), retired?: unknown) {
+async function challenge(root: string) {
   const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
   await waitFor(() => peer.received.length === 1);
   expect(peer.received.shift()).toEqual({ id: "version", op: "version", args: {} });
-  peer.send({ id: "version", ok: true, worker, retired, result: (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version });
+  return peer;
+}
+
+const version = (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version;
+
+async function extension(root: string, worker = crypto.randomUUID(), retired?: unknown) {
+  const peer = await challenge(root);
+  peer.send({ id: "version", ok: true, worker, retired, result: version });
   return peer;
 }
 
@@ -225,21 +233,75 @@ describe("Chrome bridge native host boundary", () => {
     expect(owner.check(false)).toBeUndefined();
   });
 
+  it("expires silent handshakes without dropping an admitted peer or replaying a refused open", async () => {
+    const { root, owner, connected } = await bridge();
+    const healthy = await bridge();
+    const peer = await extension(healthy.root);
+    await waitFor(() => healthy.connected() === 1);
+    const silent = connect(join(root, "s"));
+    cleanups.push(async () => { silent.destroy(); });
+    await waitFor(() => !silent.connecting, "silent native host connect");
+    const [stalled, other] = await Promise.all([challenge(root), challenge(healthy.root)]);
+    await waitFor(() => silent.destroyed && stalled.host.exitCode !== null && other.host.exitCode !== null, "handshake expiry");
+    await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("version handshake timed out");
+    const fresh = await extension(root);
+    await waitFor(() => connected() === 1);
+    for (const [bridge, host] of [[owner, fresh], [healthy.owner, peer]] as const) {
+      const pending = bridge.request("tabs", {});
+      const command = await waitFor(() => host.received[0]);
+      expect(command.op).toBe("tabs");
+      host.send({ id: command.id, ok: true, result: [] });
+      await expect(pending).resolves.toEqual([]);
+    }
+  });
+
+  it("distinguishes no host, pending version and rejection without disclosing the reply", async () => {
+    const { root, owner, logs } = await bridge();
+    await expect(owner.request("tabs", {})).rejects.toThrow("no native host");
+    const bad = await challenge(root);
+    await expect(owner.request("tabs", {})).rejects.toThrow("awaiting extension version");
+    bad.send({ id: "version", ok: false, result: "PRIVATE_REPLY" });
+    await waitFor(() => bad.host.exitCode !== null);
+    await expect(owner.request("tabs", {})).rejects.toThrow("invalid version reply");
+    expect(bad.received).toEqual([]);
+    expect(logs.join(" ")).not.toContain("PRIVATE_REPLY");
+  });
+
+  it("retires older candidates and rejects a second version without settling an open", async () => {
+    const { root, owner, connected } = await bridge();
+    const older = await challenge(root);
+    const worker = crypto.randomUUID();
+    const peer = await extension(root, worker);
+    await waitFor(() => connected() === 1 && older.host.exitCode !== null);
+    const pending = owner.request("open", { url: "https://example.com/" });
+    const opening = await waitFor(() => peer.received[0]);
+    peer.send({ id: "version", ok: true, worker, result: version, retired: opening.id });
+    await expect(pending).rejects.toThrow("effect is unknown");
+    const reconnect = await challenge(root);
+    reconnect.send({ retired: opening.id });
+    reconnect.send({ id: "version", ok: true, worker, result: version });
+    await waitFor(() => connected() === 2);
+    await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("Chrome execution is unresolved");
+  });
+
   it("asks a stale extension to reload instead of admitting it", async () => {
-    const { root, owner } = await bridge();
+    const { root, owner, connected } = await bridge();
     const stale = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
     await waitFor(() => stale.received.length === 1);
     stale.send({ id: "version", ok: true, result: "0.0" });
     await waitFor(() => stale.received.length === 2);
     expect(stale.received).toEqual([{ id: "version", op: "version", args: {} }, { op: "reload" }]);
-    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected");
+    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected: extension version mismatch");
+    await extension(root);
+    await waitFor(() => connected() === 1);
   });
 
   it("refuses a host launched for any other extension origin", async () => {
     const { root, owner, logs } = await bridge();
     chrome(root, "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/");
     await waitFor(() => logs.some(line => line.includes("refused")));
-    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected");
+    expect(logs.join(" ")).not.toContain("aaaaaaaa");
+    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected: unexpected origin");
   });
 
   it("fails a pending request as uncertain when Chrome's host goes away", async () => {
@@ -250,7 +312,7 @@ describe("Chrome bridge native host boundary", () => {
     await waitFor(() => peer.received.length === 1);
     peer.host.stdin.end();
     await expect(pending).rejects.toThrow("Chrome disconnected; the effect is unknown");
-    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected");
+    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected: previous peer disconnected");
   });
 });
 
