@@ -3364,6 +3364,84 @@ export default function (pi) {
     expect(registry.attentionProjection(slot.id)).toMatchObject({ completionRevision: 2, isUnread: true });
   });
 
+  it.each(["during", "after"] as const)("keeps a failed completion interrupted when its attention fails %s an extension continuation", async (ordering) => {
+    const root = await temporaryRoot("tron-attention-failure-continuation-");
+    const agentDir = join(root, "agent");
+    const cwd = join(root, "workspace");
+    await Promise.all([mkdir(agentDir), mkdir(join(cwd, ".pi", "extensions"), { recursive: true })]);
+    await writeFile(join(cwd, ".pi", "extensions", "continuation.ts"), `
+let remaining = 1;
+export default function (pi) {
+  pi.on("agent_settled", () => {
+    if (remaining === 0) return;
+    remaining -= 1;
+    pi.sendMessage({ customType: "test-continuation", content: "continue", display: false }, { triggerTurn: true });
+  });
+}
+`);
+    const failure = Promise.withResolvers<void>();
+    heldGates.push(failure.resolve);
+    let failureLanded = false;
+    const faux = fauxProvider({ provider: "tron-attention-failure-continuation", tokensPerSecond: 10_000 });
+    faux.setResponses([
+      fauxAssistantMessage("first completion"),
+      async () => {
+        if (ordering === "during") {
+          failure.resolve();
+          await waitFor(() => failureLanded, "the first completion's attention failure");
+        }
+        return fauxAssistantMessage("continuation complete");
+      },
+    ]);
+    const trust = new TrustService(agentDir);
+    await trust.set(cwd, true);
+    const registry = await createTestRegistry({
+      agentDir,
+      tronHome: join(root, "tron"),
+      idleRuntimeMs: 60_000,
+      modelRuntimeFactory: async () => {
+        const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false });
+        runtime.registerNativeProvider(faux.provider);
+        return runtime;
+      },
+      trust,
+      broadcast: () => {},
+      sessionSummaryChanged: () => {},
+      sessionListChanged: () => {},
+    });
+    registries.push(registry);
+    await initializeRegistry(registry);
+    const slot = await registry.create(cwd);
+    const model = faux.getModel();
+    await slot.setModel(model.provider, model.id);
+    const attention = (registry as unknown as {
+      attention: { complete: (sessionId: string, completionId: string) => Promise<unknown> };
+    }).attention;
+    const originalComplete = attention.complete.bind(attention);
+    let failedAttempts = 0;
+    const complete = vi.spyOn(attention, "complete").mockImplementation(async (sessionId, completionId) => {
+      if (failedAttempts === 3) return originalComplete(sessionId, completionId);
+      failedAttempts += 1;
+      if (failedAttempts === 3) {
+        await failure.promise;
+        setImmediate(() => { failureLanded = true; });
+      }
+      throw new Error("attention persistence failed");
+    });
+
+    await slot.prompt("first");
+    if (ordering === "after") {
+      await waitFor(() => faux.state.callCount === 2 && !slot.runtime.session.isStreaming, "the continuation to settle");
+      failure.resolve();
+    }
+    await waitFor(() => failureLanded && !slot.isBusy && complete.mock.calls.length === 4, "both completions to settle");
+    expect(slot.snapshot().phase).toBe("interrupted");
+
+    complete.mockRestore();
+    await slot.reconcileAttention();
+    expect(slot.snapshot().phase).toBe("idle");
+  });
+
   it("cleans up queued manual compaction state when canonical compaction fails", async () => {
     const root = await temporaryRoot("tron-queued-compaction-failure-");
     const agentDir = join(root, "agent");

@@ -416,6 +416,7 @@ export abstract class RunOperations<FixedAt> extends RunRuntime<FixedAt> {
 
   public get effectivePhase(): SessionPhase {
     if (this.hasActiveAgentRun && (this.phase === "idle" || this.phase === "interrupted")) return "running";
+    if (this.phase === "idle" && this.runAttention.awaitsInterruptedRecovery) return "interrupted";
     return this.phase;
   }
 

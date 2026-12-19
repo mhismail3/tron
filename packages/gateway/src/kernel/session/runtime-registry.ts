@@ -1449,6 +1449,7 @@ export class RuntimeRegistry implements SessionOperations {
 
   async clearOwnedOperationMarker(sessionId: string, operationId: string): Promise<void> {
     await this.markers.clear(sessionId, operationId);
+    this.slots.get(sessionId)?.runAttention.markerCleared(operationId);
     if ((await this.markers.evidenceFor(sessionId)).length === 0) this.noteRecoveredMarkerCleared(sessionId);
   }
 
