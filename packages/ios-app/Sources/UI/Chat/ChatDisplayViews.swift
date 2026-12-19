@@ -1157,14 +1157,15 @@ private struct LiveDisplayView: View {
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityLabel(display.altText)
+                    .tronDocumentTopBlurSurface()
             } else if rendersCurrentResult, let failure {
-                let message = DisplayUnavailableView(text: failure.message)
-                ViewThatFits(in: .vertical) {
-                    message
-                    ScrollView { message }
+                ScrollView {
+                    TronInfoCard(icon: "rectangle.slash", text: failure.message, accent: .tronAccent)
+                        .tronSheetContentInsets()
                 }
+                .tronScrollEdgeChrome()
             } else if active {
-                TronLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…", accent: .tronAccent)
+                TronSheetLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1252,7 +1253,6 @@ struct ComputerSheet: View {
     var body: some View {
         TronDocumentSheet(title: "Computer") {
             LiveDisplayView(route: route)
-                .tronDocumentTopBlurSurface()
         }
     }
 }
