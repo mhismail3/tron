@@ -872,11 +872,12 @@ describe("v4 registration and dispatch", () => {
     for (const refused of [
       await register(await attestationRequest(other, undefined, tokenOf(other.keyId), trailing)),
       await register(await assertionRequest(key, 2, undefined, tokenOf(key.keyId), new Uint8Array([0]))),
+      await register(await assertionRequest(key, 2, undefined, tokenOf(key.keyId), new Uint8Array([0xf7]))),
     ]) {
       expect(refused.status).toBe(401);
       expect(await refused.json()).toEqual({ error: "invalid_attestation", reason: "invalid_authenticator_extensions" });
     }
-    expect(points.mock.calls.map(([point]) => point)).toEqual([0, 1].map(() =>
+    expect(points.mock.calls.map(([point]) => point)).toEqual([0, 1, 2].map(() =>
       ({ blobs: ["registration_refused", "invalid_authenticator_extensions", "beta", "v4"], doubles: [1] })));
   });
 

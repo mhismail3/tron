@@ -211,11 +211,9 @@ function cborItems(value: Uint8Array): unknown[] {
 }
 
 function extensionsOnly(items: unknown[]): void {
-  const [extensions, ...rest] = items;
-  if (rest.length > 0 || (extensions !== undefined && !(extensions instanceof Map)
-    && (typeof extensions !== "object" || extensions === null || Object.getPrototypeOf(extensions) !== Object.prototype))) {
-    throw new Error("invalid_authenticator_extensions");
-  }
+  const map = (value: unknown) => value instanceof Map
+    || (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype);
+  if (items.length > 1 || (items.length === 1 && !map(items[0]))) throw new Error("invalid_authenticator_extensions");
 }
 
 function appleNonce(der: Uint8Array): Uint8Array | undefined {

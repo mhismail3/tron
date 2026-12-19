@@ -117,8 +117,10 @@ fixed code with no IDs: `challenge_mismatch`, `challenge_expired` or
 `invalid_attestation_environment`, `invalid_authenticator_extensions`, or
 `malformed_proof` for undecodable input). Every such 401 from an installation
 object also writes one `RELAY_METRICS` point with status `registration_refused`
-and that reason. Challenge refusals at the Worker write none, because they need no
-challenge and are not rate limited.
+and that reason, at most 120 a minute per `cf-connecting-ip` (the
+`CHALLENGE_LIMITER` binding under a separate key), because a challenge can be
+replayed until it expires and a failed proof does not consume it. Challenge
+refusals at the Worker write none: they need no challenge at all.
 
 A new `grantId` is `installationId` (43 characters) followed by base64url of 32
 random bytes (43 characters): 86 characters, split at 43 to find the object.
