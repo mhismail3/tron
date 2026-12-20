@@ -180,8 +180,22 @@ send, including batch rows and retries. The daemon checks again under its state 
 foreground CDP writes. Nonblocking profile-wide file locks cover the sender and daemon command
 separately: losing the CLI does not release an executing command. A competing dispatch is refused,
 not queued. A lost reply is not a retry signal. Observe the target again; never replay an interrupted
-action. A parked confirmation cannot cross child invocations and the managed daemon's independent
-input stream is disabled. Gateway read-only viewing uses a separate CDP connection.
+action. A parked confirmation cannot cross child invocations. The managed daemon refuses
+`inspect` before launch and disables independent streaming. Gateway read-only viewing uses a
+separate CDP connection.
+
+A Chrome dialog has no causal command ID. A stopped script can open one during a later dispatch,
+so the managed engine never auto-answers, even for alerts and beforeunload. On the intended tab run
+`dialog status`, then, only for an authorized response, `dialog accept <dialogId> [text]` or
+`dialog dismiss <dialogId>`. The ID identifies one opening; it grants no authority. These commands
+can recover an unverified page. Switching to a blocked tab can return cached metadata. After
+answering, check `get url` and verify the actual result. A script or navigation may continue;
+never replay it. A pending mouse release is not sent with the answer. Unmanaged dialogs are unchanged.
+
+The CDP sender checks the current session and consumes the ID under its write lock. A missing,
+changed or spent ID fails closed. Do not infer a response from a timeout. Chrome offers no atomic
+compare-and-answer: replacement after the last check, an unrelated external writer or an
+unobservable child-frame dialog precludes a safe handoff.
 
 An incompatible live daemon in the profile or a namespace blocks dispatch. End the old session
 normally before upgrading; never remove its files or signal a PID from a sidecar. Idle exit is not
@@ -190,7 +204,7 @@ If the old owner is unavailable, remain blocked until it exits or the maintainer
 Neither restart nor foreground retirement confirms an effect, fences autonomous tasks, or makes a
 profile safe for private control. This is a cooperative boundary, not isolation from local processes.
 Run `scripts/tron test gateway src/e2e/sessions/browser-fork-receipts.integration.test.ts` for the
-interrupted batch, competing dispatch, recovery and owned-view journeys.
+interrupted batch, competing dispatch, inspect refusal, dialog replacement and owned-view journeys.
 
 The nonreplaceable `builtin:agent-browser` registration supplies the owned persistent
 profile and engine executable. Native alone owns launch/restore/CDP admission and
