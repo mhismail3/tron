@@ -97,11 +97,12 @@ final class AppModel {
         let isHome: Bool
         fileprivate let gatewayProfileID: String?
         fileprivate let gatewayLifecycleGeneration: Int?
+        var decisionReview: DecisionReview?
         var id: String {
             let base = gatewayProfileID.map { "\($0):\(sessionID)" } ?? sessionID
             let home = isHome ? "home" : nil
             let history = initialHistoryEntryID.map { "history:\($0)" }
-            return [base, home, history].compactMap { $0 }.joined(separator: ":")
+            return [base, home, history, decisionReview?.id.uuidString].compactMap { $0 }.joined(separator: ":")
         }
 
         func showsConversation(of other: SessionNavigationRoute) -> Bool {
@@ -3765,6 +3766,16 @@ extension AppModel {
         }
     }
 
+    func answerDecisionReview(_ target: DecisionReview, value: JSONValue?, active: @escaping GatewaySendCheck) async throws {
+        guard let interaction = target.pending(in: self), active() else { throw CancellationError() }
+        try await sessionMutations.answerInteraction(interactionID: interaction.id, hostEpoch: interaction.hostEpoch,
+            presentationRevision: interaction.presentationRevision, sessionID: target.tap.sessionId, value: value, cancelled: false,
+            checked: (target.connectionID, { [weak self] in
+                guard let self else { return false }
+                return active() && target.pending(in: self) == interaction
+            }))
+    }
+
     func answerInteraction(
         _ interaction: ExtensionInteraction,
         sessionID: String,
@@ -3939,6 +3950,14 @@ extension AppModel {
 
     func unmountHomeStatus(surfaceToken: PresentationSurfaceToken) {
         homeStatus.retireSurface(surfaceToken)
+    }
+
+    func reviewRoute(_ review: DecisionReview) -> SessionNavigationRoute? {
+        guard review.connected(to: self) else { return nil }
+        var route = SessionNavigationRoute(sessionID: review.tap.sessionId, editorText: nil,
+            gatewayProfileID: review.profileID, gatewayLifecycleGeneration: lifecycle.currentLifecycleGeneration)
+        route.decisionReview = review
+        return route
     }
 
     func navigationRouteForHomeSession(profileID: String, sessionID: String) throws -> SessionNavigationRoute {

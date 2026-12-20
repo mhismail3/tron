@@ -27,10 +27,44 @@ struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var openDecisionReview: (@MainActor (DecisionReview) -> Void)?
+    @Entry var decisionReview: DecisionReview?
+}
+
+struct DecisionReview: Identifiable, Hashable {
+    let id = UUID()
+    let profileID: String
+    let connectionID: Int
+    let tap: DecisionTap
+
+    @MainActor func connected(to model: AppModel) -> Bool {
+        model.connectionState == .connected && model.gatewayConnectionID == connectionID && model.selectedGatewayProfileID() == profileID
+    }
+
+    @MainActor func pending(in model: AppModel, now: Date = Date()) -> ExtensionInteraction? {
+        guard connected(to: model),
+              let presentation = model.authoritativeSnapshot(for: tap.sessionId)?.extensionPresentation,
+              presentation.hostEpoch == tap.hostEpoch else { return nil }
+        let matches = presentation.pendingInteractions.filter { $0.id == tap.interactionId }
+        guard matches.count == 1, let interaction = matches.first, interaction.method == .change,
+              interaction.hostEpoch == tap.hostEpoch, interaction.presentationRevision == tap.presentationRevision,
+              interaction.review == tap.review, tap.review.requiresTap else { return nil }
+        if let value = interaction.expiresAt {
+            guard let deadline = GatewayTimestamp.parse(value), deadline > now else { return nil }
+        }
+        return interaction
+    }
+}
+
 struct DecisionCard: View {
     static let threshold: CGFloat = 160
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openDecisionReview) private var openReview
+    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
+    @Environment(\.tronPresentationSurfaceToken) private var surface
+    @Environment(\.scenePhase) private var scenePhase
     let decision: Decision
     @Binding var note: String
     let swipe: DecisionSwipe?
@@ -42,6 +76,7 @@ struct DecisionCard: View {
     @PresentationState private var submitting: Bool
     @PresentationState private var failure: String?
     @PresentationState private var details: Decision?
+    @PresentationState private var request: DecisionReview?
 
     init(decision: Decision, note: Binding<String>, swipe: DecisionSwipe?, stackHeight: CGFloat? = nil,
          onAnswered: @escaping () -> Void, onOpenSession: @escaping (String) -> Void) {
@@ -72,7 +107,7 @@ struct DecisionCard: View {
                         TronHaptics.shared.play(.selectionChanged)
                     },
                     onSubmit: { Task { await answer() } },
-                    onOpenCard: { if let session = decision.tap?.sessionId { onOpenSession(session) } })
+                    onOpenCard: reviewCard)
                 if decision.state != .open, let text = decision.answer?.text {
                     Text("“\(text)”").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                 }
@@ -114,8 +149,32 @@ struct DecisionCard: View {
                 Button("Later", action: later)
             }
         }
+        .onDisappear { request = nil }
+        .onChange(of: scenePhase) { if scenePhase != .active { request = nil } }
         .tronManagedSheet(item: $details, instance: decision.id, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
+        }
+    }
+
+    private func reviewCard() {
+        guard request == nil, scenePhase == .active, decision.state == .open, let tap = decision.tap,
+              let profileID = model.selectedGatewayProfileID(), let connectionID = model.gatewayConnectionID, let openReview else {
+            failure = "Decision unavailable"
+            return
+        }
+        let target = DecisionReview(profileID: profileID, connectionID: connectionID, tap: tap)
+        request = target
+        Task {
+            let fresh = try? await model.decision(decision.id)
+            guard request == target else { return }
+            request = nil
+            guard coordinator?.activity(for: surface).allowsPresentationPublication == true,
+                  target.connected(to: model), fresh?.id == decision.id, fresh?.revision == decision.revision,
+                  fresh?.state == .open, fresh?.tap == tap else {
+                failure = "Decision unavailable"
+                return
+            }
+            openReview(target)
         }
     }
 

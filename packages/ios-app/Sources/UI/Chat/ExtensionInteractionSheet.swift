@@ -1,6 +1,29 @@
 import SwiftUI
 import TronMobileCore
 
+struct DecisionReviewSheet: View {
+    @Environment(AppModel.self) private var model
+    let review: DecisionReview
+    @PresentationState private var now = Date()
+    @PresentationState private var ended = false
+
+    var body: some View {
+        let interaction = review.pending(in: model, now: now)
+        Group {
+            if !ended, let interaction {
+                ExtensionInteractionSheet(sessionID: review.tap.sessionId, interaction: interaction,
+                    onResolved: {}, onLocallyClosed: {}, reviewTarget: review)
+                    .modifier(ExtensionInteractionExpiryClock(interaction: interaction, now: $now))
+            } else {
+                TronDocumentSheet(title: "Decision") {
+                    TronPlaceholderState(title: "Decision unavailable", icon: "exclamationmark.triangle", accent: .tronAccent)
+                }
+            }
+        }
+        .onChange(of: interaction == nil, initial: true) { if interaction == nil { ended = true } }
+    }
+}
+
 struct ExtensionInteractionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +34,7 @@ struct ExtensionInteractionSheet: View {
     let interaction: ExtensionInteraction
     let onResolved: () -> Void
     let onLocallyClosed: () -> Void
+    var reviewTarget: DecisionReview?
     @Environment(\.pushRegistrationRetryApproval) private var pushRetryApproval
     @PresentationState private var text = ""
     @PresentationState private var selectedOption: String?
@@ -293,7 +317,15 @@ struct ExtensionInteractionSheet: View {
         let expectedToken = presentationSurfaceToken
         Task { @MainActor in
             do {
-                let answer: PushRetryAnswer = { try await model.answerInteraction(interaction, sessionID: sessionID, value: value, cancelled: false) }
+                let answer: PushRetryAnswer = {
+                    if let reviewTarget {
+                        try await model.answerDecisionReview(reviewTarget, value: value) {
+                            expectedToken != nil && presentationActivityCoordinator?.activity(for: expectedToken).allowsPresentationPublication == true
+                        }
+                    } else {
+                        try await model.answerInteraction(interaction, sessionID: sessionID, value: value, cancelled: false)
+                    }
+                }
                 if let approval { try await approval(answer) } else { try await answer() }
                 model.extensionInteractionDrafts.clear(sessionID: sessionID, interaction: interaction)
                 guard PresentationPublicationPolicy.allows(ambient: presentationActivity, coordinator: presentationActivityCoordinator, token: expectedToken) else { return }

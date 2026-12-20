@@ -137,6 +137,12 @@ struct SessionShellView: View {
                     }
             }
         }
+        .environment(\.openDecisionReview) { review in
+            guard let route = model.reviewRoute(review) else { return }
+            let returning = showingDecisions
+            showingDecisions = false
+            present(route, returningTo: returning ? .decisions : nil)
+        }
     }
 
     private func followHomeRoute() {
@@ -323,6 +329,7 @@ struct SessionShellView: View {
                     initialHomeSheet: restoredHomeSheet?.routeID == route.id ? restoredHomeSheet?.sheet : nil,
                     performanceSignposts: model.performanceSignposts
                 )
+                .environment(\.decisionReview, route.decisionReview)
                 .onChange(of: activity.allowsPresentationPublication) { _, _ in
                     guard mountedHomeChatRouteID == route.id,
                           let token = mountedSessionRouteToken else { return }

@@ -487,7 +487,8 @@ final class SessionMutationService {
         presentationRevision: Int,
         sessionID: String,
         value: JSONValue?,
-        cancelled: Bool
+        cancelled: Bool,
+        checked: (connectionID: Int, check: GatewaySendCheck)? = nil
     ) async throws {
         struct Params: Codable {
             let sessionId, interactionId, hostEpoch: String
@@ -507,6 +508,13 @@ final class SessionMutationService {
             cancelled: cancelled,
             commandId: commandID
         )
+        if let checked {
+            let result = try await executor.performValue(method: "extension.respond", commandID: commandID, replayMissingReceipt: false) {
+                try await client.sendChecked("extension.respond", JSONValue.encode(params), connectionID: checked.connectionID, check: checked.check)
+            }
+            _ = try result.decode(Response.self)
+            return
+        }
         let _: Response = try await executor.perform(method: "extension.respond", commandID: commandID) {
             try await client.request("extension.respond", params)
         }
