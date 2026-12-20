@@ -165,7 +165,8 @@ The iPhone pins the private host identity at enrollment
   a peer, the error reports the latest connection attempt in this Gateway, not browser or
   extension health. No host contact cannot distinguish a disabled extension from launch failure.
   `scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]` writes the
-  host manifest into a Chrome user-data directory's `NativeMessagingHosts` (Chrome reads it from
+  host manifest with an absolute launcher path, even for a relative `--home`, into a Chrome
+  user-data directory's `NativeMessagingHosts` (Chrome reads it from
   a custom `--user-data-dir` too); the user loads `extension/` once with chrome://extensions,
   Developer mode, Load unpacked. Chrome 137+ ignores `--load-extension`, and an extension
   added through CDP `Extensions.loadUnpacked` does not survive a plain relaunch.

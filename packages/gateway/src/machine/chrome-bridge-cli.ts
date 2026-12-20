@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { chromeHostManifest } from "./chrome-bridge.js";
 import { CHROME_HOST_NAME } from "./chrome-extension.js";
@@ -12,7 +12,7 @@ async function main(): Promise<void> {
   if (command !== "install-host" || flag !== "--home" || !home || !chromeDirectory) {
     throw new Error("Usage: scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <chrome-user-data-dir>]");
   }
-  const root = tronHomePath(home, "state/chrome-bridge");
+  const root = tronHomePath(resolve(home), "state/chrome-bridge");
   try { await access(join(root, "host")); }
   catch { throw new Error(`${root}/host is missing: start a Gateway that includes the Chrome bridge first`); }
   const directory = join(chromeDirectory, "NativeMessagingHosts"), path = join(directory, `${CHROME_HOST_NAME}.json`);
