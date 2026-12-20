@@ -120,9 +120,9 @@ final class ChatSessionPresentation {
         if route.display.kind.isLive {
             guard let profileID else { return }
             if case .computer(let current) = displaySheet, current.profileID == profileID {
-                current.source = route.display
+                current.source = .display(route.display)
             } else {
-                displaySheet = .computer(ComputerRoute(profileID: profileID, sessionID: sessionID, source: route.display))
+                displaySheet = .computer(ComputerRoute(profileID: profileID, sessionID: sessionID, source: .display(route.display)))
             }
         } else {
             displaySheet = .artifact(route)

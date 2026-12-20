@@ -28,12 +28,32 @@ enum DisplayDestination: Identifiable {
 }
 
 @Observable
-final class ComputerRoute {
+final class ComputerRoute: Identifiable {
+    enum Source: Hashable {
+        case display(DisplayProjection)
+        case decision(id: String, revision: Int, index: Int, entryID: String, connectionID: Int)
+
+        var isBrowser: Bool {
+            if case .display(let display) = self { return display.kind == .browserLive }
+            return false
+        }
+
+        var altText: String {
+            if case .display(let display) = self { return display.altText }
+            return "Mac window"
+        }
+
+        func admits(_ current: Int?) -> Bool {
+            if case .decision(_, _, _, _, let connectionID) = self { return current == connectionID }
+            return true
+        }
+    }
+
     let profileID: String
     let sessionID: String
-    var source: DisplayProjection
+    var source: Source
 
-    init(profileID: String, sessionID: String, source: DisplayProjection) {
+    init(profileID: String, sessionID: String, source: Source) {
         self.profileID = profileID
         self.sessionID = sessionID
         self.source = source
@@ -1124,7 +1144,7 @@ private struct LiveDisplayView: View {
     private struct Source: Hashable {
         let sessionID: String
         let profileID: String
-        let display: DisplayProjection
+        let display: ComputerRoute.Source
         let surface: PresentationSurfaceToken?
         let activityGeneration: UInt64
     }
@@ -1148,7 +1168,7 @@ private struct LiveDisplayView: View {
             activityCoordinator?.activity(for: $0).allowsPresentationPublication == true
         } ?? false
         let active = scenePhase == .active && viewingActivity.allowsViewing && presentationActivity.allowsPresentationPublication
-            && managedActivityAllowsPublication && model.selectedGatewayProfileID() == route.profileID
+            && managedActivityAllowsPublication && model.selectedGatewayProfileID() == route.profileID && display.admits(model.gatewayConnectionID)
         let rendersCurrentResult = renderedSource == source && active
         ZStack {
             if rendersCurrentResult, let image {
@@ -1175,7 +1195,7 @@ private struct LiveDisplayView: View {
                 }
                 .tronScrollEdgeChrome()
             } else if active {
-                TronSheetLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…")
+                TronSheetLoadingState(label: display.isBrowser ? "Connecting to browser…" : "Connecting to window…")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1194,26 +1214,26 @@ private struct LiveDisplayView: View {
     }
 
     private func receiveFrames(source: Source, request: UUID) async {
-        guard let liveView = source.display.liveView else {
-            if !Task.isCancelled, requestID == request {
-                renderedSource = source
-                failure = .ended
-            }
-            return
-        }
         func current() -> Bool {
             guard let activityCoordinator, let surface = source.surface else { return false }
             let activity = activityCoordinator.activity(for: surface)
             return !Task.isCancelled && requestID == request && route.source == source.display
-                && model.selectedGatewayProfileID() == source.profileID
+                && model.selectedGatewayProfileID() == source.profileID && source.display.admits(model.gatewayConnectionID)
                 && viewingActivity.generation == source.activityGeneration && viewingActivity.allowsViewing
                 && activity.allowsPresentationPublication
         }
         guard current() else { return }
         let lease: GatewayClient.LiveLease
         do {
-            lease = try await model.openLiveView(kind: source.display.kind, viewId: liveView.viewId, generation: liveView.generation,
-                                                 sessionID: source.sessionID, profileID: source.profileID)
+            switch source.display {
+            case .display(let display):
+                guard let liveView = display.liveView else { throw GatewayClient.LiveError.ended }
+                lease = try await model.openLiveView(kind: display.kind, viewId: liveView.viewId, generation: liveView.generation,
+                                                     sessionID: source.sessionID, profileID: source.profileID)
+            case let .decision(id, revision, index, entryID, connectionID):
+                lease = try await model.client.openDecisionWindow(id: id, revision: revision, index: index, entryID: entryID,
+                    sessionID: source.sessionID, profileID: source.profileID, connectionID: connectionID)
+            }
         } catch {
             if current() {
                 renderedSource = source

@@ -75,6 +75,13 @@ iPhone, and whose answers wake whoever waits.
   `DECISION_BUDGET.logLines` lines, another decision); every excerpt is capped at `EXCERPT_BYTES` and passes `redactCredentials`;
   a missing source is `unavailable` with its reason. A reversed answer's sources resolve the same way
   (`reversalSources`), and each earlier answer of the pattern carries `reversed`.
+- An explicit `native_live` source on a maintainer post or supersede must name one successful
+  direct display of an exact, non-private window in the poster’s current branch. It stores an
+  ordinary entry reference. Only a same-poster entry resolving to a current window on an open
+  maintainer item gets a `native_live` Details row without a URL. Neither history nor reversal
+  sources activate it. With `decision.window.v1`, a paired `decision.window` read checks the
+  decision ID, revision, source index, session and entry and issues an ephemeral viewing lease.
+  It neither answers nor delivers a decision. Viewing does not pause work or authorize private input.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
   `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,

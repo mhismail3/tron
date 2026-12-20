@@ -11,6 +11,8 @@ const text = (maxLength: number, description?: string) => Type.String({ minLengt
 const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
 const id = (description: string) => text(160, description);
 const SOURCES = [
+  Type.Object({ kind: Type.Literal("native_live"), viewId: id("Already displayed non-private Mac window from native_capture view, this session only. Read-only; post or supersede for maintainer only."),
+    generation: id("Exact generation from the same view") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("entry"), sessionId: id("Session id"), entryId: id("Canonical entry id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkin"), taskId: id("Home task id"), checkinId: id("Check-in id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("report"), taskId: id("Home task id"), operationId: id("The task operation whose report it is"), label }, { additionalProperties: false }),
@@ -114,17 +116,27 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
     ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "Their last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
-export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot): ToolDefinition {
+export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot,
+  windowEntry: (sessionId: string, source: { viewId: string; generation: string }) => string | undefined): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
     promptSnippet: "Post what waits on the maintainer as a decision and keep working; never ask in prose.",
     parameters: parameters(patterns.patterns),
     execute: async (toolCallId, raw) => {
-      const request = raw as Request;
+      const request = { ...raw as Request };
       const who = caller(toolCallId);
       const owner = store();
       const target = () => owner.resolveId(who, required(request, "id"));
+      if (Array.isArray(request.sources)) request.sources = request.sources.map((source: DecisionSource | { kind: "native_live"; viewId: string; generation: string }) => {
+        if (source.kind !== "native_live") return source;
+        if ((request.action !== "post" && request.action !== "supersede") || (request.audience ?? (request.action === "supersede" ? owner.get(target()).audience : "maintainer")) !== "maintainer") {
+          throw new GatewayError("invalid_request", "A Mac window is only for a maintainer decision");
+        }
+        const entryId = windowEntry(who.sessionId, source);
+        if (!entryId) throw new GatewayError("not_found", "Display this exact Mac window once in this session first");
+        return { kind: "entry", sessionId: who.sessionId, entryId, label: "View Mac window" };
+      });
       let result: unknown;
       let shown: object = {};
       switch (request.action) {

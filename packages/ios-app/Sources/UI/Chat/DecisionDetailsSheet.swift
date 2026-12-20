@@ -9,6 +9,9 @@ struct DecisionDetailsSheet: View {
     let onOpenSession: (String) -> Void
     @PresentationState private var context: DecisionContext?
     @PresentationState private var failure: String?
+    @PresentationState private var window: ComputerRoute?
+    @PresentationState private var connectionID: Int?
+    @PresentationState private var profileID: String?
 
     var body: some View {
         NavigationStack {
@@ -125,8 +128,21 @@ struct DecisionDetailsSheet: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-details")
         .task(id: decision.id) {
-            do { context = try await model.decisionContext(decision.id) } catch { failure = error.localizedDescription }
+            let connection = model.gatewayConnectionID
+            let profile = model.selectedGatewayProfileID()
+            do {
+                let loaded = try await model.decisionContext(decision.id)
+                guard !Task.isCancelled, loaded.id == decision.id else { return }
+                connectionID = connection
+                profileID = profile
+                context = loaded
+            } catch { failure = error.localizedDescription }
         }
+        .tronManagedSheet(item: $window, identity: { _ in "decision.window.\(decision.id)" }) { route in
+            ComputerSheet(route: route)
+        }
+        .onChange(of: model.gatewayConnectionID) { window = nil }
+        .onChange(of: model.selectedGatewayProfileID()) { window = nil }
     }
 
     private var header: some View {
@@ -218,7 +234,7 @@ struct DecisionDetailsSheet: View {
     }
 
     private func source(_ source: DecisionResolvedSource, _ index: String) -> some View {
-        let action = open(source)
+        let action = open(source, index: index)
         return Button { action?() } label: {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: icon(source.kind)).font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
@@ -246,7 +262,20 @@ struct DecisionDetailsSheet: View {
         .accessibilityIdentifier("decision-source-\(index)")
     }
 
-    private func open(_ source: DecisionResolvedSource) -> (() -> Void)? {
+    private func open(_ source: DecisionResolvedSource, index: String) -> (() -> Void)? {
+        if source.kind == "native_live" {
+            guard decision.state == .open, decision.audience == .maintainer,
+                  let index = Int(index), decision.sources.indices.contains(index),
+                  case let .entry(sessionID, entryID, _) = decision.sources[index], sessionID == decision.poster.sessionId,
+                  let connectionID, let profileID, model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID,
+                  model.gatewayInfo?.capabilities.contains("decision.window.v1") == true,
+                  model.gatewayInfo?.capabilities.contains("native-live-view.v1") == true else { return nil }
+            return {
+                guard model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID else { return }
+                window = ComputerRoute(profileID: profileID, sessionID: sessionID,
+                    source: .decision(id: decision.id, revision: decision.revision, index: index, entryID: entryID, connectionID: connectionID))
+            }
+        }
         guard let target = source.openTarget, let url = URL(string: target) else { return nil }
         if url.scheme == "https" { return { openURL(url) } }
         if url.scheme == "tron", url.host == "session", let sessionID = url.pathComponents.dropFirst().first { return { onOpenSession(sessionID) } }
@@ -261,6 +290,7 @@ struct DecisionDetailsSheet: View {
 
     private func icon(_ kind: String) -> String {
         switch kind {
+        case "native_live": "macwindow"
         case "entry": "text.bubble"
         case "checkin": "checkmark.square"
         case "report": "doc.text"
