@@ -837,6 +837,7 @@ struct ChatToolPayload: Hashable, Sendable {
 struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
     let id: String
     let isDisplayTool: Bool
+    let decisionID: String?
     let toolName: String?
     let title: String
     let subtitle: String
@@ -863,6 +864,7 @@ struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
     init(_ tool: ChatToolPresentation) {
         id = tool.id
         isDisplayTool = tool.isDisplayTool
+        decisionID = tool.decisionID
         toolName = tool.toolName
         title = tool.title
         subtitle = tool.subtitle
@@ -944,6 +946,18 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
     var isDisplayTool: Bool {
         toolName == "display"
     }
+
+    var decisionID: String? {
+        guard toolName == "decision", !isRunning, !error,
+              let result = (details ?? response)?.objectValue,
+              let id = result["id"]?.stringValue, id.hasPrefix("dc-"),
+              UUID(uuidString: String(id.dropFirst(3))) != nil else { return nil }
+        if result["deleted"]?.arrayValue != nil && result["failed"]?.arrayValue != nil { return id }
+        guard let state = result["state"]?.stringValue, DecisionState(rawValue: state) != nil,
+              let revision = result["revision"]?.intValue, revision > 0 else { return nil }
+        return id
+    }
+
     let id: String
     let toolName: String?
     let title: String
@@ -1444,36 +1458,6 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
     }
 }
 
-enum ChatToolInvocationOrdering {
-    static func reverseChronological(_ tools: [ChatToolDescriptor]) -> [ChatToolDescriptor] {
-        ordered(tools, startedAt: \.startedAt)
-    }
-
-    static func reverseChronological(_ tools: [ChatToolPresentation]) -> [ChatToolPresentation] {
-        ordered(tools, startedAt: \.startedAt)
-    }
-
-    private static func ordered<Value>(
-        _ values: [Value],
-        startedAt: (Value) -> String?
-    ) -> [Value] {
-        values.enumerated().sorted { left, right in
-            let leftDate = ToolInvocationTimestamp.date(startedAt(left.element))
-            let rightDate = ToolInvocationTimestamp.date(startedAt(right.element))
-            switch (leftDate, rightDate) {
-            case let (leftDate?, rightDate?) where leftDate != rightDate:
-                return leftDate > rightDate
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            default:
-                return left.offset > right.offset
-            }
-        }.map(\.element)
-    }
-}
-
 struct ChatToolRunPresentation: Hashable, Identifiable, Sendable {
     let tools: [ChatToolDescriptor]
     let anchorID: String
@@ -1517,8 +1501,8 @@ struct ChatToolRunPresentation: Hashable, Identifiable, Sendable {
             .max { ($0.groupIndex ?? -1) < ($1.groupIndex ?? -1) }
     }
     var tone: ChatNotificationTone {
-        if isRunning { return failureCount > 0 ? .error : .warning }
-        return latestInvocation?.error == true ? .error : ChatSemanticPillRole.tool.tone
+        if latestInvocation?.error == true { return .error }
+        return isRunning ? .warning : ChatSemanticPillRole.tool.tone
     }
     var failureCount: Int {
         tools.reduce(into: 0) { count, tool in

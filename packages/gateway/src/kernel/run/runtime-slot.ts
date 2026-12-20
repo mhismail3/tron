@@ -2679,7 +2679,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           if (steered) {
             this.steeredHomeInputs.delete(eventId);
             this.inboxAttributedMessages.delete(eventId);
-            const binding = attributePromptInput(this, this.sessionManager.getLeafEntry(), steered.message,
+            const entry = this.sessionManager.getLeafEntry();
+            if (event.message.display && entry?.type === "custom_message" && (entry.details as { eventId?: string })?.eventId === eventId) {
+              this.ownToolSegment(entry.id);
+              this.publishSnapshot();
+            }
+            const binding = attributePromptInput(this, entry, steered.message,
               async () => { await this.dependencies.modules.policy("inputAdmission")?.().committed?.(this.id, steered.operationId); });
             this.steeredHomeBindings.add(binding);
             void binding.catch(error => this.emit("session.diagnostic", safeJson({ code: "home-input-steer-failed", message: error instanceof Error ? error.message : String(error) })))
@@ -2688,6 +2693,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           }
           const trigger = this.homeWakeTrigger;
           if (trigger && (event.message.details as { eventId?: unknown } | undefined)?.eventId === trigger.input.message.details.eventId) {
+            if (event.message.display) {
+              this.ownToolSegment(trigger.operationId);
+              this.publishSnapshot();
+            }
             trigger.appended?.();
             const binding = this.bindHomeWakeTrigger(trigger.input, trigger.operationId);
             if (trigger.input.message.details.trigger) {
@@ -3273,6 +3282,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       const candidate = this.sessionManager.getBranch().find(entry => entry.type === "custom_message"
         && (entry.details as { eventId?: unknown } | undefined)?.eventId === trigger.message.details.eventId);
       if (!candidate) throw new Error("canonical Home wake trigger is unavailable");
+      if (trigger.message.display) this.rememberPresentationID(candidate.id, operationId);
       const invocation = this.runInvocations.invocationForOperation(operationId);
       if (!invocation) throw new Error("canonical invocation start receipt is unavailable");
       await this.persistCanonicalCustomEntry(
