@@ -126,7 +126,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let toolbarDrop: CGFloat = 16
     private static let dimming: CGFloat = 0.478
     static let topRadius: CGFloat = 38
-    private static let restingBottomRadius: CGFloat = 54
+    static let restingBottomRadius: CGFloat = 54
     private static let keyboardCornerRadius: CGFloat = 27
     private static let scrubFling: CGFloat = 800
     private static let catchTime: TimeInterval = 0.2

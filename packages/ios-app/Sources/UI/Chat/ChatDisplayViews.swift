@@ -1152,10 +1152,21 @@ private struct LiveDisplayView: View {
         let rendersCurrentResult = renderedSource == source && active
         ZStack {
             if rendersCurrentResult, let image {
+                let browser = display.kind == .browserLive
+                let bottom = browser ? max(TronSheetStage.bottomSafeArea, TronSheetStage.isEnabled ? TronSheetStage.restingBottomRadius : 0) : 0
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, bottom)
+                    .background {
+                        if browser {
+                            GeometryReader { proxy in
+                                let height = proxy.size.width * image.size.height / image.size.width
+                                Color.clear.tronSheetFitHeight(proxy.safeAreaInsets.top + height + bottom)
+                            }
+                        }
+                    }
                     .accessibilityLabel(display.altText)
             } else if rendersCurrentResult, let failure {
                 ScrollView {
@@ -1169,7 +1180,7 @@ private struct LiveDisplayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LiveActivityHost(activity: viewingActivity).allowsHitTesting(false))
-        .ignoresSafeArea(.container, edges: rendersCurrentResult && image != nil ? .top : [])
+        .ignoresSafeArea(.container, edges: display.kind == .nativeLive && rendersCurrentResult && image != nil ? .top : [])
         .task(id: PresentationActivityTaskID(source: source, presentationActive: active)) {
             guard !Task.isCancelled else { return }
             let request = UUID()
