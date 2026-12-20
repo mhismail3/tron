@@ -48,6 +48,7 @@ import { PROTOCOL_VERSION } from "../src/version.js";
 type Step = (context: TranscriptContext, options: SimpleStreamOptions | undefined) => AssistantMessage | Promise<AssistantMessage>;
 
 export interface LockGatewayOptions {
+  readonly liveViews?: import("../src/display/browser-live-view.js").BrowserLiveViewRegistry;
   readonly logger?: import("../src/transport/logger.js").GatewayLogger;
   readonly extensions?: ReadonlyArray<{ name: string; source: string }>;
   readonly settings?: Record<string, unknown>;
@@ -192,6 +193,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
   let knowledge: ProfileStore | undefined;
   let settingsAccess: { model: SettingsModel; changes: SettingsChangePath } | undefined;
   const registry = await createTestRegistry({
+    ...(options.liveViews ? { browserLiveViews: options.liveViews, hasReadyClient: (id: string) => server?.hasReadyClient(id) ?? false } : {}),
     triggerSources: () => homeTriggers ? [homeTriggers] : [],
     knowledge: () => knowledge,
     settings: () => settingsAccess,
@@ -274,6 +276,8 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
   server = new GatewayServer({
     host: "127.0.0.1", port: 0, maxFrameBytes: 1_048_576, devices, sessions: registry, display: displayOwnerOf(registry), service,
     uploads,
+    ...(options.liveViews ? { liveViews: options.liveViews, authorizeBrowserLiveView: (sessionId, viewId, generation) =>
+      displayOwnerOf(registry).authorizeLiveView(sessionId, viewId, generation) } : {}),
     auth: { cancelOwner: () => {}, detachClient: () => {} } as never,
     logger: options.logger ?? { log: () => {} } as never,
   });

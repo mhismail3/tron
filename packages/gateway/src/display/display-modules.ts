@@ -63,6 +63,18 @@ export class DisplayOwner {
     return this.referencesArtifact(runtime, artifactID);
   }
 
+  window(sessionID: string, target: string | { viewId: string; generation: string }) {
+    const sessions = this.sessions();
+    const runtime = sessions.liveRuntime(sessionID);
+    if (!runtime || runtime.disposed || sessions.isDeletingSession(sessionID)) return undefined;
+    const entries = runtime.toolResultReferences().nativeDisplays;
+    const matches = entries.filter(entry => typeof target === "string" ? entry.entryId === target
+      : entry.viewId === target.viewId && entry.generation === target.generation);
+    const reference = matches[0];
+    return matches.length === 1 && reference && this.liveViews?.isWindow(sessionID, reference.viewId, reference.generation)
+      ? reference : undefined;
+  }
+
   authorizeLiveView(sessionID: string, viewId: string, generation: string): boolean {
     const sessions = this.sessions();
     if (sessions.isDeletingSession(sessionID)) return false;

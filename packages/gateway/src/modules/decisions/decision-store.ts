@@ -140,6 +140,12 @@ export class DecisionStore {
 
   dispose(): void { this.disposed = true; clearTimeout(this.timer); this.listeners.clear(); }
 
+  isOpen(id: string, revision: number): boolean {
+    const item = this.records.get(id)?.decision;
+    return !this.disposed && !this.uncertain && item?.revision === revision && item.state === "open"
+      && item.audience === "maintainer" && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now());
+  }
+
   get(id: string): Decision { return structuredClone(this.record(id)); }
   all(): Decision[] { return structuredClone(this.values()); }
   misses(): DecisionMiss[] { return structuredClone([...this.missed.values()]); }

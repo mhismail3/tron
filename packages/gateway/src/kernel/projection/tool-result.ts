@@ -3,6 +3,7 @@ import type { ExtensionOwner, TranscriptItem } from "../../protocol/types.js";
 export interface ToolReferences {
   readonly artifacts: readonly string[];
   readonly liveViews: ReadonlySet<string>;
+  readonly nativeDisplays: readonly { entryId: string; viewId: string; generation: string }[];
 }
 
 export interface ToolResultProjection {

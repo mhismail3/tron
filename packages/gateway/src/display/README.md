@@ -26,7 +26,10 @@ metadata. Composition supplies its shared store, live views and lazy native sess
 Display reads only disposal and canonical `ToolReferences`, not the Run implementation.
 Native capture remains absent without live views. Transport consumes the owner directly.
 The display projection also admits canonical artifact/live-view references in one scan;
-runtime slots cache its result only for the exact current session and leaf.
+runtime slots cache its result only for the exact current session and leaf. Successful direct
+native displays retain their entry IDs in this cut. Decision viewers additionally require an
+exact window registration, the original ready client and an open decision revision at admission,
+frame acquisition and lease sweep. Losing that scope closes only its viewer, not other observers.
 It also admits each extension load with a display-owned session/generation/token scope;
 extension attribution consumes that scope without depending on the live-view registry.
 

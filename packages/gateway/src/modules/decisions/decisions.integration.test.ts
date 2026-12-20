@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fauxAssistantMessage, fauxToolCall, type TranscriptContext } from "@earendil-works/pi-ai";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
+import { jpeg } from "../../../test-fixtures/browser-live.js";
 import { homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
@@ -442,6 +444,83 @@ it("a write whose publication is uncertain stops the store: the retry is refused
 });
 
 describe("decision authority at the real tool and RPC boundaries", () => {
+  it("opens only a displayed poster window on a paired tap and retires the lease on settlement without following another window", async () => {
+    const captures: string[] = [];
+    const views = new BrowserLiveViewRegistry(undefined, async () => ({
+      catalog: async () => (["window", "display"] as const).map(kind => ({ handle: kind, kind, title: "Fixture", applicationName: "Fixture", width: 1000, height: 800 })),
+      start: async handle => { captures.push(handle); },
+      pull: async () => ({ generation: "stream", sequence: "1", readSequence: 1, width: 1, height: 1, jpeg }),
+      suspend: async () => ({ status: "joined" as const }),
+      close: async () => ({ status: "joined" as const }),
+    }));
+    const gateway = await startLockGateway("decision-window", { liveViews: views });
+    onTestFinished(() => gateway.dispose());
+    const phone = await gateway.connect("phone", { clientRole: "mobile" });
+    const local = await gateway.connect("local", { local: true });
+    const sessionId = (await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd })).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId });
+    expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+    const register = async (handle: string, region?: { x: number; y: number; width: number; height: number }) => {
+      await views.catalogNative(sessionId);
+      const { viewId, generation } = await views.registerNative(sessionId, handle, region);
+      return { kind: "native_live", viewId, generation };
+    };
+    const display = (source: object) => fauxToolCall("display", { source, title: "Fixture", altText: "Sample" });
+    const ask = (key: string, source: object) => fauxToolCall("decision", { action: "post", ...post(key), sources: [source] }, { id: key });
+    const turn = async (...calls: ReturnType<typeof fauxToolCall>[]) => {
+      gateway.script([...calls.map(call => () => fauxAssistantMessage([call], { stopReason: "toolUse" })), () => fauxAssistantMessage("Done.")]);
+      const sent = await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "Inspect" });
+      expect(sent.ok, JSON.stringify(sent.error)).toBe(true);
+      await gateway.settled(sessionId);
+    };
+    const screen = await register("display");
+    await turn(display(screen), ask("whole-screen", screen));
+    const region = await register("display", { x: 10, y: 20, width: 300, height: 250 });
+    await turn(display(region), ask("area", region));
+    const window = await register("window");
+    await turn(ask("undisplayed", window), display(window), ask("inspect", window), ask("second", window));
+    const items = (await phone.request("decision.list", { state: "open" })).result.items;
+    expect(items.map((item: { key: string }) => item.key).sort()).toEqual(["inspect", "second"]);
+    const [item, other] = items;
+    const { entryId } = item.sources[0];
+    expect(item.sources).toEqual([{ kind: "entry", sessionId, entryId, label: "View Mac window" }]);
+    const { id, revision } = item;
+    const context = await phone.request("decision.context", { id });
+    expect(context.result.sources).toEqual([{ kind: "native_live", label: "View Mac window" }]);
+    const request = { id, revision, sessionId, entryId, index: 0 };
+    expect((await local.request("decision.window", request)).ok).toBe(false);
+    for (const change of [{ revision: revision + 1 }, { sessionId: "other" }, { entryId: "other" }, { index: 1 }, { viewId: window.viewId }]) {
+      expect((await phone.request("decision.window", { ...request, ...change })).ok).toBe(false);
+    }
+    const manager = gateway.registry.liveRuntime(sessionId)!.sessionManager;
+    const leaf = manager.getLeafId()!;
+    manager.branch(manager.getEntry(entryId)!.parentId!);
+    expect((await phone.request("decision.window", request)).ok).toBe(false);
+    manager.branch(leaf);
+    await turn(display(window), ask("ambiguous", window));
+    expect((await phone.request("decision.list", { state: "open" })).result.items).toHaveLength(2);
+    expect(captures).toEqual([]);
+    const lease = await phone.request("decision.window", request);
+    expect(lease.result?.descriptor, JSON.stringify(lease.error)).toMatchObject({ viewId: window.viewId, generation: window.generation });
+    const path = new URL(`/v1/sessions/${sessionId}/live-views/${window.viewId}/frame`, gateway.socketUrl.replace("ws:", "http:"));
+    const frame = (leaseId = lease.result.leaseId) => fetch(path, { headers: { authorization: `Bearer ${gateway.token}`, "x-tron-live-lease": leaseId,
+      "x-tron-live-generation": window.generation } });
+    await waitFor(async () => Buffer.from(await (await frame()).arrayBuffer()).equals(jpeg), "the decision window frame");
+    const second = await gateway.connect("second");
+    const concurrent = await second.request("decision.window", request);
+    expect(concurrent.ok).toBe(true);
+    await second.close();
+    await waitFor(async () => (await frame(concurrent.result.leaseId)).status === 404, "retire only the disconnected socket’s lease");
+    expect((await frame()).status).toBe(200);
+    expect((await phone.request("decision.get", { id })).result.state).toBe("open");
+    expect((await phone.request("decision.answer", { id, revision, optionId: "alone", commandId: gateway.commandId() })).ok).toBe(true);
+    expect((await frame()).status).toBe(404);
+    expect((await phone.request("decision.window", request)).ok).toBe(false);
+    await register("window");
+    expect((await phone.request("decision.window", { ...request, id: other.id })).ok).toBe(false);
+    expect(captures).toEqual(["window"]);
+  });
+
   it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted and withdraws only a maintainer item", async () => {
     const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: true });
     onTestFinished(() => gateway.dispose());

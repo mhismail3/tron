@@ -15,6 +15,7 @@ const LOG_SCAN_BYTES = 8 * 1024 * 1024;
 const run = promisify(execFile);
 
 export interface DecisionReaders {
+  window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -122,7 +123,10 @@ export function patternAnswers(all: readonly Decision[], pattern: string, except
 export async function decisionContext(decision: Decision, all: readonly Decision[], readers: DecisionReaders, decisions: (id: string) => Decision): Promise<DecisionContext> {
   return {
     id: decision.id, ...(decision.summary ? { summary: decision.summary } : {}), options: decision.options,
-    sources: await Promise.all(decision.sources.map(source => resolve(source, readers, decisions))),
+    sources: await Promise.all(decision.sources.map(source =>
+      source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open"
+        && decision.audience === "maintainer" && readers.window(source.sessionId, source.entryId)
+        ? { kind: "native_live", label: "View Mac window" } : resolve(source, readers, decisions))),
     history: patternAnswers(all, decision.pattern, decision.id),
     reversalSources: await Promise.all((decision.reversed?.sources ?? []).map(source => resolve(source, readers, decisions))),
   };

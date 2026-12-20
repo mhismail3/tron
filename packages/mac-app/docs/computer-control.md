@@ -89,7 +89,14 @@ removed after publication preparation; they are not a live-video cache.
 Fresh observation is required before another action. Element references must
 belong to this load's latest window observation. Coordinate actions require an
 image; foreground/desktop actions additionally require full-desktop observation.
-These are admission checks, not proof that the desktop cannot change afterward.
+For `click(x,y)`, Tron requires the explicit `capture_id` from the last published
+screenshot. Another window or desktop observation retires it, as does dispatch.
+Cua consumes the binding, checks session, target and live dimensions, and maps
+image pixels to native window pixels or primary-display points. It checks window
+ownership by PID/window ID, not incarnation, and identifies the desktop as primary,
+not by display UUID. Equal-sized replacements or changes after admission can escape
+these checks. Other gestures (including separate `double_click` and `right_click`
+tools) do not have this binding. Capture is not controller authority.
 The agent still verifies the intended app effect and honors user takeover/Stop.
 
 Window geometry commands use exact observed window metadata; their desktop-point

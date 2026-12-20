@@ -10,7 +10,7 @@ export function computerTool(execute: (params: ComputerParams, signal?: AbortSig
   return {
     name: "computer", label: "Mac computer",
     annotations: { openWorldHint: true },
-    description: "Operate native Mac apps with Tron's bundled Cua driver. Use tool=help with empty arguments to list operations, or arguments={tool:NAME} for the driver's exact schema. Use list_apps/list_windows and launch_app, get_window_state or get_desktop_state, then fresh element tokens or screenshot coordinates for click, type_text, press_key, hotkey, scroll, drag, set_value, set_window_frame and related native actions. Observe after actions; an unverified result is not proof of the desired effect. This tool never changes backend configuration or permissions.",
+    description: "Operate native Mac apps with Tron's bundled Cua driver. Use tool=help with empty arguments to list operations or arguments={tool:NAME} for schema. Use list_apps/list_windows, launch_app, get_window_state or get_desktop_state. Use fresh element tokens. Pixel click requires capture_id and x,y in pixels from the latest screenshot. Also: type_text, press_key, hotkey, scroll, drag, set_value and set_window_frame. Observe after actions; an unverified result is not proof of the desired effect. This tool never changes backend configuration or permissions.",
     parameters: COMPUTER_PARAMETERS,
     executionMode: "sequential",
     execute: (_id, params, signal) => execute(params as ComputerParams, signal),

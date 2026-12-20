@@ -313,7 +313,7 @@ const { modules, home, projects, childTasks } = await startGatewayModules({ tron
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history,
     automationName: automationId => automations?.list().items.find(record => record.id === automationId)?.name, maxUploadBytes: config.maxUploadBytes,
     sourceRoot: async () => (await updateService.configStatus().catch(() => null))?.sourceRoot,
-    display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
+    display, iphone, hasReadyClient: client => transport?.hasReadyClient(client) ?? false, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
   cwd: homedir(),

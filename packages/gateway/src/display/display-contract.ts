@@ -1,3 +1,4 @@
+import type { ToolReferences } from "../kernel/projection/tool-result.js";
 import { isIP } from "node:net";
 import { core as publicHost } from "../core/security/public-host/facade.js";
 import { admitBrowserToolReference } from "./browser-tool-reference.js";
@@ -217,12 +218,13 @@ function admitDisplayProjection(toolName: string | undefined, value: unknown): D
   };
 }
 
-export function displayReferences(entries: readonly unknown[], sessionId: string): { artifacts: string[]; liveViews: Set<string> } {
+export function displayReferences(entries: readonly unknown[], sessionId: string): ToolReferences {
   const ids = new Set<string>();
   const liveViews = new Set<string>();
+  const nativeDisplays = [];
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") continue;
-    const value = entry as { type?: unknown; message?: { role?: unknown; toolName?: unknown; toolCallId?: unknown; details?: unknown } };
+    const value = entry as { id?: unknown; type?: unknown; message?: { isError?: unknown; role?: unknown; toolName?: unknown; toolCallId?: unknown; details?: unknown } };
     if (value.type !== "message" || value.message?.role !== "toolResult") continue;
     const details = value.message.details;
     const display = admitToolDisplayProjection(
@@ -232,6 +234,10 @@ export function displayReferences(entries: readonly unknown[], sessionId: string
     if (display?.artifact) ids.add(display.artifact.id);
     for (const image of display?.markdownImages ?? []) ids.add(image.artifact.id);
     if (display?.liveView) liveViews.add(`${display.liveView.viewId}\0${display.liveView.generation}`);
+    if (display?.kind === "native_live" && display.liveView && value.message.isError === false && typeof value.id === "string") {
+      const { viewId, generation } = display.liveView;
+      nativeDisplays.push({ entryId: value.id, viewId, generation });
+    }
     const nested = details && typeof details === "object" && !Array.isArray(details)
       ? (details as Record<string, unknown>).tronNested : undefined;
     const nestedDisplays = nested && typeof nested === "object" && !Array.isArray(nested)
@@ -251,5 +257,5 @@ export function displayReferences(entries: readonly unknown[], sessionId: string
       if (reference) liveViews.add(`${reference.descriptor.viewId}\0${reference.descriptor.generation}`);
     }
   }
-  return { artifacts: [...ids], liveViews };
+  return { artifacts: [...ids], liveViews, nativeDisplays };
 }

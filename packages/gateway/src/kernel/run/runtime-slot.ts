@@ -1116,7 +1116,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     if (this.toolReferenceCut?.key !== key) {
       const branch = leafID ? manager.getBranch(leafID) : [];
       const value = this.dependencies.modules.policy("toolResultProjection")?.().references(branch, manager.getSessionId())
-        ?? { artifacts: [], liveViews: new Set<string>() };
+        ?? { artifacts: [], liveViews: new Set<string>(), nativeDisplays: [] };
       this.toolReferenceCut = { key, value };
     }
     return this.toolReferenceCut.value;
