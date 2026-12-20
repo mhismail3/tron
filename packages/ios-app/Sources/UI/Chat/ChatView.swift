@@ -346,7 +346,6 @@ struct ChatView: View {
         }, set: { if $0 == nil { reviewClosed = true } }), identity: { "decision.review.\($0.id)" }) { review in
             DecisionReviewSheet(review: review)
         }
-        .onChange(of: scenePhase) { if decisionReview != nil && scenePhase != .active { reviewClosed = true } }
         .onDisappear(perform: retirePresentation)
     }
 
@@ -716,6 +715,7 @@ struct ChatView: View {
     }
 
     private func scenePhaseChanged(_ current: ScenePhase) {
+        if decisionReview != nil && current != .active { reviewClosed = true }
         reconcileSessionPresentationVisibility(sceneActive: current == .active)
         if current == .background {
             viewportActivation &+= 1

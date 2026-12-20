@@ -106,7 +106,7 @@ final class AppModel {
         }
 
         func showsConversation(of other: SessionNavigationRoute) -> Bool {
-            gatewayProfileID == other.gatewayProfileID && sessionID == other.sessionID
+            gatewayProfileID == other.gatewayProfileID && sessionID == other.sessionID && decisionReview == other.decisionReview
         }
 
         init(

@@ -16,7 +16,11 @@ struct DecisionReviewSheet: View {
                     .modifier(ExtensionInteractionExpiryClock(interaction: interaction, now: $now))
             } else {
                 TronDocumentSheet(title: "Decision") {
-                    TronPlaceholderState(title: "Decision unavailable", icon: "exclamationmark.triangle", accent: .tronAccent)
+                    ScrollView {
+                        TronPlaceholderState(title: "Decision unavailable", icon: "exclamationmark.triangle", accent: .tronAccent)
+                            .tronSheetContentInsets()
+                    }
+                    .tronScrollEdgeChrome()
                 }
             }
         }
@@ -320,7 +324,8 @@ struct ExtensionInteractionSheet: View {
                 let answer: PushRetryAnswer = {
                     if let reviewTarget {
                         try await model.answerDecisionReview(reviewTarget, value: value) {
-                            expectedToken != nil && presentationActivityCoordinator?.activity(for: expectedToken).allowsPresentationPublication == true
+                            UIApplication.shared.applicationState == .active && expectedToken != nil
+                                && presentationActivityCoordinator?.activity(for: expectedToken).allowsPresentationPublication == true
                         }
                     } else {
                         try await model.answerInteraction(interaction, sessionID: sessionID, value: value, cancelled: false)

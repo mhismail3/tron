@@ -218,7 +218,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
   native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a `provider-api-key` review adds its secure key field); generic
-  forms and ask_user never authorize effects. Historical settings-outcome contexts use the
+  forms and ask_user never authorize effects. “Review the exact card” rereads the decision and opens
+  a dedicated conversation route with its own identity. Only the matching live change can appear
+  automatically on that visit. Closing the review, leaving the active scene or losing the original
+  connection never picks a different prompt. Other prompts on that route require an explicit tap.
+  Ordinary chat keeps its normal presentation order. Historical settings-outcome contexts use the
   ordinary context viewer. `ChatTranscriptSheetRoutes` owns transcript sheets
   above lazy rows, including push review, so scrolling cannot dismiss them. Positive status uses
   the compact-pill owner's contrast-safe success palette; failures keep the shared error palette.

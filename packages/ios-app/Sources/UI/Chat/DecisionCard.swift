@@ -27,34 +27,16 @@ struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
     }
 }
 
-extension EnvironmentValues {
-    @Entry var openDecisionReview: (@MainActor (DecisionReview) -> Void)?
-    @Entry var decisionReview: DecisionReview?
+private struct OpenDecisionReviewKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (DecisionReview) -> Void)? = nil
 }
 
-struct DecisionReview: Identifiable, Hashable {
-    let id = UUID()
-    let profileID: String
-    let connectionID: Int
-    let tap: DecisionTap
-
-    @MainActor func connected(to model: AppModel) -> Bool {
-        model.connectionState == .connected && model.gatewayConnectionID == connectionID && model.selectedGatewayProfileID() == profileID
+extension EnvironmentValues {
+    var openDecisionReview: (@MainActor @Sendable (DecisionReview) -> Void)? {
+        get { self[OpenDecisionReviewKey.self] }
+        set { self[OpenDecisionReviewKey.self] = newValue }
     }
-
-    @MainActor func pending(in model: AppModel, now: Date = Date()) -> ExtensionInteraction? {
-        guard connected(to: model),
-              let presentation = model.authoritativeSnapshot(for: tap.sessionId)?.extensionPresentation,
-              presentation.hostEpoch == tap.hostEpoch else { return nil }
-        let matches = presentation.pendingInteractions.filter { $0.id == tap.interactionId }
-        guard matches.count == 1, let interaction = matches.first, interaction.method == .change,
-              interaction.hostEpoch == tap.hostEpoch, interaction.presentationRevision == tap.presentationRevision,
-              interaction.review == tap.review, tap.review.requiresTap else { return nil }
-        if let value = interaction.expiresAt {
-            guard let deadline = GatewayTimestamp.parse(value), deadline > now else { return nil }
-        }
-        return interaction
-    }
+    @Entry var decisionReview: DecisionReview?
 }
 
 struct DecisionCard: View {
@@ -157,7 +139,8 @@ struct DecisionCard: View {
     }
 
     private func reviewCard() {
-        guard request == nil, scenePhase == .active, decision.state == .open, let tap = decision.tap,
+        guard request == nil, scenePhase == .active else { return }
+        guard decision.state == .open, let tap = decision.tap, decision.poster.sessionId == tap.sessionId,
               let profileID = model.selectedGatewayProfileID(), let connectionID = model.gatewayConnectionID, let openReview else {
             failure = "Decision unavailable"
             return
@@ -168,9 +151,9 @@ struct DecisionCard: View {
             let fresh = try? await model.decision(decision.id)
             guard request == target else { return }
             request = nil
-            guard coordinator?.activity(for: surface).allowsPresentationPublication == true,
+            guard surface != nil, coordinator?.activity(for: surface).allowsPresentationPublication == true,
                   target.connected(to: model), fresh?.id == decision.id, fresh?.revision == decision.revision,
-                  fresh?.state == .open, fresh?.tap == tap else {
+                  fresh?.state == .open, fresh?.poster.sessionId == tap.sessionId, fresh?.tap == tap else {
                 failure = "Decision unavailable"
                 return
             }
