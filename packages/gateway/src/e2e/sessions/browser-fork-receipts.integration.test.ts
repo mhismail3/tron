@@ -5,7 +5,8 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import WebSocket from "ws";
 import { promisify } from "node:util";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -17,15 +18,15 @@ import { currentExtensionOwner } from "../../kernel/host/extension-execution-con
 import { admitBrowserToolReference } from "../../display/browser-tool-reference.js";
 import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
-import { awaitsWithin, HOOK_HANG_BOUND_MS, waitFor } from "../../../test-support/wait-for.js";
+import { awaitsWithin, HOOK_HANG_BOUND_MS, WAIT_HANG_BOUND_MS, waitFor } from "../../../test-support/wait-for.js";
 
 const require = createRequire(import.meta.url);
 const installedFork = dirname(require.resolve("pi-agent-browser-native/package.json"));
 const engineRoot = dirname(require.resolve("agent-browser/package.json", { paths: [installedFork] }));
-const executable = join(engineRoot, "bin", "agent-browser.js");
+const executable = join(engineRoot, "bin", `agent-browser-darwin-${process.arch}`);
 const registries: RuntimeRegistry[] = [];
 const roots: string[] = [];
-const browserCleanups: Array<() => void> = [];
+const browserCleanups: Array<() => Promise<void>> = [];
 const oldPath = process.env.PATH;
 
 afterEach(async () => {
@@ -35,7 +36,7 @@ afterEach(async () => {
       try { await registry.dispose(); } catch (error) { failures.push(error); }
     }
     for (const cleanup of browserCleanups.splice(0)) {
-      try { cleanup(); } catch (error) { failures.push(error); }
+      try { await cleanup(); } catch (error) { failures.push(error); }
     }
     if (!failures.length) {
       for (const root of roots.splice(0)) {
@@ -54,7 +55,34 @@ function toolResult(slot: Awaited<ReturnType<RuntimeRegistry["create"]>>, toolCa
     item.kind === "message" && item.role === "toolResult" && item.toolCallId === toolCallId);
 }
 
-function closeNative(agentDir: string, sockets: string | undefined): void {
+async function engineCall(agentDir: string, sockets: string, args: string[], input?: string, signal?: AbortSignal) {
+  const scope = randomUUID();
+  const owner = createSocketServer(socket => socket.destroy());
+  const revoke = () => { if (owner.listening) owner.close(); };
+  try {
+    owner.listen(join(sockets, ".exec-" + scope));
+    await once(owner, "listening");
+    const call = promisify(execFile)(executable, ["--json", ...args], {
+      env: { ...process.env, HOME: join(agentDir, "browser", "home"), AGENT_BROWSER_SOCKET_DIR: sockets, TRON_BROWSER_SCOPE: scope },
+      timeout: WAIT_HANG_BOUND_MS,
+    });
+    signal?.addEventListener("abort", () => {
+      revoke();
+      if (signal.reason === "SIGKILL") call.child.kill("SIGKILL");
+    }, { once: true });
+    call.child.stdin?.end(input);
+    const result = await call.catch((error: { stdout?: string; signal?: string }) => {
+      if (error.signal) return { signal: error.signal };
+      if (!error.stdout) throw new Error("Isolated engine process produced no result");
+      return { stdout: error.stdout };
+    });
+    return "signal" in result ? result : JSON.parse(result.stdout);
+  } finally {
+    revoke();
+  }
+}
+
+async function closeNative(agentDir: string, sockets: string | undefined): Promise<void> {
   if (!sockets) return;
   let names: string[];
   try { names = readdirSync(sockets); } catch (error) {
@@ -62,15 +90,8 @@ function closeNative(agentDir: string, sockets: string | undefined): void {
     throw error;
   }
   for (const name of names.filter(name => name.endsWith(".pid"))) {
-    execFileSync(executable, ["--session", name.slice(0,-4), "close"], {
-      env: {...process.env, HOME:join(agentDir,"browser","home"), AGENT_BROWSER_SOCKET_DIR:sockets, PI_AGENT_BROWSER_SOCKET_DIR:sockets},
-      timeout:15000, stdio:"pipe",
-    });
-    const deadline = Date.now() + HOOK_HANG_BOUND_MS;
-    while (existsSync(join(sockets, name))) {
-      if (Date.now() > deadline) throw new Error(`native daemon ${name} kept its pid file ${HOOK_HANG_BOUND_MS}ms after close`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
+    expect(await engineCall(agentDir, sockets, ["--session", name.slice(0,-4), "close"])).toMatchObject({ success: true });
+    await waitFor(() => !existsSync(join(sockets, name)), "native daemon retired after close", { boundMs: HOOK_HANG_BOUND_MS });
   }
 }
 
@@ -187,7 +208,7 @@ describe("packaged agent-browser receipts", () => {
       expect(JSON.stringify(read)).toContain(JSON.stringify(JSON.stringify([caption,caption])).slice(1,-1));
     });
     it("retains authentication through a native and Gateway runtime restart", async () => {
-      closeNative(agentDir,sockets);
+      await closeNative(agentDir,sockets);
       expect((await readdir(sockets)).filter(name=>name.endsWith(".pid"))).toEqual([]);
       await registry.dispose();
       registry=await createRegistry();slot=await registry.create(cwd);await slot.setModel(model.provider,model.id);
@@ -306,6 +327,47 @@ describe("packaged agent-browser receipts", () => {
       await rm(root,{recursive:true,force:true});
     });
   });
+  it.each(["revocation", "SIGKILL"])("excludes competing managed dispatch through daemon retirement after %s mid-batch", async reason => {
+    const root = await mkdtemp("/tmp/dispatch-");
+    roots.push(root);
+    const sockets = join(root, "run");
+    await mkdir(sockets, { mode: 0o700 });
+    await mkdir(join(root, "browser", "home"), { recursive: true });
+    browserCleanups.push(() => closeNative(root, sockets));
+    const held = Promise.withResolvers<ServerResponse>();
+    const site = createServer((request, response) => {
+      if (request.url === "/hold") held.resolve(response);
+      else response.end("<title>clean</title>");
+    });
+    site.listen(0, "127.0.0.1");
+    await once(site, "listening");
+    try {
+      const address = site.address();
+      if (!address || typeof address === "string") throw new Error("No fixture address");
+      const run = (...args: string[]) => engineCall(root, sockets, args);
+      expect(await run("open", `http://127.0.0.1:${address.port}/`)).toMatchObject({ success: true });
+      const stop = new AbortController();
+      const batch = engineCall(root, sockets, ["batch"], JSON.stringify([
+        ["eval", "fetch('/hold').then(r=>r.text())"], ["eval", "document.title='replayed'"],
+      ]), stop.signal);
+      const response = await awaitsWithin(held.promise, "daemon admitted first batch row");
+      try {
+        stop.abort(reason);
+        if (reason === "SIGKILL") expect(await batch).toEqual({ signal: reason });
+        expect(await run("--session", "other", "get", "title")).toMatchObject({ success: false, code: "not_sent" });
+      } finally { response.end("late"); }
+      if (reason === "revocation") expect(await batch).toMatchObject([{ success: false, code: "outcome_unknown" }]);
+      const observed = await waitFor(async () => {
+        const result = await run("get", "title");
+        return result.code !== "not_sent" && result;
+      }, "fresh observation after daemon retirement");
+      expect(observed).toMatchObject({ success: true, data: { title: "clean" } });
+    } finally {
+      site.closeAllConnections();
+      site.close();
+    }
+  });
+
   it("retains the builtin browser after Pi abandonment and refuses dispatch during drain", async () => {
     const root = await mkdtemp("/tmp/browser-work-");
     roots.push(root);
