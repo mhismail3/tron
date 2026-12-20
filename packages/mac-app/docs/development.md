@@ -50,7 +50,10 @@ cd packages/mac-app
 queue ([iOS resource ownership](../../ios-app/docs/development.md#parallel-worker-resource-ownership)).
 The build fails closed when staging cannot complete. The post-build phase signs nested Login
 Items and the Node runtimes with `TronNode.entitlements` (V8 needs `allow-jit`; native
-modules stay minimally entitled) before resealing the app. `TRON_CI_XCODE_VERSION` is the CI
+modules stay minimally entitled) before resealing the app. The pinned `agent-browser` engines keep
+their own Developer ID signature: sessions refuse an engine whose bytes differ from its pin.
+`scripts/verify-mac-install.sh` loads the packaged managed browser, so a replacement with a
+mismatched engine fails before the app swap. `TRON_CI_XCODE_VERSION` is the CI
 reference, not an upper bound: a later Xcode is usable when generation, Release build,
 payload validation and installed verification all pass.
 

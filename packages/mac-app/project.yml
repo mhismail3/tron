@@ -131,7 +131,8 @@ targets:
             [ "$CONFIGURATION" != Release ] || TIMESTAMP=--timestamp
             NODE_ENTITLEMENTS="$SRCROOT/TronNode.entitlements"
             test -f "$NODE_ENTITLEMENTS" || { echo "Missing Node runtime entitlements at $NODE_ENTITLEMENTS" >&2; exit 1; }
-            /usr/bin/find "$GATEWAY_DST" -type f \( -perm -111 -o -name '*.node' \) | while IFS= read -r NATIVE; do
+            /usr/bin/find "$GATEWAY_DST" -type f \( -perm -111 -o -name '*.node' \) \
+              ! -path "$GATEWAY_DST/app/node_modules/agent-browser/bin/agent-browser-darwin-*" | while IFS= read -r NATIVE; do
               if file "$NATIVE" | grep -q 'Mach-O'; then
                 if [ "$NATIVE" = "$GATEWAY_DST/runtime/node-arm64" ] \
                   || [ "$NATIVE" = "$GATEWAY_DST/runtime/node-x64" ]; then

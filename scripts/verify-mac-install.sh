@@ -272,6 +272,15 @@ verify_payload() {
       pass "stable Pi $architecture command alias is cross-architecture; execution deferred"
     fi
   done
+  local browser_runtime="${payload}/runtime/node-arm64" browser_error
+  [[ "$HOST_ARCH" == x86_64 ]] && browser_runtime="${payload}/runtime/node-x64"
+  if browser_error="$("$browser_runtime" --input-type=module \
+    -e 'const { browserExtension } = await import(process.argv[1]); browserExtension("/var/empty");' \
+    "${payload}/app/dist/kernel/host/managed-browser.js" 2>&1)"; then
+    pass "stable managed browser matches its artifact pins"
+  else
+    fail "stable managed browser does not load: $(grep -m 1 '^[A-Za-z]*Error' <<<"$browser_error")"
+  fi
   STABLE_FINGERPRINT="$expected"
   STABLE_REVISION="$(plist_value sourceRevision "$manifest")"
   STABLE_EPOCH="$(plist_value runtimeEpoch "$manifest")"

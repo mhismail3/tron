@@ -163,7 +163,8 @@ the registry package with darwin binaries rebuilt from the pinned tag plus
 secure timestamp so the Mac app notarizes. Timestamped signatures are not reproducible: the committed
 tarball is the signed one, and
 `scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs` verifies it
-against a rebuild up to its code signatures and never re-signs it. Only an intentional pin update runs
+against a rebuild up to its code signatures and never re-signs it;
+neither does the Mac build. Only an intentional pin update runs
 `--write --sign <Developer ID Application identity>` on the Mac holding that identity (both need the
 pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK).
 After packing, record the SHA-256 of the bundled native extension and each signed Darwin executable
