@@ -226,6 +226,17 @@ index b3d4588a..914a3861 100644
 @@ -251 +251 @@ export function formatElectronLaunchText(
 -		"For already-authenticated desktop app content, do not stop here: if host tools are allowed and the app is not running, launch the normal app with --remote-debugging-port=<port>, verify the port, then run agent_browser connect <port>; if it is already running without a debug port, ask before relaunching it.",
 +		"For already-authenticated web content, do not attach to a normal browser or app with a debug port: Tron admits only recorded owned launches. Use agent_browser owned-launch prepare <profileDir> (a private directory holding a .tron-owned-profile marker), launch Chrome with the returned args, run owned-launch record <launchId> <pid> <profileDir>, then connect the returned endpoint.",
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/final-result-timeout.ts b/extensions/agent-browser/lib/orchestration/browser-run/final-result-timeout.ts
+index b8161c94..fc2ef23e 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/final-result-timeout.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/final-result-timeout.ts
+@@ -0,0 +1 @@
++import { currentOwnedBrowser } from "../../owned-browser.js";
+@@ -131 +132 @@ export function buildDialogTimeoutNextActions(
+-	return [
++	const actions: AgentBrowserNextAction[] = [
+@@ -158,0 +160 @@ export function buildDialogTimeoutNextActions(
++	return currentOwnedBrowser() ? actions.filter(action => action.id !== "dismiss-dialog-after-timeout") : actions;
 diff --git a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-close.ts b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-close.ts
 index bed88050..dfa831bd 100644
 --- a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-close.ts
@@ -1429,6 +1440,15 @@ index eacb0c10..d9a60c21 100644
 +			}),
 +	});
 +}
+diff --git a/extensions/agent-browser/lib/results/presentation/diagnostics.ts b/extensions/agent-browser/lib/results/presentation/diagnostics.ts
+index 34d25fa7..a1d1d762 100644
+--- a/extensions/agent-browser/lib/results/presentation/diagnostics.ts
++++ b/extensions/agent-browser/lib/results/presentation/diagnostics.ts
+@@ -53,0 +54,4 @@ function formatDialogText(data: Data): string | undefined {
++	const id = getStringField(data, "dialogId");
++	if (id !== undefined && /^[\da-f-]{36}$/.test(id)) {
++		lines.push(`Dialog ID: ${id}. Use dialog accept <dialogId> [text] or dialog dismiss <dialogId> only for this opening.`);
++	}
 diff --git a/extensions/agent-browser/lib/tool-surface.ts b/extensions/agent-browser/lib/tool-surface.ts
 index 83b9adf5..d18f17b4 100644
 --- a/extensions/agent-browser/lib/tool-surface.ts

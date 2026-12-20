@@ -1,5 +1,23 @@
+diff --git a/cli/src/commands.rs b/cli/src/commands.rs
+index 1c975a08529232ae524ce1f4fca1c34506e6af5a..eaeffbff9bb5ebafdedce8f165fb052e5fb56d8a 100644
+--- a/cli/src/commands.rs
++++ b/cli/src/commands.rs
+@@ -2340,6 +2340,13 @@ fn parse_command_inner(
+         "dialog" => {
+             const VALID: &[&str] = &["accept", "dismiss", "status"];
+             match rest.first().copied() {
++                Some(response @ ("accept" | "dismiss")) if crate::execution::managed() => {
++                    let mut cmd = json!({"id":id,"action":"dialog","response":response,"dialogId":rest.get(1)});
++                    if let Some(text) = rest.get(2) {
++                        cmd["promptText"] = json!(text);
++                    }
++                    Ok(cmd)
++                }
+                 Some("accept") => {
+                     let mut cmd = json!({ "id": id, "action": "dialog", "response": "accept" });
+                     if let Some(prompt_text) = rest.get(1) {
 diff --git a/cli/src/connection.rs b/cli/src/connection.rs
-index b1f26100cc0f2165d9cdbad63a99aeb9883145bc..c3d3e6f9571622573b7b09e06e908981b7b433f3 100644
+index b1f26100cc0f2165d9cdbad63a99aeb9883145bc..550d7189eab4289acbb8c9290e65854c24a10e1f 100644
 --- a/cli/src/connection.rs
 +++ b/cli/src/connection.rs
 @@ -863,7 +863,7 @@ fn concurrent_daemon_config_error(session: &str) -> String {
@@ -52,7 +70,7 @@ index b1f26100cc0f2165d9cdbad63a99aeb9883145bc..c3d3e6f9571622573b7b09e06e908981
          // version (e.g. after an upgrade), kill it and start a fresh one.
          if !daemon_version_matches(session) {
 +            if crate::execution::managed()
-+                || read_session_version(session).as_deref() == Some(crate::execution::VERSION)
++                || read_session_version(session).is_some_and(|v| v.contains("-tron-execution."))
 +            {
 +                return Err(crate::execution::LEGACY.into());
 +            }
@@ -128,7 +146,7 @@ index b1f26100cc0f2165d9cdbad63a99aeb9883145bc..c3d3e6f9571622573b7b09e06e908981
  /// Write one request line and read one response line. Unlike write_all, the
 diff --git a/cli/src/execution.rs b/cli/src/execution.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..45716dde5bff1170b910683b3ce2b89cc3de9eb2
+index 0000000000000000000000000000000000000000..6cfbc6acfdb110277ba408ef1c8db5ca2efeaed9
 --- /dev/null
 +++ b/cli/src/execution.rs
 @@ -0,0 +1,142 @@
@@ -145,7 +163,7 @@ index 0000000000000000000000000000000000000000..45716dde5bff1170b910683b3ce2b89c
 +const BUSY: &str = "Managed browser execution is outstanding. Nothing was queued.";
 +pub const LEGACY: &str =
 +    "Incompatible managed browser daemon. Wait for its owner to exit; no command was sent.";
-+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-tron-execution.1");
++pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-tron-execution.2");
 +
 +tokio::task_local! { pub static DISPATCH: Uuid; }
 +
@@ -349,7 +367,7 @@ index 816e58236a9727a0d8e8f69d64aac8d6c8cc322c..6cef57df902a9e2d612084565f555548
                      }
                  }
 diff --git a/cli/src/native/actions.rs b/cli/src/native/actions.rs
-index 602e60f64f86ad24299e2a484593d25cc1996fc1..cb8d6d4e73acda45cd4c74ea4b6dbac75c4912b1 100644
+index 602e60f64f86ad24299e2a484593d25cc1996fc1..5d690308df5af79c2ee780d16669204fa5d5fada 100644
 --- a/cli/src/native/actions.rs
 +++ b/cli/src/native/actions.rs
 @@ -758,6 +758,7 @@ pub struct DaemonState {
@@ -368,11 +386,258 @@ index 602e60f64f86ad24299e2a484593d25cc1996fc1..cb8d6d4e73acda45cd4c74ea4b6dbac7
              preloaded_flow: None,
              har_recording: false,
              har_entries: Vec::new(),
+@@ -3682,6 +3684,9 @@ pub(crate) fn dialog_block_error(action: &str, cmd: &Value, state: &DaemonState)
+                 | "tab_close"
+         );
+     (!safe_during_dialog).then(|| {
++        if crate::execution::managed() {
++            return super::cdp::client::DIALOG_PENDING.to_string();
++        }
+         format!(
+             "A JavaScript {} dialog is blocking the page: \"{}\". Resolve it with `dialog accept` or `dialog dismiss`, then retry `{}`.",
+             dialog.dialog_type, dialog.message, action
+@@ -3705,6 +3710,9 @@ pub(crate) const ENVELOPE_KEYS: &[&str] = &[
+ ];
+ 
+ pub async fn execute_command(cmd: &Value, state: &mut DaemonState) -> Value {
++    if crate::execution::managed() && cmd.get("action").and_then(Value::as_str) == Some("inspect") {
++        return json!({"id":cmd["id"], "success":false,"code":"not_sent","error":"Independent inspection is unavailable for managed sessions."});
++    }
+     execute_command_flow(cmd, state).await
+ }
+ 
+@@ -4629,13 +4637,15 @@ async fn execute_command_inner(cmd: &Value, state: &mut DaemonState) -> Value {
+     // Auto-report pending JavaScript dialog so agents know why commands may hang
+     if action != "dialog" {
+         if let Some(ref dialog) = state.pending_dialog {
+-            append_warning(
+-                &mut resp,
+-                &format!(
++            let warning = if crate::execution::managed() {
++                super::cdp::client::DIALOG_PENDING.to_string()
++            } else {
++                format!(
+                     "A JavaScript {} dialog is blocking the page: \"{}\" — use `dialog accept` or `dialog dismiss` to resolve it",
+                     dialog.dialog_type, dialog.message
+-                ),
+-            );
++                )
++            };
++            append_warning(&mut resp, &warning);
+         }
+     }
+ 
+@@ -11884,6 +11894,14 @@ async fn handle_dialog(cmd: &Value, state: &mut DaemonState) -> Result<Value, St
+ 
+     // dialog status — return pending dialog info
+     if response == Some("status") {
++        if crate::execution::managed() {
++            let mgr = state.browser.as_ref().ok_or("Browser not launched")?;
++            let status = mgr.client.dialog_status(mgr.active_session_id()?);
++            if status.is_null() {
++                return Err(super::cdp::client::DIALOG_INTERRUPTED.into());
++            }
++            return Ok(status);
++        }
+         return Ok(match &state.pending_dialog {
+             Some(dialog) => {
+                 let mut obj = json!({
+@@ -11910,16 +11928,37 @@ async fn handle_dialog(cmd: &Value, state: &mut DaemonState) -> Result<Value, St
+     // Clear tracked state even if Chrome reports no dialog (e.g. it was
+     // already resolved and the closed event was missed); otherwise a stale
+     // pending_dialog would make every page command fail fast forever.
+-    let result = mgr.handle_dialog(accept, prompt_text).await;
+-    state.pending_dialog = None;
+-    result?;
++    if crate::execution::managed() && !matches!(response, Some("accept" | "dismiss")) {
++        return Err(super::cdp::client::DIALOG_CHANGED.into());
++    }
++    let result = mgr
++        .handle_dialog(
++            accept,
++            prompt_text,
++            cmd.get("dialogId").and_then(Value::as_str),
++        )
++        .await;
++    if crate::execution::managed() {
++        if let Err(error) = result {
++            return Err(if error == super::cdp::client::DIALOG_CHANGED {
++                error
++            } else {
++                super::cdp::client::DIALOG_INTERRUPTED.into()
++            });
++        }
++    } else {
++        state.pending_dialog = None;
++        result?;
++    }
+ 
+     // If a click's mousedown opened this dialog, the button is still logically
+     // down. Release it now that the page is unblocked so the next click does
+     // not register as a drag or double-click.
+     if let Some(release) = state.pending_pointer_release.take() {
+         if let Some(ref mgr) = state.browser {
+-            let _ = interaction::dispatch_pending_release(&mgr.client, &release).await;
++            if !crate::execution::managed() {
++                let _ = interaction::dispatch_pending_release(&mgr.client, &release).await;
++            }
+         }
+         state.mouse_state.buttons = 0;
+         if let Ok(mut cursor) = state.recording_state.shared_cursor.lock() {
+@@ -18289,7 +18328,14 @@ fn error_response(id: &str, error: &str) -> Value {
+     });
+     // Machine-readable code for "the bound tab no longer exists" so scripts
+     // using --json can match on it instead of parsing the message.
+-    if error.starts_with(super::browser::TAB_GONE_PREFIX) {
++    if matches!(
++        error,
++        super::cdp::client::DIALOG_CHANGED | super::cdp::client::DIALOG_PENDING
++    ) {
++        resp["code"] = json!("not_sent");
++    } else if error == super::cdp::client::DIALOG_INTERRUPTED {
++        resp["code"] = json!("outcome_unknown");
++    } else if error.starts_with(super::browser::TAB_GONE_PREFIX) {
+         resp["code"] = json!("tab_gone");
+     } else if error.starts_with(super::browser::PAGE_WEDGED_PREFIX) {
+         resp["code"] = json!("page_wedged");
+diff --git a/cli/src/native/browser.rs b/cli/src/native/browser.rs
+index fe97d89cb4f44fee0397ea18a3eaeb99ddac2ed6..4c22da647aaf5d94cf1555683bfab8077ace2ded 100644
+--- a/cli/src/native/browser.rs
++++ b/cli/src/native/browser.rs
+@@ -2905,6 +2905,7 @@ impl BrowserManager {
+         &self,
+         accept: bool,
+         prompt_text: Option<&str>,
++        dialog_id: Option<&str>,
+     ) -> Result<(), String> {
+         let session_id = self.active_session_id()?;
+         let mut params = json!({ "accept": accept });
+@@ -2912,10 +2913,11 @@ impl BrowserManager {
+             params["promptText"] = Value::String(text.to_string());
+         }
+         self.client
+-            .send_command(
++            .send_bound(
+                 "Page.handleJavaScriptDialog",
+                 Some(params),
+                 Some(session_id),
++                dialog_id,
+             )
+             .await?;
+         Ok(())
 diff --git a/cli/src/native/cdp/client.rs b/cli/src/native/cdp/client.rs
-index f06379b5b128fef2aca9bbac733cd7977b177063..908ab53d64ed2c12bc6e166a18c4c1822a2b6c45 100644
+index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a43dc0dce 100644
 --- a/cli/src/native/cdp/client.rs
 +++ b/cli/src/native/cdp/client.rs
-@@ -779,6 +779,7 @@ impl CdpClient {
+@@ -335,7 +335,15 @@ async fn release_detached_session(
+     }
+ }
+ 
++pub const DIALOG_PENDING: &str =
++    "A dialog is pending. Check dialog status on the intended tab; do not replay.";
++pub const DIALOG_CHANGED: &str =
++    "No matching dialog. Run dialog status on the intended tab; nothing was sent.";
++pub const DIALOG_INTERRUPTED: &str =
++    "A dialog interrupted the command. Its effect is unknown. Run dialog status; do not replay.";
++
+ pub struct CdpClient {
++    dialogs: watch::Sender<HashMap<String, Value>>,
+     ws_tx: WsTx,
+     socket: socket2::Socket,
+     closed: Arc<AtomicBool>,
+@@ -460,6 +468,9 @@ impl CdpClient {
+         let private_clone = private_sessions.clone();
+         let taps_clone = method_taps.clone();
+         let detached_clone = detached_sessions.clone();
++        let (dialogs, _) = watch::channel(HashMap::<String, Value>::new());
++        let dialog_events = dialogs.clone();
++        let managed = crate::execution::managed();
+ 
+         // Notify used to stop the keepalive task when the reader loop exits.
+         let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
+@@ -584,6 +595,34 @@ impl CdpClient {
+                     // Settle the session before subscribers see the event, so
+                     // a handler reacting to it cannot send into the gap.
+                     let target_session = event.params.get("sessionId").and_then(Value::as_str);
++                    if managed {
++                        match (method.as_str(), event.session_id.as_deref()) {
++                            ("Page.javascriptDialogOpening", Some(sid)) => {
++                                let mut status = serde_json::json!({"hasDialog":true, "dialogId":uuid::Uuid::new_v4().to_string(),
++                                    "type":event.params["type"], "message":event.params["message"]});
++                                if let Some(prompt) = event.params.get("defaultPrompt") {
++                                    status["defaultPrompt"] = prompt.clone();
++                                }
++                                dialog_events.send_modify(|m| {
++                                    m.insert(sid.to_owned(), status);
++                                });
++                            }
++                            ("Page.frameNavigated", Some(sid))
++                                if event.params["frame"].get("parentId").is_none() =>
++                            {
++                                dialog_events.send_if_modified(|m| m.remove(sid).is_some());
++                            }
++                            ("Page.javascriptDialogClosed", Some(sid)) => {
++                                dialog_events.send_if_modified(|m| m.remove(sid).is_some());
++                            }
++                            ("Target.detachedFromTarget", _) => {
++                                if let Some(sid) = target_session {
++                                    dialog_events.send_if_modified(|m| m.remove(sid).is_some());
++                                }
++                            }
++                            _ => {}
++                        }
++                    }
+                     match (event.method.as_str(), target_session) {
+                         ("Target.detachedFromTarget", Some(sid)) => {
+                             release_detached_session(
+@@ -662,6 +701,7 @@ impl CdpClient {
+         });
+ 
+         Ok(Self {
++            dialogs,
+             ws_tx,
+             socket,
+             closed,
+@@ -747,12 +787,38 @@ impl CdpClient {
+         self.close_complete.store(true, Ordering::SeqCst);
+     }
+ 
++    pub fn dialog_status(&self, sid: &str) -> Value {
++        self.dialogs
++            .borrow()
++            .get(sid)
++            .cloned()
++            .unwrap_or_else(|| serde_json::json!({"hasDialog":false}))
++    }
++
+     pub async fn send_command(
+         &self,
+         method: &str,
+         params: Option<Value>,
+         session_id: Option<&str>,
+     ) -> Result<Value, String> {
++        self.send_bound(method, params, session_id, None).await
++    }
++
++    pub async fn send_bound(
++        &self,
++        method: &str,
++        params: Option<Value>,
++        session_id: Option<&str>,
++        dialog_id: Option<&str>,
++    ) -> Result<Value, String> {
++        let managed = crate::execution::managed();
++        let sid = session_id.unwrap_or_default();
++        let interruptible = managed
++            && matches!(
++                method,
++                "Runtime.evaluate" | "Runtime.callFunctionOn" | "Page.navigate" | "Page.reload"
++            );
++        let mut dialogs = self.dialogs.subscribe();
+         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+ 
+         let cmd = CdpCommand {
+@@ -779,10 +845,28 @@ impl CdpClient {
              let mut ws_tx = self.ws_tx.lock().await;
              self.ensure_open()?;
              let mut pending = self.pending.lock().await;
@@ -380,7 +645,41 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..908ab53d64ed2c12bc6e166a18c4c182
              if let Err(error) = self.ensure_session_attached(method, cmd.session_id.as_deref()) {
                  guard.done = true;
                  return Err(error);
-@@ -939,6 +940,7 @@ impl CdpClient {
+             }
++            if interruptible && dialogs.borrow().contains_key(sid) {
++                return Err(DIALOG_INTERRUPTED.into());
++            }
++            if managed && method == "Page.handleJavaScriptDialog" {
++                let expected = dialog_id.ok_or(DIALOG_CHANGED)?;
++                if crate::execution::DISPATCH.try_with(|_| ()).is_err()
++                    || !self.dialogs.send_if_modified(|m| {
++                        if m.get(sid).and_then(|d| d["dialogId"].as_str()) != Some(expected) {
++                            return false;
++                        }
++                        m.insert(sid.to_owned(), Value::Null);
++                        true
++                    })
++                {
++                    return Err(DIALOG_CHANGED.into());
++                }
++            }
+             pending.insert(
+                 id,
+                 PendingCommand {
+@@ -798,7 +882,11 @@ impl CdpClient {
+             }
+         }
+ 
+-        let response = match tokio::time::timeout(std::time::Duration::from_secs(30), rx).await {
++        let received = tokio::select! {
++            result = tokio::time::timeout(std::time::Duration::from_secs(30), rx) => result,
++            _ = dialogs.wait_for(|d|d.contains_key(sid)), if interruptible => return Err(DIALOG_INTERRUPTED.into()),
++        };
++        let response = match received {
+             Ok(Ok(resp)) => {
+                 guard.done = true;
+                 resp
+@@ -939,6 +1027,7 @@ impl CdpClient {
              let mut ws_tx = self.ws_tx.lock().await;
              self.ensure_open()?;
              let mut raw_pending = self.raw_pending.lock().await;
@@ -388,7 +687,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..908ab53d64ed2c12bc6e166a18c4c182
              if let Err(error) = self.ensure_session_attached(method, cmd.session_id.as_deref()) {
                  guard.done = true;
                  return Err(error);
-@@ -1020,6 +1022,7 @@ impl CdpClient {
+@@ -1020,6 +1109,7 @@ impl CdpClient {
  
          let mut ws_tx = self.ws_tx.lock().await;
          self.ensure_open()?;
@@ -396,7 +695,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..908ab53d64ed2c12bc6e166a18c4c182
          ws_tx
              .send(Message::Text(json))
              .await
-@@ -1031,6 +1034,7 @@ impl CdpClient {
+@@ -1031,6 +1121,7 @@ impl CdpClient {
      pub async fn send_raw(&self, json: String) -> Result<(), String> {
          let mut ws_tx = self.ws_tx.lock().await;
          self.ensure_open()?;
@@ -714,10 +1013,23 @@ index 7a713273d3fafb14eb225e357a8f2650b916ef11..5cdaecaef0ab4d14abe09d3c856b6e81
          let listener = match TcpListener::bind(&addr).await {
              Ok(l) => l,
 diff --git a/cli/src/output.rs b/cli/src/output.rs
-index 8f2e5e152fb33716f487e4d0777cecec5d321e06..36cc3daab00f26c977f61a55d5ac1302a6adb956 100644
+index 8f2e5e152fb33716f487e4d0777cecec5d321e06..4ce94be1252a96bda71e4508b9b96967633aa4ca 100644
 --- a/cli/src/output.rs
 +++ b/cli/src/output.rs
-@@ -2799,6 +2799,10 @@ Special Keys:
+@@ -1216,7 +1216,11 @@ fn print_primary_response(resp: &Response, action: Option<&str>, opts: &OutputOp
+                             .push_str(&format!("\n  Default prompt text: \"{}\"", default_prompt));
+                     }
+                     print_with_boundaries(&status, boundary_origin(data), opts);
+-                    println!("  Use `dialog accept [text]` or `dialog dismiss` to resolve it");
++                    if let Some(id) = data.get("dialogId").and_then(Value::as_str) {
++                        println!("  Use `dialog accept {id} [text]` or `dialog dismiss {id}` for this opening.");
++                    } else {
++                        println!("  Use `dialog accept [text]` or `dialog dismiss` to resolve it");
++                    }
+                 } else {
+                     println!("{} No dialog is currently open", color::success_indicator());
+                 }
+@@ -2799,6 +2803,10 @@ Special Keys:
  Modifiers (combine with +):
    Control, Alt, Shift, Meta
  
@@ -728,6 +1040,29 @@ index 8f2e5e152fb33716f487e4d0777cecec5d321e06..36cc3daab00f26c977f61a55d5ac1302
  Global Options:
    --json               Output as JSON
    --session <name>     Session name: Unicode letters/numbers, hyphens, and underscores only
+@@ -3722,6 +3730,9 @@ Examples:
+         }
+ 
+         // === Dialog ===
++        "dialog" if crate::execution::managed() => {
++            "Run dialog status on the intended tab, then dialog accept <dialogId> [text] or dialog dismiss <dialogId> for that opening. Observe the outcome; never replay an interrupted command."
++        }
+         "dialog" => {
+             r##"
+ agent-browser dialog - Handle browser dialogs
+diff --git a/cli/src/session_settings/running.rs b/cli/src/session_settings/running.rs
+index be619f0bbe44c045a65e008b1a57383a440dfacf..d2bdb9886d85862692e45e3a71fde9c5a7ee957b 100644
+--- a/cli/src/session_settings/running.rs
++++ b/cli/src/session_settings/running.rs
+@@ -300,7 +300,7 @@ impl Running {
+     }
+ 
+     pub fn no_auto_dialog(&self) -> bool {
+-        self.bool(Key::NoAutoDialog).unwrap_or(false)
++        crate::execution::managed() || self.bool(Key::NoAutoDialog).unwrap_or(false)
+     }
+ 
+     /// Built-in init scripts such as `react-devtools`.
 diff --git a/docs/content/docs/commands.mdx b/docs/content/docs/commands.mdx
 index a2bec3fe5cccc62a7dc3f42502bbf28be2c42fe1..600c527e6f66ac22e266306b57d50538d49a9032 100644
 --- a/docs/content/docs/commands.mdx
