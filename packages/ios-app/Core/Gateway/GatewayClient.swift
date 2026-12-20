@@ -1592,6 +1592,36 @@ package actor GatewayClient {
         return value
     }
 
+    package func openDecisionWindow(
+        id: String, revision: Int, index: Int, entryID: String, sessionID: String, profileID: String, connectionID: Int,
+        check: @escaping GatewaySendCheck
+    ) async throws -> LiveLease {
+        guard let profile, profile.id == profileID, let token, connection?.id == connectionID,
+              info?.capabilities.contains("decision.window.v1") == true,
+              info?.capabilities.contains("native-live-view.v1") == true else { throw LiveError.ended }
+        let params: JSONValue = .object(["id": .string(id), "revision": .number(Double(revision)),
+                                         "index": .number(Double(index)), "entryId": .string(entryID), "sessionId": .string(sessionID)])
+        try Task.checkCancellation()
+        let wire: LiveLease.Wire
+        do {
+            wire = try await requestOnce(id: uuidSource.next().uuidString, "decision.window", params,
+                                         timeout: .seconds(10), epochExpectation: .id(connectionID), check: check).decodeWire(LiveLease.Wire.decode)
+        } catch let failure as GatewayFailure {
+            throw failure.code == "busy" ? LiveError.captureBusy : LiveError.ended
+        }
+        guard self.profile?.id == profileID, connection?.id == connectionID else { throw CancellationError() }
+        guard wire.descriptor.isNative, let path = Self.liveViewPath(viewId: wire.descriptor.viewId, sessionID: sessionID),
+              let route = httpRoute(path, profile: profile) else { throw LiveError.invalidResponse }
+        var request = URLRequest(url: route.url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let lease = try LiveLease(wire: wire, request: request, transport: liveViewTransport, pin: route.pin)
+        guard !Task.isCancelled else {
+            await lease.close()
+            throw CancellationError()
+        }
+        return lease
+    }
+
     package func openLiveView(
         kind: DisplayKind,
         viewId: String,

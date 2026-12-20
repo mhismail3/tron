@@ -35,6 +35,7 @@ interface NativeCatalog {
 }
 interface NativeLiveViewRegistration extends Omit<BrowserLiveViewRegistration, "cdpUrl"> {
   native: NativeCatalog;
+  sourceKind: NativeCaptureSource["kind"];
   handle: string;
   region: NativeCaptureRegion | undefined;
 }
@@ -48,7 +49,7 @@ interface BrowserLiveViewRegistration {
   loadToken: string;
   cdpUrl: string;
 }
-interface Viewer { leaseId: string; viewerId: string; lastSeenAt: number; delivery?: { cancel: () => void } }
+interface Viewer { leaseId: string; viewerId: string; lastSeenAt: number; current?: () => boolean; delivery?: { cancel: () => void } }
 interface View {
   registration: Registration;
   viewers: Map<string, Viewer>;
@@ -142,7 +143,7 @@ export class BrowserLiveViewRegistry {
     if (this.views.size >= BROWSER_LIVE_VIEW_MAXIMUM_REGISTRATIONS) throw new GatewayError("busy", "Live view capacity reached", true);
     const registration: NativeLiveViewRegistration = { sessionId, loadToken: entry.loadToken,
       viewId: randomUUID(), generation: randomUUID(), title: `${(source.title || source.applicationName).replace(CONTROL_CHARACTERS, " ").trim() || "Mac view"}${region ? " (area)" : ""}`.slice(0, 256),
-      handle, region, native: entry };
+      handle, region, native: entry, sourceKind: source.kind };
     this.nativeCatalogs.delete(sessionId);
     this.views.set(key(sessionId, registration.viewId), { registration, viewers: new Map(), latest: undefined,
       observer: undefined, epoch: 0, sequence: 0 });
@@ -209,7 +210,12 @@ export class BrowserLiveViewRegistry {
   describe(sessionId: string, viewId: string, generation: string): LiveViewDescriptor {
     return this.descriptor(this.requireView(sessionId, viewId, generation).registration);
   }
-  open(sessionId: string, viewId: string, generation: string, viewerId: string): { leaseId: string; descriptor: LiveViewDescriptor } {
+  isWindow(sessionId: string, viewId: string, generation: string): boolean {
+    const registration = this.views.get(key(sessionId, viewId))?.registration;
+    return registration?.generation === generation && "native" in registration && registration.sourceKind === "window"
+      && this.isLoadActive(sessionId, registration.loadToken);
+  }
+  open(sessionId: string, viewId: string, generation: string, viewerId: string, current?: () => boolean): { leaseId: string; descriptor: LiveViewDescriptor } {
     if (!bounded(viewerId, 256)) throw new GatewayError("invalid_request", "Live view viewer identity is invalid");
     this.expire();
     const view = this.requireView(sessionId, viewId, generation);
@@ -217,7 +223,7 @@ export class BrowserLiveViewRegistry {
       throw new GatewayError("busy", "This browser view has reached its viewer capacity", true);
     }
     const leaseId = randomUUID();
-    view.viewers.set(leaseId, { leaseId, viewerId, lastSeenAt: performance.now() });
+    view.viewers.set(leaseId, { leaseId, viewerId, lastSeenAt: performance.now(), ...(current ? { current } : {}) });
     this.leases.set(leaseId, view);
     try {
       if (view.viewers.size === 1) this.start(view);
@@ -238,7 +244,7 @@ export class BrowserLiveViewRegistry {
     if (!viewer || this.leases.get(leaseId) !== view || viewer.viewerId !== viewerId) {
       throw new GatewayError("not_found", "Browser viewing has ended");
     }
-    if (performance.now() - viewer.lastSeenAt >= BROWSER_LIVE_VIEW_LEASE_IDLE_MS) {
+    if (viewer.current?.() === false || performance.now() - viewer.lastSeenAt >= BROWSER_LIVE_VIEW_LEASE_IDLE_MS) {
       this.close(leaseId);
       throw new GatewayError("not_found", "Browser viewing has ended");
     }
@@ -306,7 +312,7 @@ export class BrowserLiveViewRegistry {
     for (const [id, failure] of this.nativeFailures) if (failure.expiresAt <= now) this.nativeFailures.delete(id);
     for (const [leaseId, view] of this.leases) {
       const viewer = view.viewers.get(leaseId);
-      if (viewer && now - viewer.lastSeenAt >= BROWSER_LIVE_VIEW_LEASE_IDLE_MS) this.close(leaseId);
+      if (viewer && (viewer.current?.() === false || now - viewer.lastSeenAt >= BROWSER_LIVE_VIEW_LEASE_IDLE_MS)) this.close(leaseId);
     }
   }
   private requireView(sessionId: string, viewId: string, generation: string): View {

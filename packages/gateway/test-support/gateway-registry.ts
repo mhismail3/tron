@@ -80,7 +80,7 @@ export function homeOwnerOf(registry: RuntimeRegistry): HomeOwner {
 }
 
 export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "history" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; dailySpendCents?: ModelQueueOptions["dailySpendCents"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; history?: () => HistoryStore | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
-  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, dailySpendCents, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
+  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, dailySpendCents, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, hasReadyClient, machineId, gatewayModelRuntime, ...registryOptions } = options;
   const usage = providerUsage ?? new ProviderUsageOwner();
   const modelQueue = gatewayModelRuntime ? new ModelQueueOwner({
     tronHome: options.tronHome,
@@ -111,7 +111,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" }),
   };
   const { modules, home: owner, projects: projectOwner, recentModels, childTasks } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },
-    () => ({ registry, home, display, decisionsChanged, openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, history: history?.(), maxUploadBytes }), projectOptions);
+    () => ({ registry, home, display, decisionsChanged, ...(hasReadyClient ? { hasReadyClient } : {}), openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, history: history?.(), maxUploadBytes }), projectOptions);
   const registry: RuntimeRegistry = new RuntimeRegistry({ ...registryOptions, modules, settingsSchema: TEST_SETTINGS_SCHEMA,
     stopChildren: sessionId => childTasks().stopChildren(sessionId),
     liveChildren: sessionId => childTasks().liveCount(sessionId),

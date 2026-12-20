@@ -65,6 +65,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   reMarkable marker reads the Gateway's `SessionSummary.integration`.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while
   nothing is open; its subtitle reads "No decisions waiting" only once a read confirms that.
+  The same open card’s Details in chat and Decision Center can show **View Mac window** for a
+  resolved native window entry. A tap presents Computer above Details without switching chats,
+  answering the card or granting input. A stale tap reports an unavailable source in place.
+  Dismissal and late failure return to Details; a failed source cannot be opened again there.
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
   continuation refused as `invalid_request` is not retried, and that server restarts from page
   one while retaining rows already shown.

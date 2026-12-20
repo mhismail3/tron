@@ -52,6 +52,7 @@ export interface ModuleOwners extends RecentModelSignals {
   maxUploadBytes: number;
   sourceRoot?: (() => Promise<string | undefined>) | undefined;
   iphone?: IphoneOwners | undefined;
+  hasReadyClient?: (client: string) => boolean;
   decisionsChanged?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
 }
 
@@ -99,6 +100,17 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createIphoneModule(() => owners().iphone),
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
+      window: (sessionId, target) => owners().display.window(sessionId, target),
+      openWindow: (sessionId, source, client, viewer, current) => {
+        const { display, hasReadyClient } = owners();
+        const valid = () => {
+          if (!hasReadyClient?.(client) || !current()) return false;
+          const entry = display.window(sessionId, source.entryId);
+          return entry?.viewId === source.viewId && entry.generation === source.generation;
+        };
+        if (!display.liveViews || !valid()) throw new GatewayError("not_found", "This decision window is unavailable");
+        return display.liveViews.open(sessionId, source.viewId, source.generation, viewer, valid);
+      },
       delivery: {
         entries: async sessionId => {
           const path = await registry().sessionFile(sessionId);

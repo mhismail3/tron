@@ -11,6 +11,8 @@ const text = (maxLength: number, description?: string) => Type.String({ minLengt
 const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
 const id = (description: string) => text(160, description);
 const SOURCES = [
+  Type.Object({ kind: Type.Literal("native_live"), viewId: id("Already displayed non-private Mac window from native_capture view, this session only. Read-only; post or supersede for maintainer only."),
+    generation: id("Exact generation from the same view") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("entry"), sessionId: id("Session id"), entryId: id("Canonical entry id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkin"), taskId: id("Home task id"), checkinId: id("Check-in id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("report"), taskId: id("Home task id"), operationId: id("The task operation whose report it is"), label }, { additionalProperties: false }),
@@ -26,13 +28,13 @@ const parameters = (patterns: DecisionPatterns) => Type.Object({
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw, reverse, miss: why.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
-  key: Type.Optional(text(200, "One key per piece of work (e.g. land:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
+  key: Type.Optional(text(200, "One key per job (land:<branch>, never per commit). Repost your open key: same content returns its id, changes replace the card.")),
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): they pick an option; action: they must do something." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
   category: Type.Optional(StringEnum(CATEGORIES)),
-  pattern: Type.Optional(StringEnum(Object.keys(patterns) as [string, ...string[]], { description: `The repeat question this is, which clusters their answers for rule learning; a named pattern needs its category. ${Object.entries(patterns).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
+  pattern: Type.Optional(StringEnum(Object.keys(patterns) as [string, ...string[]], { description: `Groups recurring answers for rule learning. Named patterns require their category. ${Object.entries(patterns).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
   title: Type.Optional(text(B.title)), question: Type.Optional(text(B.question)),
-  context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact they need to answer.")),
+  context: Type.Optional(text(B.context, "One plain line below the question: the fact needed to answer.")),
   evidence: Type.Optional(Type.Array(Type.Union([
     Type.Object({ kind: StringEnum(["image", "video"] as const), path: text(4096, "Absolute, or relative to your working directory; must sit under it or the internal workspace files/.") }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal("text"), text: text(B.excerptLines * (B.excerptLineChars + 1), `At most ${B.excerptLines} lines of ${B.excerptLineChars} characters.`) }, { additionalProperties: false }),
@@ -56,7 +58,7 @@ const parameters = (patterns: DecisionPatterns) => Type.Object({
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" | "miss" | "delete" };
 
-const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so they can revert. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
+const DESCRIPTION = "Decision Center: ask the maintainer or, for objective worker questions, Home. post is nonblocking. Card: question, context line, options. Details: summary, evidence, sources. post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede inherits omitted fields. If all recent pattern answers in the reply took the recommendation, act and post with proceeding: true to allow reversal. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -114,17 +116,27 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
     ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "Their last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
-export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot): ToolDefinition {
+export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot,
+  windowEntry: (sessionId: string, source: { viewId: string; generation: string }) => string | undefined): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
     promptSnippet: "Post what waits on the maintainer as a decision and keep working; never ask in prose.",
     parameters: parameters(patterns.patterns),
     execute: async (toolCallId, raw) => {
-      const request = raw as Request;
+      const request = { ...raw as Request };
       const who = caller(toolCallId);
       const owner = store();
       const target = () => owner.resolveId(who, required(request, "id"));
+      if (Array.isArray(request.sources)) request.sources = request.sources.map((source: DecisionSource | { kind: "native_live"; viewId: string; generation: string }) => {
+        if (source.kind !== "native_live") return source;
+        if ((request.action !== "post" && request.action !== "supersede") || (request.audience ?? (request.action === "supersede" ? owner.get(target()).audience : "maintainer")) !== "maintainer") {
+          throw new GatewayError("invalid_request", "A Mac window is only for a maintainer decision");
+        }
+        const entryId = windowEntry(who.sessionId, source);
+        if (!entryId) throw new GatewayError("not_found", "Display this exact Mac window once in this session first");
+        return { kind: "entry", sessionId: who.sessionId, entryId, label: "View Mac window" };
+      });
       let result: unknown;
       let shown: object = {};
       switch (request.action) {

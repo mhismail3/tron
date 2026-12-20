@@ -60,6 +60,9 @@ the hosted test targets link.
   is Core-internal through its explicit initializer; the backing hub stays file-private.
 - **Requests.** Each request owns its send and timeout tasks through queued → sending → sent;
   failure after send begins is a local, non-Codable possibly-sent error the Gateway cannot forge.
+- **Decision windows.** A Details tap requests a native lease once on the active
+  presentation’s original profile and socket epoch. No mutation receipt or automatic
+  request replay participates. The lease uses the original authenticated route for frames and cleanup.
 - **HTTP.** Idempotent bodiless GET/HEAD (media, exports, live-view frames) share one long-lived
   session per configuration with per-task byte ceilings and no cache, cookie or credential storage;
   uploads, POSTs and DELETEs use a fresh session per request: CFNetwork may replay a reused
