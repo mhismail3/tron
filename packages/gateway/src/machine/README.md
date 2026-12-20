@@ -104,7 +104,12 @@ The iPhone pins the private host identity at enrollment
   with the same uncertain result;
   `close()` gives up after 10 s. Help strips the reserved
   fields from the driver schema; driver and adapter staleness both say
-  `stale_element_token`. An element token must name the snapshot of the latest window observation (`<snapshot_id>:<row>`, as the driver's default markdown tree prints it). Actions need fresh observations from the same load. Actions that accept it default to `post_action_wait: "none"` (no 300 ms post-action window watch; a later change is reported on the next action); an explicit value wins. Observation images come from
+  `stale_element_token`. An element token must name the snapshot of the latest window observation (`<snapshot_id>:<row>`, as the driver's default markdown tree prints it). Actions need fresh observations from the same load.
+  Pixel `click` requires the latest admitted PNG's `capture_id` and coordinates in its
+  encoded pixels. The ID precedes large trees in bounded output. Chrome forwards the
+  ID from the same window observation it uses to scale page points; neither caller
+  substitutes a later capture. See [driver limits](../../../mac-app/docs/computer-control.md#gateway-computer-tool).
+  Actions that accept it default to `post_action_wait: "none"` (no 300 ms post-action window watch; a later change is reported on the next action); an explicit value wins. Observation images come from
   disposable files removed before publication. On a locked console, `ConsoleGate` asks
   `LockedUse` (`locked-use.ts`) for a fresh single-use grant bound to the agent turn and ends it at
   turn end or Stop; without the installed broker socket it is inert
