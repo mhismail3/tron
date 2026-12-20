@@ -5,11 +5,17 @@ struct DecisionDetailsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
+    @Environment(\.tronPresentationSurfaceToken) private var surface
+    @Environment(\.tronPresentationActivity) private var activity
     let decision: Decision
     let onOpenSession: (String) -> Void
     @PresentationState private var context: DecisionContext?
     @PresentationState private var failure: String?
     @PresentationState private var window: ComputerRoute?
+    @PresentationState private var opening: UUID?
+    @PresentationState private var position = ScrollPosition(idType: Int.self)
     @PresentationState private var connectionID: Int?
     @PresentationState private var profileID: String?
 
@@ -88,7 +94,7 @@ struct DecisionDetailsSheet: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(sources.indices, id: \.self) { index in
                                     if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
-                                    source(sources[index], "\(index)")
+                                    source(sources[index], "\(index)").id(index)
                                 }
                             }
                         }
@@ -115,6 +121,7 @@ struct DecisionDetailsSheet: View {
                 }
                 .tronSheetContentInsets(top: 2)
             }
+            .scrollPosition($position)
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Details")
             .toolbar {
@@ -139,10 +146,17 @@ struct DecisionDetailsSheet: View {
             } catch { failure = error.localizedDescription }
         }
         .tronManagedSheet(item: $window, identity: { _ in "decision.window.\(decision.id)" }) { route in
-            ComputerSheet(route: route)
+            ComputerSheet(route: route) { error in
+                guard window === route, case .decision(let admission) = route.source else { return }
+                window = nil
+                unavailable(admission.index, error)
+            }
         }
-        .onChange(of: model.gatewayConnectionID) { window = nil }
-        .onChange(of: model.selectedGatewayProfileID()) { window = nil }
+        .onChange(of: model.gatewayConnectionID) { retireWindow() }
+        .onChange(of: model.selectedGatewayProfileID()) { retireWindow() }
+        .onChange(of: scenePhase) { if scenePhase != .active { retireWindow() } }
+        .onChange(of: activity.allowsPresentationPublication) { if !activity.allowsPresentationPublication { opening = nil } }
+        .onDisappear { opening = nil }
     }
 
     private var header: some View {
@@ -264,22 +278,49 @@ struct DecisionDetailsSheet: View {
 
     private func open(_ source: DecisionResolvedSource, index: String) -> (() -> Void)? {
         if source.kind == "native_live" {
-            guard decision.state == .open, decision.audience == .maintainer,
+            guard source.unavailable == nil, decision.state == .open, decision.audience == .maintainer,
                   let index = Int(index), decision.sources.indices.contains(index),
                   case let .entry(sessionID, entryID, _) = decision.sources[index], sessionID == decision.poster.sessionId,
                   let connectionID, let profileID, model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID,
                   model.gatewayInfo?.capabilities.contains("decision.window.v1") == true,
                   model.gatewayInfo?.capabilities.contains("native-live-view.v1") == true else { return nil }
             return {
-                guard model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID else { return }
-                window = ComputerRoute(profileID: profileID, sessionID: sessionID,
-                    source: .decision(id: decision.id, revision: decision.revision, index: index, entryID: entryID, connectionID: connectionID))
+                guard opening == nil, window == nil, scenePhase == .active else { return }
+                let request = UUID()
+                opening = request
+                let current: GatewaySendCheck = {
+                    opening == request && model.gatewayConnectionID == connectionID && model.selectedGatewayProfileID() == profileID
+                        && surface != nil && coordinator?.activity(for: surface).allowsPresentationPublication == true
+                }
+                Task {
+                    defer { if opening == request { opening = nil } }
+                    do {
+                        let lease = try await model.client.openDecisionWindow(id: decision.id, revision: decision.revision,
+                            index: index, entryID: entryID, sessionID: sessionID, profileID: profileID, connectionID: connectionID, check: current)
+                        guard current() else { await lease.close(); return }
+                        window = ComputerRoute(profileID: profileID, sessionID: sessionID,
+                            source: .decision(.init(index: index, connectionID: connectionID, lease: lease)))
+                    } catch {
+                        if current() { unavailable(index, .classify(error)) }
+                    }
+                }
             }
         }
         guard let target = source.openTarget, let url = URL(string: target) else { return nil }
         if url.scheme == "https" { return { openURL(url) } }
         if url.scheme == "tron", url.host == "session", let sessionID = url.pathComponents.dropFirst().first { return { onOpenSession(sessionID) } }
         return nil
+    }
+
+    private func unavailable(_ index: Int, _ error: GatewayClient.LiveError) {
+        guard context?.sources.indices.contains(index) == true else { return }
+        context?.sources[index].unavailable = error.message
+        position.scrollTo(id: index, anchor: .center)
+    }
+
+    private func retireWindow() {
+        opening = nil
+        window = nil
     }
 
     private var posted: [TronMetadataTableRow] {

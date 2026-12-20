@@ -1593,7 +1593,8 @@ package actor GatewayClient {
     }
 
     package func openDecisionWindow(
-        id: String, revision: Int, index: Int, entryID: String, sessionID: String, profileID: String, connectionID: Int
+        id: String, revision: Int, index: Int, entryID: String, sessionID: String, profileID: String, connectionID: Int,
+        check: @escaping GatewaySendCheck
     ) async throws -> LiveLease {
         guard let profile, profile.id == profileID, let token, connection?.id == connectionID,
               info?.capabilities.contains("decision.window.v1") == true,
@@ -1604,7 +1605,7 @@ package actor GatewayClient {
         let wire: LiveLease.Wire
         do {
             wire = try await requestOnce(id: uuidSource.next().uuidString, "decision.window", params,
-                                         timeout: .seconds(10), epochExpectation: .id(connectionID)).decodeWire(LiveLease.Wire.decode)
+                                         timeout: .seconds(10), epochExpectation: .id(connectionID), check: check).decodeWire(LiveLease.Wire.decode)
         } catch let failure as GatewayFailure {
             throw failure.code == "busy" ? LiveError.captureBusy : LiveError.ended
         }

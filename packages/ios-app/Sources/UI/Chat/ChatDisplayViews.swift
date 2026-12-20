@@ -29,9 +29,26 @@ enum DisplayDestination: Identifiable {
 
 @Observable
 final class ComputerRoute: Identifiable {
+    final class Window: Hashable {
+        let index: Int
+        let connectionID: Int
+        let lease: GatewayClient.LiveLease
+
+        init(index: Int, connectionID: Int, lease: GatewayClient.LiveLease) {
+            self.index = index
+            self.connectionID = connectionID
+            self.lease = lease
+        }
+
+        static func == (lhs: Window, rhs: Window) -> Bool { lhs === rhs }
+        func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+
+        deinit { Task { [lease] in await lease.close() } }
+    }
+
     enum Source: Hashable {
         case display(DisplayProjection)
-        case decision(id: String, revision: Int, index: Int, entryID: String, connectionID: Int)
+        case decision(Window)
 
         var isBrowser: Bool {
             if case .display(let display) = self { return display.kind == .browserLive }
@@ -44,7 +61,7 @@ final class ComputerRoute: Identifiable {
         }
 
         func admits(_ current: Int?) -> Bool {
-            if case .decision(_, _, _, _, let connectionID) = self { return current == connectionID }
+            if case .decision(let window) = self { return current == window.connectionID }
             return true
         }
     }
@@ -1149,6 +1166,7 @@ private struct LiveDisplayView: View {
         let activityGeneration: UInt64
     }
     let route: ComputerRoute
+    let onWindowFailure: ((GatewayClient.LiveError) -> Void)?
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tronPresentationActivity) private var presentationActivity
@@ -1172,7 +1190,7 @@ private struct LiveDisplayView: View {
         let rendersCurrentResult = renderedSource == source && active
         ZStack {
             if rendersCurrentResult, let image {
-                let browser = display.kind == .browserLive
+                let browser = display.isBrowser
                 let bottom = browser ? max(TronSheetStage.bottomSafeArea, TronSheetStage.isEnabled ? TronSheetStage.restingBottomRadius : 0) : 0
                 Image(uiImage: image)
                     .resizable()
@@ -1200,7 +1218,7 @@ private struct LiveDisplayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LiveActivityHost(activity: viewingActivity).allowsHitTesting(false))
-        .ignoresSafeArea(.container, edges: display.kind == .nativeLive && rendersCurrentResult && image != nil ? .top : [])
+        .ignoresSafeArea(.container, edges: !display.isBrowser && rendersCurrentResult && image != nil ? .top : [])
         .task(id: PresentationActivityTaskID(source: source, presentationActive: active)) {
             guard !Task.isCancelled else { return }
             let request = UUID()
@@ -1230,9 +1248,8 @@ private struct LiveDisplayView: View {
                 guard let liveView = display.liveView else { throw GatewayClient.LiveError.ended }
                 lease = try await model.openLiveView(kind: display.kind, viewId: liveView.viewId, generation: liveView.generation,
                                                      sessionID: source.sessionID, profileID: source.profileID)
-            case let .decision(id, revision, index, entryID, connectionID):
-                lease = try await model.client.openDecisionWindow(id: id, revision: revision, index: index, entryID: entryID,
-                    sessionID: source.sessionID, profileID: source.profileID, connectionID: connectionID)
+            case .decision(let window):
+                lease = window.lease
             }
         } catch {
             if current() {
@@ -1267,7 +1284,8 @@ private struct LiveDisplayView: View {
                 if current() {
                     renderedSource = source
                     image = nil
-                    failure = .classify(error)
+                    if let onWindowFailure { onWindowFailure(.classify(error)) }
+                    else { failure = .classify(error) }
                 }
             }
             if requestID == request { image = nil }
@@ -1280,10 +1298,11 @@ private struct LiveDisplayView: View {
 
 struct ComputerSheet: View {
     let route: ComputerRoute
+    var onWindowFailure: ((GatewayClient.LiveError) -> Void)?
 
     var body: some View {
         TronDocumentSheet(title: "Computer") {
-            LiveDisplayView(route: route)
+            LiveDisplayView(route: route, onWindowFailure: onWindowFailure)
         }
     }
 }

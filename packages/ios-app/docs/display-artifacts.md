@@ -46,11 +46,12 @@ A trusted `agent_browser` `get cdp-url` result can supply an opaque `browser_liv
 
 Native whole-display, window and display-region references enter through `display` as `native_live`, with `liveView.schema: tron.native-live-view.v1` and the same bounded `viewId`, `generation`, `title` and `fallbackText` fields. They require `native-live-view.v1`; browser descriptors and `browser-live-view.v1` remain distinct, unchanged contracts. Display kind must match the descriptor schema both at transcript decode and HTTP lease admission. Source identity includes the producer (`native:` versus the unchanged `browser:` prefix), so identical opaque IDs cannot inherit another producer's pixels. `native_capture` returns an opaque reference, not an admitted display projection; its raw tool details never mount a renderer.
 
-A decision source uses the same Computer sheet, but its lease opens by paired
-`decision.window` RPC on the original connection, not by a transcript POST. The active viewer
-submits the original decision revision, source index, poster session and entry ID once, only
-after a tap. Both `decision.window.v1` and `native-live-view.v1` are required. Frames and DELETE
-use the ordinary authenticated transport. A connection change retires this route.
+Decision Details admits a window only after an explicit tap. The paired `decision.window`
+read submits the original revision, source index, poster session and entry ID on the original
+connection while Details is active. Both `decision.window.v1` and `native-live-view.v1` are
+required. Only the admitted lease enters Computer; it uses ordinary authenticated frame reads
+and DELETE, never a transcript POST. An admission refusal stays in Details. A later failure
+returns there with that source unavailable. Connection or profile change retires this route.
 
 Both transcript producers use the **same** `LiveDisplayView`, `LiveLease`, `/v1/sessions/:sessionId/live-views/:viewId` POST/frame/DELETE transport and JPEG headers. Computer uses one managed document sheet. Connecting requests the shared loading pulse, holding the last settled height or opening large. Browser frames report the full canvas width times the decoded height-to-width ratio plus measured document chrome and bottom clearance for the safe area and rounded sheet corners. The shared stage animates size changes, holds height while reconnecting and caps tall frames; accessibility sizes stay large. Frames use aspect fit, with native views keeping their full canvas. Ended and error cards use the shared scroll fit, staying large and scrollable at accessibility sizes or on overflow. Done stops watching, not the underlying work. Last-viewer retirement suspends and joins the native stream, while the Host retains the exact selected source/filter and crop independently. A chip tap, sheet handoff or activity restoration can resume that same target only after a clean prior join. Source loss, failed suspension, explicit Stop or load replacement ends the reference: iOS never chooses another window, runs a capture tool or retries an ended observation. Selecting a replacement is an explicit agent action.
 
