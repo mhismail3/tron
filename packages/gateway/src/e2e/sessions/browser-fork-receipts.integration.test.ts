@@ -165,6 +165,38 @@ describe("packaged agent-browser receipts", () => {
       sockets=opened.details.managedSessionSocketDir;
       expect(typeof sockets).toBe("string");
     });
+    it("binds explicit managed answers to one opening even when the same dialog immediately replaces it", async () => {
+      expect(await step("dialog-open", ["open",base+"/editor"])).toMatchObject({isError:false});
+      const interrupted = await step("dialog-trigger", ["eval", "document.title='first';alert('same');document.title+=' second';alert('same');document.title+=' done'"]);
+      expect(interrupted.isError).toBe(true);
+      expect(JSON.stringify(interrupted)).toContain("do not replay");
+      const inspect = async (name: string) => {
+        const result = await waitFor(async () => {
+          const status = await step(name + randomUUID(), ["dialog","status"]);
+          return status.details?.data?.hasDialog !== false && status;
+        }, name);
+        expect(result).toMatchObject({isError:false,details:{data:{hasDialog:true,type:"alert",message:"same"}}});
+        const id = result.details.data.dialogId;
+        expect(id).toBeTruthy();
+        expect(JSON.stringify(result.content)).toContain(id);
+        return id;
+      };
+      const first = await inspect("dialog-first");
+      expect(await step("dialog-tab", ["tab","new",base+"/login"])).toMatchObject({isError:false});
+      expect(await step("dialog-wrong-tab", ["dialog","accept",first])).toMatchObject({isError:true});
+      expect(await step("dialog-return", ["tab","close"])).toMatchObject({isError:false});
+      expect(await inspect("dialog-original")).toBe(first);
+      expect(await step("dialog-missing", ["dialog","accept"])).toMatchObject({isError:true});
+      expect(await step("dialog-answer", ["dialog","dismiss",first])).toMatchObject({isError:false});
+      const second = await inspect("dialog-next");
+      expect(second).not.toBe(first);
+      expect(await step("dialog-replaced", ["dialog","accept",first])).toMatchObject({isError:true});
+      expect(await inspect("dialog-still-pending")).toBe(second);
+      expect(await step("dialog-finish", ["dialog","accept",second])).toMatchObject({isError:false});
+      expect(await step("dialog-replay", ["dialog","accept",second])).toMatchObject({isError:true});
+      expect(await step("dialog-verify", ["get","url"])).toMatchObject({isError:false});
+      expect(await step("dialog-outcome", ["get","title"])).toMatchObject({isError:false,details:{data:{title:"first second done"}}});
+    });
     it("refuses a running debug-enabled browser without a recorded owned launch and leaves it running", async () => {
       await cli("--profile",join(root,"unrecorded-profile"),"open","about:blank");
       const unowned=(await cli("get","cdp-url")).cdpUrl;
@@ -326,6 +358,16 @@ describe("packaged agent-browser receipts", () => {
       if(failures.length) throw new AggregateError(failures,`Browser qualification cleanup failed; retained ${root}`);
       await rm(root,{recursive:true,force:true});
     });
+  });
+  it("refuses managed engine inspection before browser launch or confirmation", async () => {
+    const root = await mkdtemp("/tmp/inspect-");
+    roots.push(root);
+    const sockets = join(root,"run");
+    await mkdir(sockets,{mode:0o700});
+    await mkdir(join(root,"browser","home"),{recursive:true});
+    browserCleanups.push(() => closeNative(root,sockets));
+    expect(await engineCall(root,sockets,["--executable-path","/dev/null","--confirm-actions","inspect","inspect"]))
+      .toMatchObject({success:false,code:"not_sent",error:expect.stringContaining("Independent inspection")});
   });
   it.each(["revocation", "SIGKILL"])("excludes competing managed dispatch through daemon retirement after %s mid-batch", async reason => {
     const root = await mkdtemp("/tmp/dispatch-");

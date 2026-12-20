@@ -4,15 +4,15 @@
   "version": "0.45.0",
   "artifact": {
     "path": "third_party/agent-browser/agent-browser-0.45.0-tron.1.tgz",
-    "integrity": "sha512-P067ylC65/RC6SwwbVU1OAF4981yeNuSabiiCv/w20sSfaFVc/fdwAwmEBYQrx3+IObw6H8Pr1Bya+osm9HxYQ=="
+    "integrity": "sha512-olKrFlBETLhOR0ZsNwP1IqE8pzamVrHzIXAPc8o3I5t2UFw4+w4J9sLIPy1Vv+H//yyBzezbAhCq8oxWXNBstg=="
   },
   "installedSha256": {
-    "bin/agent-browser-darwin-arm64": "4102bcc97b783805c9b8aa4c644539b23379ee8c470de15f60a446aedfdf1d24",
-    "bin/agent-browser-darwin-x64": "0635b51899f01c774f329f00b404e4b09020dfd00178f5743e4ee19dc197e9ed"
+    "bin/agent-browser-darwin-arm64": "13dcad48c807082dd009fbc3ed09e79610240de0a27c7a3d2e003a07762d3e44",
+    "bin/agent-browser-darwin-x64": "30573f8b58af1210a43b72ed79a5fa8af53516458cb1bfafcd14ac86a21f8db9"
   },
   "patch": {
     "path": "third_party/agent-browser/tron.patch",
-    "sha256": "a993bbbc7aec6154239d6483a77da24f10e97e0fd4f39941e5a890cca40c0e3a"
+    "sha256": "b02641d63c9a0067f376bb5c8d20dfe77a86c1df76cfd8ed790ecf0f1733334c"
   },
   "license": {
     "path": "third_party/agent-browser/LICENSE",
@@ -35,5 +35,5 @@
     "pnpm": "11.1.3",
     "macosSdk": "27.3"
   },
-  "removeWhen": "A qualified engine provides live dispatch revocation, exclusive daemon retirement, confirmation isolation and managed stream exclusion, and sends CDP editing commands for macOS Meta editing chords (select all, copy, cut, paste, undo, redo) so Meta+a then typing replaces an input's value; then remove the agent-browser dependency from packages/gateway/package.json, this pin, packages/gateway/third_party/agent-browser/, packages/gateway/scripts/build-agent-browser-engine.mjs, their entries in packages/mac-app/scripts/stage-gateway-app.sh, scripts/gateway-install-inputs.mjs and packages/gateway/pi-sdk.module.json, the agent-browser pinnedArtifact call in packages/gateway/src/kernel/host/managed-browser.ts and the engine row and paragraph in packages/gateway/docs/pi-sdk-maintenance.md."
+  "removeWhen": "A qualified engine provides live dispatch revocation, exclusive daemon retirement, confirmation isolation, opening-bound explicit dialog answers and managed stream and inspect exclusion, and sends CDP editing commands for macOS Meta editing chords (select all, copy, cut, paste, undo, redo) so Meta+a then typing replaces an input's value; then remove the agent-browser dependency from packages/gateway/package.json, this pin, packages/gateway/third_party/agent-browser/, packages/gateway/scripts/build-agent-browser-engine.mjs, their entries in packages/mac-app/scripts/stage-gateway-app.sh, scripts/gateway-install-inputs.mjs and packages/gateway/pi-sdk.module.json, the agent-browser pinnedArtifact call in packages/gateway/src/kernel/host/managed-browser.ts and the engine row and paragraph in packages/gateway/docs/pi-sdk-maintenance.md."
 }
