@@ -101,6 +101,10 @@ order on the K3 host; native frames do not select product modules or keep anothe
   SDK execution, automatic adoption and exact cancellation/settlement lifetime.
 - `prompt-admission.ts` and `prompt-input.ts`: serialized ordinary admission,
   exact SDK disposition, resource/intent preparation and opaque caller fences.
+  Live worker steering joins Pi’s ordered queue even during automatic compaction.
+  Home cancellation before SDK handoff prevents submission; a queued admission is
+  not delivery and is not revoked by later caller cancellation. Manual compaction
+  and ordinary session holds keep their separate admission rules.
   Provenance-rendered owned inputs carry `originalText` for literal-command recognition;
   unrendered inputs use their submitted text. Automation, Home briefs, worker steering,
   Interrupt text and settings notices supply that original before enveloping. It is

@@ -53,6 +53,9 @@ operations: RunOperations<unknown>,
     if (operations.lifecycle.isDraining) throw new GatewayError("busy", "Session is draining for an administrative restart", true);
     let session = operations.runtime.session;
     if (ownership?.kind === "homeWake") operations.assertHomeWakeIdle(session);
+    if (ownership?.taskFence && !operations.ownedTurns.sharedTaskSteering(ownership)) {
+      throw new GatewayError("conflict", "Stale or settled task operation cannot accept steering");
+    }
     if (operations.ownedTurns.worker) {
       const trust = await operations.dependencies.trust.requireResolved(operations.cwd);
       if (!trust.trusted) throw new GatewayError("trust_required", "Home task target is no longer trusted");
@@ -61,16 +64,17 @@ operations: RunOperations<unknown>,
       } else if ((ownership?.kind === "subagentWake" || operations.ownedTurns.sharedTaskSteering(ownership)) && operations.ownedTurns.waitingTask && operations.ownedTurns.waitingTask.wakeOperationId === undefined
         && operations.ownedTurns.worker.acceptsSteering && operations.activeOperationId === undefined && operations.operation === undefined && !session.isStreaming) {
       } else {
-        const fence = ownership?.taskFence;
         if (!ownership && operations.ownedTurns.worker.acceptsSteering) behavior = "steer";
         if (behavior !== "steer" || operations.ownedTurns.liveTaskOperationId() !== operations.ownedTurns.worker.identity.operationId
-          || !session.isStreaming || !operations.ownedTurns.worker.acceptsSteering
-          || (fence && (fence.taskId !== operations.ownedTurns.worker.identity.taskId || fence.operationId !== operations.ownedTurns.worker.identity.operationId))) {
+          || !session.isStreaming || !operations.ownedTurns.worker.acceptsSteering) {
           throw new GatewayError("conflict", "Stale or settled task operation cannot accept steering");
         }
       }
     }
     while (operations.isAgentAdmissionSettling) {
+      const reason = operations.compactionOperation?.reason;
+      if ((reason === "threshold" || reason === "overflow") && session.isStreaming && behavior === "steer"
+        && operations.ownedTurns.sharedTaskSteering(ownership) && operations.heldQueue.holdsPromptsForCompaction(text, queueDisplay)) break;
       await operations.waitForStateChange();
       operations.assertUsable();
     }
@@ -203,7 +207,7 @@ operations: RunOperations<unknown>,
           : composedResources !== undefined ? { expandPromptTemplates: false } : {}),
         preflightResult: (disposition) => {
           handledWithoutAgent = disposition === "handled";
-          if (ownership?.signal?.aborted || operations.runAbort.abortedOperations.has(operationId)
+          if ((ownership?.signal?.aborted && !(ownership.taskFence && disposition === "queued")) || operations.runAbort.abortedOperations.has(operationId)
             || (operations.ownedTurns.worker && operationId !== operations.ownedTurns.worker.identity.operationId && operations.ownedTurns.waitingTask?.wakeOperationId !== operationId
               && (!operations.ownedTurns.worker.acceptsSteering || operations.ownedTurns.liveTaskOperationId() !== operations.ownedTurns.worker.identity.operationId))) {
             preflightFailure = new GatewayError("cancelled", "Prompt stopped before agent admission");

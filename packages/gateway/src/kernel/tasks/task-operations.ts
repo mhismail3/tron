@@ -930,13 +930,13 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     catch { return false; }
   }
 
-  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer" | "parent"): Promise<void> {
+  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer" | "parent", signal?: AbortSignal): Promise<void> {
     await this.refusingControl("steer", control, async () => {
       const task = await this.activeControl(control);
       if (!this.running.has(task.taskId)) throw new GatewayError("conflict", "Task has no live worker; stop settles it");
       if (typeof control.text !== "string" || !control.text.trim() || Buffer.byteLength(control.text) > 65536) throw new GatewayError("invalid_request", "Invalid task steering text");
       await (from === "parent" ? this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, "worker", { kind: "steer", by: "parent" }, "task")
-        : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, { kind: "steer", by: from === "maintainer" ? "maintainer" : "home" }));
+        : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, { kind: "steer", by: from === "maintainer" ? "maintainer" : "home" }, undefined, signal));
     });
   }
 

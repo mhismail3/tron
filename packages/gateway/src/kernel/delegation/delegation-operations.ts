@@ -41,9 +41,9 @@ export class DelegationOperations<Session extends OwnedSession> {
   constructor(private readonly sessions: OwnedSessions<Session>,
     private readonly interruptTools: InterruptWorkerTools<Session>) {}
 
-  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent, authority?: "task"): Promise<void> {
+  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent, authority?: "task", signal?: AbortSignal): Promise<void> {
     const slot = await this.sessions.acquire(sessionId);
-    await slot.prompt(...taskWorkerSteeringInput(control, text, from, inbound, authority));
+    await slot.prompt(...taskWorkerSteeringInput(control, text, from, inbound, authority, signal));
   }
 
   async interruptWorker(sessionId: string, control: TaskWorkerControl, text?: string): Promise<string[]> {
