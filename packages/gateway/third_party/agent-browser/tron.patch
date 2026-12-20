@@ -1013,7 +1013,7 @@ index 7a713273d3fafb14eb225e357a8f2650b916ef11..5cdaecaef0ab4d14abe09d3c856b6e81
          let listener = match TcpListener::bind(&addr).await {
              Ok(l) => l,
 diff --git a/cli/src/output.rs b/cli/src/output.rs
-index 8f2e5e152fb33716f487e4d0777cecec5d321e06..4ce94be1252a96bda71e4508b9b96967633aa4ca 100644
+index 8f2e5e152fb33716f487e4d0777cecec5d321e06..930b90ceb647cdd1e911046f0b254db59f4b9001 100644
 --- a/cli/src/output.rs
 +++ b/cli/src/output.rs
 @@ -1216,7 +1216,11 @@ fn print_primary_response(resp: &Response, action: Option<&str>, opts: &OutputOp
@@ -1021,7 +1021,7 @@ index 8f2e5e152fb33716f487e4d0777cecec5d321e06..4ce94be1252a96bda71e4508b9b96967
                      }
                      print_with_boundaries(&status, boundary_origin(data), opts);
 -                    println!("  Use `dialog accept [text]` or `dialog dismiss` to resolve it");
-+                    if let Some(id) = data.get("dialogId").and_then(Value::as_str) {
++                    if let Some(id) = data.get("dialogId").and_then(|v| v.as_str()) {
 +                        println!("  Use `dialog accept {id} [text]` or `dialog dismiss {id}` for this opening.");
 +                    } else {
 +                        println!("  Use `dialog accept [text]` or `dialog dismiss` to resolve it");
