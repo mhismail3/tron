@@ -98,7 +98,7 @@ async function fixture() {
   await execute("/usr/bin/mkfifo", [release]);
   await writeFile(boundary.driver, `const fs = require('node:fs/promises');
 (async () => {
-  if (process.argv[2] === 'describe') return console.log('name: click\\n\\ninput_schema:\\n' + JSON.stringify({ properties: { session: {}, element_token: {} }, required: ['session'] }));
+  if (process.argv[2] === 'describe') return console.log('name: click\\n\\ninput_schema:\\n' + JSON.stringify({ properties: { session: {}, element_token: {}, capture_id: { type: 'string', description: 'Optional' } }, required: ['session'] }));
   const tool = process.argv[3], args = JSON.parse(process.argv[4]);
   if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: false }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
@@ -121,11 +121,11 @@ async function fixture() {
     console.log(JSON.stringify({ status: 'refused', refusal: { code: 'permission_denied', message: 'PRIVATE_TARGET' }, screenshot_file_path: args.screenshot_out_file }));
     process.exit(1);
   }
-  if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify({ status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
+  if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify(args.capture_id ? { code: 'capture_target_mismatch', effect: 'refused' } : { status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
   const png = Buffer.alloc(33); Buffer.from([137,80,78,71,13,10,26,10]).copy(png); png.writeUInt32BE(13, 8); png.write('IHDR', 12); png.writeUInt32BE(4, 16); png.writeUInt32BE(4, 20);
   if (args.screenshot_out_file) await fs.writeFile(args.screenshot_out_file, png);
-  const window = tool === 'get_window_state' ? { pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: '- [0] AXButton "Approve"' } : {};
-  console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_width: 4, screenshot_height: 4 } : {}) }));
+  const window = tool === 'get_window_state' ? { pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
+  console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 4, screenshot_height: 4, capture_id: tool === 'get_window_state' ? 'window-' + args.max_elements : 'desktop' } : {}) }));
 })().catch(error => { console.error(error); process.exit(1); });
 `);
   const home = join(root, "home"), agentDir = join(home, "agent");
@@ -416,11 +416,49 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await waitFor(async () => await heldAssertions() === 0, "assertion release after the deadline");
   });
 
+  it("binds pixel clicks to the exact published capture, not the next image, and consumes it once", async () => {
+    const f = await fixture();
+    const observe = (id: string, max_elements: number): [string, string, Record<string, unknown>] =>
+      [id, "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, max_elements } }];
+    const pixel = (id: string, args: Record<string, unknown>): [string, string, Record<string, unknown>] =>
+      [id, "computer", { tool: "click", arguments: { x: 3, y: 1, ...args } }];
+    const target = { pid: 1, window_id: 2 };
+    await f.turn([observe("first", 1), observe("second", 2), pixel("stale", { ...target, capture_id: "window-1" })]);
+    expect(JSON.stringify(f.result("first").content)).toContain("window-1");
+    expect(f.result("stale").isError).toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    await f.turn([desktop("d"), pixel("missing", { scope: "desktop" })]);
+    expect(f.result("missing").isError).toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_desktop_state");
+    await f.turn([observe("w", 3), pixel("wrong", { pid: 1, window_id: 3, capture_id: "window-3" })]);
+    expect(f.result("wrong").isError).toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    await f.turn([desktop("old"), observe("other", 5), pixel("switched", { scope: "desktop", capture_id: "desktop" })]);
+    expect(f.result("switched").isError).toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    await f.turn([observe("ambiguous", 7), pixel("mixed", { ...target, capture_id: "window-7", element_token: "s00000001:0" })]);
+    expect(f.result("mixed").isError).toBe(true);
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    const fresh = { ...target, capture_id: "window-4" };
+    await f.turn([desktop("screen"), observe("latest", 4), pixel("bound", fresh), pixel("replay", fresh)]);
+    expect(f.result("bound").isError).not.toBe(true);
+    expect(f.result("replay").isError).toBe(true);
+    expect(await f.lastCall()).toMatchObject({ tool: "click", args: { ...fresh, x: 3, y: 1 } });
+    await f.turn([desktop("again"), pixel("screenClick", { scope: "desktop", capture_id: "desktop" })]);
+    expect(f.result("screenClick").isError).not.toBe(true);
+    expect(await f.lastCall()).toMatchObject({ tool: "click", args: { scope: "desktop", capture_id: "desktop", x: 3, y: 1 } });
+    await f.mode("stale");
+    await f.turn([observe("resized", 6), pixel("refused", { ...target, capture_id: "window-6" })]);
+    expect(JSON.stringify(f.result("refused").content)).toContain("capture_target_mismatch");
+    expect(await f.lastCall()).toMatchObject({ tool: "click", args: { capture_id: "window-6" } });
+  });
+
   it("projects help without reserved fields, admits a fresh markdown-row token and types adapter- and driver-side stale refusals", async () => {
     const f = await fixture();
     await f.turn([["help", "computer", { tool: "help", arguments: { tool: "click" } }]]);
     const help = JSON.stringify(f.result("help").content);
     expect(help).toContain("element_token");
+    expect(help).toContain("Required for pixel clicks");
     expect(help).not.toContain("session");
     await f.turn([window("w1"), click("other", "s00000002:0"), window("w2"), click("row", "s00000001:0:1"), window("w3"), click("fresh", "s00000001:0")]);
     for (const id of ["other", "row"]) expect(JSON.stringify(f.result(id).content)).toContain("stale_element_token");

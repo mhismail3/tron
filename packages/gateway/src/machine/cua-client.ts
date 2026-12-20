@@ -36,6 +36,7 @@ function failureDetail(operation: string, result: Record<string, unknown>) {
         + " Check Privacy & Security > Automation for the requester shown by macOS. The operation does not identify that requester." };
     case "permission_denied":
       return { operation, code, message: "Check driver authorization for this session. This does not establish a macOS permission denial." };
+    case "capture_target_mismatch":
     case "stale_element_token":
     case "window_id_not_found":
     case "window_owner_pid_mismatch":
@@ -77,11 +78,15 @@ function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation
   return { status, terminal, output: status === "completed" ? object : failureDetail(operation, object), endpointGeneration };
 }
 
-function publicHelp(text: string): string {
+function publicHelp(text: string, tool: string): string {
   const marker = text.lastIndexOf("\ninput_schema:\n");
   if (marker < 0) throw new Error("Unrecognized computer help");
   const schema = JSON.parse(text.slice(marker + 15)) as { properties?: Record<string, unknown>; required?: string[] };
   for (const name of RESERVED) delete schema.properties?.[name];
+  if (tool === "click" && schema.properties) {
+    schema.properties.capture_id = { type: "string", description: "Required for pixel clicks: use the latest screenshot's capture_id and x,y in its pixels. Omit for element clicks." };
+    Object.assign(schema, { if: { required: ["x"] }, then: { required: ["y", "capture_id"] } });
+  }
   if (schema.required) schema.required = schema.required.filter((name) => !RESERVED.has(name));
   return `${text.slice(0, marker)}\ninput_schema:\n${JSON.stringify(schema, null, 2)}\n`;
 }
@@ -94,6 +99,7 @@ export class CuaComputerClient {
   private observed = false;
   private desktopObserved = false;
   private pixelObserved = false;
+  private clickCapture: { id: string; desktop: boolean } | undefined;
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
@@ -105,7 +111,7 @@ export class CuaComputerClient {
   }
 
   invalidateObservation(): void {
-    this.observed = false; this.desktopObserved = false; this.pixelObserved = false; this.windowReferences = undefined;
+    this.observed = false; this.desktopObserved = false; this.pixelObserved = false; this.windowReferences = undefined; this.clickCapture = undefined;
   }
 
   invoke(tool: string, arguments_: Record<string, unknown>, signal?: AbortSignal): Promise<CuaComputerResult> {
@@ -125,22 +131,32 @@ export class CuaComputerClient {
     const target = arguments_.target as { kind?: unknown; pid?: unknown; window_id?: unknown } | undefined;
     const pid = arguments_.pid ?? target?.pid, window = arguments_.window_id ?? target?.window_id;
     if (!observation && arguments_.from_zoom === true) throw new Error("Use the current full-window screenshot, not an unowned zoom context");
-    if (!observation && ("element_token" in arguments_ || "element_index" in arguments_)) {
+    const element = "element_token" in arguments_ || "element_index" in arguments_;
+    const desktop = arguments_.scope === "desktop" || target?.kind === "desktop";
+    if (tool === "click" && (!element || "x" in arguments_ || "y" in arguments_ || "capture_id" in arguments_)) {
+      if (element || !this.clickCapture || this.clickCapture.desktop !== desktop || arguments_.capture_id !== this.clickCapture.id
+        || typeof arguments_.x !== "number" || typeof arguments_.y !== "number"
+        || (target && ("scope" in arguments_ || "pid" in arguments_ || "window_id" in arguments_))
+        || (desktop && (pid !== undefined || window !== undefined))) {
+        throw new Error("Pixel clicks require x,y and capture_id from the latest screenshot of that target; observe again");
+      }
+    }
+    if (!observation && element) {
       const token = typeof arguments_.element_token === "string" ? arguments_.element_token : `${arguments_.snapshot_id}:${arguments_.element_index}`;
       const refs = this.windowReferences, [snapshot, row, extra] = token.split(":");
       if (!refs || snapshot !== refs.snapshot || extra !== undefined || !/^\d+$/u.test(row ?? "") || (pid !== undefined && pid !== refs.pid)
         || (window !== undefined && window !== refs.window) || target?.kind === "desktop") throw new Error("stale_element_token: the element reference does not belong to this session's latest window observation; call get_window_state again");
     }
-    const foreground = arguments_.delivery_mode === "foreground" || arguments_.scope === "desktop" || target?.kind === "desktop" || tool === "bring_to_front";
+    const foreground = arguments_.delivery_mode === "foreground" || desktop || tool === "bring_to_front";
     if (!observation && foreground && !this.desktopObserved) throw new Error("Inspect the full desktop for system dialogs before foreground input");
     if (tool === "set_window_frame" && (!this.windowReferences || pid !== this.windowReferences.pid || window !== this.windowReferences.window)) {
       throw new Error("Window geometry requires the exact observed window");
     }
     if (!observation && tool !== "set_window_frame" && ("x" in arguments_ || "from_x" in arguments_)) {
-      const desktop = arguments_.scope === "desktop" || target?.kind === "desktop";
       if (desktop ? !this.desktopObserved : !this.pixelObserved) throw new Error("Capture and inspect pixels before coordinate input");
       if (!desktop && (!this.windowReferences || pid !== this.windowReferences.pid || window !== this.windowReferences.window)) throw new Error("Pixel coordinates require the exact observed window");
     }
+    if (IMAGES.has(tool)) this.clickCapture = undefined;
     if (!observation) this.invalidateObservation();
     else if (tool === "get_window_state") { this.observed = false; this.pixelObserved = false; this.windowReferences = undefined; }
     else if (tool === "get_desktop_state") { this.observed = false; this.desktopObserved = false; }
@@ -163,7 +179,7 @@ export class CuaComputerClient {
         signal?.throwIfAborted();
         if (help.failed) throw new Error("Computer help is unavailable");
         if (this.closed) throw new Error("Computer session ended before help publication");
-        return { status: "completed", output: { documentation: publicHelp(help.stdout) }, endpointGeneration: "metadata" };
+        return { status: "completed", output: { documentation: publicHelp(help.stdout, name) }, endpointGeneration: "metadata" };
       }
       await this.admit(true);
       this.activity.hold();
@@ -242,6 +258,10 @@ export class CuaComputerClient {
       if (this.closed) throw new Error("Computer session ended before publication");
       if (IMAGES.has(tool)) {
         this.observed = true;
+        if (image && typeof output.capture_id === "string" && output.capture_id) {
+          this.clickCapture = { id: output.capture_id, desktop: tool === "get_desktop_state" };
+          result.output = { capture_id: output.capture_id, ...output };
+        }
         if (tool === "get_desktop_state" && image) this.desktopObserved = true;
         if (tool === "get_window_state") {
           this.pixelObserved = image !== undefined;

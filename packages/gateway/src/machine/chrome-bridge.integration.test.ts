@@ -335,10 +335,11 @@ describe("Chrome operator authorization", () => {
       if (op === "hit") return { hit: { trusted: true, target: true } };
       throw new Error(`unexpected ${op}`);
     } };
-    const cua = async (tool: string) => {
+    const cua = async (tool: string, args: Record<string, unknown>) => {
       sent.push(`cua:${tool}`);
       if (tool === "list_windows") return { status: "completed", output: { windows: extra.windows ?? [shown] } };
-      if (tool === "get_window_state") return { status: "completed", output: { screenshot_width: 1000, screenshot_height: 800 } };
+      if (tool === "get_window_state") return { status: "completed", output: { screenshot_width: 2000, screenshot_height: 1600, capture_id: "chrome-window" } };
+      if (tool === "click") expect(args).toMatchObject({ pid: 1, window_id: 2, capture_id: "chrome-window", x: 20, y: 220 });
       return { status: "outcomeUnknown", output: {} };
     };
     return { sent, operator: new ChromeOperator(bridge, cua) };
