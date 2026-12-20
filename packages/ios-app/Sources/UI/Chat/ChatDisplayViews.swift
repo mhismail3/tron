@@ -1162,8 +1162,8 @@ private struct LiveDisplayView: View {
                     .background {
                         if browser {
                             GeometryReader { proxy in
-                                let chrome = proxy.frame(in: .named(ComputerSheet.canvas)).minY
-                                Color.clear.tronSheetFitHeight(chrome + proxy.size.width * image.size.height / image.size.width + bottom)
+                                let height = proxy.size.width * image.size.height / image.size.width
+                                Color.clear.tronSheetFitHeight(proxy.safeAreaInsets.top + height + bottom)
                             }
                         }
                     }
@@ -1259,14 +1259,12 @@ private struct LiveDisplayView: View {
 }
 
 struct ComputerSheet: View {
-    fileprivate static let canvas = "computer.canvas"
     let route: ComputerRoute
 
     var body: some View {
         TronDocumentSheet(title: "Computer") {
             LiveDisplayView(route: route)
         }
-        .coordinateSpace(.named(Self.canvas))
     }
 }
 
