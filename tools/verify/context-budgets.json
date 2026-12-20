@@ -15,7 +15,7 @@
   "packages/gateway/src/kernel/host/tron-context.ts": 150,
   "packages/gateway/src/kernel/tasks/child-tool.ts": 1810,
   "packages/gateway/src/kernel/tasks/task-operations.ts": 3812,
-  "packages/gateway/src/modules/decisions/decision-tool.ts": 3245,
+  "packages/gateway/src/modules/decisions/decision-tool.ts": 3191,
   "packages/gateway/src/modules/decisions/message-tool.ts": 627,
   "packages/gateway/src/modules/decisions/module.ts": 326,
   "packages/gateway/src/modules/home/home-module.ts": 522,

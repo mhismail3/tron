@@ -29,7 +29,7 @@ const waiting = (decision: Decision, waiters: ReadonlyMap<string, DecisionWaitin
 export function createDecisionsModule(owners: () => DecisionOwners, started: (delivery: DecisionDelivery) => void): ModuleDescriptor<DecisionDelivery> {
   return {
     name: "tron-decisions",
-    purpose: "The Decision Center: agents post self-sufficient decisions and keep working; the maintainer answers them.",
+    purpose: "Agents post self-contained decisions without blocking; the maintainer answers.",
     tools: ["decision", "message"], commands: [],
     start: async host => {
       const store = new DecisionStore(host.tronHome, (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }));
@@ -108,12 +108,9 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             const decision = store.get(id);
             const source = decision.sources[integer(params.index, "index", 0, decision.sources.length - 1)];
             const sessionId = decision.poster.sessionId;
-            if (!store.isOpen(id, revision) || source?.kind !== "entry" || source.sessionId !== sessionId
-              || sessionId !== params.sessionId || source.entryId !== params.entryId) {
-              throw new GatewayError("not_found", "This decision window is unavailable");
-            }
-            const window = owners().window(sessionId, source.entryId);
-            if (!window) throw new GatewayError("not_found", "The Mac window has ended");
+            const window = store.isOpen(id, revision) && source?.kind === "entry" && source.sessionId === sessionId
+              && sessionId === params.sessionId && source.entryId === params.entryId && owners().window(sessionId, source.entryId);
+            if (!window) throw new GatewayError("not_found", "Decision window unavailable");
             context.signal?.throwIfAborted();
             return json(owners().openWindow(sessionId, window, context.client, context.identity, () => store.isOpen(id, revision)));
           }),
