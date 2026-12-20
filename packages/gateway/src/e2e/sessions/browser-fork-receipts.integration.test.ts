@@ -171,7 +171,10 @@ describe("packaged agent-browser receipts", () => {
       expect(interrupted.isError).toBe(true);
       expect(JSON.stringify(interrupted)).toContain("do not replay");
       const inspect = async (name: string) => {
-        const result = await step(name, ["dialog","status"]);
+        const result = await waitFor(async () => {
+          const status = await step(name + randomUUID(), ["dialog","status"]);
+          return status.details?.data?.hasDialog !== false && status;
+        }, name);
         expect(result).toMatchObject({isError:false,details:{data:{hasDialog:true,type:"alert",message:"same"}}});
         const id = result.details.data.dialogId;
         expect(id).toBeTruthy();
@@ -179,6 +182,10 @@ describe("packaged agent-browser receipts", () => {
         return id;
       };
       const first = await inspect("dialog-first");
+      expect(await step("dialog-tab", ["tab","new",base+"/login"])).toMatchObject({isError:false});
+      expect(await step("dialog-wrong-tab", ["dialog","accept",first])).toMatchObject({isError:true});
+      expect(await step("dialog-return", ["tab","close"])).toMatchObject({isError:false});
+      expect(await inspect("dialog-original")).toBe(first);
       expect(await step("dialog-missing", ["dialog","accept"])).toMatchObject({isError:true});
       expect(await step("dialog-answer", ["dialog","dismiss",first])).toMatchObject({isError:false});
       const second = await inspect("dialog-next");

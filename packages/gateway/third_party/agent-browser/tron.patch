@@ -501,10 +501,56 @@ index 602e60f64f86ad24299e2a484593d25cc1996fc1..5d690308df5af79c2ee780d16669204f
      } else if error.starts_with(super::browser::PAGE_WEDGED_PREFIX) {
          resp["code"] = json!("page_wedged");
 diff --git a/cli/src/native/browser.rs b/cli/src/native/browser.rs
-index fe97d89cb4f44fee0397ea18a3eaeb99ddac2ed6..4c22da647aaf5d94cf1555683bfab8077ace2ded 100644
+index fe97d89cb4f44fee0397ea18a3eaeb99ddac2ed6..6fe3dfbf054dc189732a443ce9ad71364c74b89f 100644
 --- a/cli/src/native/browser.rs
 +++ b/cli/src/native/browser.rs
-@@ -2905,6 +2905,7 @@ impl BrowserManager {
+@@ -1512,6 +1512,9 @@ impl BrowserManager {
+         target_id: &str,
+         dialog_session: Option<&str>,
+     ) -> Result<RendererState, String> {
++        if self.client.has_dialog(session_id) {
++            return Ok(RendererState::DialogBlocked);
++        }
+         if self
+             .renderer_responds(session_id, RENDERER_PROBE_TIMEOUT_MS)
+             .await
+@@ -2617,16 +2620,29 @@ impl BrowserManager {
+                     e
+                 )
+             })?;
+-        self.enable_domains(&session_id).await?;
++        let blocked =
++            crate::execution::managed() && matches!(renderer_state, RendererState::DialogBlocked);
++        if blocked {
++            self.client
++                .send_command(
++                    "Target.activateTarget",
++                    Some(json!({"targetId":target_id})),
++                    None,
++                )
++                .await?;
++        } else {
++            self.enable_domains(&session_id).await?;
++        }
+         self.active_page_index = index;
+         // An explicit switch re-binds the session and clears any tab_gone.
+         self.bind_active_target();
+ 
+-        // Bring tab to front
+-        let _ = self
+-            .client
+-            .send_command("Page.bringToFront", None, Some(&session_id))
+-            .await;
++        if !blocked {
++            let _ = self
++                .client
++                .send_command("Page.bringToFront", None, Some(&session_id))
++                .await;
++        }
+ 
+         // A dialog-blocked tab cannot answer script evaluation until the dialog
+         // is resolved, so fall back to the last known url/title instead of
+@@ -2905,6 +2921,7 @@ impl BrowserManager {
          &self,
          accept: bool,
          prompt_text: Option<&str>,
@@ -512,7 +558,7 @@ index fe97d89cb4f44fee0397ea18a3eaeb99ddac2ed6..4c22da647aaf5d94cf1555683bfab807
      ) -> Result<(), String> {
          let session_id = self.active_session_id()?;
          let mut params = json!({ "accept": accept });
-@@ -2912,10 +2913,11 @@ impl BrowserManager {
+@@ -2912,10 +2929,11 @@ impl BrowserManager {
              params["promptText"] = Value::String(text.to_string());
          }
          self.client
@@ -526,7 +572,7 @@ index fe97d89cb4f44fee0397ea18a3eaeb99ddac2ed6..4c22da647aaf5d94cf1555683bfab807
              .await?;
          Ok(())
 diff --git a/cli/src/native/cdp/client.rs b/cli/src/native/cdp/client.rs
-index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a43dc0dce 100644
+index f06379b5b128fef2aca9bbac733cd7977b177063..3fea5601f6b8b9a6e286931362adc702e15e34e7 100644
 --- a/cli/src/native/cdp/client.rs
 +++ b/cli/src/native/cdp/client.rs
 @@ -335,7 +335,15 @@ async fn release_detached_session(
@@ -598,10 +644,14 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
              ws_tx,
              socket,
              closed,
-@@ -747,12 +787,38 @@ impl CdpClient {
+@@ -747,12 +787,47 @@ impl CdpClient {
          self.close_complete.store(true, Ordering::SeqCst);
      }
  
++    pub fn has_dialog(&self, sid: &str) -> bool {
++        self.dialogs.borrow().contains_key(sid)
++    }
++
 +    pub fn dialog_status(&self, sid: &str) -> Value {
 +        self.dialogs
 +            .borrow()
@@ -631,13 +681,18 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
 +        let interruptible = managed
 +            && matches!(
 +                method,
-+                "Runtime.evaluate" | "Runtime.callFunctionOn" | "Page.navigate" | "Page.reload"
++                "Runtime.evaluate"
++                    | "Runtime.callFunctionOn"
++                    | "Page.navigate"
++                    | "Page.reload"
++                    | "Page.enable"
++                    | "Page.bringToFront"
 +            );
 +        let mut dialogs = self.dialogs.subscribe();
          let id = self.next_id.fetch_add(1, Ordering::SeqCst);
  
          let cmd = CdpCommand {
-@@ -779,10 +845,28 @@ impl CdpClient {
+@@ -779,10 +854,28 @@ impl CdpClient {
              let mut ws_tx = self.ws_tx.lock().await;
              self.ensure_open()?;
              let mut pending = self.pending.lock().await;
@@ -666,7 +721,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
              pending.insert(
                  id,
                  PendingCommand {
-@@ -798,7 +882,11 @@ impl CdpClient {
+@@ -798,7 +891,11 @@ impl CdpClient {
              }
          }
  
@@ -679,7 +734,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
              Ok(Ok(resp)) => {
                  guard.done = true;
                  resp
-@@ -939,6 +1027,7 @@ impl CdpClient {
+@@ -939,6 +1036,7 @@ impl CdpClient {
              let mut ws_tx = self.ws_tx.lock().await;
              self.ensure_open()?;
              let mut raw_pending = self.raw_pending.lock().await;
@@ -687,7 +742,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
              if let Err(error) = self.ensure_session_attached(method, cmd.session_id.as_deref()) {
                  guard.done = true;
                  return Err(error);
-@@ -1020,6 +1109,7 @@ impl CdpClient {
+@@ -1020,6 +1118,7 @@ impl CdpClient {
  
          let mut ws_tx = self.ws_tx.lock().await;
          self.ensure_open()?;
@@ -695,7 +750,7 @@ index f06379b5b128fef2aca9bbac733cd7977b177063..4cf63f32cfa8484063c493e6f83cc43a
          ws_tx
              .send(Message::Text(json))
              .await
-@@ -1031,6 +1121,7 @@ impl CdpClient {
+@@ -1031,6 +1130,7 @@ impl CdpClient {
      pub async fn send_raw(&self, json: String) -> Result<(), String> {
          let mut ws_tx = self.ws_tx.lock().await;
          self.ensure_open()?;
