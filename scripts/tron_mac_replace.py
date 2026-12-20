@@ -38,7 +38,7 @@ import zipfile
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'tools/home-layout')]
 import home_layout  # noqa: E402
 from tron_mac_replace_journal import Journal, TERMINAL_STATES, describe, now, private_mkdir, write_json_atomic  # noqa: E402
-from tron_mac_replace_platform import Failure, MacPlatform, capture, git, git_succeeds, run  # noqa: E402
+from tron_mac_replace_platform import Failure, MacPlatform, capture, git, git_succeeds  # noqa: E402
 from tron_mac_replace_rpc import RpcError  # noqa: E402
 from tron_rebuild_lock import RebuildLock, RebuildBusy  # noqa: E402
 
@@ -156,17 +156,11 @@ class Runner:
     def run(self):
         try:
             with RebuildLock(self.platform.maintenance / 'rebuild.lock') as fd:
-                keys = ('TRON_REBUILD_LOCK_FD', 'TRON_REBUILD_LOCK_PATH')
-                previous = {key: os.environ.get(key) for key in keys}
-                os.environ.update(TRON_REBUILD_LOCK_FD=str(fd), TRON_REBUILD_LOCK_PATH=str(self.platform.maintenance / 'rebuild.lock'))
+                self.platform.rebuild_fds = (fd,)
                 try:
                     return self.run_locked()
                 finally:
-                    for key, value in previous.items():
-                        if value is None:
-                            os.environ.pop(key, None)
-                        else:
-                            os.environ[key] = value
+                    self.platform.rebuild_fds = ()
         except RebuildBusy as error:
             self.journal.begin_attempt({'pid': os.getpid(), 'startedAt': now()})
             self.journal.start_step('preflight')
@@ -227,8 +221,8 @@ class Runner:
                 raise Failure(f'quick-build source has uncommitted tracked changes:\n{dirty[:600]}')
             node, _ = platform.node()
             try:
-                run([node, self.root / 'scripts/gateway-install-inputs.mjs', 'ensure',
-                     self.root / 'packages/gateway', node.parent], self.log('preflight'), timeout=900)
+                platform.run_rebuild([node, self.root / 'scripts/gateway-install-inputs.mjs', 'ensure',
+                                      self.root / 'packages/gateway', node.parent], self.log('preflight'), timeout=900)
             except Failure as error:
                 raise Failure(f'Quick rebuild dependency check failed\n{error}') from None
             checks.append('installed dependencies match lock')
@@ -596,7 +590,7 @@ class Runner:
             for name in reversed(self.data.get('migrations', [])):
                 restore = migration_restore(platform.tron_home, name)
                 if restore:
-                    run(['/bin/sh', '-c', restore], log)
+                    platform.run_rebuild(['/bin/sh', '-c', restore], log)
                     restored.append(name)
             if restored:
                 self.journal.note(f'rollback: restored migrations {", ".join(restored)}')

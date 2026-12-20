@@ -25,7 +25,6 @@ import uuid
 
 from tron_mac_replace_journal import write_json_atomic
 from tron_mac_replace_rpc import RPC_CLIENT, RpcError
-from tron_rebuild_lock import inherited_fd
 
 REPO = Path(__file__).resolve().parent.parent
 PRIVILEGED = 'Contents/Library/Privileged'
@@ -40,19 +39,18 @@ class Failure(Exception):
     """A step failure with its exact, user-facing message."""
 
 
-def run(argv, log=None, timeout=600, env=None, cwd=None, check=True, input=None):
+def run(argv, log=None, timeout=600, env=None, cwd=None, check=True, input=None, *, pass_fds=()):
     """Run one owned command; full output goes to the step log, never stdout.
 
     A failure names the whole command and the tail of its output (stderr included)."""
     argv = [str(arg) for arg in argv]
-    lease = inherited_fd()
     command = ' '.join([Path(argv[0]).name, *argv[1:]])
     with (open(log, 'a+') if log else tempfile.TemporaryFile('w+')) as stream:
         stream.write(f'$ {" ".join(argv)}\n')
         stream.flush()
         start = stream.tell()
         process = subprocess.Popen(argv, stdout=stream, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if input is not None else None,
-                                   env=env, cwd=cwd, start_new_session=True, pass_fds=(lease,) if lease is not None else ())
+                                   env=env, cwd=cwd, start_new_session=True, pass_fds=pass_fds)
         try:
             process.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -78,21 +76,20 @@ def stop_group(process):
             pass
 
 
-def capture(argv, timeout=60, env=None, cwd=None):
-    lease = inherited_fd()
+def capture(argv, timeout=60, env=None, cwd=None, *, pass_fds=()):
     result = subprocess.run([str(arg) for arg in argv], capture_output=True, timeout=timeout, env=env, cwd=cwd,
-                            pass_fds=(lease,) if lease is not None else ())
+                            pass_fds=pass_fds)
     return result.returncode, result.stdout.decode(errors='replace'), result.stderr.decode(errors='replace')
 
 
-def _git(root, args, timeout):
+def _git(root, args, timeout, pass_fds=()):
     """The one way a replacement runs git: with the build PATH, so git-lfs resolves."""
-    return capture(['/usr/bin/git', '-C', root, *args], timeout, env=dict(os.environ, PATH=BUILD_PATH))
+    return capture(['/usr/bin/git', '-C', root, *args], timeout, env=dict(os.environ, PATH=BUILD_PATH), pass_fds=pass_fds)
 
 
-def git(root, *args, timeout=60):
+def git(root, *args, timeout=60, pass_fds=()):
     """git's stdout; a failure names the whole command and carries git's stderr."""
-    code, out, err = _git(root, args, timeout)
+    code, out, err = _git(root, args, timeout, pass_fds)
     if code != 0:
         raise Failure(f'git -C {root} {" ".join(str(arg) for arg in args)} exited {code}:\n{err.strip()[-600:]}')
     return out.strip()
@@ -107,6 +104,7 @@ class MacPlatform:
     bundle_id = 'com.tron.mac'
     gateway_label = 'com.tron.server'
     helper_label = 'com.tron.mac.native-host'
+    rebuild_fds = ()
     helper_timeout = 600
     port = 9847
     sudo = '/usr/bin/sudo'
@@ -426,6 +424,9 @@ class MacPlatform:
         _, out, _ = capture(['/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning'])
         return len(re.findall(r'^\s+\d+\) [0-9A-F]{40} ', out, re.M))
 
+    def run_rebuild(self, argv, log=None, **options):
+        return run(argv, log, pass_fds=self.rebuild_fds, **options)
+
     def build_root(self, revision):
         return self.store / 'builds' / revision
 
@@ -434,7 +435,7 @@ class MacPlatform:
         worktree = self.build_root(revision)
         if not (worktree / '.git').exists():
             worktree.parent.mkdir(parents=True, exist_ok=True)
-            git(source_root, 'worktree', 'add', '--detach', worktree, revision, timeout=300)
+            git(source_root, 'worktree', 'add', '--detach', worktree, revision, timeout=300, pass_fds=self.rebuild_fds)
         return worktree
 
     def build(self, source_root, revision, log):
@@ -444,19 +445,19 @@ class MacPlatform:
         if code != 0:
             raise Failure(err.strip() or 'no repository-pinned Node')
         env = dict(os.environ, PATH=f'{Path(out.strip()).parent}:{BUILD_PATH}')
-        run([worktree / 'scripts/install-ci-tools.sh', 'xcodegen'], log, timeout=900, env=env, cwd=worktree)
-        run(['npm', 'ci', '--no-audit', '--no-fund'], log, timeout=1200, env=env, cwd=worktree / 'packages/gateway')
-        run([worktree / 'scripts/tron', 'mac', 'generate'], log, timeout=300, env=env, cwd=worktree)
-        run([worktree / 'scripts/tron-xcodebuild', '-project', 'TronMac.xcodeproj', '-scheme', 'TronMac', '-configuration', 'Release',
-             '-destination', 'platform=macOS,arch=arm64', '-derivedDataPath', 'build/DerivedData-Release', 'build'],
-            log, timeout=3600, env=env, cwd=worktree / 'packages/mac-app')
+        self.run_rebuild([worktree / 'scripts/install-ci-tools.sh', 'xcodegen'], log, timeout=900, env=env, cwd=worktree)
+        self.run_rebuild(['npm', 'ci', '--no-audit', '--no-fund'], log, timeout=1200, env=env, cwd=worktree / 'packages/gateway')
+        self.run_rebuild([worktree / 'scripts/tron', 'mac', 'generate'], log, timeout=300, env=env, cwd=worktree)
+        self.run_rebuild([worktree / 'scripts/tron-xcodebuild', '-project', 'TronMac.xcodeproj', '-scheme', 'TronMac', '-configuration', 'Release',
+                          '-destination', 'platform=macOS,arch=arm64', '-derivedDataPath', 'build/DerivedData-Release', 'build'],
+                         log, timeout=3600, env=env, cwd=worktree / 'packages/mac-app')
         return self.built_app(revision)
 
     def built_app(self, revision):
         return self.build_root(revision) / 'packages/mac-app/build/DerivedData-Release/Build/Products/Release/Tron.app'
 
     def codesign_identity(self, app, log=None):
-        run(['/usr/bin/codesign', '--verify', '--deep', '--strict', app], log, timeout=600)
+        self.run_rebuild(['/usr/bin/codesign', '--verify', '--deep', '--strict', app], log, timeout=600)
         _, out, err = capture(['/usr/bin/codesign', '-d', '--verbose=4', app])
         text = out + err
         team = re.search(r'^TeamIdentifier=(\S+)$', text, re.M)
@@ -471,23 +472,23 @@ class MacPlatform:
         if identity['team'] != installed['team'] or identity['team'] == 'not set':
             raise Failure(f'candidate team {identity["team"]} differs from installed team {installed["team"]}')
         env = dict(os.environ, TRON_APP_PATH=str(app))
-        run(['/bin/bash', self.build_root(revision) / 'scripts/verify-mac-install.sh', '--artifact-only'], log, timeout=900, env=env)
+        self.run_rebuild(['/bin/bash', self.build_root(revision) / 'scripts/verify-mac-install.sh', '--artifact-only'], log, timeout=900, env=env)
         return identity
 
     def verify_installed(self, revision, log):
-        run([self.build_root(revision) / 'scripts/verify-mac-install.sh', '--require-bundled'], log, timeout=900,
-            env=dict(os.environ, TRON_APP_PATH=str(self.installed)))
+        self.run_rebuild([self.build_root(revision) / 'scripts/verify-mac-install.sh', '--require-bundled'], log, timeout=900,
+                         env=dict(os.environ, TRON_APP_PATH=str(self.installed)))
 
     def refresh_guard(self, root, revision, log):
         source = git(root, 'show', f'{revision}:scripts/tron-fsevents-guard')
         with tempfile.TemporaryDirectory(prefix='tron-guard-install-') as temporary:
             script = Path(temporary) / 'guard.py'
             script.write_text(source)
-            run(['/usr/bin/python3', script, 'install'], log, timeout=180,
-                env=dict(os.environ, HOME=str(self.home)))
+            self.run_rebuild(['/usr/bin/python3', script, 'install'], log, timeout=180,
+                             env=dict(os.environ, HOME=str(self.home)))
 
     def replace_app_bytes(self, candidate, destination, log):
-        run(['/usr/bin/ditto', candidate, destination], log, timeout=900)
+        self.run_rebuild(['/usr/bin/ditto', candidate, destination], log, timeout=900)
 
     def helper_bundles(self):
         root = self.installed / PRIVILEGED
@@ -533,7 +534,7 @@ class MacPlatform:
         steps = []
         for name in names:
             requirement = '=' + self.helper_requirement(name)
-            run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', requirement, bundles[name]], log, timeout=600)
+            self.run_rebuild(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', requirement, bundles[name]], log, timeout=600)
             copy = f'"$d"/{shlex.quote(name)}.bundle'
             steps.append(f'/usr/bin/ditto {shlex.quote(str(bundles[name]))} {copy} && /usr/bin/codesign --verify --deep --strict '
                          f'-R {shlex.quote(requirement)} {copy} && {copy}/Contents/Resources/install.sh {action}')
@@ -541,7 +542,7 @@ class MacPlatform:
                   + ') & p=$!; trap \'/bin/kill -KILL -$p 2>/dev/null\' TERM; wait $p; r=$?; /bin/rm -rf "$d"; exit $r')
         password = self.admin_password()
         try:
-            return run([self.sudo, '-S', '-k', '-p', '', '/bin/sh', '-c', script], log, timeout=self.helper_timeout, check=False, input=password) == 0
+            return self.run_rebuild([self.sudo, '-S', '-k', '-p', '', '/bin/sh', '-c', script], log, timeout=self.helper_timeout, check=False, input=password) == 0
         except Failure:
             raise Failure(f'helper {action} of {", ".join(names)} timed out after {self.helper_timeout}s; '
                           'the root installer and its private copy were stopped') from None
