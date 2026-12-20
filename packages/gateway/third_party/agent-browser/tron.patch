@@ -1,3 +1,409 @@
+diff --git a/cli/src/connection.rs b/cli/src/connection.rs
+index b1f26100cc0f2165d9cdbad63a99aeb9883145bc..c3d3e6f9571622573b7b09e06e908981b7b433f3 100644
+--- a/cli/src/connection.rs
++++ b/cli/src/connection.rs
+@@ -863,7 +863,7 @@ fn concurrent_daemon_config_error(session: &str) -> String {
+ fn daemon_version_matches(session: &str) -> bool {
+     let version_path = get_version_path(session);
+     match fs::read_to_string(&version_path) {
+-        Ok(v) => v.trim() == env!("CARGO_PKG_VERSION"),
++        Ok(v) => v.trim() == crate::execution::version(),
+         Err(_) => false,
+     }
+ }
+@@ -944,10 +944,15 @@ fn request_graceful_daemon_shutdown(session: &str) -> bool {
+     }
+ }
+ 
+-fn stop_existing_daemon_for_restart(session: &str) {
+-    if !request_graceful_daemon_shutdown(session) {
+-        kill_stale_daemon(session);
++fn stop_existing_daemon_for_restart(session: &str) -> bool {
++    if request_graceful_daemon_shutdown(session) {
++        return true;
+     }
++    if crate::execution::managed() {
++        return false;
++    }
++    kill_stale_daemon(session);
++    true
+ }
+ 
+ /// Stops a session's daemon without a `close`, so the session's stored
+@@ -995,7 +1000,7 @@ impl SpawnLock {
+ /// Opens the lock file without following a symlink. On Unix the file must be
+ /// a regular file owned by the current user; a wider mode left by an earlier
+ /// version is narrowed to 0600 through the open descriptor.
+-fn open_lock_file(path: &Path) -> Result<fs::File, String> {
++pub(crate) fn open_lock_file(path: &Path) -> Result<fs::File, String> {
+     let mut options = fs::OpenOptions::new();
+     options.create(true).truncate(false).write(true);
+     #[cfg(unix)]
+@@ -1050,6 +1055,7 @@ fn open_lock_file(path: &Path) -> Result<fs::File, String> {
+ /// the daemon attaches to it.
+ pub fn ensure_daemon(session: &str, opts: &DaemonOptions) -> Result<DaemonResult, String> {
+     let _lock = SpawnLock::acquire(session)?;
++    crate::execution::sender()?;
+     ensure_daemon_locked(session, opts)
+ }
+ 
+@@ -1069,6 +1075,11 @@ fn ensure_daemon_locked(session: &str, opts: &DaemonOptions) -> Result<DaemonRes
+         // Check version: if the running daemon is from a different CLI
+         // version (e.g. after an upgrade), kill it and start a fresh one.
+         if !daemon_version_matches(session) {
++            if crate::execution::managed()
++                || read_session_version(session).as_deref() == Some(crate::execution::VERSION)
++            {
++                return Err(crate::execution::LEGACY.into());
++            }
+             eprintln!(
+                 "{} Daemon version mismatch detected, restarting...",
+                 crate::color::warning_indicator()
+@@ -1080,7 +1091,9 @@ fn ensure_daemon_locked(session: &str, opts: &DaemonOptions) -> Result<DaemonRes
+             match ready_existing_daemon_result(session, opts, Duration::from_secs(1)) {
+                 Some(result) => return Ok(result),
+                 None => {
+-                    stop_existing_daemon_for_restart(session);
++                    if !stop_existing_daemon_for_restart(session) {
++                        return Err("Managed browser restart unresolved; do not replay.".into());
++                    }
+                     restarted = true;
+                 }
+             }
+@@ -1141,6 +1154,7 @@ fn ensure_daemon_locked(session: &str, opts: &DaemonOptions) -> Result<DaemonRes
+         let mut cmd = Command::new(&exe_path);
+         cmd.env("AGENT_BROWSER_DAEMON", "1");
+         apply_daemon_env(&mut cmd, session, opts);
++        crate::execution::sender()?;
+ 
+         unsafe {
+             cmd.pre_exec(|| {
+@@ -1327,7 +1341,9 @@ fn is_read_only(cmd: &Value) -> bool {
+ }
+ 
+ pub fn send_command(cmd: Value, session: &str) -> Result<Response, String> {
+-    send_with_retry(is_read_only(&cmd), || send_command_once(&cmd, session))
++    send_with_retry(!crate::execution::managed() && is_read_only(&cmd), || {
++        send_command_once(&cmd, session)
++    })
+ }
+ 
+ /// Retry transient errors (EAGAIN/EWOULDBLOCK/connection issues). Once a
+@@ -1439,15 +1455,34 @@ pub(crate) fn read_timeout_for(cmd: &Value) -> Duration {
+ }
+ 
+ fn send_command_once(cmd: &Value, session: &str) -> Result<Response, SendError> {
++    let timeout = read_timeout_for(cmd);
++    let scoped;
++    let cmd =
++        if let Some(id) = crate::execution::sender().map_err(|e| SendError::NotSent(e.into()))? {
++            if !daemon_version_matches(session) {
++                return Err(SendError::NotSent(crate::execution::LEGACY.into()));
++            }
++            scoped = json!({"tronScope":id.to_string(),"command":cmd});
++            &scoped
++        } else {
++            cmd
++        };
+     let mut json_str = serde_json::to_string(cmd).map_err(|e| SendError::NotSent(e.to_string()))?;
+     json_str.push('\n');
+ 
+     let stream = connect(session).map_err(SendError::NotSent)?;
+ 
+-    stream.set_read_timeout(Some(read_timeout_for(cmd))).ok();
++    stream.set_read_timeout(Some(timeout)).ok();
+     stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
+ 
+-    exchange(stream, json_str.as_bytes())
++    crate::execution::sender().map_err(|e| SendError::NotSent(e.into()))?;
++    let reply = exchange(stream, json_str.as_bytes())?;
++    if reply.code.as_deref() != Some("not_sent") && crate::execution::sender().is_err() {
++        return Err(SendError::OutcomeUnknown(
++            "Browser dispatch interrupted; observe again; do not replay".into(),
++        ));
++    }
++    Ok(reply)
+ }
+ 
+ /// Write one request line and read one response line. Unlike write_all, the
+diff --git a/cli/src/execution.rs b/cli/src/execution.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..45716dde5bff1170b910683b3ce2b89cc3de9eb2
+--- /dev/null
++++ b/cli/src/execution.rs
+@@ -0,0 +1,142 @@
++use crate::connection::{is_pid_alive, open_lock_file};
++use serde_json::Value;
++use std::env;
++use std::fs::{self, File};
++use std::os::unix::net::UnixStream;
++use std::path::{Path, PathBuf};
++use uuid::Uuid;
++
++const SCOPE: &str = "TRON_BROWSER_SCOPE";
++const REVOKED: &str = "Managed browser dispatch revoked. Observe again; do not replay.";
++const BUSY: &str = "Managed browser execution is outstanding. Nothing was queued.";
++pub const LEGACY: &str =
++    "Incompatible managed browser daemon. Wait for its owner to exit; no command was sent.";
++pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-tron-execution.1");
++
++tokio::task_local! { pub static DISPATCH: Uuid; }
++
++pub fn managed() -> bool {
++    env::var_os(SCOPE).is_some()
++}
++
++pub fn version() -> &'static str {
++    if managed() {
++        VERSION
++    } else {
++        env!("CARGO_PKG_VERSION")
++    }
++}
++
++fn root() -> Result<PathBuf, &'static str> {
++    env::var_os("AGENT_BROWSER_SOCKET_DIR")
++        .map(PathBuf::from)
++        .filter(|p| p.is_absolute())
++        .ok_or(REVOKED)
++}
++
++pub fn live(id: &Uuid) -> Result<(), &'static str> {
++    UnixStream::connect(root()?.join(format!(".exec-{id}")))
++        .map(|_| ())
++        .map_err(|_| REVOKED)
++}
++
++pub fn before_cdp() -> Result<(), String> {
++    DISPATCH
++        .try_with(live)
++        .unwrap_or(Ok(()))
++        .map_err(String::from)
++}
++
++pub fn sender() -> Result<Option<Uuid>, &'static str> {
++    if !managed() {
++        return Ok(None);
++    }
++    let id = env::var(SCOPE)
++        .ok()
++        .and_then(|s| s.parse().ok())
++        .ok_or(REVOKED)?;
++    live(&id)?;
++    Ok(Some(id))
++}
++
++fn exclusive(name: &str) -> Result<File, &'static str> {
++    let file = open_lock_file(&root()?.join(name)).map_err(|_| BUSY)?;
++    file.try_lock().map_err(|_| BUSY)?;
++    Ok(file)
++}
++
++fn compatible(dir: &Path) -> Result<(), &'static str> {
++    for entry in fs::read_dir(dir).map_err(|_| LEGACY)? {
++        let path = entry.map_err(|_| LEGACY)?.path();
++        let Some(ext @ ("pid" | "sock")) = path.extension().and_then(|e| e.to_str()) else {
++            continue;
++        };
++        if fs::read_to_string(path.with_extension("version"))
++            .as_deref()
++            .ok()
++            == Some(VERSION)
++        {
++            continue;
++        }
++        if ext == "pid" {
++            let pid = fs::read_to_string(path)
++                .ok()
++                .and_then(|s| s.trim().parse::<u32>().ok())
++                .filter(|p| (2..=i32::MAX as u32).contains(p))
++                .ok_or(LEGACY)?;
++            if is_pid_alive(pid) {
++                return Err(LEGACY);
++            }
++        } else {
++            match UnixStream::connect(path) {
++                Err(e)
++                    if matches!(
++                        e.kind(),
++                        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
++                    ) =>
++                {
++                    ()
++                }
++                _ => return Err(LEGACY),
++            }
++        }
++    }
++    Ok(())
++}
++
++pub fn begin() -> Result<Option<File>, &'static str> {
++    if sender()?.is_none() {
++        return Ok(None);
++    }
++    let owner = exclusive(".tron-sender")?;
++    let _idle = exclusive(".tron-dispatch")?;
++    let base = root()?;
++    compatible(&base)?;
++    let namespaces = base.join("namespaces");
++    if namespaces.try_exists().map_err(|_| LEGACY)? {
++        for entry in fs::read_dir(namespaces).map_err(|_| LEGACY)? {
++            let run = entry.map_err(|_| LEGACY)?.path().join("run");
++            if run.try_exists().map_err(|_| LEGACY)? {
++                compatible(&run)?;
++            }
++        }
++    }
++    Ok(Some(owner))
++}
++
++pub fn admit(cmd: &Value) -> Result<Option<(Uuid, File)>, &'static str> {
++    if !managed() && cmd.get("tronScope").is_none() {
++        return Ok(None);
++    }
++    if !managed() {
++        return Err(LEGACY);
++    }
++    let id = cmd
++        .get("tronScope")
++        .and_then(Value::as_str)
++        .and_then(|s| s.parse().ok())
++        .ok_or(REVOKED)?;
++    let guard = exclusive(".tron-dispatch")?;
++    live(&id)?;
++    Ok(Some((id, guard)))
++}
+diff --git a/cli/src/main.rs b/cli/src/main.rs
+index 816e58236a9727a0d8e8f69d64aac8d6c8cc322c..6cef57df902a9e2d612084565f555548f5271e70 100644
+--- a/cli/src/main.rs
++++ b/cli/src/main.rs
+@@ -5,6 +5,7 @@ mod color;
+ mod commands;
+ mod connection;
+ mod doctor;
++mod execution;
+ mod flags;
+ mod install;
+ mod mcp;
+@@ -1426,6 +1427,7 @@ fn run_close_all(flags: &Flags) {
+                 }
+                 failed.push((session.clone(), err));
+             }
++            Err(e) if execution::managed() => failed.push((session.clone(), e)),
+             Err(e) if pid.is_none() => {
+                 // A daemon started only to close this session did not answer.
+                 connection::stop_daemon(session);
+@@ -1576,6 +1578,14 @@ fn main() {
+         flags::allow_unusable_security_config();
+     }
+     let mut flags = parse_flags(&args);
++    let _owner = execution::begin().unwrap_or_else(|error| {
++        if flags.json {
++            print_json_value(json!({"success":false,"code":"not_sent","error":error}));
++        } else {
++            eprintln!("{error}");
++        }
++        exit(1);
++    });
+     if flags.restore_uses_session {
+         flags.restore = Some(flags.session.clone());
+     }
+@@ -2154,6 +2164,11 @@ fn run_batch(
+         if cmd_args.is_empty() {
+             continue;
+         }
++        if let Err(error) = execution::sender() {
++            results.push(json!({"index":i,"success":false,"code":"not_sent","error":error}));
++            had_error = true;
++            break;
++        }
+ 
+         let mut parsed = match commands::parse_batch_command(cmd_args, flags) {
+             Ok(mut c) => {
+@@ -2238,7 +2253,10 @@ fn run_batch(
+                 }
+                 if !resp.success {
+                     had_error = true;
+-                    if bail {
++                    if bail
++                        || (execution::managed()
++                            && matches!(resp.code.as_deref(), Some("not_sent" | "outcome_unknown")))
++                    {
+                         if !flags.json {
+                             exit(1);
+                         }
+@@ -2253,12 +2271,12 @@ fn run_batch(
+                     result["success"] = json!(false);
+                     result["error"] = json!(e.to_string());
+                     results.push(result);
+-                    if bail {
++                    if bail || execution::managed() {
+                         break;
+                     }
+                 } else {
+                     eprintln!("{} Command {}: {}", color::error_indicator(), i + 1, e);
+-                    if bail {
++                    if bail || execution::managed() {
+                         exit(1);
+                     }
+                 }
+diff --git a/cli/src/native/actions.rs b/cli/src/native/actions.rs
+index 602e60f64f86ad24299e2a484593d25cc1996fc1..cb8d6d4e73acda45cd4c74ea4b6dbac75c4912b1 100644
+--- a/cli/src/native/actions.rs
++++ b/cli/src/native/actions.rs
+@@ -758,6 +758,7 @@ pub struct DaemonState {
+     pub screencasting: bool,
+     pub policy: Option<ActionPolicy>,
+     pub pending_confirmation: Option<PendingConfirmation>,
++    pub confirmation_scope: Option<uuid::Uuid>,
+     /// A flow handed from a confirmation to the re-executed `flow_run`.
+     preloaded_flow: Option<Box<super::flow::Flow>>,
+     pub har_recording: bool,
+@@ -1044,6 +1045,7 @@ impl DaemonState {
+                 .as_deref()
+                 .map(ActionPolicy::from_path),
+             pending_confirmation: None,
++            confirmation_scope: None,
+             preloaded_flow: None,
+             har_recording: false,
+             har_entries: Vec::new(),
+diff --git a/cli/src/native/cdp/client.rs b/cli/src/native/cdp/client.rs
+index f06379b5b128fef2aca9bbac733cd7977b177063..908ab53d64ed2c12bc6e166a18c4c1822a2b6c45 100644
+--- a/cli/src/native/cdp/client.rs
++++ b/cli/src/native/cdp/client.rs
+@@ -779,6 +779,7 @@ impl CdpClient {
+             let mut ws_tx = self.ws_tx.lock().await;
+             self.ensure_open()?;
+             let mut pending = self.pending.lock().await;
++            crate::execution::before_cdp()?;
+             if let Err(error) = self.ensure_session_attached(method, cmd.session_id.as_deref()) {
+                 guard.done = true;
+                 return Err(error);
+@@ -939,6 +940,7 @@ impl CdpClient {
+             let mut ws_tx = self.ws_tx.lock().await;
+             self.ensure_open()?;
+             let mut raw_pending = self.raw_pending.lock().await;
++            crate::execution::before_cdp()?;
+             if let Err(error) = self.ensure_session_attached(method, cmd.session_id.as_deref()) {
+                 guard.done = true;
+                 return Err(error);
+@@ -1020,6 +1022,7 @@ impl CdpClient {
+ 
+         let mut ws_tx = self.ws_tx.lock().await;
+         self.ensure_open()?;
++        crate::execution::before_cdp()?;
+         ws_tx
+             .send(Message::Text(json))
+             .await
+@@ -1031,6 +1034,7 @@ impl CdpClient {
+     pub async fn send_raw(&self, json: String) -> Result<(), String> {
+         let mut ws_tx = self.ws_tx.lock().await;
+         self.ensure_open()?;
++        crate::execution::before_cdp()?;
+         ws_tx
+             .send(Message::Text(json))
+             .await
 diff --git a/cli/src/native/cdp/types.rs b/cli/src/native/cdp/types.rs
 index 36b0e6e786cb6347659cb398b12958ece7fb9a9e..73bf00e2dc49d3dcd513ec58e4815729738f399a 100644
 --- a/cli/src/native/cdp/types.rs
@@ -13,6 +419,73 @@ index 36b0e6e786cb6347659cb398b12958ece7fb9a9e..73bf00e2dc49d3dcd513ec58e4815729
  }
  
  #[derive(Debug, Serialize)]
+diff --git a/cli/src/native/daemon.rs b/cli/src/native/daemon.rs
+index 75651f29c03ab8a77c4196ad30948d735428bb12..91ef9b4e9a6e7381fd1bdbc0034ea7eea701e998 100644
+--- a/cli/src/native/daemon.rs
++++ b/cli/src/native/daemon.rs
+@@ -115,7 +115,7 @@ pub async fn run_daemon(session: &str) {
+     let _ = fs::write(&pid_path, process::id().to_string());
+ 
+     let version_path = SessionFile::Version.path_in(&socket_dir, session);
+-    let _ = fs::write(&version_path, env!("CARGO_PKG_VERSION"));
++    let _ = fs::write(&version_path, crate::execution::version());
+ 
+     let stream_path = SessionFile::Stream.path_in(&socket_dir, session);
+     let _ = fs::remove_file(&stream_path);
+@@ -685,22 +685,43 @@ async fn handle_connection<S>(
+                     }
+                 };
+ 
+-                idle_activity.mark();
+-
++                let dispatch = crate::execution::admit(&cmd);
++                let cmd = if crate::execution::managed() {
++                    &cmd["command"]
++                } else {
++                    &cmd
++                };
+                 let action = cmd
+                     .get("action")
+                     .and_then(|v| v.as_str())
+                     .unwrap_or_default()
+                     .to_string();
+ 
+-                let response = {
+-                    let mut s = state.lock().await;
+-                    let response = execute_command(&cmd, &mut s).await;
+-                    // Refresh while the state lock is still held. An idle
+-                    // timer waiting on this command will observe the updated
+-                    // clock as soon as it acquires the lock.
+-                    idle_activity.mark();
+-                    response
++                let refused = |error: &str| serde_json::json!({"success":false,"error":error,"code":"not_sent"});
++                let response = match dispatch {
++                    Err(error) => refused(error),
++                    Ok(lease) => {
++                        idle_activity.mark();
++                        let mut s = state.lock().await;
++                        let response = match lease {
++                            Some((id, _guard)) => {
++                                if let Err(error) = crate::execution::live(&id) {
++                                    refused(error)
++                                } else {
++                                    if s.confirmation_scope != Some(id) {
++                                        s.pending_confirmation = None;
++                                    }
++                                    s.confirmation_scope = Some(id);
++                                    crate::execution::DISPATCH
++                                        .scope(id, execute_command(cmd, &mut s))
++                                        .await
++                                }
++                            }
++                            None => execute_command(cmd, &mut s).await,
++                        };
++                        idle_activity.mark();
++                        response
++                    }
+                 };
+ 
+                 let closing = close_completed_response(&action, &response);
 diff --git a/cli/src/native/e2e_tests.rs b/cli/src/native/e2e_tests.rs
 index e1e5c18843dca8da9d8a78c1747faf21377f3a58..cb7202015e4e616e7fb26eac6f9bb6f535b86bb5 100644
 --- a/cli/src/native/e2e_tests.rs
@@ -226,6 +699,20 @@ index ec3d45349f3011a6f20165645b19f30fa14fe80d..f6d4a62b39289813b9e5e33cf5ef70aa
      /// Verify that `char_to_key_info` returns the correct (key, code,
      /// windowsVirtualKeyCode) triple for every character in Playwright's
      /// USKeyboardLayout.  The expected values below are taken verbatim from
+diff --git a/cli/src/native/stream/mod.rs b/cli/src/native/stream/mod.rs
+index 7a713273d3fafb14eb225e357a8f2650b916ef11..5cdaecaef0ab4d14abe09d3c856b6e81cd25ab0d 100644
+--- a/cli/src/native/stream/mod.rs
++++ b/cli/src/native/stream/mod.rs
+@@ -446,6 +446,9 @@ impl StreamServer {
+         allow_port_fallback: bool,
+         idle_activity: Arc<IdleActivity>,
+     ) -> Result<(Self, Arc<RwLock<Option<Arc<CdpClient>>>>), String> {
++        if crate::execution::managed() {
++            return Err("Independent browser streaming is unavailable for managed sessions".into());
++        }
+         let addr = format!("127.0.0.1:{}", preferred_port);
+         let listener = match TcpListener::bind(&addr).await {
+             Ok(l) => l,
 diff --git a/cli/src/output.rs b/cli/src/output.rs
 index 8f2e5e152fb33716f487e4d0777cecec5d321e06..36cc3daab00f26c977f61a55d5ac1302a6adb956 100644
 --- a/cli/src/output.rs

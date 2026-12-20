@@ -360,10 +360,10 @@ index f131adf5..6428cb48 100644
 +		await currentOwnedBrowser()?.settings(this.input.toolArgs, this.env, this.identity);
 diff --git a/extensions/agent-browser/lib/owned-browser.ts b/extensions/agent-browser/lib/owned-browser.ts
 new file mode 100644
-index 00000000..cf5fa673
+index 00000000..a355ff59
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,449 @@
+@@ -0,0 +1,455 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
@@ -386,11 +386,12 @@ index 00000000..cf5fa673
 +	type Launch,
 +} from "./owned-launches.js";
 +
-+const context = new AsyncLocalStorage<OwnedBrowser>();
++const context = new AsyncLocalStorage<{ owner: OwnedBrowser; signal: AbortSignal }>();
 +
 +const query = new AsyncLocalStorage<boolean>();
 +
-+export const currentOwnedBrowser = (): OwnedBrowser | undefined => context.getStore();
++export const currentOwnedBrowser = (): OwnedBrowser | undefined => context.getStore()?.owner;
++export const currentOwnedSignal = (): AbortSignal | undefined => context.getStore()?.signal;
 +
 +interface Prepared {
 +	readonly args: readonly string[];
@@ -518,12 +519,16 @@ index 00000000..cf5fa673
 +		this.store = new OwnedLaunches(profile);
 +	}
 +	async run<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-+		if (context.getStore() === this) {
++		if (currentOwnedBrowser() === this) {
++			currentOwnedSignal()?.throwIfAborted();
 +			return run();
 +		}
 +		const lock = await this.store.lock(signal);
++		const done = new AbortController();
++		const active = signal ? AbortSignal.any([done.signal, signal]) : done.signal;
 +		try {
-+			return await context.run(this, () =>
++			active.throwIfAborted();
++			return await context.run({ owner: this, signal: active }, () =>
 +				withAgentBrowserProcessEnvironment(
 +					{
 +						HOME: join(dirname(this.store.profile), "home"),
@@ -534,6 +539,7 @@ index 00000000..cf5fa673
 +				),
 +			);
 +		} finally {
++			done.abort();
 +			await lock.release();
 +		}
 +	}
@@ -1344,16 +1350,32 @@ index 3281dbdd..42c995c2 100644
 +export const BROWSER_RULE =
 +	"Use agent_browser, not bash, for agent-browser. Workflow: open <url>, snapshot -i, act on current @refs, re-snapshot after navigation or DOM changes.";
 +
+diff --git a/extensions/agent-browser/lib/process-child.ts b/extensions/agent-browser/lib/process-child.ts
+index 2b3acbb0..5596d4ad 100644
+--- a/extensions/agent-browser/lib/process-child.ts
++++ b/extensions/agent-browser/lib/process-child.ts
+@@ -33,0 +34 @@ export interface BrowserChildOptions {
++	readonly revoke?: () => void;
+@@ -182,0 +184 @@ class BrowserChild {
++		if (this.options.revoke) child.once("exit", this.options.revoke);
+@@ -240,0 +243 @@ class BrowserChild {
++		this.options.revoke?.();
+@@ -343,0 +347 @@ export function runBrowserChild(options: BrowserChildOptions): Promise<ProcessRu
++		if (options.revoke) options.signal?.throwIfAborted();
 diff --git a/extensions/agent-browser/lib/process.ts b/extensions/agent-browser/lib/process.ts
-index eacb0c10..07f00b1c 100644
+index eacb0c10..d9a60c21 100644
 --- a/extensions/agent-browser/lib/process.ts
 +++ b/extensions/agent-browser/lib/process.ts
-@@ -1,0 +2 @@ import { AsyncLocalStorage } from "node:async_hooks";
-+import { currentOwnedBrowser } from "./owned-browser.js";
-@@ -312 +313 @@ export async function runAgentBrowserProcess(
+@@ -1,0 +2,5 @@ import { AsyncLocalStorage } from "node:async_hooks";
++import { currentOwnedBrowser, currentOwnedSignal } from "./owned-browser.js";
++import { randomUUID } from "node:crypto";
++import { createServer } from "node:net";
++import { once } from "node:events";
++import { join } from "node:path";
+@@ -312 +317 @@ export async function runAgentBrowserProcess(
 -	return await runBrowserChild({
 +	return runOwnedBrowserChild(options, {
-@@ -330,0 +332,36 @@ export async function runAgentBrowserProcess(
+@@ -330,0 +336,53 @@ export async function runAgentBrowserProcess(
 +
 +function ownedEndpointArgs(args: readonly string[]): string[] {
 +	const flags = ["--session", "--namespace"].flatMap((flag) => {
@@ -1375,13 +1397,30 @@ index eacb0c10..07f00b1c 100644
 +		args: child.args,
 +		env: { ...getAgentBrowserProcessEnvironment(), ...child.env },
 +		stdin: options.stdin,
-+		run: (args, env) =>
-+			runBrowserChild({
-+				...child,
-+				args,
-+				env,
-+				stockLauncher: owner.engineExecutable ?? child.stockLauncher,
-+			}),
++		run: async (args, env) => {
++			const signal = AbortSignal.any([child.signal, currentOwnedSignal()].filter(s => s !== undefined));
++			signal.throwIfAborted();
++			const id = randomUUID();
++			const endpoint = createServer(socket => socket.destroy());
++			const revoke = () => {
++				if (endpoint.listening) endpoint.close();
++			};
++			try {
++				endpoint.listen(join(owner.store.socketDir, ".exec-" + id));
++				await once(endpoint, "listening");
++				signal.throwIfAborted();
++				return await runBrowserChild({
++					...child,
++					args,
++					env: { ...env, AGENT_BROWSER_SOCKET_DIR: owner.store.socketDir, TRON_BROWSER_SCOPE: id },
++					signal,
++					revoke,
++					stockLauncher: owner.engineExecutable ?? child.stockLauncher,
++				});
++			} finally {
++				revoke();
++			}
++		},
 +		endpoint: () =>
 +			runAgentBrowserProcess({
 +				...options,
