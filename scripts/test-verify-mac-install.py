@@ -149,6 +149,7 @@ class VerifierJourney(unittest.TestCase):
             payload = app / "Contents/Resources/Gateway"
             document(payload / "manifest.json", {"schema": 1, "kind": "tron-gateway-payload", "channel": "dev", "version": "fixture", "payloadFingerprint": "a" * 64, "protocolVersion": str(PROTOCOL["protocolVersion"]), "minProtocolVersion": str(PROTOCOL["minProtocolVersion"]), "sourceRevision": "b" * 40, "runtimeEpoch": "fixture-epoch"})
             executable(payload / "app/dist/version.js", f"export const PROTOCOL_VERSION = {PROTOCOL['protocolVersion']};\nexport const MIN_PROTOCOL_VERSION = {PROTOCOL['minProtocolVersion']};\n")
+            executable(payload / "app/dist/kernel/host/managed-browser.js", "export const browserExtension = () => {};\n")
             (payload / "app/PushService.xcconfig").write_text("fixture")
             shutil.copytree(ROOT / "packages/gateway/node_modules/ws", payload / "app/node_modules/ws")
             executable(payload / "app/node_modules/@earendil-works/pi-coding-agent/cli.js", "#!/bin/sh\nexit 0\n")
