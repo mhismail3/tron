@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -469,7 +469,7 @@ describe("Chrome extension and module", () => {
     expect(during.captured).toEqual([5]);
   });
 
-  it("lists the chrome tool only when the bridge started", async () => {
+  it("lists the chrome tool only when the bridge started and registers its absolute launcher path", async () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
@@ -480,5 +480,12 @@ describe("Chrome extension and module", () => {
     const started = module();
     await (await started.start(host(join(root, "home")))).stop?.();
     expect(started.tools).toEqual(["computer", "chrome"]);
+    const registration = spawnSync(process.execPath, ["--experimental-transform-types", "--import",
+      join(process.cwd(), "test-support/source-ts-resolver-preload.mjs"), join(process.cwd(), "src/machine/chrome-bridge-cli.ts"),
+      "install-host", "--home", "home", "--chrome-dir", join(root, "browser")], { cwd: root, env: { HOME: root }, encoding: "utf8" });
+    expect(registration.status, registration.stderr).toBe(0);
+    const manifest = JSON.parse(await readFile(join(root, "browser/NativeMessagingHosts/com.tron.chrome_bridge.json"), "utf8"));
+    expect(manifest.path).toBe(await realpath(join(root, "home/state/chrome-bridge/host")));
+    expect(manifest.allowed_origins).toEqual([`chrome-extension://${CHROME_EXTENSION_ID}/`]);
   });
 });
