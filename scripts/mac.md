@@ -33,6 +33,10 @@ confirmation; Finder replacement and launch remain operator actions.
 
 ## Invariants
 
+- The detached runner owns the shared Mac/iOS rebuild lock. Only commands that must
+  exclude another rebuild after runner death (build, verification, install and rollback)
+  inherit its descriptor through `run_rebuild` or explicit Git checkout handoff. Ordinary `run` and `capture` children,
+  including credential clients and their background daemons, never receive it.
 - No replacement or activation instruction after a stale source or corrupt backup.
 - An interrupted offline window rechecks its persisted inventory in a new process.
 - Retired payload selection and predecessor evidence retain their original owner.
@@ -59,7 +63,7 @@ ignores temporary directories) and checks the kept copy is unlaunchable. The ful
 also builds a private Gateway and swaps a fixture app under its own launchd jobs;
 that heavier lane is distinct from the offline preparation lock.
 
-`--helpers-only` runs bundled fixture installers behind a recording sudo: one run for every stale
+`--helpers-only` checks lease release with surviving background helpers and exclusion with an orphaned verifier, then runs bundled fixture installers behind a recording sudo: one run for every stale
 helper, absent ones untouched, a refused password pending, the password never in argv or a log, and the
 `mac verify` helper check. `--locked-use-only` builds the real Locked use helper twice from
 different checkout paths with an Apple Development identity and runs its `check` against a fixture

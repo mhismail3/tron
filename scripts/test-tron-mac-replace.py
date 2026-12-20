@@ -1453,6 +1453,72 @@ exec "${@:5}"
 """
 
 
+LEASE_RUNNER = """
+import sys
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+from tron_mac_replace import Runner
+from tron_mac_replace_platform import MacPlatform, capture, run
+
+class LeaseRunner(Runner):
+    def run_locked(self):
+        if sys.argv[2] == 'verify':
+            self.platform.verify_installed('fixture', None)
+        else:
+            argv = ['/bin/sh', '-c', './helper </dev/null >/dev/null 2>&1 &']
+            if sys.argv[2] == 'capture':
+                sys.exit(capture(argv)[0])
+            else:
+                run(argv)
+
+LeaseRunner(MacPlatform('.'), SimpleNamespace(data={})).run()
+"""
+
+
+def rebuild_lease_journey(root, evidence):
+    from tron_rebuild_lock import RebuildLock, RebuildBusy
+
+    platform = MacPlatform(root)
+    verifier = platform.build_root('fixture') / 'scripts/verify-mac-install.sh'
+    verifier.parent.mkdir(parents=True)
+    verifier.write_text("""#!/usr/bin/python3
+import socket
+with socket.socket(socket.AF_UNIX) as peer:
+    peer.settimeout(15)
+    peer.connect('ready')
+    peer.recv(1)
+""")
+    verifier.chmod(0o700)
+    (root / 'helper').symlink_to(verifier)
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(root / 'ready'))
+        listener.listen()
+        listener.settimeout(10)
+        for mode in ('capture', 'run', 'verify'):
+            with subprocess.Popen([sys.executable, '-c', LEASE_RUNNER, HERE, mode], cwd=root) as owner:
+                try:
+                    with listener.accept()[0] as peer:
+                        if mode == 'verify':
+                            owner.kill()
+                            owner.wait(10)
+                        else:
+                            check(owner.wait(10) == 0, f'{mode} runner finished', evidence)
+                        try:
+                            with RebuildLock(platform.maintenance / 'rebuild.lock'):
+                                busy = False
+                        except RebuildBusy:
+                            busy = True
+                        check(busy == (mode == 'verify'), f'{mode}: rebuild lease busy={busy} after runner exit', evidence)
+                        peer.settimeout(10)
+                        peer.sendall(b'x')
+                        check(peer.recv(1) == b'', f'{mode} child finished', evidence)
+                finally:
+                    if owner.poll() is None:
+                        owner.kill()
+        subprocess.run([sys.executable, '-c', "import fcntl; fcntl.flock(open('.tron-maintenance/rebuild.lock'), fcntl.LOCK_EX)"],
+                       cwd=root, check=True, timeout=10)
+
+
 def helpers_journey():
     """The full path's `helpers` step and `mac helpers`: every stale bundled helper in one `sudo -S` run."""
     evidence, started, passed = [], time.time(), False
@@ -1460,6 +1526,7 @@ def helpers_journey():
     try:
         with tempfile.TemporaryDirectory(prefix='tron-mac-helpers-') as directory:
             root = Path(directory).resolve()
+            rebuild_lease_journey(root, evidence)
             state = root / 'installed'
             state.mkdir()
             os.environ.update(FIXTURE_HELPERS=str(state), FIXTURE_ROOT_UID=str(os.getuid()))
