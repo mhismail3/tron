@@ -1700,6 +1700,49 @@ describe("Home task production dispatch", () => {
     } finally { release(); await slot.abort("agent").catch(() => {}); await run.completion.catch(() => {}); }
   }, 20_000);
 
+  it("admits task steering in order during automatic compaction without waiting for delivery", async () => {
+    const f = await fixture(false, 32768);
+    const settings = join(f.agentDir, "settings.json");
+    await writeFile(settings, JSON.stringify({ ...JSON.parse(await readFile(settings, "utf8")),
+      steeringMode: "all", compaction: { enabled: true, reserveTokens: 16384, keepRecentTokens: 0 } }));
+    await writeFile(join(f.cwd, "large.txt"), "context ".repeat(6000));
+    const summary = Promise.withResolvers<void>();
+    let summarizing = false;
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("read", { path: "large.txt" })], { stopReason: "toolUse" }),
+      async () => { summarizing = true; await summary.promise; return fauxAssistantMessage("Summary"); },
+      fauxAssistantMessage("Turn prefix"),
+      fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }),
+    ]);
+    const run = await dispatch(f);
+    const slot = await f.registry.acquire(run.sessionId);
+    const owner = homeOwnerOf(f.registry);
+    const request = { action: "steer", taskId: run.taskId, operationId: run.operationId };
+    const delivered = () => slot.canonicalSessionEntries().flatMap(entry => entry.type === "message" && entry.message.role === "user"
+      ? [entry.message.content] : []).slice(1);
+    try {
+      await waitFor(() => summarizing, "summary request");
+      expect(slot.snapshot().phase).toBe("compacting");
+      const controller = new AbortController();
+      const first = owner.taskTool(f.home.sessionId, { ...request, text: "first during summary" }, undefined, controller.signal);
+      await expect(awaitsWithin(first, "steer admission during held compaction")).resolves.toMatchObject({ accepted: true, operationId: run.operationId });
+      const cancelled = owner.taskTool(f.home.sessionId, { ...request, text: "cancelled during summary" }, undefined, controller.signal);
+      controller.abort();
+      await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+      await slot.prompt("second during summary", [], "steer");
+      expect(slot.snapshot().queuedItems.map(item => item.text)).toEqual([expect.stringContaining("first during summary"), "second during summary"]);
+      expect(delivered()).toEqual([]);
+      summary.resolve();
+      expect(await awaitsWithin(run.completion, "worker report")).toMatchObject({ operationId: run.operationId, terminalEvidence: { outcome: "final" } });
+      expect(slot.canonicalSessionEntries().some(entry => entry.type === "compaction")).toBe(true);
+      expect(delivered()).toEqual([
+        [{ type: "text", text: "[from: tron-home; kind: steer; authority: task]\nfirst during summary" }],
+        [{ type: "text", text: "second during summary" }],
+      ]);
+      expect(slot.snapshot().queuedItems).toEqual([]);
+    } finally { summary.resolve(); await slot.abort("agent").catch(() => {}); await run.completion.catch(() => {}); }
+  });
+
   it("refuses extension commands in an owned Home task brief", async () => {
     const f = await fixture();
     const refusals: Array<{ operationId: string | undefined; error: unknown }> = [];

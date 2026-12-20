@@ -8,10 +8,10 @@ import type { TaskWorkerControl } from "./worker-contract.js";
 import type { HomeTaskReportOwner } from "./task-report.js";
 
 export function taskWorkerSteeringInput(control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent,
-  authority: "none" | "task" = from === "gateway" || from === "worker" ? "none" : "task") {
+  authority: "none" | "task" = from === "gateway" || from === "worker" ? "none" : "task", signal?: AbortSignal) {
   const images: ImageContent[] = [];
   return [injectedText(text, from, "steer", authority), images, "steer", undefined, undefined, {
-    operationId: randomUUID(), originalText: text, taskFence: structuredClone(control),
+    operationId: randomUUID(), originalText: text, taskFence: structuredClone(control), ...(signal ? { signal } : {}),
     origin: { kind: "gateway", ownerId: control.taskId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: () => {},
   }] as const;
 }

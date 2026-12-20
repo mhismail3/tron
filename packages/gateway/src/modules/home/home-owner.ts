@@ -231,7 +231,7 @@ export class HomeOwner {
     return { reconfirmed: true };
   }
 
-  async steerTask(sessionId: string, control: TaskWorkerControl & { text: string }): Promise<void> {
+  async steerTask(sessionId: string, control: TaskWorkerControl & { text: string }, signal?: AbortSignal): Promise<void> {
     await this.taskOwner().catch(error => {
       if (error instanceof GatewayError) throw this.tasks.controlRefusal("steer", control, error);
       throw error;
@@ -240,7 +240,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) throw this.tasks.controlRefusal("steer", control, new GatewayError("conflict", "Home task steering is unavailable"));
     const task = await this.tasks.store.read(control.taskId);
     if (!task || task.homeId !== record.homeId || task.generation !== record.generation) throw this.tasks.controlRefusal("steer", control, new GatewayError("conflict", "Home task generation changed"), "home-generation-changed");
-    await this.tasks.steer(control, "tron-home");
+    await this.tasks.steer(control, "tron-home", signal);
   }
 
   async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
@@ -325,7 +325,7 @@ export class HomeOwner {
         const renamed = await this.tasks.rename(task, request.title!);
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, state: row.state, ...renamed, ...resolved };
       }
-      if (action === "steer") await this.steerTask(sessionId, { taskId: task.taskId, operationId, text: request.text! });
+      if (action === "steer") await this.steerTask(sessionId, { taskId: task.taskId, operationId, text: request.text! }, signal);
       else if (action === "interrupt") {
         const { interrupted } = await this.tasks.interrupt({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) });
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, interrupted, ...resolved };
