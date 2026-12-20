@@ -89,7 +89,7 @@
       "timeout-literal": 6
     },
     "src/e2e/sessions/browser-fork-receipts.integration.test.ts": {
-      "timeout-literal": 2
+      "timeout-literal": 1
     },
     "src/e2e/sessions/catalog-metadata-shards.integration.test.ts": {
       "sleep": 1,

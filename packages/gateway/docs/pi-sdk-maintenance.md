@@ -165,9 +165,31 @@ tarball is the signed one, and
 `scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs` verifies it
 against a rebuild up to its code signatures and never re-signs it. Only an intentional pin update runs
 `--write --sign <Developer ID Application identity>` on the Mac holding that identity (both need the
-pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
-refuses to load when either artifact or its lock entry differs from its pin; the engine's installed
-version check only catches a different release, since stock and patched report the same version.
+pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK).
+After packing, record the SHA-256 of the bundled native extension and each signed Darwin executable
+in the respective pin's `installedSha256` map, then regenerate the npm lock. The builtin checks the
+archive, lock, installed package versions and actual entry bytes and starts the matching Rust binary
+directly: the stock launcher and engine can report the same version as the patched one.
+
+### Managed foreground execution
+
+For each child, native listens on a new Unix socket in the profile's private socket directory.
+Stop and timeout withdraw it before signalling the process. The CLI checks that listener for every
+send, including batch rows and retries. The daemon checks again under its state lock and before
+foreground CDP writes. Nonblocking profile-wide file locks cover the sender and daemon command
+separately: losing the CLI does not release an executing command. A competing dispatch is refused,
+not queued. A lost reply is not a retry signal. Observe the target again; never replay an interrupted
+action. A parked confirmation cannot cross child invocations and the managed daemon's independent
+input stream is disabled. Gateway read-only viewing uses a separate CDP connection.
+
+An incompatible live daemon in the profile or a namespace blocks dispatch. End the old session
+normally before upgrading; never remove its files or signal a PID from a sidecar. Idle exit is not
+bounded: a zero timeout disables it and the default may keep attached or headed sessions alive.
+If the old owner is unavailable, remain blocked until it exits or the maintainer restarts the host.
+Neither restart nor foreground retirement confirms an effect, fences autonomous tasks, or makes a
+profile safe for private control. This is a cooperative boundary, not isolation from local processes.
+Run `scripts/tron test gateway src/e2e/sessions/browser-fork-receipts.integration.test.ts` for the
+interrupted batch, competing dispatch, recovery and owned-view journeys.
 
 The nonreplaceable `builtin:agent-browser` registration supplies the owned persistent
 profile and engine executable. Native alone owns launch/restore/CDP admission and

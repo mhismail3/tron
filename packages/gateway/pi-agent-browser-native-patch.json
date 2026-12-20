@@ -4,11 +4,14 @@
   "version": "0.9.47-tron.1",
   "artifact": {
     "path": "third_party/pi-agent-browser-native/pi-agent-browser-native-0.9.47-tron.1.tgz",
-    "integrity": "sha512-pxirVRU7we+a3jMZsPfVMsWf1FOdBibkDjGTVAufbCLVtLLcOuSWihzas6v0RO3h1VVXcZ84NDhzNhnexBonfQ=="
+    "integrity": "sha512-In1Z8l3Lxs+q70OEVTAnfsVQkUS46qYMBftB3xy/vGHvyjcOgESEeLjuxfAkCEBc2jcNpxz1X+wg/N/MylD6FA=="
+  },
+  "installedSha256": {
+    "dist/extensions/agent-browser/index.js": "efa7683812036ce0bce959eaa30065175bdc5568ff524bbedb29ff9b11cf9752"
   },
   "patch": {
     "path": "third_party/pi-agent-browser-native/tron.patch",
-    "sha256": "af613e05a44b2d84ecdcf8fa8dfa1fde0fd1b5397e485922193833fa5a7a22fa"
+    "sha256": "435472917a43ac66d31194a78eb49923650217061c2553324d42df27f7d7a96f"
   },
   "license": {
     "path": "third_party/pi-agent-browser-native/LICENSE",
@@ -22,5 +25,5 @@
     "node": "24.23.0",
     "npm": "11.21.3"
   },
-  "removeWhen": "A qualified replacement provides the recorded-launch ownership boundary and single persistent owned profile without personal-profile attachment or copying."
+  "removeWhen": "A qualified replacement provides revocable engine scopes for all owned dispatches, the recorded-launch ownership boundary and single persistent owned profile without personal-profile attachment or copying."
 }
