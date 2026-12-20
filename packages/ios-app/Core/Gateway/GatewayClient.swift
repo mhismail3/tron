@@ -1169,8 +1169,9 @@ package actor GatewayClient {
         )
     }
 
-    package func sendChecked(_ method: String, _ params: JSONValue, connectionID: Int, check: @escaping GatewaySendCheck) async throws {
-        _ = try await requestOnce(id: uuidSource.next().uuidString, method, params, timeout: .seconds(30),
+    @discardableResult
+    package func sendChecked(_ method: String, _ params: JSONValue, connectionID: Int, check: @escaping GatewaySendCheck) async throws -> JSONValue {
+        try await requestOnce(id: uuidSource.next().uuidString, method, params, timeout: .seconds(30),
                                   epochExpectation: .id(connectionID), check: check)
     }
 

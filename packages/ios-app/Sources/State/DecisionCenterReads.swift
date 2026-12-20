@@ -1,6 +1,31 @@
 import Foundation
 import TronMobileCore
 
+struct DecisionReview: Identifiable, Hashable {
+    let id = UUID()
+    let profileID: String
+    let connectionID: Int
+    let tap: DecisionTap
+
+    @MainActor func connected(to model: AppModel) -> Bool {
+        model.connectionState == .connected && model.gatewayConnectionID == connectionID && model.selectedGatewayProfileID() == profileID
+    }
+
+    @MainActor func pending(in model: AppModel, now: Date = Date()) -> ExtensionInteraction? {
+        guard connected(to: model),
+              let presentation = model.authoritativeSnapshot(for: tap.sessionId)?.extensionPresentation,
+              presentation.hostEpoch == tap.hostEpoch, presentation.revision >= tap.presentationRevision else { return nil }
+        let matches = presentation.pendingInteractions.filter { $0.id == tap.interactionId }
+        guard matches.count == 1, let interaction = matches.first, interaction.method == .change,
+              interaction.hostEpoch == tap.hostEpoch, interaction.presentationRevision == tap.presentationRevision,
+              interaction.review == tap.review, tap.review.requiresTap else { return nil }
+        if let value = interaction.expiresAt {
+            guard let deadline = GatewayTimestamp.parse(value), deadline > now else { return nil }
+        }
+        return interaction
+    }
+}
+
 extension AppModel {
     var supportsDecisions: Bool { gatewayInfo?.capabilities.contains("decisions.v1") == true }
 

@@ -27,10 +27,26 @@ struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
     }
 }
 
+private struct OpenDecisionReviewKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (DecisionReview) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openDecisionReview: (@MainActor @Sendable (DecisionReview) -> Void)? {
+        get { self[OpenDecisionReviewKey.self] }
+        set { self[OpenDecisionReviewKey.self] = newValue }
+    }
+    @Entry var decisionReview: DecisionReview?
+}
+
 struct DecisionCard: View {
     static let threshold: CGFloat = 160
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openDecisionReview) private var openReview
+    @Environment(\.tronPresentationActivityCoordinator) private var coordinator
+    @Environment(\.tronPresentationSurfaceToken) private var surface
+    @Environment(\.scenePhase) private var scenePhase
     let decision: Decision
     @Binding var note: String
     let swipe: DecisionSwipe?
@@ -42,6 +58,7 @@ struct DecisionCard: View {
     @PresentationState private var submitting: Bool
     @PresentationState private var failure: String?
     @PresentationState private var details: Decision?
+    @PresentationState private var request: DecisionReview?
 
     init(decision: Decision, note: Binding<String>, swipe: DecisionSwipe?, stackHeight: CGFloat? = nil,
          onAnswered: @escaping () -> Void, onOpenSession: @escaping (String) -> Void) {
@@ -72,7 +89,7 @@ struct DecisionCard: View {
                         TronHaptics.shared.play(.selectionChanged)
                     },
                     onSubmit: { Task { await answer() } },
-                    onOpenCard: { if let session = decision.tap?.sessionId { onOpenSession(session) } })
+                    onOpenCard: reviewCard)
                 if decision.state != .open, let text = decision.answer?.text {
                     Text("“\(text)”").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                 }
@@ -114,8 +131,33 @@ struct DecisionCard: View {
                 Button("Later", action: later)
             }
         }
+        .onDisappear { request = nil }
+        .onChange(of: scenePhase) { if scenePhase != .active { request = nil } }
         .tronManagedSheet(item: $details, instance: decision.id, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
+        }
+    }
+
+    private func reviewCard() {
+        guard request == nil, scenePhase == .active else { return }
+        guard decision.state == .open, let tap = decision.tap, decision.poster.sessionId == tap.sessionId,
+              let profileID = model.selectedGatewayProfileID(), let connectionID = model.gatewayConnectionID, let openReview else {
+            failure = "Decision unavailable"
+            return
+        }
+        let target = DecisionReview(profileID: profileID, connectionID: connectionID, tap: tap)
+        request = target
+        Task {
+            let fresh = try? await model.decision(decision.id)
+            guard request == target else { return }
+            request = nil
+            guard surface != nil, coordinator?.activity(for: surface).allowsPresentationPublication == true,
+                  target.connected(to: model), fresh?.id == decision.id, fresh?.revision == decision.revision,
+                  fresh?.state == .open, fresh?.poster.sessionId == tap.sessionId, fresh?.tap == tap else {
+                failure = "Decision unavailable"
+                return
+            }
+            openReview(target)
         }
     }
 
