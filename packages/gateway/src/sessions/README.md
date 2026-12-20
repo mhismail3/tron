@@ -116,8 +116,11 @@ cannot prove it.
 conversation segment; groups publish at the finalized assistant `message_end` with
 runtime-only `groupId`/`groupIndex`/`groupCount`/`groupFinalized` before any tool start.
 `SessionSnapshot.activeToolSegmentId` names the running segment only during an exact
-streaming run. Cold projection derives the same boundaries. Lineage is presentation
-metadata, never JSONL, and never implies parallel execution.
+streaming run. A visible attributed wake binds its operation ID to the persisted input;
+a visible mid-turn delivery starts its segment at the stored input. Streaming calls and
+canonical replacements therefore agree before the first result. Cold projection derives
+the same boundaries. Lineage is presentation metadata, never JSONL, and never implies
+parallel execution.
 
 ## Entry points
 

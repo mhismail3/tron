@@ -209,7 +209,7 @@ enum ToolRunSegment: Identifiable, Equatable {
     }
 
     static func segments(of run: ChatToolRunPresentation) -> [ToolRunSegment] {
-        guard run.tools.contains(where: \.isDisplayTool) else { return [.tools(run)] }
+        guard run.tools.contains(where: { $0.isDisplayTool || $0.decisionID != nil }) else { return [.tools(run)] }
         var segments: [ToolRunSegment] = []
         var generic: [ChatToolDescriptor] = []
         var displays: [ChatToolDescriptor] = []
@@ -226,7 +226,11 @@ enum ToolRunSegment: Identifiable, Equatable {
             displays.removeAll()
         }
         for tool in run.tools {
-            if !tool.isDisplayTool {
+            if tool.decisionID != nil {
+                flushGeneric(); flushDisplays()
+                generic.append(tool)
+                flushGeneric()
+            } else if !tool.isDisplayTool {
                 flushDisplays()
                 generic.append(tool)
             } else if DisplayToolView.rendersFullWidth(tool) {
@@ -277,16 +281,6 @@ struct ToolRunView: View {
         }
     }
 
-    private func decisionIDs(_ run: ChatToolRunPresentation) -> [String] {
-        let tools = run.tools.filter { $0.toolName == "decision" && !$0.isRunning && !$0.error }
-        guard !tools.isEmpty, let details = resolveDetails(tools.map(\.id), installationTag) else { return [] }
-        var seen = Set<String>()
-        return details.compactMap { tool in
-            guard let id = (tool.details ?? tool.response)?.objectValue?["id"]?.stringValue, id.hasPrefix("dc-"), seen.insert(id).inserted else { return nil }
-            return id
-        }
-    }
-
     private func displayView(_ tool: ChatToolDescriptor) -> some View {
         DisplayToolView(
             tool: tool,
@@ -319,7 +313,8 @@ struct ToolRunView: View {
     }
 
     private func activate(_ run: ChatToolRunPresentation) {
-        if let decisionID = decisionIDs(run).first, run.tools.count == 1, let sheetRoutes {
+        if let tool = run.tools.first, let decisionID = tool.decisionID, let sheetRoutes,
+           resolveDetails([tool.id], installationTag)?.first?.decisionID == decisionID {
             sheetRoutes.present(.decision(decisionID))
         } else if run.tools.count == 1, let tool = run.tools.first,
            let presentDisplay, let command = ToolDisplayActivation.command(for: tool, sessionID: sessionID) {
@@ -338,7 +333,7 @@ struct ToolRunView: View {
             presentPendingInteraction(interaction)
             return
         }
-        let detailToolIDs = ChatToolInvocationOrdering.reverseChronological(run.tools).map(\.id)
+        let detailToolIDs = run.tools.map(\.id)
         guard let sheetRoutes,
               let details = resolveDetails(detailToolIDs, installationTag), !details.isEmpty else { return }
         sheetRoutes.present(.toolRun(ChatToolRunSheetRoute(
@@ -501,7 +496,7 @@ struct ToolRunDetailSheet: View {
 
     private var orderedTools: [ChatToolPresentation] {
         let byID = Dictionary(uniqueKeysWithValues: tools.map { ($0.id, $0) })
-        return ChatToolInvocationOrdering.reverseChronological(run.tools)
+        return run.tools.reversed()
             .compactMap { byID[$0.id] }
     }
 

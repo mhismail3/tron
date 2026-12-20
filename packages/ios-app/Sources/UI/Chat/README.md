@@ -196,11 +196,13 @@ Manage Session, Home's chat and sheets, New Session and session history.
   downward, so nothing moves vertically after the first frame. Text finalized after release lands even if the scene backgrounds meanwhile. Reduce Motion
   crossfades, with no scale pulse (only the tint follows the level).
 - **Tools.** Calls and results join by `toolCallId` into one chip; consecutive calls with equal
-  nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
-  run tint follows only the latest invocation's error: canonical transcript group order, then finalized
+  nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Only the
+  latest invocation can tint a running or settled chip red: canonical transcript group order, then finalized
   `groupIndex` within the last group, never result-arrival or timing metadata. Aggregate failure count,
-  icon and elapsed labels remain cumulative; active runs keep their existing failure/amber tint. The
-  chip and its aggregate sheet's title and Done button read one `ChatToolRunPresentation.tone`. Every
+  icon and elapsed labels remain cumulative. Other active runs are amber. The
+  chip and its aggregate sheet read one `ChatToolRunPresentation.tone`; only the list reverses
+  declaration order. A single-decision receipt keeps its own chip and Decision sheet between
+  ordinary stretches; list and metrics calls stay in the aggregate. Every
   chip opens a top-anchored detail sheet presented above the rows by `ChatTranscriptSheetRoutes`,
   starting at medium per fresh presentation. Every tool sheet is the Gateway's `tron.toolview.v1` view
   (`TranscriptItem.view`, built by `kernel/projection/tool-view.ts`): `ToolViewBody` draws its title,
