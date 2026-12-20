@@ -19,6 +19,8 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.decisionReview) private var decisionReview
+    @State private var reviewClosed = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.tronPresentationActivityCoordinator) private var presentationCoordinator
@@ -338,6 +340,11 @@ struct ChatView: View {
             for: UIApplication.didReceiveMemoryWarningNotification
         )) { _ in
             transcriptPresentation.handleMemoryPressure()
+        }
+        .tronManagedSheet(item: Binding(get: {
+            reviewClosed || !sessionPresentation.permitsExtensionInteractionPresentation ? nil : decisionReview
+        }, set: { if $0 == nil { reviewClosed = true } }), identity: { "decision.review.\($0.id)" }) { review in
+            DecisionReviewSheet(review: review)
         }
         .onDisappear(perform: retirePresentation)
     }
@@ -708,6 +715,7 @@ struct ChatView: View {
     }
 
     private func scenePhaseChanged(_ current: ScenePhase) {
+        if decisionReview != nil && current != .active { reviewClosed = true }
         reconcileSessionPresentationVisibility(sceneActive: current == .active)
         if current == .background {
             viewportActivation &+= 1
@@ -1454,7 +1462,11 @@ struct ChatView: View {
     }
 
     private var candidatePresentedInteraction: ExtensionInteraction? {
-        ChatExtensionInteractionPolicy.presentedInteraction(
+        if decisionReview != nil {
+            guard reviewClosed, let requested = sessionPresentation.requestedInteractionScope else { return nil }
+            return selectedAuthoritativeSnapshot?.extensionPresentation.pendingInteractions.first { ExtensionInteractionScope($0) == requested }
+        }
+        return ChatExtensionInteractionPolicy.presentedInteraction(
             selectedAuthoritativeSnapshot?.extensionPresentation.pendingInteractions ?? [],
             requested: sessionPresentation.requestedInteractionScope,
             suppressing: sessionPresentation.suppressedInteractionScope
