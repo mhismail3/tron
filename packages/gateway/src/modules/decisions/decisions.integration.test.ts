@@ -460,9 +460,9 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     const sessionId = (await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd })).result.sessionId as string;
     const opened = await phone.request("session.open", { sessionId });
     expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
-    const register = async (handle: string) => {
+    const register = async (handle: string, region?: { x: number; y: number; width: number; height: number }) => {
       await views.catalogNative(sessionId);
-      const { viewId, generation } = await views.registerNative(sessionId, handle);
+      const { viewId, generation } = await views.registerNative(sessionId, handle, region);
       return { kind: "native_live", viewId, generation };
     };
     const display = (source: object) => fauxToolCall("display", { source, title: "Fixture", altText: "Sample" });
@@ -475,6 +475,8 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     };
     const screen = await register("display");
     await turn(display(screen), ask("whole-screen", screen));
+    const region = await register("display", { x: 10, y: 20, width: 300, height: 250 });
+    await turn(display(region), ask("area", region));
     const window = await register("window");
     await turn(ask("undisplayed", window), display(window), ask("inspect", window), ask("second", window));
     const items = (await phone.request("decision.list", { state: "open" })).result.items;
@@ -490,13 +492,26 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     for (const change of [{ revision: revision + 1 }, { sessionId: "other" }, { entryId: "other" }, { index: 1 }, { viewId: window.viewId }]) {
       expect((await phone.request("decision.window", { ...request, ...change })).ok).toBe(false);
     }
+    const manager = gateway.registry.liveRuntime(sessionId)!.sessionManager;
+    const leaf = manager.getLeafId()!;
+    manager.branch(manager.getEntry(entryId)!.parentId!);
+    expect((await phone.request("decision.window", request)).ok).toBe(false);
+    manager.branch(leaf);
+    await turn(display(window), ask("ambiguous", window));
+    expect((await phone.request("decision.list", { state: "open" })).result.items).toHaveLength(2);
     expect(captures).toEqual([]);
     const lease = await phone.request("decision.window", request);
     expect(lease.result?.descriptor, JSON.stringify(lease.error)).toMatchObject({ viewId: window.viewId, generation: window.generation });
     const path = new URL(`/v1/sessions/${sessionId}/live-views/${window.viewId}/frame`, gateway.socketUrl.replace("ws:", "http:"));
-    const frame = () => fetch(path, { headers: { authorization: `Bearer ${gateway.token}`, "x-tron-live-lease": lease.result.leaseId,
+    const frame = (leaseId = lease.result.leaseId) => fetch(path, { headers: { authorization: `Bearer ${gateway.token}`, "x-tron-live-lease": leaseId,
       "x-tron-live-generation": window.generation } });
     await waitFor(async () => Buffer.from(await (await frame()).arrayBuffer()).equals(jpeg), "the decision window frame");
+    const second = await gateway.connect("second");
+    const concurrent = await second.request("decision.window", request);
+    expect(concurrent.ok).toBe(true);
+    await second.close();
+    await waitFor(async () => (await frame(concurrent.result.leaseId)).status === 404, "retire only the disconnected socket’s lease");
+    expect((await frame()).status).toBe(200);
     expect((await phone.request("decision.get", { id })).result.state).toBe("open");
     expect((await phone.request("decision.answer", { id, revision, optionId: "alone", commandId: gateway.commandId() })).ok).toBe(true);
     expect((await frame()).status).toBe(404);
