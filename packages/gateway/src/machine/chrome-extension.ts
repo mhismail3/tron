@@ -237,8 +237,11 @@ function serviceWorker(pageFunction: typeof page): void {
     },
     peek: async (args) => {
       const tab = await owned(args.tab);
-      if (tab.id !== args.tab || tab.active !== true || (await chrome.windows.get(tab.windowId)).state === "minimized") throw new Error("The Tron tab is not showing; nothing was captured");
-      const showing = async () => (await chrome.tabs.query({ windowId: tab.windowId, active: true }))[0]?.id === tab.id;
+      if (tab.active !== true || tab.splitViewId >= 0 || (await chrome.windows.get(tab.windowId)).state === "minimized") throw new Error("The Tron tab is not showing alone; nothing was captured");
+      const showing = async () => {
+        const [active] = await chrome.tabs.query({ windowId: tab.windowId, active: true });
+        return active?.id === tab.id && !(active.splitViewId >= 0);
+      };
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
       if (!await showing()) throw new Error("Another tab became active during the capture; nothing is returned");
       return { dataUrl };

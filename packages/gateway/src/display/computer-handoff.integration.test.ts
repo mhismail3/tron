@@ -584,6 +584,31 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(view({ sessionId: "chat", toolCallId: "call-1", offer })).rejects.toThrow("read-only");
   });
 
+  it("discards and aborts a view capture that was still running when someone took over, and refuses a second concurrent view", async () => {
+    const { handoff, bridge, cua } = rig();
+    let release!: () => void, reached!: () => void, aborted = false;
+    const reaching = new Promise<void>(resolve => { reached = resolve; });
+    const gated = { request: async (op: string, args?: Record<string, unknown>, signal?: AbortSignal) => {
+      if (op === "peek") {
+        reached();
+        signal?.addEventListener("abort", () => { aborted = true; }, { once: true });
+        await new Promise<void>(resolve => { release = resolve; });
+      }
+      return bridge.request(op);
+    } };
+    void handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(gated, cua, 7, new AbortController().signal, encode, chromeApp), new AbortController().signal);
+    const offer = offerOf(handoff, "chat", "call-1");
+    const first = handoff.view("chat", "call-1", offer);
+    await reaching;
+    await expect(handoff.view("chat", "call-1", offer)).rejects.toThrow("already being taken");
+    const { controlId } = handoff.start("chat", "call-1", offer, "phone");
+    expect(aborted).toBe(true);
+    release();
+    await expect(first).rejects.toThrow("private control");
+    await expect(handoff.view("chat", "call-1", offer)).rejects.toThrow("private control");
+    handoff.end(controlId, "phone", "stop");
+  });
+
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
     const { handoff, bridge, cua, execution } = rig();
     const logs: Array<Record<string, unknown> | undefined> = [];
@@ -815,6 +840,28 @@ describe("iPhone hand-off of a native Mac window", () => {
   function bindNative(cua: Parameters<typeof NativeWindowHandoffTarget.bind>[0], identify: Parameters<typeof NativeWindowHandoffTarget.bind>[5] = notesApp) {
     return NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode, identify);
   }
+
+  it("never lets a view capture stand in for a control frame, even when it finishes after one", async () => {
+    const { cua, handoff, calls } = rig();
+    let release: (() => void) | undefined, reached!: () => void, hold = true;
+    const reaching = new Promise<void>(resolve => { reached = resolve; });
+    const slow: typeof cua = async (tool, args) => {
+      if (tool === "get_window_state" && hold) { hold = false; reached(); await new Promise<void>(resolve => { release = resolve; }); }
+      return cua(tool, args);
+    };
+    void handoff.offer("chat", "call-n", await bindNative(slow), new AbortController().signal);
+    const offer = offerOf(handoff, "chat", "call-n");
+    const viewing = handoff.view("chat", "call-n", offer);
+    await reaching;
+    const { controlId } = handoff.start("chat", "call-n", offer, "phone");
+    const frame = await handoff.frame(controlId, "phone");
+    release!();
+    await expect(viewing).rejects.toThrow("private control");
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 10 })).toBe("completed");
+    expect(calls.filter(call => call.tool === "click")).toHaveLength(1);
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: "n1", x: 10, y: 10 })).rejects.toThrow("no longer current");
+    handoff.end(controlId, "phone", "stop");
+  });
 
   it("ends native control when the Mac relocks after a dispatched input, without retrying and without revival", async () => {
     const { cua, handoff, calls } = rig();

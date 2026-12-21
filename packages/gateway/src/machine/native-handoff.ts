@@ -34,6 +34,16 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
 
   async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
     this.shown = undefined;
+    const { frame, shown } = await this.capture(signal);
+    this.shown = shown;
+    return frame;
+  }
+
+  async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
+    return { ...(await this.capture(signal)).frame, interactive: false };
+  }
+
+  private async capture(signal: AbortSignal): Promise<{ frame: ComputerHandoffFrame; shown: Shown }> {
     await this.continuous(signal);
     const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, max_elements: 1 }, signal);
     const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
@@ -43,14 +53,8 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     }
     const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
     await this.continuous(signal);
-    this.shown = { capture: output.capture_id, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height };
-    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true };
-  }
-
-  async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
-    const frame = await this.frame(signal);
-    this.shown = undefined;
-    return { ...frame, interactive: false };
+    return { shown: { capture: output.capture_id, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height },
+      frame: { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true } };
   }
 
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch> {

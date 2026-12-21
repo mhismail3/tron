@@ -21,7 +21,7 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
       if (error instanceof WireError) throw new GatewayError("invalid_request", error.message);
       throw new GatewayError("invalid_request", error instanceof Error ? error.message : "Hand-off refused");
     } finally {
-      log.log(op === "frame" ? "debug" : "info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
+      log.log(op === "frame" || op === "view" ? "debug" : "info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
     }
   } };
 }

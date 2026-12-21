@@ -500,6 +500,30 @@ describe("Chrome extension and module", () => {
     }
   });
 
+  it("peeks at the Tron tab only while it alone shows in a normal window, without activating anything", async () => {
+    const { chrome, send, posted } = worker(["purple"]);
+    const tab = { id: 5, active: true, groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
+    const window = { id: 9, state: "normal" };
+    let activeAfter = { id: 5, splitViewId: -1 };
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ ...window });
+    chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
+    chrome.tabs.query = async () => [activeAfter];
+    chrome.tabs.captureVisibleTab = async () => "data:image/jpeg;base64,AAAA";
+    const peek = () => { send({ id: "peek", op: "peek", args: { tab: 5 } }); return waitFor(() => posted.shift(), "peek"); };
+    expect(await peek()).toMatchObject({ ok: true, result: { dataUrl: "data:image/jpeg;base64,AAAA" } });
+    tab.active = false;
+    expect(await peek()).toMatchObject({ ok: false });
+    tab.active = true; tab.splitViewId = 3;
+    expect(await peek()).toMatchObject({ ok: false });
+    tab.splitViewId = -1; window.state = "minimized";
+    expect(await peek()).toMatchObject({ ok: false });
+    window.state = "normal"; activeAfter = { id: 6, splitViewId: -1 };
+    expect(await peek()).toMatchObject({ ok: false, error: expect.stringContaining("nothing is returned") });
+    activeAfter = { id: 5, splitViewId: 2 };
+    expect(await peek()).toMatchObject({ ok: false });
+  });
+
   it("prepares a takeover by focusing the pinned window once even when Chrome calls it last focused, then waits read-only for focus", async () => {
     const setup = (focusAfterGets: number | undefined) => {
       const { chrome, send, posted } = worker(["purple"]);

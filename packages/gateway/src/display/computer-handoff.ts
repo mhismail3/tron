@@ -7,7 +7,7 @@ import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit";
 
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
-type Offer = { id: string; generation: string; target: HandoffTarget; held?: Held | undefined; viewing?: boolean; control?: Control | undefined; settle: (end: HandoffEnd) => void };
+type Offer = { id: string; generation: string; target: HandoffTarget; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
   frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
@@ -63,12 +63,13 @@ export class ComputerHandoff {
     const open = () => this.offers.get(sessionId) === offer && !offer.held && !this.control;
     if (!open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
     if (offer.viewing) throw new Error("A view frame is already being taken");
-    offer.viewing = true;
+    const viewing = new AbortController();
+    offer.viewing = viewing;
     try {
-      const frame = await offer.target.peek(AbortSignal.timeout(15_000));
+      const frame = await offer.target.peek(AbortSignal.any([viewing.signal, AbortSignal.timeout(15_000)]));
       if (!open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
       return { ...frame, capture: `view-${randomUUID()}`, interactive: false };
-    } finally { offer.viewing = false; }
+    } finally { if (offer.viewing === viewing) offer.viewing = undefined; }
   }
 
   offer(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
@@ -98,6 +99,7 @@ export class ComputerHandoff {
     const offer = this.offers.get(sessionId);
     if (!offer || offer.id !== offerId || offer.generation !== generation) throw new Error("This chat is not offering the Mac to the iPhone");
     if (offer.held && (offer.held.deviceId !== deviceId || !offer.held.paused)) throw new Error("Only the iPhone that took over can resume this hand-off");
+    offer.viewing?.abort();
     if (offer.held) { offer.held.paused!(); offer.held.paused = undefined; }
     else {
       const release = this.execution.reserve(sessionId, offer.target.tab, () => this.close(offer, "cancelled"));

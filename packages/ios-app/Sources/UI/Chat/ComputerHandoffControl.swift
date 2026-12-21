@@ -216,6 +216,10 @@ struct HandoffControlView: View {
             let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
                 HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID, offer: offer), expectedEpochID: connection)
             let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
+            guard privateHeld else {
+                await endBestEffort(id)
+                return
+            }
             controlID = id
             if let reason = requestedEnd {
                 requestedEnd = nil
