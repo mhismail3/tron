@@ -139,7 +139,35 @@ function serviceWorker(pageFunction: typeof page): void {
       zoom, keyWindow: last.id === tab.windowId };
   };
 
+  const binding = async (id: unknown) => {
+    const tab = await owned(id);
+    if (tab.id !== id || ![tab.id, tab.windowId, tab.groupId].every(n => Number.isInteger(n) && n >= 0)
+      || tab.active !== true || tab.status !== "complete" || tab.pendingUrl || tab.discarded || tab.splitViewId >= 0) throw new Error("The Tron tab is not active and ready");
+    const [window, zoom, frames] = await Promise.all([
+      chrome.windows.get(tab.windowId), chrome.tabs.getZoom(tab.id),
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func: () => {
+        const scope = globalThis as any, doc = scope.document;
+        if (!doc.hasFocus() || doc.visibilityState !== "visible") return null;
+        return { url: scope.location.href, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight };
+      } }),
+    ]);
+    const { left, top, width, height } = window;
+    const frame = frames[0], page = frame?.result;
+    if (window.id !== tab.windowId || window.focused !== true || window.state === "minimized" || frames.length !== 1 || frame?.frameId !== 0
+      || typeof frame.documentId !== "string" || !frame.documentId || !page || page.url !== tab.url
+      || ![left, top].every(Number.isFinite) || ![width, height, zoom, page.innerWidth, page.innerHeight].every(n => Number.isFinite(n) && n > 0)) {
+      throw new Error("The Tron page is not focused or its binding is incomplete");
+    }
+    return { tab: tab.id, windowId: tab.windowId, groupId: tab.groupId, documentId: frame.documentId, url: web(tab.url),
+      window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight };
+  };
+
   const operations: Record<string, (args: any) => Promise<unknown>> = {
+    binding: async ({ tab }) => {
+      const before = await binding(tab), after = await binding(tab);
+      if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error("The Tron page changed while checking its binding");
+      return after;
+    },
     tabs: async () => {
       const tron = await group();
       return tron ? (await chrome.tabs.query({ groupId: tron.id })).map(view) : [];
@@ -183,6 +211,20 @@ function serviceWorker(pageFunction: typeof page): void {
       return { hit };
     },
     focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "focus", args) as object) }; },
+    prepare: async ({ tab: id }) => {
+      const tab = await owned(id);
+      if (tab.id !== id || tab.active !== true) throw new Error("The Tron tab is not active; nothing was focused");
+      if ((await chrome.windows.get(tab.windowId)).focused !== true) await chrome.windows.update(tab.windowId, { focused: true });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const bound = await binding(id).catch(() => undefined);
+        if (bound) {
+          if (bound.windowId !== tab.windowId || bound.groupId !== tab.groupId) throw new Error("The Tron tab moved while it was being focused");
+          return bound;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error("The Tron window did not become focused; nothing was sent");
+    },
     active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);
@@ -191,6 +233,17 @@ function serviceWorker(pageFunction: typeof page): void {
       if (!await showing()) throw new Error("Another tab became active before the screenshot; nothing was captured");
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
       if (!await showing()) throw new Error("Another tab became active during the screenshot; nothing is returned");
+      return { dataUrl };
+    },
+    peek: async (args) => {
+      const tab = await owned(args.tab);
+      if (tab.active !== true || tab.splitViewId >= 0 || (await chrome.windows.get(tab.windowId)).state === "minimized") throw new Error("The Tron tab is not showing alone; nothing was captured");
+      const showing = async () => {
+        const [active] = await chrome.tabs.query({ windowId: tab.windowId, active: true });
+        return active?.id === tab.id && !(active.splitViewId >= 0);
+      };
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
+      if (!await showing()) throw new Error("Another tab became active during the capture; nothing is returned");
       return { dataUrl };
     },
     close: async (args) => { await chrome.tabs.remove((await owned(args.tab)).id); return { closed: args.tab }; },

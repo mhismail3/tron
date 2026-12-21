@@ -73,6 +73,8 @@ function bounded(value: unknown, maximum: number): value is string {
 
 export class BrowserLiveViewRegistry {
   private readonly views = new Map<string, View>();
+  private shields = 0;
+  private readonly viewerRevokedListeners = new Set<(viewerId: string) => void>();
   private readonly nativeFailures = new Map<string, { generation: string; reason: NativeLiveFailure; expiresAt: number }>();
   private readonly leases = new Map<string, View>();
   private readonly observedGenerations = new Map<string, BrowserLiveViewDescriptor>();
@@ -218,6 +220,7 @@ export class BrowserLiveViewRegistry {
   open(sessionId: string, viewId: string, generation: string, viewerId: string, current?: () => boolean): { leaseId: string; descriptor: LiveViewDescriptor } {
     if (!bounded(viewerId, 256)) throw new GatewayError("invalid_request", "Live view viewer identity is invalid");
     this.expire();
+    if (this.shields > 0) throw new GatewayError("busy", "The Mac is under private control from the iPhone; live viewing resumes after Hand Back", true);
     const view = this.requireView(sessionId, viewId, generation);
     if (view.viewers.size >= BROWSER_LIVE_VIEW_MAXIMUM_VIEWERS || this.leases.size >= BROWSER_LIVE_VIEW_MAXIMUM_TOTAL_VIEWERS) {
       throw new GatewayError("busy", "This browser view has reached its viewer capacity", true);
@@ -236,6 +239,19 @@ export class BrowserLiveViewRegistry {
       throw new GatewayError("busy", "The browser observer could not connect", true);
     }
     return { leaseId, descriptor: this.descriptor(view.registration) };
+  }
+  shield(): () => void {
+    this.shields += 1;
+    for (const view of this.views.values()) {
+      for (const leaseId of [...view.viewers.keys()]) this.close(leaseId);
+      view.latest = undefined;
+    }
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.shields -= 1;
+    };
   }
   acquireFrame(sessionId: string, viewId: string, generation: string, leaseId: string, viewerId: string, cancel: () => void, after = 0): { frame: BrowserLiveViewFrameResult; release: () => void } {
     if (!Number.isSafeInteger(after) || after < 0) throw new GatewayError("invalid_request", "Frame sequence is invalid");
@@ -280,10 +296,15 @@ export class BrowserLiveViewRegistry {
     }
     return true;
   }
+  onViewerRevoked(listener: (viewerId: string) => void): () => void {
+    this.viewerRevokedListeners.add(listener);
+    return () => this.viewerRevokedListeners.delete(listener);
+  }
   closeViewerIdentity(viewerId: string): void {
     for (const [leaseId, view] of this.leases) {
       if (view.viewers.get(leaseId)?.viewerId === viewerId) this.close(leaseId);
     }
+    for (const listener of this.viewerRevokedListeners) listener(viewerId);
   }
   retireSession(sessionId: string): void {
     this.activeLoadTokens.delete(sessionId);
@@ -355,7 +376,7 @@ export class BrowserLiveViewRegistry {
       const done = registration.native.client.then(async (client) => {
         if (!current()) return;
         nativeObserver = observeNativeWindow(client, registration.handle,
-          (frame) => { if (current()) { view.latest = { ...frame, sequence: ++view.sequence }; delete view.firstFrameDeadline; } }, registration.region);
+          (frame) => { if (current() && this.shields === 0) { view.latest = { ...frame, sequence: ++view.sequence }; delete view.firstFrameDeadline; } }, registration.region);
         await nativeObserver.done;
       });
       view.observer = { done, stop: () => nativeObserver?.stop() };
@@ -367,7 +388,7 @@ export class BrowserLiveViewRegistry {
     }
     const observer = observeBrowserCDP({
       endpoint: view.registration.cdpUrl, connect: this.connect,
-      onFrame: (frame) => { if (current()) view.latest = { ...frame, sequence: ++view.sequence }; },
+      onFrame: (frame) => { if (current() && this.shields === 0) view.latest = { ...frame, sequence: ++view.sequence }; },
       onReset: () => { if (current()) view.latest = undefined; },
     });
     view.observer = observer;

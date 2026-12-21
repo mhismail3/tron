@@ -346,6 +346,7 @@ function peerDiagnostics(value: unknown): PeerDiagnostics {
 
 interface Connection {
   id: string;
+  lifetime: AbortController;
   admission: number;
   identity: string;
   isLocal: boolean;
@@ -1005,6 +1006,7 @@ export class GatewayServer {
     for (const client of this.clients.values()) {
       if (client.isLocal || client.identity !== deviceId) continue;
       client.revoked = true;
+      client.lifetime.abort("device_revoked");
       for (const synchronization of client.synchronizations.values()) {
         clearTimeout(synchronization.timeout);
         synchronization.barrier.abort(synchronization.requestId);
@@ -1539,6 +1541,7 @@ export class GatewayServer {
       closeInitiated: false,
       leftCleanly: false,
       workRetired: false,
+      lifetime: new AbortController(),
       revoked: false,
       revokeResponseQueued: false,
       revokeCloseScheduled: false,
@@ -1750,6 +1753,7 @@ export class GatewayServer {
         admission: connection.admission,
         identity: connection.identity,
         isLocal: connection.isLocal,
+        lifetime: connection.lifetime.signal,
         signal: sessionOpenFlight?.controller.signal ?? requestController.signal,
         beginSynchronization: (sessionId) => {
           if (connection.revoked) throw new GatewayError("unauthenticated", "This device is no longer authorized");
@@ -2368,6 +2372,7 @@ export class GatewayServer {
   private retireConnectionWork(connection: Connection): void {
     if (connection.workRetired) return;
     connection.workRetired = true;
+    connection.lifetime.abort();
     connection.ready = false;
     clearTimeout(connection.helloTimer);
     for (const synchronization of connection.synchronizations.values()) {

@@ -13,6 +13,7 @@ import { messageTool } from "./message-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
 
 export interface DecisionOwners extends DecisionReaders {
+  handoffEntry(sessionId: string, toolCallId: string): string | undefined;
   openWindow(sessionId: string, source: { entryId: string; viewId: string; generation: string }, client: string, viewer: string, current: () => boolean): unknown;
   waiters(): Promise<ReadonlyMap<string, DecisionWaitingTask>>;
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
@@ -128,7 +129,8 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
           pi.registerTool(decisionTool(() => store, sessionId => ports().workerTask(sessionId) !== undefined, toolCallId => ({
             sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
             ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
-          }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")], patterns, (sessionId, source) => owners().window(sessionId, source)?.entryId));
+          }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")], patterns, (sessionId, source) => owners().window(sessionId, source)?.entryId,
+            (sessionId, toolCallId) => owners().handoffEntry(sessionId, toolCallId)));
           const taskId = session.workerTaskId();
           if (taskId) pi.registerTool(messageTool(() => delivery, taskId));
         },

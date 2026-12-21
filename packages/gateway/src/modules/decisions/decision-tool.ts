@@ -11,8 +11,9 @@ const text = (maxLength: number, description?: string) => Type.String({ minLengt
 const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
 const id = (description: string) => text(160, description);
 const SOURCES = [
-  Type.Object({ kind: Type.Literal("native_live"), viewId: id("Already displayed non-private Mac window from native_capture view, this session only. Read-only; post or supersede for maintainer only."),
+  Type.Object({ kind: Type.Literal("native_live"), viewId: id("Mac window you showed via native_capture view; read-only"),
     generation: id("Exact generation from the same view") }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("handoff") }, { additionalProperties: false, description: "Your handoff later in this reply; maintainer only" }),
   Type.Object({ kind: Type.Literal("entry"), sessionId: id("Session id"), entryId: id("Canonical entry id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkin"), taskId: id("Home task id"), checkinId: id("Check-in id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("report"), taskId: id("Home task id"), operationId: id("The task operation whose report it is"), label }, { additionalProperties: false }),
@@ -58,7 +59,7 @@ const parameters = (patterns: DecisionPatterns) => Type.Object({
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" | "reverse" | "miss" | "delete" };
 
-const DESCRIPTION = "Decision Center: ask the maintainer or, for objective worker questions, Home. post is nonblocking. Card: question, context line, options. Details: summary, evidence, sources. post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede inherits omitted fields. If all recent pattern answers in the reply took the recommendation, act and post with proceeding: true to allow reversal. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
+const DESCRIPTION = "Decision Center: ask the maintainer or, for objective worker questions, Home. post is nonblocking. post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede inherits omitted fields. If all recent pattern answers in the reply took the recommendation, act and post with proceeding: true to allow reversal. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw an idle poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home): 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision; Home may reverse an undone answer or record an off-card miss. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -117,7 +118,8 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
 }
 
 export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot,
-  windowEntry: (sessionId: string, source: { viewId: string; generation: string }) => string | undefined): ToolDefinition {
+  windowEntry: (sessionId: string, source: { viewId: string; generation: string }) => string | undefined,
+  handoffEntry: (sessionId: string, toolCallId: string) => string | undefined): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
@@ -128,10 +130,15 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
       const who = caller(toolCallId);
       const owner = store();
       const target = () => owner.resolveId(who, required(request, "id"));
-      if (Array.isArray(request.sources)) request.sources = request.sources.map((source: DecisionSource | { kind: "native_live"; viewId: string; generation: string }) => {
-        if (source.kind !== "native_live") return source;
+      if (Array.isArray(request.sources)) request.sources = request.sources.map((source: DecisionSource | { kind: "native_live"; viewId: string; generation: string } | { kind: "handoff" }) => {
+        if (source.kind !== "native_live" && source.kind !== "handoff") return source;
         if ((request.action !== "post" && request.action !== "supersede") || (request.audience ?? (request.action === "supersede" ? owner.get(target()).audience : "maintainer")) !== "maintainer") {
           throw new GatewayError("invalid_request", "A Mac window is only for a maintainer decision");
+        }
+        if (source.kind === "handoff") {
+          const entryId = handoffEntry(who.sessionId, toolCallId);
+          if (!entryId) throw new GatewayError("not_found", "Call computer or chrome handoff later in this same reply, with no handoff before this decision");
+          return { kind: "entry", sessionId: who.sessionId, entryId, label: "Take over the Mac" };
         }
         const entryId = windowEntry(who.sessionId, source);
         if (!entryId) throw new GatewayError("not_found", "Display this exact Mac window once in this session first");

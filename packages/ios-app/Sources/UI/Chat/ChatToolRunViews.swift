@@ -251,11 +251,32 @@ struct ToolRunView: View {
     @Environment(\.canonicalResourceSessionID) private var sessionID
     @Environment(\.pendingExtensionInteractionPresenter) private var presentPendingInteraction
     @Environment(\.displayPresentationHandler) private var presentDisplay
+    @Environment(\.computerHandoffPresentationHandler) private var presentHandoff
     @Environment(\.chatTranscriptSheetRoutes) private var sheetRoutes
     let run: ChatToolRunPresentation
     let installationTag: ChatTranscriptProjectionTag
     let resolveDetails: ([String], ChatTranscriptProjectionTag) -> [ChatToolPresentation]?
     var body: some View {
+        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }), let offer = tool.handoffOffer,
+           model.connectionState == .connected,
+           model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
+            VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
+                runContent
+                Button("Open Computer", systemImage: "display", action: {
+                    guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
+                    presentHandoff?(sessionID, profileID, tool.id, offer)
+                })
+                .buttonStyle(.bordered)
+                .disabled(sessionID == nil || model.selectedGatewayProfileID() == nil)
+                .accessibilityIdentifier("computer-handoff.open")
+            }
+        } else {
+            runContent
+        }
+    }
+
+    @ViewBuilder
+    private var runContent: some View {
         if run.tools.count == 1, let tool = run.tools.first, tool.isDisplayTool {
             displayView(tool)
         } else {

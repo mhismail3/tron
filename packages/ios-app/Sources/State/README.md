@@ -62,9 +62,11 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   `revocation-unknown`. Neither this toggle nor a successful write establishes a private-entry barrier.
   The user starts ReplayKit from Control Center. The extension hosts only `screen.broadcast` and
   pins one `ScreenBroadcastGrant` through reconnects. Pause, disconnect and finish clear the frame;
-  resume needs a fresh sample. The extension checks for retirement every three seconds and checks
-  permission before and after encoding and again at transport handoff. It shows a 3 s "Tron looked"
-  notification for a prepared answer. The app never runs or answers after its deadline or twice, and holds an
+  resume needs a fresh sample. A `screen.broadcast` invoke with input `{ "fresh": true }` waits at
+  most 2 s for a frame whose host-clock presentation and delivery times are both after receipt,
+  otherwise refusing without the retained frame. The extension checks for retirement every three
+  seconds and checks permission before and after encoding and again at transport handoff. It shows
+  a 3 s "Tron looked" notification for a prepared answer. The app never runs or answers after its deadline or twice, and holds an
   undelivered result only until its deadline. `TellTronIntent` (Sources/App) opens its own
   short connection, sends `device.event` and fails visibly within 25 s; it never queues.
 - **Scene admission.** The launch phase seeds both catalog-read and push-navigation admission

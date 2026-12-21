@@ -16,6 +16,7 @@ const run = promisify(execFile);
 
 export interface DecisionReaders {
   window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
+  handoff(sessionId: string, message: unknown): { toolCallId: string; offer: string | undefined } | undefined;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -66,12 +67,19 @@ function sessionTarget(sessionId: string | null): { openTarget?: string } {
   return sessionId ? { openTarget: `tron://session/${encodeURIComponent(sessionId)}` } : {};
 }
 
-async function resolve(source: DecisionSource, readers: DecisionReaders, decisions: (id: string) => Decision): Promise<DecisionResolvedSource> {
+async function resolve(source: DecisionSource, readers: DecisionReaders, decisions: (id: string) => Decision, own = false): Promise<DecisionResolvedSource> {
   const base = { label: source.label, kind: source.kind };
   try {
     switch (source.kind) {
       case "entry": {
-        const text = messageText((await readers.entries(source.sessionId)).find(entry => entry.id === source.entryId));
+        const found = (await readers.entries(source.sessionId)).find(entry => entry.id === source.entryId);
+        const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, found.message) : undefined;
+        if (handoff) {
+          return { kind: "handoff", label: "Take over the Mac", ...(handoff.offer
+            ? { openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer)}` }
+            : { unavailable: "This hand-off has ended." }) };
+        }
+        const text = messageText(found);
         if (text === undefined) throw new Error("the entry is not a message on this session");
         return { ...base, excerpt: excerpt(text), openTarget: `tron://session/${encodeURIComponent(source.sessionId)}?entry=${encodeURIComponent(source.entryId)}` };
       }
@@ -123,10 +131,11 @@ export function patternAnswers(all: readonly Decision[], pattern: string, except
 export async function decisionContext(decision: Decision, all: readonly Decision[], readers: DecisionReaders, decisions: (id: string) => Decision): Promise<DecisionContext> {
   return {
     id: decision.id, ...(decision.summary ? { summary: decision.summary } : {}), options: decision.options,
-    sources: await Promise.all(decision.sources.map(source =>
-      source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open"
-        && decision.audience === "maintainer" && readers.window(source.sessionId, source.entryId)
-        ? { kind: "native_live", label: "View Mac window" } : resolve(source, readers, decisions))),
+    sources: await Promise.all(decision.sources.map(async source => {
+      const own = source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open" && decision.audience === "maintainer";
+      if (own && readers.window(source.sessionId, source.entryId)) return { kind: "native_live", label: "View Mac window" };
+      return resolve(source, readers, decisions, own);
+    })),
     history: patternAnswers(all, decision.pattern, decision.id),
     reversalSources: await Promise.all((decision.reversed?.sources ?? []).map(source => resolve(source, readers, decisions))),
   };

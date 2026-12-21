@@ -53,6 +53,97 @@ or the Cua daemon idle. A [durable dispatch claim](../machine/README.md#computer
 keeps conflicting input blocked across Gateway restart. Neither fence covers
 managed browsers, capture or other processes, or grants controller authority.
 
+**iPhone hand-off.** Two targets share one offer, sheet and fence. Only a top-level tool call
+offers (a call made from codemode is refused before anything is offered), and the call emits a
+`details: {handoff: "ready", offer}` partial update once the offer exists; `offer` is a fresh
+generation for that tool call. Until someone takes over, `computer.handoff.view` serves paired iPhones
+read-only frames of the offered target (Chrome through the bridge's passive `peek {tab}`, a
+`captureVisibleTab` of the already active tab; native through the window checks below, never waking
+Locked use); its captures accept no input, and any other session, tool call or generation, or an
+offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. Home offers too (`computer`
+is a default Home tool, `chrome` a deferred one) and so do delegated workers; the iPhone opens the
+offer from that chat, or from a maintainer decision posted with a `handoff` source earlier in the same
+reply, with no handoff before it (`modules/decisions/README.md`). Agent `display` live views and Decision
+Center `native_live` windows are never bound to an offer: Native Host catalog handles are opaque and carry no pid or window id on the Gateway, and a
+managed browser is not the user's Chrome, so those viewers stay read-only. `chrome` action `handoff` offers
+the tab that is active in the Tron group without touching Chrome (`machine/chrome-handoff.ts`);
+only after the iPhone takes over does the first frame re-check that same tab, wake Locked use
+through Cua, focus it with the bridge's `prepare {tab}` and pin it with the private, read-only
+`binding {tab}` (unique purple group, active tab, focused window and document, top document id,
+URL and geometry, sampled twice) plus Cua's pid and window id, whose process must be Google Chrome
+signed by Google's team (`machine/app-identity.ts`). Preparation runs once: a different active tab,
+another owner of the window or any failure refuses, never retargets, and later frames refuse too. `computer` tool
+`handoff` binds the native window this load's latest `get_window_state` observed
+(`machine/native-handoff.ts`) and clears that observation, so another offer or action needs a
+new one: pid, window id, app name and frame from `list_windows`, on screen, layer 0, with a
+known stacking order. Its process must be an app bundle whose signature `codesign` verifies
+against `anchor apple generic` (Apple, Developer ID, App Store or Apple Development
+certificates; never ad hoc or self-signed), with its bundle id matching `Info.plist`; browsers by bundle id
+or by declaring an `http`/`https` URL scheme are refused (they go through `chrome`), and any
+unverifiable identity is refused. Each offer is under its tool call id (`computer-handoff.ts`)
+and the call waits; an offer no iPhone takes within 5 minutes ends as `expired`. Only Hand Back
+returns success. A lost iPhone connection or a lapsed 15 s lease (the app went to the background,
+for example to read a second factor) ends input at once and pauses the offer for 2 minutes: the agent
+stays excluded, nothing is replayed and Locked use is not woken again; only the same iPhone's explicit
+Take Over resumes it, and every input then needs a frame taken after the resume, revalidating the same
+target. A device revocation (also while paused), Stop, an input in flight at the loss, the cap or the
+pause running out end it. Every ending other than Hand Back (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
+that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
+next Chrome action must be a successful new snapshot of the handed tab (observations excepted),
+unless a new tab list from that chat shows the tab gone;
+after a native one the Cua observation is already stale. A paired iPhone that takes the offer
+(naming that tool call) reserves the shared fence as registered Gateway work, so every agent
+`computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
+`iphone_screen_capture` refuse during control, for any capture that overlapped it and for 3 s
+after; once any private control has happened `iphone_screen_capture` asks the ReplayKit broadcast
+for a fresh frame (presented and delivered after the request on the host clock, within 2 s) or is
+refused. Stop, drain, the iPhone connection closing or its device being revoked end control at
+once. Taking over closes every live viewer lease (`browser_live`, `native_live`, decision windows;
+earlier viewers and other devices) and stops its observer, and new leases are refused until control
+ends; a viewer opened afterwards starts a new observer, so every frame it sees was captured after
+control ended. Unrelated views close too. The shield and the revocation of a paused offer go through the
+Gateway's live-view registry, which every Mac Gateway has; without it a paused offer still ends when its
+pause runs out. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
+pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
+frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
+process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is
+not proven; text and keys are not part of the wire contract and are refused before dispatch.
+Before every frame and input the Chrome target re-pins tab, window, group, document, URL and
+geometry, requires exactly one on-screen Chrome window with the same pid, window id and frame,
+and accepts taps only inside the single AX web area whose size and bottom-right edge match the
+binding's viewport in screen points. The web area may come from Cua's actionable `elements` or its
+display-only `observations`; it needs `truncated: false`, no `observations_truncated`, well-formed
+frames and exactly one `AXWebArea` across both lists (side panels, DevTools and toolbars are
+refused). A frame without one is sent with `interactive: false`: the iPhone shows it view only and
+refuses taps, while Stop and Hand Back still work. The native target re-checks the same pid, window
+id, app name and frame, on screen
+and not covered: any on-screen window with unreadable bounds, or intersecting it at the same or a
+higher z_index, an unknown z_index or a positive or unknown layer, refuses. Coverage is only what
+the pinned Cua `list_windows` reports (layer 0 windows and selected panels); other overlays are not
+seen, and Cua sends clicks and scrolls to the window's pid and window id, not a screen point, so
+nothing here proves what was on top at dispatch. A tab switch or
+window change seen after an input, or a driver failure after dispatch, reports the effect as
+unknown. Click and scroll delivery are not proven live either; the window rechecks are not atomic
+with dispatch. The 15 s lease pauses during an input; the fence is released only after an in-flight
+input settles; Hand Back waits only for an input, and a frame still in flight is dropped. Phone
+control uses the agent turn's Locked use lease: Cua may wake the Mac while
+binding the offer and once more for the takeover's first call, never from later polling. A Mac
+that locks again ends control as `locked`, also when the lock is seen just after an input was sent
+(reported as "may have been sent" and never retried); a later unlock does not revive it. Locked use
+has no lease identity the hand-off can observe, so a lock and unlock between two polls is not
+detected. Control ends as `timeLimit` 10 minutes after
+takeover however actively the iPhone polls; either needs a new offer and takeover.
+`computer-handoff-rpc.ts` serves
+paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):
+`computer.handoff.view` `{sessionId, toolCallId, offer}` (a read), `computer.handoff.start`
+`{sessionId, toolCallId, offer}`, `computer.handoff.frame` `{controlId}` (a read,
+so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
+`computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire
+types; a repeated command id returns the stored outcome without dispatching. Each call logs
+`computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures.
+AX frame coordinates and z-order semantics are taken from the pinned driver's source, not proven
+live.
+
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
 alt/fallback text, content kind, requested `sheet`/`inline` surface, and an

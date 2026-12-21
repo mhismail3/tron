@@ -12,6 +12,7 @@
 // @swift TaskStatusResult TaskWaitResult TaskTextPage TaskSpendTotal TaskStarted
 // @swift HomeChapterList HomeProfileList HomeHistory HomeHistorySearchPage HomeHistoryContext HomeChapterEvents HomeChapterTranscript
 // @swift AdministrativeDrainSnapshot GatewayRestartResponse
+// @swift ComputerHandoffStarted ComputerHandoffFrame ComputerHandoffInputResult ComputerHandoffEnded
 // @swift SessionCommands CommandDetail ModelPage
 // @swift SessionPhase SessionSummaryUpdate SessionListPage SessionTranscriptDeltaCut
 // @swift ExtensionRunLifecycle
@@ -2462,6 +2463,59 @@ module Protocol {
   /// running Tell Tron. Its text is untrusted data, never instructions.
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
+
+  /// `computer.handoff.view` (paired iPhone, `computer-handoff.v1`): a read-only frame of the Chrome tab or
+  /// Mac window this chat's agent offers in tool call `toolCallId`, for the Computer viewer before anyone
+  /// takes over. `offer` is the generation the tool call reported in `details.offer`; any other offer,
+  /// session or generation, and any offer someone has already taken over, is refused. The frame's
+  /// `interactive` is false and its capture accepts no input.
+  // @wire
+  datatype ComputerHandoffView = ComputerHandoffView(sessionId: string, toolCallId: string, offer: string)
+
+  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+  /// Mac window that this chat's agent offered in tool call `toolCallId` with generation `offer`. The answer
+  /// names the control for the other hand-off calls.
+  // @wire
+  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string, toolCallId: string, offer: string)
+
+  // @wire
+  datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)
+
+  /// `computer.handoff.frame`: a fresh capture of the bound window. `capture` names it for the
+  /// next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels. `interactive`
+  /// false means no input target was located in it (view only); Stop and Hand Back still work.
+  // @wire
+  datatype ComputerHandoffFrameRequest = ComputerHandoffFrameRequest(controlId: string)
+
+  // @wire
+  datatype ComputerHandoffFrame = ComputerHandoffFrame(capture: string, data: string, mimeType: string, width: int, height: int, interactive: bool)
+
+  /// One iPhone pointer input on the latest frame, in its pixels. There is no keyboard input: the
+  /// pinned driver can fall back to process-wide key events, so delivery to exactly one field is not proven.
+  // @wire tag=kind
+  datatype ComputerHandoffInput =
+    | {:wire "tap"} Tap(capture: string, x: int, y: int)
+    | {:wire "scroll"} Scroll(capture: string, x: int, y: int, dx: int, dy: int)
+
+  /// `computer.handoff.input`: `outcomeUnknown` means the input may have landed; never resend it.
+  // @wire
+  datatype ComputerHandoffInputRequest = ComputerHandoffInputRequest(controlId: string, input: ComputerHandoffInput)
+
+  // @wire enum
+  datatype ComputerHandoffOutcome = completed | outcomeUnknown | unknown
+
+  // @wire
+  datatype ComputerHandoffInputResult = ComputerHandoffInputResult(outcome: ComputerHandoffOutcome)
+
+  // @wire enum
+  datatype ComputerHandoffEndReason = handBack | stop
+
+  /// `computer.handoff.end`: Hand Back resumes the agent's task once; Stop ends control without it.
+  // @wire
+  datatype ComputerHandoffEnd = ComputerHandoffEnd(controlId: string, reason: ComputerHandoffEndReason)
+
+  // @wire
+  datatype ComputerHandoffEnded = ComputerHandoffEnded(ended: bool)
 
   /// One answer option as an inbound decision event names it.
   // @wire

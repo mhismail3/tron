@@ -239,6 +239,7 @@ export interface ClientContext {
   identity: string;
   isLocal: boolean;
   signal?: AbortSignal;
+  lifetime?: AbortSignal;
   beginSynchronization(sessionId: string): string;
   establishSynchronization(sessionId: string, snapshot: SessionSnapshot): void;
   rememberTranscript(cut: TranscriptCut): void;
@@ -488,7 +489,8 @@ export class GatewayService {
       throw new GatewayError("busy", "The Gateway is draining accepted work", true);
     }
     if (routed) {
-      const context = { client: client.id, identity: client.identity, isLocal: client.isLocal, ...(routed.kind === "read" && client.signal ? { signal: client.signal } : {}) };
+      const context = { client: client.id, identity: client.identity, isLocal: client.isLocal, ...(client.lifetime ? { lifetime: client.lifetime } : {}),
+        ...(routed.kind === "read" && client.signal ? { signal: client.signal } : {}) };
       return routed.kind === "read" ? routed.handle(params, context) : this.mutation(client, method, params, () => routed.handle(params, context));
     }
     switch (method) {

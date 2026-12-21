@@ -3,6 +3,7 @@ import Foundation
 import notify
 @testable import TronMobile
 @testable import TronMobileCore
+import CoreMedia
 import XCTest
 
 @MainActor
@@ -241,6 +242,64 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
     }
 
+    func testPrivateControlOfAnyVariantPausesEveryBroadcastAndCachedFramesNeverOutliveIt() async throws {
+        let group = "MYGKXH6TY4.com.tron.mobile.testhost"
+        let alpha = ScreenBroadcastPassStore(accessGroup: group, owner: "variant.alpha.\(UUID().uuidString)")
+        let beta = ScreenBroadcastPassStore(accessGroup: group, owner: "variant.beta.\(UUID().uuidString)")
+        let forget = {
+            for service in ["com.tron.mobile.screen-broadcast.private", "com.tron.mobile.screen-broadcast.private-cleared"] {
+                SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccessGroup as String: group] as CFDictionary)
+            }
+        }
+        forget()
+        defer { forget() }
+        XCTAssertFalse(beta.presentsPrivate())
+        XCTAssertEqual(beta.privateClearedAt(), 0)
+        try alpha.presentPrivate()
+        XCTAssertTrue(beta.presentsPrivate(), "a broadcast owned by another variant sees this variant's private control")
+        try beta.presentPrivate()
+        try alpha.endPrivate(at: 100)
+        XCTAssertTrue(alpha.presentsPrivate(), "ending one variant's marker leaves the other's in place")
+        try beta.endPrivate(at: 200)
+        XCTAssertFalse(alpha.presentsPrivate())
+        XCTAssertEqual(alpha.privateClearedAt(), 200, "the latest clearance across variants bounds every cached frame")
+        XCTAssertThrowsError(try ScreenBroadcastPassStore(accessGroup: "unentitled.\(UUID().uuidString)").presentPrivate(),
+            "an app that cannot set the marker must not show private frames, even if a broadcast could still read")
+
+        let phone = Broadcast()
+        var shown = false, cleared = 0.0
+        var floors: [Double] = []
+        let host = ScreenBroadcastHost(
+            send: { _, params in phone.sent.append(params.objectValue ?? [:]) },
+            allowed: { true },
+            picture: { phone.pictures += 1; return Data([0xFF, 0xD8, 0xFF]) },
+            freshPicture: { after in floors.append(CMTimeGetSeconds(after)); return Data([0xFF, 0xD8, 0xFF]) },
+            shown: { phone.shown += 1 },
+            privateShown: { shown },
+            privateClearedAt: { cleared },
+            now: { phone.now }
+        )
+        let invoke = { (id: String) in
+            DeviceInvoke(invocationId: id, capabilityId: "screen.broadcast", input: WireMap([]),
+                         deadline: GatewayTimestamp.preciseString(from: phone.now.addingTimeInterval(15)))
+        }
+        shown = true
+        await host.handle(invoke("private"))
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "refused")
+        XCTAssertEqual(phone.pictures + floors.count, 0, "nothing is captured while any variant presents private control")
+        shown = false
+        await host.handle(invoke("never-private"))
+        XCTAssertEqual(phone.pictures, 1, "without any private history the latest picture is used")
+        cleared = 1
+        await host.handle(invoke("after-clearance"))
+        XCTAssertEqual(phone.pictures, 1, "a cached picture is never used once private control has happened")
+        XCTAssertEqual(floors.last, 1, "only frames presented after the clearance qualify")
+        cleared = .infinity
+        await host.handle(invoke("uncertain"))
+        XCTAssertGreaterThan(floors.last ?? 0, 1, "an unreadable clearance requires a frame presented after the request")
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "ok")
+    }
+
     func testBroadcastRegrantAfterInterruptedWithdrawal() throws {
         let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
         let profile = GatewayProfile(id: UUID().uuidString, label: "Fixture", host: "localhost", port: 9847, machineId: "fixture")
@@ -294,24 +353,44 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(ScreenBroadcastGrant(store: store))
     }
 
+    func testFreshBroadcastPictureIgnoresFramesFromBeforeTheRequest() async throws {
+        let frames = ScreenBroadcastFrames()
+        var marker: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
+        let pixel = try XCTUnwrap(marker)
+        _ = try XCTUnwrap(frames.begin())
+        let now = CMClockGetTime(CMClockGetHostTimeClock())
+        let seconds = { (value: Double) in CMTimeAdd(now, CMTime(seconds: value, preferredTimescale: 1_000_000_000)) }
+        frames.store(pixel, presentationTime: seconds(-4), deliveryTime: seconds(-4))
+        let stale = await frames.snapshot(after: seconds(-3))
+        XCTAssertNil(stale)
+        frames.store(pixel, presentationTime: seconds(-4), deliveryTime: seconds(-2.5))
+        let late = await frames.snapshot(after: seconds(-3))
+        XCTAssertNil(late, "a frame presented before the request does not count even if delivered after it")
+        frames.store(pixel, presentationTime: seconds(-2.9), deliveryTime: seconds(-2.8))
+        let fresh = await frames.snapshot(after: seconds(-3))
+        XCTAssertTrue(fresh === pixel)
+        XCTAssertTrue(frames.snapshot() === pixel)
+    }
+
     func testBroadcastRetiresFramesAndQueuedSubmissions() throws {
         let frames = ScreenBroadcastFrames()
         var marker: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
         let pixel = try XCTUnwrap(marker)
         let first = try XCTUnwrap(frames.begin())
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertTrue(frames.snapshot() === pixel)
         frames.end()
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertNil(frames.snapshot())
         let second = try XCTUnwrap(frames.begin())
         XCTAssertNil(frames.snapshot())
         XCTAssertFalse(frames.admit(first) { XCTFail("retired connection sent a frame") })
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertTrue(frames.admit(second) {})
         frames.retire()
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertNil(frames.snapshot())
         XCTAssertNil(frames.begin())
         XCTAssertFalse(frames.admit(second) { XCTFail("retired broadcast sent a frame") })
@@ -337,6 +416,8 @@ final class DeviceCapabilityHostTests: XCTestCase {
                 return Data([0xFF, 0xD8, 0xFF])
             },
             shown: { phone.shown += 1 },
+            privateShown: { false },
+            privateClearedAt: { 0 },
             now: { phone.now }
         )
         let invoke = { (id: String) in

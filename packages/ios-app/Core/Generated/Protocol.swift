@@ -8814,6 +8814,110 @@ package struct DeviceInvoke: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct ComputerHandoffStarted: Hashable, Sendable {
+  package var controlId: String
+  package init(controlId: String) {
+    self.controlId = controlId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffStarted {
+    let o = try wObj(v, p)
+    let f_controlId: String = wAbsent(o.value("controlId")) ? "" : try wStr(o.value("controlId")!, p + ".controlId")
+    return ComputerHandoffStarted(controlId: f_controlId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"controlId\":" + wEscape(self.controlId)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ComputerHandoffFrame: Hashable, Sendable {
+  package var capture: String
+  package var data: String
+  package var mimeType: String
+  package var width: Int
+  package var height: Int
+  package var interactive: Bool
+  package init(capture: String, data: String, mimeType: String, width: Int, height: Int, interactive: Bool) {
+    self.capture = capture
+    self.data = data
+    self.mimeType = mimeType
+    self.width = width
+    self.height = height
+    self.interactive = interactive
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffFrame {
+    let o = try wObj(v, p)
+    let f_capture: String = wAbsent(o.value("capture")) ? "" : try wStr(o.value("capture")!, p + ".capture")
+    let f_data: String = wAbsent(o.value("data")) ? "" : try wStr(o.value("data")!, p + ".data")
+    let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+    let f_width: Int = wAbsent(o.value("width")) ? 0 : try wInt(o.value("width")!, p + ".width", nat: false)
+    let f_height: Int = wAbsent(o.value("height")) ? 0 : try wInt(o.value("height")!, p + ".height", nat: false)
+    let f_interactive: Bool = wAbsent(o.value("interactive")) ? false : try wBool(o.value("interactive")!, p + ".interactive")
+    return ComputerHandoffFrame(capture: f_capture, data: f_data, mimeType: f_mimeType, width: f_width, height: f_height, interactive: f_interactive)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"capture\":" + wEscape(self.capture)
+    s += ",\"data\":" + wEscape(self.data)
+    s += ",\"mimeType\":" + wEscape(self.mimeType)
+    s += ",\"width\":" + String(self.width)
+    s += ",\"height\":" + String(self.height)
+    s += ",\"interactive\":" + (self.interactive ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ComputerHandoffOutcome: String, CaseIterable, Hashable, Sendable {
+  case completed = "completed"
+  case outcomeUnknown = "outcomeUnknown"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffOutcome {
+    switch v {
+    case .string("completed"): return .completed
+    case .string("outcomeUnknown"): return .outcomeUnknown
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .completed: return "\"completed\""
+    case .outcomeUnknown: return "\"outcomeUnknown\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package struct ComputerHandoffInputResult: Hashable, Sendable {
+  package var outcome: ComputerHandoffOutcome
+  package init(outcome: ComputerHandoffOutcome) {
+    self.outcome = outcome
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffInputResult {
+    let o = try wObj(v, p)
+    let f_outcome: ComputerHandoffOutcome = wAbsent(o.value("outcome")) ? .unknown : try ComputerHandoffOutcome.decode(o.value("outcome")!, p + ".outcome")
+    return ComputerHandoffInputResult(outcome: f_outcome)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"outcome\":" + self.outcome.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ComputerHandoffEnded: Hashable, Sendable {
+  package var ended: Bool
+  package init(ended: Bool) {
+    self.ended = ended
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffEnded {
+    let o = try wObj(v, p)
+    let f_ended: Bool = wAbsent(o.value("ended")) ? false : try wBool(o.value("ended")!, p + ".ended")
+    return ComputerHandoffEnded(ended: f_ended)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"ended\":" + (self.ended ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package struct InboundDecisionChoice: Hashable, Sendable {
   package var id: String
   package var label: String

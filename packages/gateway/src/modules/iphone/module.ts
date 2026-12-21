@@ -17,7 +17,7 @@ function phoneOnly(handle: (owners: IphoneOwners, params: Record<string, unknown
   } };
 }
 
-export function createIphoneModule(owners: () => IphoneOwners | undefined): ModuleDescriptor {
+export function createIphoneModule(owners: () => IphoneOwners | undefined, observable: () => () => void, fresh: () => boolean): ModuleDescriptor {
   return {
     name: "tron-iphone",
     purpose: "Runs Apple Shortcuts on the iPhone (device.v1) or the Mac, captures the Tron app screen on the iPhone, and receives iPhone events for Home.",
@@ -32,6 +32,7 @@ export function createIphoneModule(owners: () => IphoneOwners | undefined): Modu
       extension: session => {
         const current = owners();
         return current ? createIphoneExtension({ sessionId: () => session.sessionId(), bus: current.bus, requestChange: session.requestChange, wake: () => current.wake(session.sessionId()),
+          observable, fresh,
           captured: outcome => host.log.log("info", "iPhone screen capture", { event: "iphone.screen.capture", source: "iphone", sessionId: session.sessionId(), code: outcome }) }) : undefined;
       },
     }),

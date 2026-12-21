@@ -91,7 +91,8 @@ The iPhone pins the private host identity at enrollment
   Each native operation has an owner deadline; a silent host is an explicit uncertain
   failure, never a fabricated join. Frames are latest-only and never cached.
   Contract: [Mac computer control](../../../mac-app/docs/computer-control.md#direct-gateway-capture-client).
-- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver, whose
+- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver (arguments go to the
+  driver CLI on stdin, never in its argv), whose
   per-generation socket the Native Host owns; the Gateway gets only a read-only
   `{socket, generation, pid}` before each non-help call. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
@@ -135,8 +136,20 @@ The iPhone pins the private host identity at enrollment
   signed in as them, without remote debugging. `chrome-extension.ts` renders a Manifest V3
   extension (fixed `key`, so id `bgoloklnklafbmglpamkemgljkblkgdn`; permissions
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
-  own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone sheet): open, read, snapshot (refs `e0…`), wait, screenshot
-  (`captureVisibleTab`), close. Clicks and typing are never synthetic DOM events: the extension
+  own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone
+  sheet): open, read, snapshot (refs `e0…`), wait, screenshot
+  (`captureVisibleTab`), close. A private `binding` op, used only by the iPhone hand-off, samples the
+  tab, window, group, top document id, URL and geometry twice without activating anything (never
+  labels or values) and
+  refuses unless the tab is active in a focused window with a focused, visible document; it is
+  read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
+  unresolved. A private `prepare {tab}` op, run once after an iPhone takes over, requires that
+  owned tab to be already active, asks Chrome to focus its window once if the window itself is not
+  focused (Chrome's last-focused window can still be behind another app), then re-reads the binding
+  for up to 2 s; it never activates a tab, and fails if the tab leaves its window or group. A private,
+  passive `peek {tab}` captures that owned tab only while it is already active in a non-minimized window
+  (the hand-off viewer before takeover); it activates nothing. Clicks and typing are never synthetic
+  DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
   confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable

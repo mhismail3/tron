@@ -1,3 +1,4 @@
+import CoreMedia
 import CoreVideo
 import Foundation
 import Security
@@ -16,6 +17,12 @@ package struct ScreenBroadcastPass: Codable, Equatable, Sendable {
 package struct ScreenBroadcastPassStore: Sendable {
     package static let shared = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.shared")
     let accessGroup: String
+    var owner: String?
+
+    package init(accessGroup: String, owner: String? = nil) {
+        self.accessGroup = accessGroup
+        self.owner = owner
+    }
     private var app: String {
         let bundle = Bundle.main.bundleURL
         let container = bundle.pathExtension == "appex" ? bundle.deletingLastPathComponent().deletingLastPathComponent() : bundle
@@ -35,6 +42,68 @@ package struct ScreenBroadcastPassStore: Sendable {
         var query = identity
         query[kSecAttrService as String] = "com.tron.mobile.screen-broadcast.revoked"
         return query
+    }
+
+    private static let privateService = "com.tron.mobile.screen-broadcast.private"
+    private static let clearedService = "com.tron.mobile.screen-broadcast.private-cleared"
+
+    private func shared(_ service: String) -> [String: Any] { [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccessGroup as String: accessGroup,
+    ] }
+
+    private func owned(_ service: String) -> [String: Any] {
+        var query = shared(service)
+        query[kSecAttrAccount as String] = owner ?? app
+        return query
+    }
+
+    package func presentsPrivate() -> Bool {
+        var query = shared(Self.privateService)
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(query as CFDictionary, nil) != errSecItemNotFound
+    }
+
+    package func privateClearedAt() -> Double {
+        var query = shared(Self.clearedService)
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        query[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return 0 }
+        guard status == errSecSuccess, let items = found as? [Data], !items.isEmpty else { return .infinity }
+        let times = items.map { item -> Double in
+            let time = item.count == 8 ? item.withUnsafeBytes { $0.loadUnaligned(as: Double.self) } : .infinity
+            return time.isFinite && time > 0 ? time : .infinity
+        }
+        return times.max() ?? .infinity
+    }
+
+    package func presentPrivate() throws {
+        var item = owned(Self.privateService)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+    }
+
+    package func endPrivate(at time: Double) throws {
+        var value = time
+        let data = Data(bytes: &value, count: 8)
+        var status = SecItemUpdate(owned(Self.clearedService) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = owned(Self.clearedService)
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw KeychainGatewayTokenStore.KeychainError(status: status) }
+        let removed = SecItemDelete(owned(Self.privateService) as CFDictionary)
+        guard removed == errSecSuccess || removed == errSecItemNotFound else {
+            throw KeychainGatewayTokenStore.KeychainError(status: removed)
+        }
     }
 
     func isDenied() throws -> Bool {
@@ -151,7 +220,13 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
 
 package final class ScreenBroadcastFrames: @unchecked Sendable {
     private let lock = NSLock()
-    private var latest: CVPixelBuffer?
+    private struct Frame {
+        let pixels: CVPixelBuffer
+        let presentationTime: CMTime
+        let deliveryTime: CMTime
+    }
+
+    private var latest: Frame?
     private var connection: UUID?
     private var retired = false
 
@@ -189,13 +264,29 @@ package final class ScreenBroadcastFrames: @unchecked Sendable {
         }
     }
 
-    package func store(_ frame: CVPixelBuffer) {
+    package func store(_ frame: CVPixelBuffer, presentationTime: CMTime, deliveryTime: CMTime) {
         lock.withLock {
-            if connection != nil { latest = frame }
+            if connection != nil { latest = Frame(pixels: frame, presentationTime: presentationTime, deliveryTime: deliveryTime) }
         }
     }
 
-    package func snapshot() -> CVPixelBuffer? { lock.withLock { latest } }
+    package func snapshot() -> CVPixelBuffer? { lock.withLock { latest?.pixels } }
+
+    package func snapshot(after requestTime: CMTime) async -> CVPixelBuffer? {
+        let deadline = CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), CMTime(seconds: 2, preferredTimescale: 1_000_000_000))
+        while true {
+            if let frame = lock.withLock({ latest }),
+               CMTIME_IS_VALID(frame.presentationTime),
+               CMTimeCompare(frame.presentationTime, requestTime) > 0,
+               CMTimeCompare(frame.deliveryTime, requestTime) > 0 {
+                return frame.pixels
+            }
+            let remaining = CMTimeSubtract(deadline, CMClockGetTime(CMClockGetHostTimeClock()))
+            guard CMTimeCompare(remaining, .zero) > 0 else { return nil }
+            let nanoseconds = min(20_000_000, UInt64(CMTimeGetSeconds(remaining) * 1_000_000_000))
+            do { try await Task.sleep(for: .nanoseconds(Int64(nanoseconds))) } catch { return nil }
+        }
+    }
 }
 
 package final class ScreenBroadcastPublisher: @unchecked Sendable {
@@ -274,23 +365,34 @@ package final class ScreenBroadcastPublisher: @unchecked Sendable {
 package final class ScreenBroadcastHost {
     package typealias Send = @MainActor (String, JSONValue) async throws -> Void
     package static let capability = "screen.broadcast"
+    private static let privateRefusal = "The iPhone is showing private Mac control; nothing was shared."
 
     private let send: Send
     private let allowed: @MainActor () async -> Bool
     private let picture: @MainActor () async -> Data?
+    private let freshPicture: (@MainActor (CMTime) async -> Data?)?
     private let shown: @MainActor () -> Void
+    private let privateShown: @MainActor () -> Bool
+    private let privateClearedAt: @MainActor () -> Double
     private let now: @MainActor () -> Date
 
     package init(send: @escaping Send, allowed: @escaping @MainActor () async -> Bool, picture: @escaping @MainActor () async -> Data?,
-                 shown: @escaping @MainActor () -> Void, now: @escaping @MainActor () -> Date = Date.init) {
+                 freshPicture: (@MainActor (CMTime) async -> Data?)? = nil, shown: @escaping @MainActor () -> Void,
+                 privateShown: @escaping @MainActor () -> Bool, privateClearedAt: @escaping @MainActor () -> Double,
+                 now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.allowed = allowed
+        self.privateShown = privateShown
+        self.privateClearedAt = privateClearedAt
         self.picture = picture
+        self.freshPicture = freshPicture
         self.shown = shown
         self.now = now
     }
 
     package func handle(_ invoke: DeviceInvoke) async {
+        let requestTime = CMClockGetTime(CMClockGetHostTimeClock())
+        let fresh = invoke.input["fresh"] == .boolean(true)
         guard let deadline = GatewayTimestamp.parse(invoke.deadline), deadline > now() else { return }
         guard invoke.capabilityId == Self.capability else {
             return await answer(invoke.invocationId, "refused", "The screen broadcast hosts only \(Self.capability).")
@@ -298,11 +400,21 @@ package final class ScreenBroadcastHost {
         guard await allowed() else {
             return await answer(invoke.invocationId, "refused", "Let Tron see this screen is off on this iPhone.")
         }
-        guard let data = await picture() else {
+        guard !privateShown() else { return await answer(invoke.invocationId, "refused", Self.privateRefusal) }
+        let cleared = privateClearedAt(), requested = CMTimeGetSeconds(requestTime)
+        let floor = fresh || !(cleared < requested) ? requestTime : CMTime(seconds: cleared, preferredTimescale: 1_000_000_000)
+        let data: Data?
+        if fresh || cleared > 0 { data = await freshPicture?(floor) }
+        else { data = await picture() }
+        guard let data else {
+            if fresh {
+                return await answer(invoke.invocationId, "refused", "No fresh screen frame arrived after the request.")
+            }
             return await answer(invoke.invocationId, "error", "The screen broadcast has no picture yet.")
         }
         let image = JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string(data.base64EncodedString())])
         guard await allowed(), !Task.isCancelled, deadline > now() else { return }
+        guard !privateShown() else { return await answer(invoke.invocationId, "refused", Self.privateRefusal) }
         shown()
         await answer(invoke.invocationId, "ok", nil, image: image)
     }

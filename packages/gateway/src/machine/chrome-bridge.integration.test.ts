@@ -27,7 +27,7 @@ async function bridge() {
   const owner = await ChromeBridge.start(root, settlement, process.execPath, (_level, message) => { logs.push(message); });
   cleanups.push(() => owner.close());
   const connected = () => logs.filter(line => line === "Chrome bridge connected").length;
-  return { root, owner, logs, connected };
+  return { root, owner, logs, connected, settlement };
 }
 
 function chrome(root: string, origin: string) {
@@ -223,6 +223,24 @@ describe("Chrome bridge native host boundary", () => {
     recovered.send({ id: opening.id, ok: true, result: { tab: 9 } });
     await expect(next).resolves.toEqual({ tab: 9 });
     expect(recovered.received.map(message => message.op)).toEqual(["read", "tabs", "open"]);
+  });
+
+  it("lets the read-only hand-off binding pass a retired Chrome claim without clearing it, and refuses it while execution is unresolved", async () => {
+    const { root, owner, connected, settlement } = await bridge();
+    const peer = await extension(root);
+    await waitFor(() => connected() === 1);
+    settlement.claim("chrome-claim", null);
+    await expect(owner.request("binding", { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
+    expect(peer.received).toEqual([]);
+    settlement.retireChrome("chrome-claim");
+    const pending = owner.request("binding", { tab: 7 });
+    await waitFor(() => peer.received.length === 1);
+    expect(peer.received[0]).toMatchObject({ op: "binding", args: { tab: 7 } });
+    expect(peer.received[0]!.track).toBeUndefined();
+    peer.send({ id: peer.received[0]!.id, ok: true, result: { tab: 7 } });
+    await expect(pending).resolves.toEqual({ tab: 7 });
+    expect(settlement.check(true)).toBe("chrome-claim");
+    await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("effect is unknown");
   });
 
   it("keeps a crashed owner's claim and never clears its successor with stale cleanup", async () => {
@@ -465,7 +483,7 @@ describe("Chrome extension and module", () => {
         captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
-    return { send: listener!, posted, captured };
+    return { send: listener!, posted, captured, chrome };
   }
 
   it("refuses ambiguous or non-purple Tron groups before listing, opening or capturing tabs", async () => {
@@ -474,12 +492,115 @@ describe("Chrome extension and module", () => {
     expect(await waitFor(() => empty.posted[0], "empty group list")).toMatchObject({ ok: true, result: [] });
     for (const colors of [["purple", "purple"], ["purple", "blue"], ["blue"]]) {
       const { send, posted, captured } = worker(colors);
-      for (const op of ["tabs", "open", "screenshot"]) {
-        send({ id: op, op, args: { url: "https://example.com/", ...(op === "screenshot" ? { tab: 5 } : {}) } });
+      for (const op of ["tabs", "open", "screenshot", "binding"]) {
+        send({ id: op, op, args: { url: "https://example.com/", ...(op === "screenshot" || op === "binding" ? { tab: 5 } : {}) } });
         expect(await waitFor(() => posted.shift(), op)).toMatchObject({ ok: false, error: expect.stringContaining("Tron group") });
       }
       expect(captured).toEqual([]);
     }
+  });
+
+  it("peeks at the Tron tab only while it alone shows in a normal window, without activating anything", async () => {
+    const { chrome, send, posted } = worker(["purple"]);
+    const tab = { id: 5, active: true, groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
+    const window = { id: 9, state: "normal" };
+    let activeAfter = { id: 5, splitViewId: -1 };
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ ...window });
+    chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
+    chrome.tabs.query = async () => [activeAfter];
+    chrome.tabs.captureVisibleTab = async () => "data:image/jpeg;base64,AAAA";
+    const peek = () => { send({ id: "peek", op: "peek", args: { tab: 5 } }); return waitFor(() => posted.shift(), "peek"); };
+    expect(await peek()).toMatchObject({ ok: true, result: { dataUrl: "data:image/jpeg;base64,AAAA" } });
+    tab.active = false;
+    expect(await peek()).toMatchObject({ ok: false });
+    tab.active = true; tab.splitViewId = 3;
+    expect(await peek()).toMatchObject({ ok: false });
+    tab.splitViewId = -1; window.state = "minimized";
+    expect(await peek()).toMatchObject({ ok: false });
+    window.state = "normal"; activeAfter = { id: 6, splitViewId: -1 };
+    expect(await peek()).toMatchObject({ ok: false, error: expect.stringContaining("nothing is returned") });
+    activeAfter = { id: 5, splitViewId: 2 };
+    expect(await peek()).toMatchObject({ ok: false });
+  });
+
+  it("prepares a takeover by focusing the pinned window once even when Chrome calls it last focused, then waits read-only for focus", async () => {
+    const setup = (focusAfterGets: number | undefined) => {
+      const { chrome, send, posted } = worker(["purple"]);
+      const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
+      const window = { id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600, focused: false };
+      let requested = 0, gets = 0;
+      chrome.tabs.get = async () => ({ ...tab });
+      chrome.tabs.update = async () => { throw new Error("unexpected activation"); };
+      chrome.windows.getLastFocused = async () => ({ id: 9 });
+      chrome.windows.get = async () => {
+        gets += 1;
+        if (requested && focusAfterGets !== undefined && gets >= focusAfterGets) window.focused = true;
+        return { ...window };
+      };
+      chrome.windows.update = async () => { requested += 1; };
+      Object.assign(chrome, { scripting: { executeScript: async () => [{ documentId: "doc", frameId: 0,
+        result: window.focused ? { url: tab.url, innerWidth: 780, innerHeight: 500 } : null }] } });
+      const prepare = () => { send({ id: "prepare", op: "prepare", args: { tab: 5 } }); return waitFor(() => posted.shift(), "prepare"); };
+      return { prepare, tab, requests: () => requested };
+    };
+    const delayed = setup(6);
+    expect(await delayed.prepare()).toMatchObject({ ok: true, result: { tab: 5, windowId: 9, documentId: "doc" } });
+    expect(delayed.requests()).toBe(1);
+    const never = setup(undefined);
+    expect(await never.prepare()).toMatchObject({ ok: false, error: expect.stringContaining("did not become focused") });
+    expect(never.requests()).toBe(1);
+    const moved = setup(4);
+    const moving = moved.prepare();
+    moved.tab.windowId = 10;
+    expect(await moving).toMatchObject({ ok: false });
+    expect(moved.requests()).toBe(1);
+  });
+
+  it("binds only a stable focused top document without activating a tab or disclosing field contents", async () => {
+    const { chrome, send, posted } = worker(["purple"]);
+    const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Private", url: "https://example.com/" };
+    const window = { ...await chrome.windows.get(), focused: true };
+    const field = { tagName: "INPUT", type: "password", isConnected: true, matches: () => true, get value() { throw new Error("private"); } };
+    const doc = { visibilityState: "visible", hasFocus: () => true, activeElement: { shadowRoot: { activeElement: field } } as unknown };
+    let documentId = "first", frameId = 0, change = () => {};
+    const isolated = { document: doc, location: { href: tab.url }, innerWidth: 780, innerHeight: 500 } as Record<string, unknown>;
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ ...window });
+    chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
+    Object.assign(chrome, { scripting: { executeScript: async ({ func }: { func: () => unknown }) => {
+      const result = runInNewContext(`(${func})()`, isolated);
+      const frame = { documentId, frameId, result };
+      change();
+      return [frame];
+    } } });
+    const probe = () => {
+      send({ id: "check", op: "binding", args: { tab: 5 } });
+      return waitFor(() => posted.shift(), "Chrome binding");
+    };
+    expect(await probe()).toEqual({ id: "check", ok: true, result: { tab: 5, windowId: 9, groupId: 1, documentId, url: tab.url,
+      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1 } });
+    expect(Object.keys(isolated)).toEqual(["document", "location", "innerWidth", "innerHeight"]);
+    doc.activeElement = field;
+    doc.hasFocus = () => false;
+    expect(await probe()).toMatchObject({ ok: false });
+    doc.hasFocus = () => true;
+    window.focused = false;
+    expect(await probe()).toMatchObject({ ok: false });
+    window.focused = true;
+    tab.active = false;
+    expect(await probe()).toMatchObject({ ok: false });
+    tab.active = true;
+    tab.splitViewId = 2;
+    expect(await probe()).toMatchObject({ ok: false });
+    tab.splitViewId = -1;
+    frameId = 1;
+    expect(await probe()).toMatchObject({ ok: false });
+    frameId = 0;
+    change = () => { documentId = "replacement"; };
+    expect(await probe()).toMatchObject({ ok: false });
+    change = () => { tab.windowId = window.id = 10; };
+    expect(await probe()).toMatchObject({ ok: false });
   });
 
   async function screenshot(userSwitchesTab: "before" | "during" | false) {
@@ -509,7 +630,7 @@ describe("Chrome extension and module", () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
-    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); });
+    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); }, () => undefined, () => {});
     const failed = module();
     await (await failed.start(host(join(root, "h".repeat(100))))).stop?.();
     expect(failed.tools).toEqual(["computer"]);

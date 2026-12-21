@@ -99,10 +99,10 @@ async function fixture() {
   await writeFile(boundary.driver, `const fs = require('node:fs/promises');
 (async () => {
   if (process.argv[2] === 'describe') return console.log('name: click\\n\\ninput_schema:\\n' + JSON.stringify({ properties: { session: {}, element_token: {}, capture_id: { type: 'string', description: 'Optional' } }, required: ['session'] }));
-  const tool = process.argv[3], args = JSON.parse(process.argv[4]);
+  const tool = process.argv[3], args = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
   if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: false }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
-  await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }));
+  await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args, argv: process.argv.slice(2) }));
   const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
@@ -122,9 +122,11 @@ async function fixture() {
     process.exit(1);
   }
   if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify(args.capture_id ? { code: 'capture_target_mismatch', effect: 'refused' } : { status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
+  const app = mode.startsWith('app:') ? Number(mode.slice(4)) : 1;
+  if (tool === 'list_windows') return console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Fixture Notes', title: 'Untitled', pid: app, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 4, height: 4 }, z_index: 3, layer: 0 }] }));
   const png = Buffer.alloc(33); Buffer.from([137,80,78,71,13,10,26,10]).copy(png); png.writeUInt32BE(13, 8); png.write('IHDR', 12); png.writeUInt32BE(4, 16); png.writeUInt32BE(4, 20);
   if (args.screenshot_out_file) await fs.writeFile(args.screenshot_out_file, png);
-  const window = tool === 'get_window_state' ? { pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
+  const window = tool === 'get_window_state' ? { pid: app, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
   console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 4, screenshot_height: 4, capture_id: tool === 'get_window_state' ? 'window-' + args.max_elements : 'desktop' } : {}) }));
 })().catch(error => { console.error(error); process.exit(1); });
 `);
@@ -153,12 +155,12 @@ async function fixture() {
   await slot.setModel(model.provider, model.id);
   const result = (id: string) => slot.snapshot().transcript.find((item: any) => item.kind === "message" && item.role === "toolResult" && item.toolCallId === id) as any;
   return {
-    slot, result,
+    slot, result, registry,
     lockAlerts: () => alerts.filter(alert => /locked|asleep/u.test(`${alert.title} ${alert.message}`)).length,
     root,
     mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
-    lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown> },
+    lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown>; argv: string[] },
     release: () => writeFile(release, "released"),
     turn: async (calls: Array<[string, string, Record<string, unknown>]>) => {
       faux.setResponses([
@@ -464,12 +466,49 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     for (const id of ["other", "row"]) expect(JSON.stringify(f.result(id).content)).toContain("stale_element_token");
     expect(f.result("fresh").isError).not.toBe(true);
     expect(await f.lastCall()).toMatchObject({ tool: "click", args: { post_action_wait: "none" } });
+    await f.turn([window("w4"), ["typed", "computer", { tool: "type_text", arguments: { pid: 1, text: "CANARY-argv-9c1" } }]]);
+    const typed = await f.lastCall();
+    expect(typed).toMatchObject({ tool: "type_text", args: { text: "CANARY-argv-9c1" } });
+    expect(typed.argv.join(" ")).not.toContain("CANARY");
     await f.mode("stale");
     await f.turn([["window", "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }],
       ["click", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: 1, window_id: 2 } }]]);
     expect(f.result("window").isError).not.toBe(true);
     expect(f.result("click").isError).toBe(true);
     expect(JSON.stringify(f.result("click").content)).toContain("stale_element_token");
+  });
+
+  it("hands off only the window this load just observed, under its tool call, and continues once after Hand Back", async () => {
+    const f = await fixture();
+    const finder = Number((await execute("/usr/bin/pgrep", ["-x", "Finder"]).catch(() => ({ stdout: "" }))).stdout.trim().split("\n")[0]);
+    expect(finder, "this test needs a logged-in GUI session: it hands off a window of the running Finder").toBeGreaterThan(1);
+    const seenAt = (id: string, pid: number): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid, window_id: 2, include_screenshot: false } }];
+    const handTo = (id: string, pid: number, window_id = 2): [string, string, Record<string, unknown>] => [id, "computer", { tool: "handoff", arguments: { pid, window_id } }];
+    await f.turn([window("seen"), ["other", "computer", { tool: "handoff", arguments: { pid: 1, window_id: 3 } }]]);
+    expect(JSON.stringify(f.result("other").content)).toContain("latest get_window_state");
+    await f.turn([window("launchd"), handTo("unsigned", 1)]);
+    expect(JSON.stringify(f.result("unsigned").content)).toContain("no verifiable bundle identity");
+    await f.mode(`app:${finder}`);
+    const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
+    const phone = { client: "phone-connection", identity: "phone", isLocal: false };
+    const sessionId = f.slot.id;
+    const turn = f.turn([seenAt("again", finder), handTo("hand", finder), handTo("unobserved", finder),
+      ["stale", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }], seenAt("fresh", finder),
+      ["after", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }]]);
+    const started = await waitFor(async () => {
+      const offer = (f.slot.toolExecutions.get("hand")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer;
+      if (!offer) return undefined;
+      await expect(rpc("computer.handoff.view").handle({ sessionId, toolCallId: "hand", offer: "stale" }, phone)).rejects.toThrow("read-only");
+      try { return await rpc("computer.handoff.start").handle({ commandId: "hand-start-1", sessionId, toolCallId: "hand", offer }, phone) as { controlId: string }; }
+      catch { return undefined; }
+    }, "the native offer");
+    await expect(rpc("computer.handoff.start").handle({ commandId: "hand-start-2", sessionId, toolCallId: "seen", offer: "none" }, { ...phone, identity: "other" })).rejects.toThrow();
+    expect(await rpc("computer.handoff.end").handle({ commandId: "hand-end", controlId: started.controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
+    await turn;
+    expect(JSON.stringify(f.result("hand").content)).toContain("handed the task back");
+    expect(JSON.stringify(f.result("unobserved").content)).toContain("latest get_window_state");
+    expect(f.result("stale").isError).toBe(true);
+    expect(f.result("after").isError).not.toBe(true);
   });
 
   it("releases the OS assertion when the owning runtime process is killed", async () => {

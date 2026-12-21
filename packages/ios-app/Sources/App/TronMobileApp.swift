@@ -75,6 +75,8 @@ struct HostedFixtureRoot: View {
                 HostedIntegrationsFixtureView()
             } else if HostedLaunch.arguments.contains("-tron-settings-fixture") {
                 HostedSettingsFixture()
+            } else if HostedLaunch.arguments.contains("-tron-computer-handoff-fixture") {
+                HostedComputerHandoffFixture()
             } else {
                 HostedProductionScene(model: hostedModel)
             }

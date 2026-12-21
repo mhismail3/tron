@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
-import { computerTool, type ComputerParams, type ComputerToolResult } from "./computer-contract.js";
+import { computerTool, type ComputerParams, type ComputerToolResult, type ToolUpdate } from "./computer-contract.js";
 import type { ComputerSettlement } from "../machine/computer-settlement.js";
 import { CuaComputerClient } from "../machine/cua-client.js";
 import type { ConsoleGate } from "../machine/console-probe.js";
@@ -9,11 +9,15 @@ import { lockedUseTurn } from "../machine/locked-use.js";
 import { CHROME_APP, type ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
+import type { ComputerHandoff } from "./computer-handoff.js";
+import { ChromeHandoffTarget, type HandoffTarget } from "../machine/chrome-handoff.js";
+import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
 import { changeReview } from "../kernel/settings/settings-types.js";
+import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
 
 const CHROME_PARAMETERS = Type.Object({
-  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close"].map(value => Type.Literal(value))),
+  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
@@ -36,24 +40,53 @@ async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, param
   };
 }
 
-export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined }): ExtensionFactory {
+
+export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined; handoff?: ComputerHandoff | undefined }): ExtensionFactory {
   return (pi) => {
     const { session, gate, execution, chrome: bridge } = input;
     let turn = lockedUseTurn(session.sessionId(), randomUUID());
     let ended = new AbortController();
     const nativeSource = Symbol(), chromeSource = Symbol();
-    const computer = new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
-      (unlock) => gate.admit(session.sessionId(), unlock ? turn : undefined));
+    const cua = (unlocks: (unlock: boolean) => boolean = unlock => unlock) => new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
+      (unlock) => gate.admit(session.sessionId(), unlocks(unlock) ? turn : undefined));
+    const computer = cua();
     pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
     pi.on("before_agent_start", async () => {
       ended.abort();
       ended = new AbortController();
       computer.invalidateObservation();
       turn = lockedUseTurn(session.sessionId(), randomUUID());
+      execution.resume(session.sessionId());
     });
     pi.on("agent_end", async () => { ended.abort(); try { await computer.endTurn(); } finally { await gate.endTurn(turn); } });
-    pi.registerTool(computerTool((params, cancellation) => {
+    const offer = async (toolCallId: string, cancellation: AbortSignal | undefined, context: { signal: AbortSignal | undefined; abort(): void }, update: ToolUpdate,
+      bind: (cua: Parameters<typeof ChromeHandoffTarget.bind>[1], signal: AbortSignal) => Promise<HandoffTarget>, chrome?: { action: string; tab: number; disconnected: AbortSignal }) => {
+      const handoff = input.handoff!;
+      handoff.admit(toolCallId);
+      const phone = cua(handoff.wake(toolCallId)), origin = context.signal, withdrawn = new AbortController();
+      try {
+        const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, signal =>
+          bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal), chrome);
+        const running = handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([withdrawn.signal, ended.signal, currentToolCallSignal(),
+          cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), () => {
+          if (!origin || context.signal !== origin || origin.aborted) return;
+          execution.halt(session.sessionId());
+          context.abort();
+        });
+        const generation = handoff.offered(session.sessionId(), toolCallId);
+        try { if (generation) update?.({ content: [], details: { handoff: "ready", offer: generation } }); }
+        catch (error) { withdrawn.abort(); await running.catch(() => {}); throw error; }
+        return await running;
+      } finally { await phone.close(); }
+    };
+    pi.registerTool(computerTool(async (params, cancellation, toolCallId, context, update) => {
       if (params.tool === "help") return runComputer(gate, computer, params, cancellation);
+      if (params.tool === "handoff" && input.handoff) {
+        const seen = computer.observedWindow(), { pid, window_id: window } = params.arguments;
+        computer.invalidateObservation();
+        const text = await offer(toolCallId, cancellation, context, update, (call, signal) => NativeWindowHandoffTarget.bind(call, seen, { pid, window }, signal));
+        return { content: [{ type: "text" as const, text }], details: { status: "handoff" } };
+      }
       return execution.run(session, nativeSource, ended.signal, cancellation, (signal, continuing) => {
         if (!continuing) computer.invalidateObservation();
         return runComputer(gate, computer, params, signal);
@@ -64,12 +97,19 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome via the Tron extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: tabs lists tabs, open loads HTTP(S) in a new or specified tab, read gets text, snapshot gives refs for real mouse/keyboard click and type, press sends one key, wait for text/load, screenshot or close a tab. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
+      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff lends a tab to the iPhone till handed back. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
-      execute: (toolCallId, params, cancellation, _update, context) =>
-        execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
+      execute: async (toolCallId, params, cancellation, update, context) => {
+        if (params.action === "handoff") {
+          const tab = params.tab;
+          if (!input.handoff || tab === undefined) throw new Error("Needs tab");
+          const text = await offer(toolCallId, cancellation, context, update as ToolUpdate, (call, signal) =>
+            ChromeHandoffTarget.bind({ request: (op, args, own) => bridge.request(op, args, own ?? signal) }, call, tab, signal), { action: "handoff", tab, disconnected: bridge.disconnected });
+          return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
+        }
+        return execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
           const native = nativeChangeConfirmer(context, session.requestChange, signal);
           if (params.action === "start") {
             if (Object.keys(params).some(key => key !== "action")) throw new Error("Chrome start takes no arguments.");
@@ -93,8 +133,10 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
           const operator = new ChromeOperator({ request: (op, args) => bridge.request(op, args, signal) },
             (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
           const result = await operator.run(params, confirm, signal);
+          if (params.action === "tabs" && Array.isArray(result.tabs)) execution.observedTabs(session.sessionId(), result.tabs.map(entry => (entry as { tab?: unknown }).tab));
           return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
-        }, params.action === "start" ? undefined : { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
+        }, params.action === "start" ? undefined : { action: params.action, tab: params.tab, disconnected: bridge.disconnected });
+      },
     });
   };
 }

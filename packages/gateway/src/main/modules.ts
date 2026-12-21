@@ -15,6 +15,7 @@ import { askUserModule } from "../extensions/ask-user-module.js";
 import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { createComputerModule } from "../display/computer-module.js";
+import { handoffCall, type ComputerHandoff } from "../display/computer-handoff.js";
 import { ConsoleGate } from "../machine/console-probe.js";
 import { LockedUse } from "../machine/locked-use.js";
 import { createArtifactsModule } from "../modules/artifacts/module.js";
@@ -60,6 +61,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>, childTasks?: () => ChildTasks) {
   const registry = () => owners().registry;
   let decisions: DecisionDelivery | undefined;
+  let liveHandoff: ComputerHandoff | undefined;
   const home = createHomeModules(() => {
     const composition = owners().home;
     return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}),
@@ -93,14 +95,20 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
       const work = registry().administrativeWorkRegistry;
       if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
       return work.begin({ kind: "foreground-agent-operation", method: "computer", hostEpoch: work.runtimeEpoch, sessionId, cancellation });
-    }),
+    }, () => owners().display.liveViews, handoff => { liveHandoff = handoff; }),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
       automationName: automationId => owners().automationName?.(automationId) })),
-    createIphoneModule(() => owners().iphone),
+    createIphoneModule(() => owners().iphone, () => gate.observable(), () => gate.privateSeen()),
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
       window: (sessionId, target) => owners().display.window(sessionId, target),
+      handoffEntry: (sessionId, toolCallId) => registry().liveRuntime(sessionId)?.sessionManager.getBranch()
+        .findLast(entry => entry.type === "message" && handoffCall(entry.message, toolCallId) !== undefined && handoffCall(entry.message, toolCallId) === handoffCall(entry.message))?.id,
+      handoff: (sessionId, message) => {
+        const toolCallId = handoffCall(message);
+        return toolCallId ? { toolCallId, offer: liveHandoff?.offered(sessionId, toolCallId) } : undefined;
+      },
       openWindow: (sessionId, source, client, viewer, current) => {
         const { display, hasReadyClient } = owners();
         const valid = () => {
