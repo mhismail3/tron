@@ -257,20 +257,27 @@ struct ToolRunView: View {
     let installationTag: ChatTranscriptProjectionTag
     let resolveDetails: ([String], ChatTranscriptProjectionTag) -> [ChatToolPresentation]?
     var body: some View {
-        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isRunning }) {
-            if model.connectionState == .connected,
-               model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
+        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }),
+           model.connectionState == .connected,
+           model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
+            VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
+                runContent
                 Button("Take Over", systemImage: "cursorarrow.motionlines", action: {
                     guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
-                    presentHandoff?(sessionID, profileID)
+                    presentHandoff?(sessionID, profileID, tool.id)
                 })
                 .buttonStyle(.bordered)
                 .disabled(sessionID == nil || model.selectedGatewayProfileID() == nil)
                 .accessibilityIdentifier("computer-handoff.take-over")
-            } else {
-                ToolActivityChip(run: singleCallRun(tool), action: { activate(singleCallRun(tool)) })
             }
-        } else if run.tools.count == 1, let tool = run.tools.first, tool.isDisplayTool {
+        } else {
+            runContent
+        }
+    }
+
+    @ViewBuilder
+    private var runContent: some View {
+        if run.tools.count == 1, let tool = run.tools.first, tool.isDisplayTool {
             displayView(tool)
         } else {
             let segments = ToolRunSegment.segments(of: run)

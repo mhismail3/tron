@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { ComputerExecution } from "./computer-execution.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
-import type { HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
+import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
 import { CHROME_KEYS } from "../machine/chrome-operator.js";
 
-export type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
+type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
-type Offer = { target: HandoffTarget; settle: (end: HandoffEnd) => void };
+type Offer = { id: string; target: HandoffTarget; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; release: () => void; stop: AbortController;
-  frame: ComputerHandoffFrame | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
-export type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
+  frame: HandoffFrameRef | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
+type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
 const leaseTimer: LeaseTimer = (expire, kind) => {
   const timer = setTimeout(expire, kind === "lease" ? 15_000 : 300_000);
   timer.unref();
@@ -23,11 +23,17 @@ export class ComputerHandoff {
 
   constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer) {}
 
-  offer(sessionId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
+  async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<string> {
+    const ending = await this.offer(sessionId, offerId, target, signal);
+    if (ending !== "handBack") throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.`);
+    return "The user handed the task back. Take a new snapshot before any action.";
+  }
+
+  offer(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
     signal.throwIfAborted();
     if (this.offers.has(sessionId)) throw new Error("This chat already offers the Mac to the iPhone");
     return new Promise<HandoffEnd>(resolve => {
-      const offer: Offer = { target, settle: end => {
+      const offer: Offer = { id: offerId, target, settle: end => {
         if (this.offers.get(sessionId) !== offer) return;
         this.offers.delete(sessionId);
         signal.removeEventListener("abort", cancel);
@@ -41,10 +47,10 @@ export class ComputerHandoff {
     });
   }
 
-  start(sessionId: string, deviceId: string): { controlId: string } {
+  start(sessionId: string, offerId: string, deviceId: string): { controlId: string } {
     if (this.control) throw new Error("Another iPhone already has control of the Mac");
     const offer = this.offers.get(sessionId);
-    if (!offer) throw new Error("This chat is not offering the Mac to the iPhone");
+    if (!offer || offer.id !== offerId) throw new Error("This chat is not offering the Mac to the iPhone");
     const holder: { control?: Control } = {};
     const release = this.execution.reserve(sessionId, () => { if (holder.control) this.finish(holder.control, "cancelled"); });
     const control: Control = { id: randomUUID(), offer, deviceId, release, stop: new AbortController(), frame: undefined, busy: false };
@@ -57,12 +63,15 @@ export class ComputerHandoff {
   async frame(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
     return this.exclusive(controlId, deviceId, async control => {
       control.frame = undefined;
-      control.frame = await control.offer.target.frame(control.stop.signal);
-      return control.frame;
+      const frame = await control.offer.target.frame(control.stop.signal);
+      if (this.control !== control || control.stop.signal.aborted) throw new Error("This iPhone does not have control of the Mac");
+      control.frame = { capture: frame.capture, width: frame.width, height: frame.height };
+      return frame;
     });
   }
 
   async input(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
+    if (!["tap", "scroll", "text", "key"].includes(input.kind)) throw new Error("Unsupported input; nothing was sent");
     return this.exclusive(controlId, deviceId, async control => {
       const frame = control.frame;
       control.frame = undefined;
@@ -77,7 +86,6 @@ export class ComputerHandoff {
         throw new Error("Text must be 1 to 200 printable characters; nothing was sent");
       }
       if (input.kind === "key" && !CHROME_KEYS.test(input.key)) throw new Error("Unsupported key; nothing was sent");
-      if (!["tap", "scroll", "text", "key"].includes(input.kind)) throw new Error("Unsupported input; nothing was sent");
       return control.offer.target.input(input, frame, control.stop.signal);
     });
   }

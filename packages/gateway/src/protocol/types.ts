@@ -3922,16 +3922,17 @@ export function encodeDeviceEvent(v: DeviceEvent): string {
 }
 /**
  * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
- * that this chat's agent offered. The answer names the control for the other hand-off calls.
+ * that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
+ * hand-off calls.
  */
-export interface ComputerHandoffStart { sessionId: string }
+export interface ComputerHandoffStart { sessionId: string; toolCallId: string }
 export function decodeComputerHandoffStart(v: unknown, p = "$"): ComputerHandoffStart {
   const o = obj(v, p);
-  only(o, p, ["sessionId"]);
-  return { sessionId: str(own(o, "sessionId"), p + ".sessionId") };
+  only(o, p, ["sessionId","toolCallId"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), toolCallId: str(own(o, "toolCallId"), p + ".toolCallId") };
 }
 export function encodeComputerHandoffStart(v: ComputerHandoffStart): string {
-  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId)).slice(1) + "}";
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"toolCallId":' + JSON.stringify(v.toolCallId)).slice(1) + "}";
 }
 export interface ComputerHandoffStarted { controlId: string }
 export function decodeComputerHandoffStarted(v: unknown, p = "$"): ComputerHandoffStarted {

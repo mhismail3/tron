@@ -49,7 +49,7 @@ final class ComputerRoute: Identifiable {
     enum Source: Hashable {
         case display(DisplayProjection)
         case decision(Window)
-        case handoff
+        case handoff(String)
 
         var isBrowser: Bool {
             if case .display(let display) = self { return display.kind == .browserLive }
@@ -93,7 +93,7 @@ enum ToolDisplayActivation {
 }
 
 typealias DisplayPresentationHandler = @MainActor @Sendable (DisplayRoute) -> Void
-typealias ComputerHandoffPresentationHandler = @MainActor @Sendable (String, String) -> Void
+typealias ComputerHandoffPresentationHandler = @MainActor @Sendable (String, String, String) -> Void
 
 private struct ComputerHandoffPresentationHandlerKey: EnvironmentKey {
     static let defaultValue: ComputerHandoffPresentationHandler? = nil
@@ -1314,8 +1314,8 @@ struct ComputerSheet: View {
     var onWindowFailure: ((GatewayClient.LiveError) -> Void)?
 
     var body: some View {
-        if case .handoff = route.source {
-            HandoffControlView(sessionID: route.sessionID, profileID: route.profileID)
+        if case .handoff(let toolCallID) = route.source {
+            HandoffControlView(sessionID: route.sessionID, profileID: route.profileID, toolCallID: toolCallID)
         } else {
             TronDocumentSheet(title: "Computer") {
                 LiveDisplayView(route: route, onWindowFailure: onWindowFailure)

@@ -2,7 +2,7 @@ import SwiftUI
 import TronMobileCore
 import UIKit
 
-private struct HandoffStartParams: Encodable { let commandId, sessionId: String }
+private struct HandoffStartParams: Encodable { let commandId, sessionId, toolCallId: String }
 private struct HandoffFrameParams: Encodable { let controlId: String }
 private struct HandoffEndParams: Encodable { let commandId, controlId, reason: String }
 private struct HandoffInputParams: Encodable {
@@ -13,6 +13,7 @@ private struct HandoffInputParams: Encodable {
 struct HandoffControlView: View {
     let sessionID: String
     let profileID: String
+    let toolCallID: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var controlID: String?
@@ -25,8 +26,13 @@ struct HandoffControlView: View {
     @State private var ending = false
     @State private var isSending = false
     @State private var isFetching = false
+    @State private var frameFailures = 0
+    @State private var touchCapture: String?
     @State private var zoom: CGFloat = 1
     @State private var pan = CGSize.zero
+    @GestureState private var pinching = false
+
+    private var busy: Bool { ended || isSending || isFetching }
 
     var body: some View {
         NavigationStack {
@@ -41,28 +47,37 @@ struct HandoffControlView: View {
                             .frame(width: displayed.width, height: displayed.height)
                             .position(x: proxy.size.width / 2 + pan.width, y: proxy.size.height / 2 + pan.height)
                             .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 0).onEnded { value in
-                                guard let capture, let controlID else { return }
-                                let px = (value.location.x - (proxy.size.width - displayed.width) / 2 - pan.width) / (fit * zoom)
-                                let py = (value.location.y - (proxy.size.height - displayed.height) / 2 - pan.height) / (fit * zoom)
-                                guard px >= 0, py >= 0, px < size.width, py < size.height else { return }
-                                let x = Double(Int(px))
-                                let y = Double(Int(py))
-                                if zoom > 1, abs(value.translation.width) >= 12 || abs(value.translation.height) >= 12 {
-                                    return
-                                } else if abs(value.translation.width) >= 12 || abs(value.translation.height) >= 12 {
-                                    let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                                    let dx = horizontal ? min(50, max(-50, Int(value.translation.width / 4))) : 0
-                                    let dy = horizontal ? 0 : min(50, max(-50, Int(-value.translation.height / 4)))
-                                    if dx != 0 || dy != 0 {
-                                        Task { await send(.object(["kind": .string("scroll"), "capture": .string(capture), "x": .number(x), "y": .number(y), "dx": .number(Double(dx)), "dy": .number(Double(dy))]), controlID: controlID) }
+                            .accessibilityLabel("Mac Chrome window")
+                            .gesture(DragGesture(minimumDistance: 0)
+                                .onChanged { _ in if touchCapture == nil { touchCapture = capture ?? "" } }
+                                .onEnded { value in
+                                    let aimed = touchCapture
+                                    touchCapture = nil
+                                    guard !pinching, let aimed, aimed == capture else { return }
+                                    let moved = abs(value.translation.width) >= 12 || abs(value.translation.height) >= 12
+                                    if zoom > 1 && moved {
+                                        pan = CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height)
+                                        return
                                     }
-                                } else {
-                                    Task { await send(.object(["kind": .string("tap"), "capture": .string(capture), "x": .number(x), "y": .number(y)]), controlID: controlID) }
-                                }
-                            })
-                            .simultaneousGesture(MagnificationGesture().onChanged { zoom = min(4, max(1, $0)) })
-                            .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { if zoom > 1 { pan = $0.translation } })
+                                    let start = value.startLocation
+                                    let px = (start.x - (proxy.size.width - displayed.width) / 2 - pan.width) / (fit * zoom)
+                                    let py = (start.y - (proxy.size.height - displayed.height) / 2 - pan.height) / (fit * zoom)
+                                    guard px >= 0, py >= 0, px < size.width, py < size.height else { return }
+                                    let point: [String: JSONValue] = ["capture": .string(aimed), "x": .number(Double(Int(px))), "y": .number(Double(Int(py)))]
+                                    if moved {
+                                        let horizontal = abs(value.translation.width) > abs(value.translation.height)
+                                        let dx = horizontal ? min(50, max(-50, Int(-value.translation.width / 40))) : 0
+                                        let dy = horizontal ? 0 : min(50, max(-50, Int(-value.translation.height / 40)))
+                                        guard dx != 0 || dy != 0 else { return }
+                                        send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }))
+                                    } else {
+                                        send(.object(point.merging(["kind": .string("tap")]) { $1 }))
+                                    }
+                                })
+                            .simultaneousGesture(MagnificationGesture()
+                                .updating($pinching) { _, state, _ in state = true }
+                                .onChanged { zoom = min(4, max(1, $0)) }
+                                .onEnded { _ in if zoom == 1 { pan = .zero } })
                     }
                     .frame(minHeight: 260)
                     .clipped()
@@ -76,19 +91,20 @@ struct HandoffControlView: View {
                         .autocorrectionDisabled()
                         .onSubmit { sendText() }
                     Button("Send") { sendText() }
-                        .disabled(typedText.isEmpty || ended || isSending || isFetching)
+                        .disabled(typedText.isEmpty || busy)
                 }
                 HStack {
                     Button("Return") { sendKey("return") }
-                        .disabled(ended || isSending || isFetching)
+                        .disabled(busy)
                     Button("Tab") { sendKey("tab") }
-                        .disabled(ended || isSending || isFetching)
+                        .disabled(busy)
                     Spacer()
-                    Button("Stop", role: .destructive) { Task { await finish(reason: "stop", dismissAfter: true) } }
+                    Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
                 }
                 HStack {
-                    Button("Hand Back") { Task { await finish(reason: "handBack", dismissAfter: true) } }
+                    Button("Hand Back") { Task { await finish(handBack: true) } }
                         .buttonStyle(.borderedProminent)
+                        .disabled(ended)
                     Spacer()
                     if ended { Text("Control ended").font(.footnote) }
                 }
@@ -96,26 +112,36 @@ struct HandoffControlView: View {
             .padding()
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(!ended)
             .task { await start() }
             .task(id: capture) {
                 guard controlID != nil, !ended else { return }
                 while !Task.isCancelled && !ended {
                     try? await Task.sleep(for: .seconds(1))
-                    if !Task.isCancelled && !ended { await fetchFrame() }
+                    if !Task.isCancelled && !ended && touchCapture == nil { await fetchFrame() }
                 }
             }
             .onDisappear {
+                typedText = ""
                 guard !ended, let controlID else { return }
-                Task { await endBestEffort(controlID, reason: "stop") }
+                Task { await endBestEffort(controlID) }
             }
         }
     }
 
+    private var current: Bool { model.selectedGatewayProfileID() == profileID }
+
     private func start() async {
         do {
-            guard model.selectedGatewayProfileID() == profileID else { throw GatewayClient.LiveError.ended }
-            let result: JSONValue = try await model.client.requestValue("computer.handoff.start", HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID))
-            controlID = try result.decodeWire(ComputerHandoffStarted.decode).controlId
+            guard current else { throw GatewayClient.LiveError.ended }
+            let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
+                HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID))
+            let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
+            controlID = id
+            if ending || ended {
+                await endBestEffort(id)
+                return
+            }
             await fetchFrame()
         } catch { stopControl() }
     }
@@ -127,66 +153,90 @@ struct HandoffControlView: View {
         do {
             let value: JSONValue = try await model.client.requestValue("computer.handoff.frame", HandoffFrameParams(controlId: controlID))
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
-            guard model.selectedGatewayProfileID() == profileID, frame.width > 0, frame.height > 0,
-                  let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { stopControl(); return }
-            self.capture = frame.capture
+            guard current, frame.width > 0, frame.height > 0,
+                  let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { throw GatewayClient.LiveError.ended }
+            capture = frame.capture
             frameSize = CGSize(width: frame.width, height: frame.height)
             frameImage = image
-        } catch { stopControl() }
+            frameFailures = 0
+        } catch {
+            capture = nil
+            frameFailures += 1
+            if frameFailures >= 5 || (error as? GatewayFailure)?.message.contains("does not have control") == true { stopControl() }
+        }
     }
 
-    private func send(_ input: JSONValue, controlID: String) async {
-        guard let capture, !ended, !isFetching, !isSending else { return }
-        isSending = true
-        do {
-            let value: JSONValue = try await model.client.requestValue("computer.handoff.input", HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input))
-            let result = try value.decodeWire(ComputerHandoffInputResult.decode)
-            message = result.outcome == .completed ? nil : "May have been sent. Check the screen; do not resend."
-        } catch {
-            message = "Not sent. Check the screen and try again."
+    private func send(_ input: JSONValue) {
+        guard let controlID, current, !busy else {
+            message = "Busy. Try again."
+            return
         }
-        isSending = false
-        await fetchFrame()
+        capture = nil
+        isSending = true
+        Task {
+            do {
+                let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
+                    HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input))
+                let result = try value.decodeWire(ComputerHandoffInputResult.decode)
+                message = result.outcome == .completed ? nil : Self.uncertain
+            } catch {
+                message = Self.notSent(error) ? "Not sent. Check the screen and try again." : Self.uncertain
+            }
+            isSending = false
+            await fetchFrame()
+        }
+    }
+
+    private static let uncertain = "May have been sent. Check the screen; do not resend."
+
+    private static func notSent(_ error: Error) -> Bool {
+        if error is GatewayDefinitelyNotSentError { return true }
+        guard let failure = error as? GatewayFailure else { return false }
+        return failure.details?.objectValue?["outcomeUnknown"]?.boolValue != true
     }
 
     private func sendText() {
+        guard !typedText.isEmpty, let capture, !busy else { return }
         let text = typedText
         typedText = ""
-        guard let capture, let controlID, !text.isEmpty else { return }
-        Task { await send(.object(["kind": .string("text"), "capture": .string(capture), "text": .string(text)]), controlID: controlID) }
+        send(.object(["kind": .string("text"), "capture": .string(capture), "text": .string(text)]))
     }
 
     private func sendKey(_ key: String) {
-        guard let capture, let controlID, !ended else { return }
-        Task { await send(.object(["kind": .string("key"), "capture": .string(capture), "key": .string(key)]), controlID: controlID) }
+        guard let capture else { return }
+        send(.object(["kind": .string("key"), "capture": .string(capture), "key": .string(key)]))
     }
 
-    private func finish(reason: String, dismissAfter: Bool) async {
+    private func finish(handBack: Bool) async {
         guard !ending else { return }
         ending = true
         defer { ending = false }
-        if let controlID {
+        typedText = ""
+        if let controlID, !ended {
             do {
-                let _: JSONValue = try await model.client.requestValue("computer.handoff.end", HandoffEndParams(commandId: UUID().uuidString, controlId: controlID, reason: reason))
-            } catch where reason == "handBack" && !ended {
+                let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
+                    HandoffEndParams(commandId: UUID().uuidString, controlId: controlID, reason: handBack ? "handBack" : "stop"))
+            } catch where handBack && (error as? GatewayFailure)?.message.contains("does not have control") != true {
                 message = "Hand Back did not complete. Wait for the last input, then try again."
                 return
             } catch {}
         }
         ended = true
-        if dismissAfter { dismiss() }
+        dismiss()
     }
 
-    private func endBestEffort(_ id: String, reason: String) async {
+    private func endBestEffort(_ id: String) async {
         do {
-            let _: JSONValue = try await model.client.requestValue("computer.handoff.end", HandoffEndParams(commandId: UUID().uuidString, controlId: id, reason: reason))
+            let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
+                HandoffEndParams(commandId: UUID().uuidString, controlId: id, reason: "stop"))
         } catch {}
     }
 
     private func stopControl() {
         guard !ended else { return }
         ended = true
+        typedText = ""
         message = "Control ended"
-        if let controlID { Task { await endBestEffort(controlID, reason: "stop") } }
+        if let controlID { Task { await endBestEffort(controlID) } }
     }
 }

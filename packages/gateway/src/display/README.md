@@ -55,28 +55,32 @@ managed browsers, capture or other processes, or grants controller authority.
 
 **iPhone hand-off.** `chrome` action `handoff` binds one Tron tab: its tab id, the
 Chrome window frame and Cua's pid and window id at bind time (`machine/chrome-handoff.ts`).
-It then offers that target (`computer-handoff.ts`) and the agent's tool call waits; an offer no
-iPhone takes within 5 minutes (an absent or older app) ends as `expired`.
-A paired iPhone that takes the offer reserves the shared fence as registered Gateway work,
-so every agent `computer`/`chrome` call in every load refuses and Stop or drain can end
-control. `native_capture` and shell tools are not fenced. Each input names the capture of
-the latest frame, which it consumes. Before every frame and input the target re-checks
-that the bound tab is the active tab and that exactly one on-screen Chrome window has the
-same pid, window id and frame. Text and keys also re-focus that window and need focus in a page
-element; each steals Chrome focus. A tab switch seen after an input, or a driver failure after dispatch, reports
-the effect as unknown. Taps on Chrome's own toolbar are not refused: typing into a focused
-omnibox and dragging the tab into another window are not detectable through the bridge.
-Text is 1 to 200 printable characters, never logged, persisted or returned. It does reach the
-Cua driver's arguments, which other same-user processes can read. Hand Back, Stop, a 15 s
-lease that pauses during an input, or the agent's cancellation ends control. A revoked
-iPhone loses control when the lease lapses. The fence is released only after an in-flight
-input settles. The waiting call returns once with the reason, and every ending requires a
-new snapshot. Phone inputs use the agent turn's Locked use lease. `computer-handoff-rpc.ts`
-serves paired iPhones only (`computer-handoff.v1`, offered while the Chrome bridge runs):
-`computer.handoff.start` `{sessionId}`, `computer.handoff.frame` `{controlId}` (a read, so
-frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
-`computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire types. Each call logs `computer.handoff` with `<op>:<outcome>` and its duration in ms, never
-frames, captures or text. The iPhone sheet controls are not built yet.
+It then offers that target under its tool call id (`computer-handoff.ts`) and the call waits;
+an offer no iPhone takes within 5 minutes (an absent or older app) ends as `expired`. Only Hand
+Back returns success; every other ending (Stop, a lapsed 15 s lease, cancellation, expiry)
+fails the call so the task does not continue on its own, and after any control the next Chrome
+action must be a new snapshot (observations excepted). A paired iPhone that takes the offer
+(naming that tool call) reserves the shared fence as registered Gateway work, so every agent
+`computer`/`chrome` call in every load refuses and Stop or drain can end control.
+`native_capture` and shell tools are not fenced. Frames are the bound window, downscaled to at
+most 1440 px JPEG (under 600 KiB) with `sips`; inputs are in frame pixels and mapped back.
+Each input names the capture of the latest frame, which it consumes, and must find the same
+page URL that frame showed. Before every frame and input the target re-checks that the bound
+tab is the active tab and that exactly one on-screen Chrome window has the same pid, window id
+and frame; a frame finished after control ended is not returned. Text and keys also re-focus
+that window and need focus in a page element; each steals Chrome focus. A tab switch seen
+after an input, or a driver failure after dispatch, reports the effect as unknown. Taps on
+Chrome's own toolbar are not refused: typing into a focused omnibox and dragging the tab into
+another window are not detectable through the bridge. Text is 1 to 200 printable characters,
+never logged, persisted or returned. It does reach the Cua driver's arguments, which other
+same-user processes can read. A revoked iPhone loses control when the lease lapses (the lease
+pauses during an input). The fence is released only after an in-flight input settles. Phone
+inputs use the agent turn's Locked use lease. `computer-handoff-rpc.ts` serves paired iPhones
+only (`computer-handoff.v1`, offered while the Chrome bridge runs): `computer.handoff.start`
+`{sessionId, toolCallId}`, `computer.handoff.frame` `{controlId}` (a read, so frames never enter
+command receipts), `computer.handoff.input` `{controlId, input}` and `computer.handoff.end`
+`{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire types. Each call logs
+`computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames, captures or text.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

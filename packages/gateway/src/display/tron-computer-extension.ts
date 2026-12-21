@@ -81,12 +81,12 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
           const phone = cua();
           try {
             const target = await execution.run(session, chromeSource, ended.signal, cancellation, signal =>
-              ChromeHandoffTarget.bind({ request: (op, args) => bridge.request(op, args, signal) },
+              ChromeHandoffTarget.bind({ request: (op, args, call) => bridge.request(op, args, call ?? signal) },
                 (tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), tab, signal),
               { action: "handoff", tab, disconnected: bridge.disconnected });
-            const ending = await handoff.offer(session.sessionId(), target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
+            const text = await handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
               cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)));
-            return { content: [{ type: "text" as const, text: `${ending}; snapshot, no replay.` }], details: { action: "handoff", ending } };
+            return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
           } finally { await phone.close(); }
         }
         return execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {

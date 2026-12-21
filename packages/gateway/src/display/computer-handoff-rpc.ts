@@ -28,7 +28,10 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
 
 export function handoffRpc(handoff: ComputerHandoff, log: ModuleLog): Record<string, RpcHandler> {
   return {
-    "computer.handoff.start": phone(log, "start", "mutation", (params, device) => handoff.start(decodeComputerHandoffStart(params).sessionId, device)),
+    "computer.handoff.start": phone(log, "start", "mutation", (params, device) => {
+      const { sessionId, toolCallId } = decodeComputerHandoffStart(params);
+      return handoff.start(sessionId, toolCallId, device);
+    }),
     "computer.handoff.frame": phone(log, "frame", "read", async (params, device) => ({ ...await handoff.frame(decodeComputerHandoffFrameRequest(params).controlId, device) })),
     "computer.handoff.input": phone(log, "input", "mutation", async (params, device) => {
       const { controlId, input } = decodeComputerHandoffInputRequest(params);

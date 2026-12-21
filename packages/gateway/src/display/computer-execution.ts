@@ -10,6 +10,7 @@ type Review = (ask: () => Promise<boolean>) => Promise<boolean>;
 
 export class ComputerExecution {
   private latest: Call | undefined;
+  private handedBack = false;
 
   constructor(private readonly begin: BeginComputerWork) {}
 
@@ -19,7 +20,10 @@ export class ComputerExecution {
     const handle = this.begin(sessionId, cancel);
     this.latest = owner;
     return () => {
-      if (this.latest === owner) this.latest = undefined;
+      if (this.latest === owner) {
+        this.latest = undefined;
+        this.handedBack = true;
+      }
       handle.settle();
     };
   }
@@ -33,7 +37,11 @@ export class ComputerExecution {
     if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
     const continuing = this.latest?.source === source;
     const call: Call = { busy: true };
+    if (this.handedBack && chrome && !["snapshot", "tabs", "read", "wait", "screenshot"].includes(chrome.action)) {
+      throw new Error("The Mac was just under iPhone control. Take a new Chrome snapshot before acting.");
+    }
     if (chrome) {
+      if (chrome.action === "snapshot") this.handedBack = false;
       if (continuing && this.latest?.snapshot?.disconnected === chrome.disconnected) call.snapshot = this.latest.snapshot;
       if ((chrome.action === "click" || chrome.action === "type") && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
         throw new Error("Take a new Chrome snapshot of this tab before using a ref.");

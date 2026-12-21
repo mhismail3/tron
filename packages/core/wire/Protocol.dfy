@@ -2465,9 +2465,10 @@ module Protocol {
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
 
   /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
-  /// that this chat's agent offered. The answer names the control for the other hand-off calls.
+  /// that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
+  /// hand-off calls.
   // @wire
-  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string)
+  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string, toolCallId: string)
 
   // @wire
   datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)
