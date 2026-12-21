@@ -99,6 +99,7 @@ enum SealedPushAlert {
         let target = plaintext[offset + 8]
         offset += 9
         let decisionID = try text()
+        guard target == 1 || target == 0 && decisionID.isEmpty else { throw .open }
         let decisions: [String: String]? = target == 1 ? (decisionID.isEmpty ? [:] : ["id": decisionID]) : nil
         return (fields[0], fields[1], fields[2], fields[3], decisions)
     }
