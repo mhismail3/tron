@@ -133,4 +133,3 @@ function same(a: Bounds, b: Bounds): boolean {
 function contains(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
 }
-

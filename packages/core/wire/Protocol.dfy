@@ -2464,8 +2464,8 @@ module Protocol {
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
 
-  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
-  /// that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
+  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+  /// Mac window that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
   /// hand-off calls.
   // @wire
   datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string, toolCallId: string)
@@ -2473,7 +2473,7 @@ module Protocol {
   // @wire
   datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)
 
-  /// `computer.handoff.frame`: a fresh capture of the bound Chrome window. `capture` names it for the
+  /// `computer.handoff.frame`: a fresh capture of the bound window. `capture` names it for the
   /// next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
   // @wire
   datatype ComputerHandoffFrameRequest = ComputerHandoffFrameRequest(controlId: string)

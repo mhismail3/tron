@@ -25,7 +25,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
       }
       module.tools = chrome ? ["computer", "chrome"] : ["computer"];
       return {
-        ...(chrome ? { rpc: handoffRpc(handoff, host.log), capabilities: [HANDOFF_CAPABILITY] } : {}),
+        ...(process.platform === "darwin" ? { rpc: handoffRpc(handoff, host.log), capabilities: [HANDOFF_CAPABILITY] } : {}),
         extension: (session) => {
           if (process.platform !== "darwin") return undefined;
           return createTronComputerExtension({ session, gate, execution, settlement, chrome, handoff });

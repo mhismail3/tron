@@ -70,14 +70,17 @@ async function windowOf(cua: Cua, pid: number, window: number, signal: AbortSign
   const windows = status === "completed" ? (output as { windows?: Window[] }).windows ?? [] : [];
   const matches = windows.filter(entry => entry.pid === pid && entry.window_id === window);
   const target = matches[0];
-  if (matches.length !== 1 || !target || target.is_on_screen !== true || typeof target.app_name !== "string" || !target.bounds
+  if (matches.length !== 1 || !target || target.is_on_screen !== true || typeof target.app_name !== "string" || !finite(target.bounds)
     || typeof target.z_index !== "number" || target.layer !== 0) throw new Error("The authorized window is not uniquely visible; nothing was sent");
-  const covered = windows.some(entry => entry !== target && entry.is_on_screen === true && entry.bounds && intersects(entry.bounds, target.bounds!)
-    && (typeof entry.z_index !== "number" || entry.z_index > (target.z_index as number)));
+  const covered = windows.some(entry => entry !== target && entry.is_on_screen === true && (!finite(entry.bounds) || (intersects(entry.bounds, target.bounds!)
+    && (typeof entry.z_index !== "number" || entry.z_index >= (target.z_index as number) || entry.layer !== 0))));
   if (covered) throw new Error("Another window covers the authorized window; nothing was sent");
   return { pid, window, app: target.app_name, bounds: target.bounds };
 }
 
+function finite(bounds: Bounds | undefined): bounds is Bounds {
+  return !!bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite);
+}
 
 function intersects(a: Bounds, b: Bounds): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;

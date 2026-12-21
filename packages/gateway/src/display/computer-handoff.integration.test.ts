@@ -510,6 +510,12 @@ describe("iPhone hand-off of a native Mac window", () => {
     await attempt([{ ...notes, z_index: null }], "not uniquely visible");
     await attempt([notes, { ...notes, app_name: "Overlay", pid: 99, window_id: 9, z_index: 6 }], "covers");
     await attempt([notes, { ...notes, app_name: "Panel", pid: 99, window_id: 9, z_index: null, layer: 3 }], "covers");
+    await attempt([notes, { ...notes, app_name: "Tie", pid: 99, window_id: 9, z_index: 5 }], "covers");
+    await attempt([notes, { ...notes, app_name: "Badge", pid: 99, window_id: 9, z_index: 1, layer: 25 }], "covers");
+    await attempt([notes, { ...notes, app_name: "Broken", pid: 99, window_id: 9, bounds: undefined as never }], "covers");
+    state.windows = [notes, { ...notes, app_name: "Elsewhere", pid: 99, window_id: 9, z_index: 9, bounds: { x: 2000, y: 0, width: 100, height: 100 } }, { ...notes, window_id: 11, pid: 98, app_name: "Behind", z_index: 1 }];
+    expect(await tap()).toBe("completed");
+    state.windows = [notes];
     expect(await tap()).toBe("completed");
   });
 

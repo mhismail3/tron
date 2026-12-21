@@ -3921,8 +3921,8 @@ export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
 /**
- * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
- * that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
+ * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+ * Mac window that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
  * hand-off calls.
  */
 export interface ComputerHandoffStart { sessionId: string; toolCallId: string }
@@ -3944,7 +3944,7 @@ export function encodeComputerHandoffStarted(v: ComputerHandoffStarted): string 
   return "{" + (',"controlId":' + JSON.stringify(v.controlId)).slice(1) + "}";
 }
 /**
- * `computer.handoff.frame`: a fresh capture of the bound Chrome window. `capture` names it for the
+ * `computer.handoff.frame`: a fresh capture of the bound window. `capture` names it for the
  * next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
  */
 export interface ComputerHandoffFrameRequest { controlId: string }

@@ -33,8 +33,6 @@ struct HandoffControlView: View {
     @State private var zoom: CGFloat = 1
     @State private var pan = CGSize.zero
 
-    private var busy: Bool { ended || isSending || isFetching }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
@@ -48,7 +46,7 @@ struct HandoffControlView: View {
                             .frame(width: displayed.width, height: displayed.height)
                             .position(x: proxy.size.width / 2 + pan.width, y: proxy.size.height / 2 + pan.height)
                             .contentShape(Rectangle())
-                            .accessibilityLabel("Mac Chrome window")
+                            .accessibilityLabel("Mac window")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
                                     if touchCapture == nil {
@@ -125,7 +123,7 @@ struct HandoffControlView: View {
             }
             .onDisappear {
                 TronScreenCapture.privateControls -= 1
-                        guard !ended, let controlID else { return }
+                guard !ended, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
         }
