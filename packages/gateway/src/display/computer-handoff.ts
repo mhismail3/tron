@@ -4,6 +4,8 @@ import { ConsoleUnavailableError } from "../machine/console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
 
+const DECISION = " Hand Back answers nothing: withdraw any decision you posted for this hand-off, since it no longer applies.";
+
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit";
 
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
@@ -29,8 +31,8 @@ export class ComputerHandoff {
   async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal, unreturned: () => void): Promise<string> {
     const ending = await this.offer(sessionId, offerId, target, signal);
     if (ending !== "handBack") unreturned();
-    if (ending !== "handBack") throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.`);
-    return "The user handed the task back. Take a new snapshot before any action.";
+    if (ending !== "handBack") throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.${DECISION}`);
+    return `The user handed the task back. Take a new snapshot before any action.${DECISION}`;
   }
 
   admit(offerId: string): void {

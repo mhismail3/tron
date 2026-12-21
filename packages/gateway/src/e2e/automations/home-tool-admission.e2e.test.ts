@@ -562,6 +562,12 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
         fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-between" }), handoff("later")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-again" }), { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("together"), handoff("offer")], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "fresh" }), { stopReason: "toolUse" }),
+      context => {
+        const posted = JSON.stringify(context.messages.find(message => message.role === "toolResult" && message.toolCallId === "together")?.content ?? "");
+        const id = /dc-[0-9a-f-]{36}/u.exec(posted)?.[0] ?? "missing";
+        return fauxAssistantMessage(fauxToolCall("decision", { action: "withdraw", id, reason: "The hand-off it asked for was handed back." }, { id: "withdraw" }), { stopReason: "toolUse" });
+      },
       () => fauxAssistantMessage("Continued after Hand Back."),
     ]);
     expect((await phone.request("session.open", { sessionId: slot.id })).ok).toBe(true);
@@ -585,7 +591,10 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
     expect(offer).toBe((slot.toolExecutions.get("offer")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer);
     const timings = await takeOverAndHandBack(gateway, phone, local, slot.id, "offer", { x: 100, y: 100 }, offer);
     await gateway.settled(slot.id);
-    expect(await context()).toEqual({ kind: "handoff", label: "Take over the Mac", unavailable: "This hand-off has ended." });
+    expect(JSON.stringify(toolResult(slot, "offer").content)).toContain("withdraw any decision you posted");
+    expect(toolResult(slot, "fresh").isError).toBe(false);
+    expect(toolResult(slot, "withdraw").isError).toBe(false);
+    expect((await phone.request("decision.list", { state: "open" })).result.items.map((entry: { key: string }) => entry.key)).not.toContain("together");
     expect((await phone.request("computer.handoff.view", { sessionId: slot.id, toolCallId: "offer", offer })).error?.message).toContain("read-only");
     evidence.push({ case: "decision-handoff", timings });
   } finally { await rm(fixture, { recursive: true, force: true }); }

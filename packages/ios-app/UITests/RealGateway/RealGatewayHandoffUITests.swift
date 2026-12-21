@@ -79,11 +79,10 @@ final class RealGatewayHandoffUITests: XCTestCase {
             let files = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
             return files.contains { $0.pathExtension == "jsonl" && ((try? String(contentsOf: $0, encoding: .utf8))?.contains("Decision hand-off returned") ?? false) }
         }, "The agent did not continue after hand back")
-        tapWhenReady(app.buttons["decision-details-done"], app)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch, app)
-        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(waitUntil(30) { source.label.contains("ended") }, "An ended hand-off must not stay openable: \(source.label)")
-        keep(app, "realgw-decision-ended")
+        if app.buttons["decision-details-done"].waitForExistence(timeout: 5) { app.buttons["decision-details-done"].tap() }
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch.waitForNonExistence(timeout: 60),
+            "The agent's withdrawal must close the card, so it never waits for a second answer: \(app.debugDescription)")
+        keep(app, "realgw-decision-withdrawn")
     }
 
     private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {

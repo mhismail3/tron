@@ -31,6 +31,10 @@
           recommended: "take", why: "Only you can pass the login", blocks: { text: "The login" }, sources: [{ kind: "handoff" }] }, { id: "handoff-decision" }),
         fauxToolCall("computer", { tool: "handoff", arguments: { pid: __FINDER__, window_id: 3012 } }, { id: "handoff-offer" })], { stopReason: "toolUse" });
       if (step === 3) return observe("handoff-resume-observe");
+      if (step === 4) {
+        const posted = JSON.stringify(handoffMessages.find(message => message.role === "toolResult" && message.toolCallId === "handoff-decision")?.content ?? "");
+        return call("decision", { action: "withdraw", id: /dc-[0-9a-f-]{36}/u.exec(posted)?.[0] ?? "missing", reason: "The hand-off it asked for was handed back." }, "handoff-withdraw");
+      }
       return fauxAssistantMessage("Decision hand-off returned; fresh observation completed.");
     }
     if (step === 0) return observe("handoff-observe");
