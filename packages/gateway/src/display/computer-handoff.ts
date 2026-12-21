@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+import type { ComputerExecution } from "./computer-execution.js";
+import { CHROME_KEYS } from "../machine/chrome-operator.js";
+
+export type HandoffOutcome = "completed" | "outcomeUnknown";
+export type HandoffFrame = { capture: string; data: string; mimeType: string; width: number; height: number };
+export type HandoffInput =
+  | { kind: "tap"; capture: string; x: number; y: number }
+  | { kind: "scroll"; capture: string; x: number; y: number; dx: number; dy: number }
+  | { kind: "text"; capture: string; text: string }
+  | { kind: "key"; capture: string; key: string };
+export interface HandoffTarget {
+  frame(signal: AbortSignal): Promise<HandoffFrame>;
+  input(input: HandoffInput, frame: HandoffFrame, signal: AbortSignal): Promise<HandoffOutcome>;
+}
+export type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled";
+
+type Offer = { target: HandoffTarget; settle: (end: HandoffEnd) => void };
+type Control = { id: string; offer: Offer; deviceId: string; release: () => void; stop: AbortController;
+  frame: HandoffFrame | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
+export type LeaseTimer = (expire: () => void) => () => void;
+const fifteenSeconds: LeaseTimer = expire => {
+  const timer = setTimeout(expire, 15_000);
+  timer.unref();
+  return () => clearTimeout(timer);
+};
+
+
+export class ComputerHandoff {
+  private control: Control | undefined;
+  private readonly offers = new Map<string, Offer>();
+
+  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = fifteenSeconds) {}
+
+  offer(sessionId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
+    signal.throwIfAborted();
+    if (this.offers.has(sessionId)) throw new Error("This chat already offers the Mac to the iPhone");
+    return new Promise<HandoffEnd>(resolve => {
+      const offer: Offer = { target, settle: end => {
+        if (this.offers.get(sessionId) !== offer) return;
+        this.offers.delete(sessionId);
+        signal.removeEventListener("abort", cancel);
+        resolve(end);
+      } };
+      const cancel = () => this.control?.offer === offer ? this.finish(this.control, "cancelled") : offer.settle("cancelled");
+      this.offers.set(sessionId, offer);
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+  }
+
+  start(sessionId: string, deviceId: string): { controlId: string } {
+    if (this.control) throw new Error("Another iPhone already has control of the Mac");
+    const offer = this.offers.get(sessionId);
+    if (!offer) throw new Error("This chat is not offering the Mac to the iPhone");
+    const holder: { control?: Control } = {};
+    const release = this.execution.reserve(sessionId, () => { if (holder.control) this.finish(holder.control, "cancelled"); });
+    const control: Control = { id: randomUUID(), offer, deviceId, release, stop: new AbortController(), frame: undefined, busy: false };
+    holder.control = control;
+    this.control = control;
+    this.renew(control);
+    return { controlId: control.id };
+  }
+
+  async frame(controlId: string, deviceId: string): Promise<HandoffFrame> {
+    return this.exclusive(controlId, deviceId, async control => {
+      control.frame = undefined;
+      control.frame = await control.offer.target.frame(control.stop.signal);
+      return control.frame;
+    });
+  }
+
+  async input(controlId: string, deviceId: string, input: HandoffInput): Promise<HandoffOutcome> {
+    return this.exclusive(controlId, deviceId, async control => {
+      const frame = control.frame;
+      control.frame = undefined;
+      if (!frame || input.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent. Use the latest frame.");
+      if ((input.kind === "tap" || input.kind === "scroll") && !(input.x >= 0 && input.y >= 0 && input.x < frame.width && input.y < frame.height)) {
+        throw new Error("Point is outside the frame; nothing was sent");
+      }
+      if (input.kind === "scroll" && !(Number.isInteger(input.dx) && Number.isInteger(input.dy) && Math.abs(input.dx) <= 50 && Math.abs(input.dy) <= 50 && !input.dx !== !input.dy)) {
+        throw new Error("Scroll must move 1 to 50 lines along one axis; nothing was sent");
+      }
+      if (input.kind === "text" && !(input.text.length > 0 && input.text.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(input.text))) {
+        throw new Error("Text must be 1 to 200 printable characters; nothing was sent");
+      }
+      if (input.kind === "key" && !CHROME_KEYS.test(input.key)) throw new Error("Unsupported key; nothing was sent");
+      if (!["tap", "scroll", "text", "key"].includes(input.kind)) throw new Error("Unsupported input; nothing was sent");
+      return control.offer.target.input(input, frame, control.stop.signal);
+    });
+  }
+
+  end(controlId: string, deviceId: string, reason: "handBack" | "stop"): void {
+    const control = this.current(controlId, deviceId);
+    if (control.busy && reason === "handBack") throw new Error("An input is still in flight; wait for its result, then hand back");
+    this.finish(control, reason);
+  }
+
+  private current(controlId: string, deviceId: string): Control {
+    const control = this.control;
+    if (!control || control.id !== controlId || control.deviceId !== deviceId) throw new Error("This iPhone does not have control of the Mac");
+    this.renew(control);
+    return control;
+  }
+
+  private async exclusive<T>(controlId: string, deviceId: string, work: (control: Control) => Promise<T>): Promise<T> {
+    const control = this.current(controlId, deviceId);
+    if (control.busy) throw new Error("Another input is in flight; nothing was queued");
+    control.busy = true;
+    try { return await work(control); }
+    catch (error) { control.frame = undefined; throw error; }
+    finally {
+      control.busy = false;
+      if (control.ending) this.complete(control, control.ending);
+      else if (this.control === control) this.renew(control);
+    }
+  }
+
+  private renew(control: Control): void {
+    control.lease?.();
+    control.lease = this.lease(() => control.busy ? this.renew(control) : this.finish(control, "disconnected"));
+  }
+
+  private finish(control: Control, reason: HandoffEnd): void {
+    if (this.control !== control) return;
+    this.control = undefined;
+    control.lease?.();
+    control.stop.abort();
+    control.frame = undefined;
+    if (control.busy) control.ending = reason;
+    else this.complete(control, reason);
+  }
+
+  private complete(control: Control, reason: HandoffEnd): void {
+    control.release();
+    control.offer.settle(reason);
+  }
+}

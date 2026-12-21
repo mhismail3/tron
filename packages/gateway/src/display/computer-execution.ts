@@ -3,21 +3,33 @@ import type { SessionContext } from "../kernel/host/module-host.js";
 
 type Snapshot = { tab: number; disconnected: AbortSignal };
 type Chrome = { action: string; tab: number | undefined; disconnected: AbortSignal };
-type Call = { busy: boolean; source?: symbol; snapshot?: Snapshot };
+type Call = { busy: boolean; human?: true; source?: symbol; snapshot?: Snapshot };
 export type BeginComputerWork = (sessionId: string, cancel: () => void) => { settle(): void };
 export type ComputerSession = Pick<SessionContext, "sessionId" | "taskStopSignal" | "requestChange">;
 type Review = (ask: () => Promise<boolean>) => Promise<boolean>;
 
 export class ComputerExecution {
-  private latest?: Call;
+  private latest: Call | undefined;
 
   constructor(private readonly begin: BeginComputerWork) {}
+
+  reserve(sessionId: string, cancel: () => void): () => void {
+    if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
+    const owner: Call = { busy: true, human: true };
+    const handle = this.begin(sessionId, cancel);
+    this.latest = owner;
+    return () => {
+      if (this.latest === owner) this.latest = undefined;
+      handle.settle();
+    };
+  }
 
   async run<T>(session: ComputerSession, source: symbol, ended: AbortSignal, cancellation: AbortSignal | undefined,
     work: (signal: AbortSignal, continuing: boolean, review: Review) => Promise<T>, chrome?: Chrome): Promise<T> {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, ended, cancellation, currentToolCallSignal(), session.taskStopSignal(), chrome?.disconnected].filter(s => s !== undefined));
     signal.throwIfAborted();
+    if (this.latest?.human) throw new Error("The user has control of the Mac from their iPhone. Nothing was sent; wait for Hand Back, then observe again.");
     if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
     const continuing = this.latest?.source === source;
     const call: Call = { busy: true };

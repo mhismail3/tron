@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import { ChromeHandoffTarget } from "../machine/chrome-handoff.js";
+import { ComputerExecution } from "./computer-execution.js";
+import { ComputerHandoff } from "./computer-handoff.js";
+import { handoffRpc } from "./computer-handoff-rpc.js";
+
+describe("iPhone hand-off of the Tron Chrome window", () => {
+  type Window = { app_name: string; pid: number; window_id: number; is_on_screen: boolean; bounds: { x: number; y: number; width: number; height: number } };
+  const shown: Window = { app_name: "Google Chrome", pid: 1, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 1000, height: 800 } };
+  const session = { sessionId: () => "chat", taskStopSignal: () => undefined, requestChange: undefined } as never;
+  function rig() {
+    const sent: string[] = [];
+    const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], focused: true as boolean, keyWindow: true };
+    const bridge = { request: async (op: string) => {
+      sent.push(op);
+      if (op === "active") return { window: { left: 0, top: 0, width: 1000, height: 800 }, url: "https://example.com/", title: "Example", zoom: 1, keyWindow: state.keyWindow, target: state.focused ? { label: "Password", password: true } : null };
+      if (op === "tabs") return [{ tab: 7, active: state.activeTab === 7 }, { tab: 8, active: state.activeTab === 8 }];
+      throw new Error(`unexpected ${op}`);
+    } };
+    let captures = 0;
+    const cua = async (tool: string, args: Record<string, unknown>) => {
+      sent.push(`cua:${tool}`);
+      if (tool === "list_windows") return { status: "completed", output: { windows: state.windows } };
+      if (tool === "get_window_state") return { status: "completed", output: { capture_id: `c${++captures}`, screenshot_width: 2000, screenshot_height: 1600 }, image: { data: "AAAA", mimeType: "image/png" } };
+      if (tool === "type_text") state.typed.push(String(args.text));
+      return { status: "completed", output: {} };
+    };
+    const work: Array<{ cancel: () => void; settled: boolean }> = [];
+    const execution = new ComputerExecution((_session, cancel) => {
+      const entry = { cancel, settled: false };
+      work.push(entry);
+      return { settle() { entry.settled = true; } };
+    });
+    const leases: Array<() => void> = [];
+    const handoff = new ComputerHandoff(execution, expire => { leases.push(expire); return () => { const at = leases.indexOf(expire); if (at >= 0) leases.splice(at, 1); }; });
+    const expire = () => { for (const fire of leases.splice(0)) fire(); };
+    const offer = async (cancel = new AbortController()) => {
+      const ended = handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, cancel.signal), cancel.signal);
+      return { ended, cancel, ...handoff.start("chat", "phone") };
+    };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases };
+  }
+  const agent = (execution: ComputerExecution, source = Symbol()) =>
+    execution.run(session, source, new AbortController().signal, undefined, async (_signal, continuing) => continuing);
+
+  it("pauses the agent's offer, excludes every agent operation while the iPhone holds the Mac and continues once after Hand Back", async () => {
+    const { execution, handoff, offer } = rig();
+    const source = Symbol();
+    expect(await agent(execution, source)).toBe(false);
+    expect(() => handoff.start("chat", "phone")).toThrow("not offering");
+    const { controlId, ended } = await offer();
+    await expect(agent(execution, source)).rejects.toThrow("user has control");
+    await expect(agent(execution)).rejects.toThrow("user has control");
+    expect(() => handoff.start("chat", "other")).toThrow("Another iPhone");
+    await expect(handoff.frame(controlId, "other")).rejects.toThrow("does not have control");
+    const frame = await handoff.frame(controlId, "phone");
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 100, y: 200 })).toBe("completed");
+    handoff.end(controlId, "phone", "handBack");
+    expect(() => handoff.end(controlId, "phone", "handBack")).toThrow("does not have control");
+    expect(await ended).toBe("handBack");
+    expect(await agent(execution, source)).toBe(false);
+  });
+
+  it("will not take the Mac from an agent operation in flight", async () => {
+    const { execution, handoff, bridge, cua } = rig();
+    void handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal), new AbortController().signal);
+    let finish!: () => void;
+    const running = execution.run(session, Symbol(), new AbortController().signal, undefined, () => new Promise<void>(resolve => { finish = resolve; }));
+    expect(() => handoff.start("chat", "phone")).toThrow("busy");
+    finish();
+    await running;
+    expect(handoff.start("chat", "phone").controlId).toBeTypeOf("string");
+  });
+
+  it("binds every input to the latest frame and needs a new frame after each input", async () => {
+    const { sent, state, handoff, offer } = rig();
+    const { controlId } = await offer();
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: "c0", x: 1, y: 1 })).rejects.toThrow("no longer current");
+    const first = await handoff.frame(controlId, "phone");
+    const second = await handoff.frame(controlId, "phone");
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: first.capture, x: 1, y: 1 })).rejects.toThrow("no longer current");
+    const third = await handoff.frame(controlId, "phone");
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: third.capture, x: 2000, y: 1 })).rejects.toThrow("outside the frame");
+    const fourth = await handoff.frame(controlId, "phone");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: fourth.capture, text: "secret\n" })).rejects.toThrow("printable");
+    const fifth = await handoff.frame(controlId, "phone");
+    expect(await handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, text: "hunter2" })).toBe("completed");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, text: "hunter2" })).rejects.toThrow("no longer current");
+    expect(state.typed).toEqual(["hunter2"]);
+    expect(second.capture).not.toBe(first.capture);
+    expect(sent.filter(entry => entry === "cua:click")).toEqual([]);
+  });
+
+  it("refuses input after a tab switch or window change and reports a switch after input as uncertain", async () => {
+    const { bridge, cua, sent, state, handoff, offer } = rig();
+    const { controlId, ended } = await offer();
+    let frame = await handoff.frame(controlId, "phone");
+    state.activeTab = 8;
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 })).rejects.toThrow("no longer the active tab");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("no longer the active tab");
+    state.activeTab = 7;
+    frame = await handoff.frame(controlId, "phone");
+    state.windows = [{ ...shown, window_id: 3 }];
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 })).rejects.toThrow("window changed");
+    state.windows = [shown, { ...shown, pid: 9 }];
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("Several Chrome windows");
+    state.windows = [shown];
+    handoff.end(controlId, "phone", "stop");
+    expect(await ended).toBe("stop");
+    const target = await ChromeHandoffTarget.bind(bridge, async (tool, args) => {
+      const result = await cua(tool, args);
+      if (tool === "click") state.activeTab = 8;
+      return result;
+    }, 7, new AbortController().signal);
+    void handoff.offer("chat", target, new AbortController().signal);
+    const again = handoff.start("chat", "phone");
+    frame = await handoff.frame(again.controlId, "phone");
+    expect(await handoff.input(again.controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 })).toBe("outcomeUnknown");
+    expect(sent.filter(entry => entry === "cua:click")).toHaveLength(1);
+  });
+
+  it("fails closed when the iPhone goes silent or the agent is stopped, never resuming as handed back", async () => {
+    const { execution, handoff, offer, expire } = rig();
+    const silent = await offer();
+    const frame = await handoff.frame(silent.controlId, "phone");
+    expire();
+    expect(await silent.ended).toBe("disconnected");
+    await expect(handoff.input(silent.controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 })).rejects.toThrow("does not have control");
+    expect(await agent(execution)).toBe(false);
+    const idle = await offer();
+    expire();
+    expect(await idle.ended).toBe("disconnected");
+    const stopped = await offer();
+    stopped.cancel.abort();
+    expect(await stopped.ended).toBe("cancelled");
+    await expect(handoff.frame(stopped.controlId, "phone")).rejects.toThrow("does not have control");
+    expect(await agent(execution)).toBe(false);
+  });
+
+  it("keeps the agent excluded until an in-flight iPhone input settles, lets Stop interrupt it and never lets the lease cut it", async () => {
+    const { execution, handoff, bridge, cua, work, expire, leases } = rig();
+    let finish!: () => void, started!: () => void;
+    const clicking = new Promise<void>(resolve => { started = resolve; });
+    const slow = await ChromeHandoffTarget.bind(bridge, async (tool, args, signal) => {
+      if (tool === "click") {
+        started();
+        await new Promise<void>(resolve => { finish = resolve; signal?.addEventListener("abort", () => resolve(), { once: true }); });
+      }
+      return cua(tool, args);
+    }, 7, new AbortController().signal);
+    const ended = handoff.offer("chat", slow, new AbortController().signal);
+    const { controlId } = handoff.start("chat", "phone");
+    let frame = await handoff.frame(controlId, "phone");
+    let tapping = handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 });
+    await clicking;
+    expire();
+    expect(leases).toHaveLength(1);
+    expect(() => handoff.end(controlId, "phone", "handBack")).toThrow("in flight");
+    finish();
+    expect(await tapping).toBe("completed");
+    frame = await handoff.frame(controlId, "phone");
+    const second = new Promise<void>(resolve => { started = resolve; });
+    tapping = handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 1, y: 1 });
+    await second;
+    handoff.end(controlId, "phone", "stop");
+    await expect(agent(execution)).rejects.toThrow("user has control");
+    await tapping;
+    expect(await ended).toBe("stop");
+    expect(work.every(entry => entry.settled)).toBe(true);
+    expect(await agent(execution)).toBe(false);
+  });
+
+  it("lets Gateway Stop or drain cancel iPhone control through its registered work", async () => {
+    const { handoff, offer, work, execution } = rig();
+    const { controlId, ended } = await offer();
+    work.at(-1)!.cancel();
+    expect(await ended).toBe("cancelled");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("does not have control");
+    expect(await agent(execution)).toBe(false);
+  });
+
+  it("types only into a focused page field of the authorized key window and validates every input", async () => {
+    const { handoff, offer, state } = rig();
+    const { controlId } = await offer();
+    const next = async () => (await handoff.frame(controlId, "phone")).capture;
+    state.focused = false;
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), text: "hunter2" })).rejects.toThrow("Focus is not");
+    state.focused = true; state.keyWindow = false;
+    await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), key: "return" })).rejects.toThrow("Focus is not");
+    state.keyWindow = true;
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), text: "a\u202Eb" })).rejects.toThrow("printable");
+    await expect(handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 1, y: 1, dx: 1, dy: 1 })).rejects.toThrow("one axis");
+    await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), key: "cmd+w" })).rejects.toThrow("Unsupported key");
+    await expect(handoff.input(controlId, "phone", { kind: "drag", capture: await next() } as never)).rejects.toThrow("Unsupported input");
+    expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 1, y: 1, dx: 0, dy: -3 })).toBe("completed");
+    expect(state.typed).toEqual([]);
+  });
+
+  it("reports a driver failure after dispatch as an unknown effect, never as an error to retry", async () => {
+    const { handoff, bridge, cua } = rig();
+    const failing = await ChromeHandoffTarget.bind(bridge, async (tool, args) => {
+      if (tool === "type_text") throw new Error("driver went away");
+      return cua(tool, args);
+    }, 7, new AbortController().signal);
+    void handoff.offer("chat", failing, new AbortController().signal);
+    const { controlId } = handoff.start("chat", "phone");
+    const frame = await handoff.frame(controlId, "phone");
+    expect(await handoff.input(controlId, "phone", { kind: "text", capture: frame.capture, text: "hunter2" })).toBe("outcomeUnknown");
+  });
+
+  it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
+    const { handoff, bridge, cua, execution } = rig();
+    const rpc = handoffRpc(handoff);
+    const phone = { client: "c", identity: "phone", isLocal: false };
+    await expect(rpc["computer.handoff.start"]!.handle({ commandId: "command-1", sessionId: "chat" }, { ...phone, isLocal: true })).rejects.toThrow("paired iPhone");
+    await expect(rpc["computer.handoff.start"]!.handle({ commandId: "command-1", sessionId: "chat" }, phone)).rejects.toThrow("not offering");
+    const ended = handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal), new AbortController().signal);
+    const { controlId } = await rpc["computer.handoff.start"]!.handle({ commandId: "command-2", sessionId: "chat" }, phone) as { controlId: string };
+    expect(rpc["computer.handoff.frame"]!.kind).toBe("read");
+    const frame = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
+    await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow();
+    const next = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
+    expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "key", capture: next.capture, key: "tab" } }, phone)).toEqual({ outcome: "completed" });
+    await expect(rpc["computer.handoff.end"]!.handle({ commandId: "command-5", controlId, reason: "handBack" }, { ...phone, identity: "other" })).rejects.toThrow("does not have control");
+    expect(await rpc["computer.handoff.end"]!.handle({ commandId: "command-6", controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
+    expect(await ended).toBe("handBack");
+    expect(await agent(execution)).toBe(false);
+  });
+});

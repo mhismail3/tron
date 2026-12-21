@@ -53,6 +53,30 @@ or the Cua daemon idle. A [durable dispatch claim](../machine/README.md#computer
 keeps conflicting input blocked across Gateway restart. Neither fence covers
 managed browsers, capture or other processes, or grants controller authority.
 
+**iPhone hand-off.** `chrome` action `handoff` binds one Tron tab: its tab id, the
+Chrome window frame and Cua's pid and window id at bind time (`machine/chrome-handoff.ts`).
+It then offers that target (`computer-handoff.ts`) and the agent's tool call waits.
+A paired iPhone that takes the offer reserves the shared fence as registered Gateway work,
+so every agent `computer`/`chrome` call in every load refuses and Stop or drain can end
+control. `native_capture` and shell tools are not fenced. Each input names the capture of
+the latest frame, which it consumes. Before every frame and input the target re-checks
+that the bound tab is the active tab and that exactly one on-screen Chrome window has the
+same pid, window id and frame. Text and keys also need that window to be key with focus in a
+page element. A tab switch seen after an input, or a driver failure after dispatch, reports
+the effect as unknown. Taps on Chrome's own toolbar are not refused: typing into a focused
+omnibox and dragging the tab into another window are not detectable through the bridge.
+Text is 1 to 200 printable characters, never logged, persisted or returned. It does reach the
+Cua driver's arguments, which other same-user processes can read. Hand Back, Stop, a 15 s
+lease that pauses during an input, or the agent's cancellation ends control. A revoked
+iPhone loses control when the lease lapses. The fence is released only after an in-flight
+input settles. The waiting call returns once with the reason, and every ending requires a
+new snapshot. Phone inputs use the agent turn's Locked use lease. `computer-handoff-rpc.ts`
+serves paired iPhones only (`computer-handoff.v1`, offered while the Chrome bridge runs):
+`computer.handoff.start` `{sessionId}`, `computer.handoff.frame` `{controlId}` (a read, so
+frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
+`computer.handoff.end` `{controlId, reason}`. The iPhone sheet controls and generated wire
+types are not built yet.
+
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
 alt/fallback text, content kind, requested `sheet`/`inline` surface, and an

@@ -21,6 +21,20 @@ function needsTap(target: Target): boolean {
   return target.role !== "tab";
 }
 
+export const CHROME_KEYS = /^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u;
+type CuaWindow = { app_name: string; pid: number; window_id: number; is_on_screen: boolean; bounds: { x: number; y: number; width: number; height: number } };
+
+export async function chromeWindowAt(cua: CuaInvoke, bounds: Placement["window"], signal?: AbortSignal): Promise<{ pid: number; window: number }> {
+  const { output } = await cua("list_windows", {}, signal);
+  const matches = ((output as { windows?: CuaWindow[] }).windows ?? [])
+    .filter(entry => /Chrome/u.test(entry.app_name)
+      && Math.abs(entry.bounds.x - bounds.left) <= 1 && Math.abs(entry.bounds.y - bounds.top) <= 1
+      && Math.abs(entry.bounds.width - bounds.width) <= 1 && Math.abs(entry.bounds.height - bounds.height) <= 1);
+  if (matches.length > 1) throw new Error("Several Chrome windows share the Tron window's frame; nothing was sent. Move or resize the Tron window");
+  if (!matches[0]?.is_on_screen) throw new Error("The Tron Chrome window is not visible on this Mac's screen; nothing was sent");
+  return { pid: matches[0].pid, window: matches[0].window_id };
+}
+
 export class ChromeOperator {
   constructor(private readonly bridge: Pick<ChromeBridge, "request">, private readonly cua: CuaInvoke) {}
 
@@ -80,7 +94,7 @@ export class ChromeOperator {
       }
       case "press": {
         const key = String(request.key ?? "").toLowerCase();
-        if (!/^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u.test(key)) throw new Error("press accepts return, tab, escape, space, arrows, delete, home, end, pageup or pagedown");
+        if (!CHROME_KEYS.test(key)) throw new Error("press accepts return, tab, escape, space, arrows, delete, home, end, pageup or pagedown");
         let active = await this.active(tab);
         if (active.target?.password) throw new Error("The focused field is a password field; Tron sends no keys there");
         if (active.target?.frame) throw new Error("Focus is inside an embedded frame Tron cannot inspect; nothing was sent. Click a field in the page first");
@@ -132,15 +146,7 @@ export class ChromeOperator {
   }
 
   private async locate(placement: Pick<Placement, "window">, pixels: boolean, signal?: AbortSignal): Promise<Located> {
-    const { output } = await this.cua("list_windows", {}, signal);
-    const bounds = placement.window;
-    const matches = ((output as { windows?: Array<{ app_name: string; pid: number; window_id: number; is_on_screen: boolean; bounds: { x: number; y: number; width: number; height: number } }> }).windows ?? [])
-      .filter(entry => /Chrome/u.test(entry.app_name)
-        && Math.abs(entry.bounds.x - bounds.left) <= 1 && Math.abs(entry.bounds.y - bounds.top) <= 1
-        && Math.abs(entry.bounds.width - bounds.width) <= 1 && Math.abs(entry.bounds.height - bounds.height) <= 1);
-    if (matches.length > 1) throw new Error("Several Chrome windows share the Tron window's frame; nothing was sent. Move or resize the Tron window");
-    if (!matches[0]?.is_on_screen) throw new Error("The Tron Chrome window is not visible on this Mac's screen; nothing was sent");
-    const { pid, window_id: window } = matches[0];
+    const { pid, window } = await chromeWindowAt(this.cua, placement.window, signal);
     const state = await this.cua("get_window_state", { pid, window_id: window, max_elements: 1, include_screenshot: pixels }, signal);
     const { screenshot_width: width, capture_id: captureID } = state.output as { screenshot_width?: unknown; capture_id?: unknown };
     if (state.status !== "completed" || (pixels && (typeof width !== "number" || typeof captureID !== "string" || !captureID))) throw new Error("The Tron Chrome window could not be observed; nothing was sent");

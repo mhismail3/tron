@@ -4,6 +4,8 @@ import { ComputerSettlement } from "../machine/computer-settlement.js";
 import { ChromeBridge } from "../machine/chrome-bridge.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { type BeginComputerWork, ComputerExecution } from "./computer-execution.js";
+import { ComputerHandoff } from "./computer-handoff.js";
+import { HANDOFF_CAPABILITY, handoffRpc } from "./computer-handoff-rpc.js";
 import { createTronComputerExtension } from "./tron-computer-extension.js";
 
 export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork): ModuleDescriptor {
@@ -15,6 +17,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
     start: async (host) => {
       const settlement = new ComputerSettlement(tronHomePath(host.tronHome, "state/computer-execution"));
       const execution = new ComputerExecution(begin);
+      const handoff = new ComputerHandoff(execution);
       let chrome: ChromeBridge | undefined;
       if (process.platform === "darwin") {
         try { chrome = await ChromeBridge.start(tronHomePath(host.tronHome, "state/chrome-bridge"), settlement, process.execPath, (level, message) => host.log.log(level, message)); }
@@ -22,9 +25,10 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
       }
       module.tools = chrome ? ["computer", "chrome"] : ["computer"];
       return {
+        ...(chrome ? { rpc: handoffRpc(handoff), capabilities: [HANDOFF_CAPABILITY] } : {}),
         extension: (session) => {
           if (process.platform !== "darwin") return undefined;
-          return createTronComputerExtension({ session, gate, execution, settlement, chrome });
+          return createTronComputerExtension({ session, gate, execution, settlement, chrome, handoff });
         },
         stop: async () => { try { await chrome?.close(); } finally { settlement.close(); } },
       };

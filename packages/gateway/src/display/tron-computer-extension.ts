@@ -9,11 +9,14 @@ import { lockedUseTurn } from "../machine/locked-use.js";
 import { CHROME_APP, type ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
+import type { ComputerHandoff } from "./computer-handoff.js";
+import { ChromeHandoffTarget } from "../machine/chrome-handoff.js";
 import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
 import { changeReview } from "../kernel/settings/settings-types.js";
+import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
 
 const CHROME_PARAMETERS = Type.Object({
-  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close"].map(value => Type.Literal(value))),
+  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
@@ -36,14 +39,16 @@ async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, param
   };
 }
 
-export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined }): ExtensionFactory {
+
+export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined; handoff?: ComputerHandoff | undefined }): ExtensionFactory {
   return (pi) => {
     const { session, gate, execution, chrome: bridge } = input;
     let turn = lockedUseTurn(session.sessionId(), randomUUID());
     let ended = new AbortController();
     const nativeSource = Symbol(), chromeSource = Symbol();
-    const computer = new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
+    const cua = () => new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
       (unlock) => gate.admit(session.sessionId(), unlock ? turn : undefined));
+    const computer = cua();
     pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
     pi.on("before_agent_start", async () => {
       ended.abort();
@@ -64,12 +69,27 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome via the Tron extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: tabs lists tabs, open loads HTTP(S) in a new or specified tab, read gets text, snapshot gives refs for real mouse/keyboard click and type, press sends one key, wait for text/load, screenshot or close a tab. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
+      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff lends a tab to the iPhone till handed back. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
-      execute: (toolCallId, params, cancellation, _update, context) =>
-        execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
+      execute: async (toolCallId, params, cancellation, _update, context) => {
+        if (params.action === "handoff") {
+          const handoff = input.handoff;
+          if (!handoff || params.tab === undefined) throw new Error("Needs tab");
+          const tab = params.tab;
+          const phone = cua();
+          try {
+            const target = await execution.run(session, chromeSource, ended.signal, cancellation, signal =>
+              ChromeHandoffTarget.bind({ request: (op, args) => bridge.request(op, args, signal) },
+                (tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), tab, signal),
+              { action: "handoff", tab, disconnected: bridge.disconnected });
+            const ending = await handoff.offer(session.sessionId(), target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
+              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)));
+            return { content: [{ type: "text" as const, text: `${ending}; snapshot, no replay.` }], details: { action: "handoff", ending } };
+          } finally { await phone.close(); }
+        }
+        return execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
           const native = nativeChangeConfirmer(context, session.requestChange, signal);
           if (params.action === "start") {
             if (Object.keys(params).some(key => key !== "action")) throw new Error("Chrome start takes no arguments.");
@@ -94,7 +114,8 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
             (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
           const result = await operator.run(params, confirm, signal);
           return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
-        }, params.action === "start" ? undefined : { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
+        }, params.action === "start" ? undefined : { action: params.action, tab: params.tab, disconnected: bridge.disconnected });
+      },
     });
   };
 }
