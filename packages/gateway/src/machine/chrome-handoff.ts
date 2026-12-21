@@ -18,10 +18,13 @@ type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffe
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bridge = { request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> };
 type Bounds = { left: number; top: number; width: number; height: number };
-type Active = { window: Bounds; keyWindow: boolean; target: unknown };
-type Bound = { tab: number; bounds: Bounds; pid: number; window: number };
-type Shown = { capture: string; url: string; scaleX: number; scaleY: number };
+type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean };
+type Rect = { x: number; y: number; width: number; height: number };
+type Field = { token: string; rect: Rect; secure: boolean; identity: string };
+type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; pid: number; window: number };
+type Shown = { capture: string; binding: Binding; scaleX: number; scaleY: number; web: Rect | undefined; fields: Field[] };
 
+const FIELDS = "AXWebArea|AXTextField|AXSecureTextField|AXTextArea|AXSearchField|AXComboBox";
 const run = promisify(execFile);
 export const encodeJpeg: HandoffEncode = async (png, signal) => {
   const directory = await mkdtemp(join(tmpdir(), "tron-handoff-"));
@@ -44,27 +47,26 @@ export class ChromeHandoffTarget implements HandoffTarget {
   private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly bound: Bound) {}
 
   static async bind(bridge: Bridge, cua: Cua, tab: number, signal: AbortSignal, encode: HandoffEncode = encodeJpeg): Promise<ChromeHandoffTarget> {
-    const placement = await bridge.request("active", { tab }, signal) as Active;
-    if (!placement.keyWindow) throw new Error("The Tron Chrome window is not the focused Chrome window; control was not started");
-    const { pid, window } = await chromeWindowAt(cua, placement.window, signal);
-    const target = new ChromeHandoffTarget(bridge, cua, encode, { tab, bounds: placement.window, pid, window });
-    await target.showing(signal);
-    return target;
+    const binding = await bridge.request("binding", { tab }, signal) as Binding;
+    const { pid, window } = await chromeWindowAt(cua, binding.window, signal);
+    return new ChromeHandoffTarget(bridge, cua, encode, { tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window });
   }
 
   async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
     this.shown = undefined;
     const before = await this.continuous(signal);
-    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, max_elements: 1, include_screenshot: true }, signal);
-    const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
+    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true,
+      tree_format: "elements", query: FIELDS, max_elements: 200 }, signal);
+    const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown; elements?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
       || typeof output.screenshot_width !== "number" || typeof output.screenshot_height !== "number") {
       throw new Error("The authorized Chrome window could not be captured");
     }
     const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
-    const url = await this.showing(signal);
-    if (url !== before) throw new Error("The page changed during the capture; take another frame");
-    this.shown = { capture: output.capture_id, url, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height };
+    const after = await this.continuous(signal);
+    if (!sameDocument(before, after)) throw new Error("The page changed during the capture; take another frame");
+    const { web, fields } = this.locate(output.elements, encoded.width, encoded.height);
+    this.shown = { capture: output.capture_id, binding: after, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height, web, fields };
     return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height };
   }
 
@@ -72,46 +74,80 @@ export class ChromeHandoffTarget implements HandoffTarget {
     const shown = this.shown;
     this.shown = undefined;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
-    await this.continuous(signal, shown.url);
+    if (!shown.web || !contains(shown.web, input.x, input.y)) throw new Error("That point is not in the page; nothing was sent");
+    const current = await this.continuous(signal);
+    if (!sameDocument(shown.binding, current)) throw new Error("The page changed since that frame; nothing was sent");
     const { pid, window } = this.bound;
+    let field: Field | undefined;
     if (input.kind === "text" || input.kind === "key") {
-      const active = await this.bridge.request("active", { tab: this.bound.tab }, signal) as Active;
-      if (!active.keyWindow || active.target === null || !same(active.window, this.bound.bounds)) {
-        throw new Error("Focus is not in the authorized tab's page; nothing was typed. Tap the field first");
+      const hits = shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y));
+      field = hits.length === 1 ? hits[0] : undefined;
+      if (!field || !current.editable) throw new Error("No single editable field is under that point; nothing was typed. Tap the field, then try again");
+      if (input.kind === "text" && !field.secure) throw new Error("Private text goes only into password fields; nothing was typed");
+      const reread = await this.cua("get_window_state", { pid, window_id: window, include_screenshot: false, tree_format: "elements", query: FIELDS, max_elements: 200 }, signal);
+      const again = this.locate((reread.output as { elements?: unknown }).elements, frame.width, frame.height).fields
+        .filter(candidate => contains(candidate.rect, input.x, input.y));
+      if (reread.status !== "completed" || again.length !== 1 || again[0]!.identity !== field.identity || !sameDocument(shown.binding, await this.continuous(signal))) {
+        throw new Error("The field under that point changed; nothing was typed. Take another frame");
       }
-      await this.continuous(signal, shown.url);
+      field = again[0];
     }
-    const at = (x: number, y: number) => ({ x: Math.round(x * shown.scaleX), y: Math.round(y * shown.scaleY) });
+    const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
     let result: { status: string };
     try {
-      result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at(input.x, input.y) }, signal)
-        : input.kind === "scroll" ? await this.cua("scroll", { pid, window_id: window, ...at(input.x, input.y),
+      result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
+        : input.kind === "scroll" ? await this.cua("scroll", { pid, window_id: window, ...at,
           direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal)
-        : input.kind === "text" ? await this.cua("type_text", { pid, text: input.text, delay_ms: 40 }, signal)
-        : await this.cua("press_key", { pid, key: input.key === "enter" ? "return" : input.key }, signal);
+        : input.kind === "text" ? await this.cua("type_text", { pid, window_id: window, element_token: field!.token, text: input.text, delay_ms: 40 }, signal)
+        : await this.cua("press_key", { pid, window_id: window, element_token: field!.token, key: input.key === "enter" ? "return" : input.key }, signal);
     } catch { return "outcomeUnknown"; }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
-    try { await this.showing(signal); }
+    try { await this.continuous(signal); }
     catch { return "outcomeUnknown"; }
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 
-  private async continuous(signal: AbortSignal, url?: string): Promise<string> {
-    const current = await this.showing(signal);
-    if (url !== undefined && current !== url) throw new Error("The page changed since that frame; nothing was sent");
-    const { pid, window } = await chromeWindowAt(this.cua, this.bound.bounds, signal);
-    if (pid !== this.bound.pid || window !== this.bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
-    return current;
+  private locate(elements: unknown, width: number, height: number): { web: Rect | undefined; fields: Field[] } {
+    const scaleX = width / this.bound.bounds.width, scaleY = height / this.bound.bounds.height;
+    const located = (Array.isArray(elements) ? elements as Array<{ role?: unknown; element_token?: unknown; frame?: unknown; label?: unknown }> : []).flatMap(element => {
+      const frame = element.frame as Rect | undefined;
+      if (typeof element.role !== "string" || !frame || ![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite) || frame.width <= 0 || frame.height <= 0) return [];
+      const rect = { x: (frame.x - this.bound.bounds.left) * scaleX, y: (frame.y - this.bound.bounds.top) * scaleY, width: frame.width * scaleX, height: frame.height * scaleY };
+      return [{ role: element.role, token: typeof element.element_token === "string" ? element.element_token : "", rect, label: typeof element.label === "string" ? element.label : "" }];
+    });
+    const webs = located.filter(element => element.role === "AXWebArea");
+    const web = webs.length === 1 ? webs[0]!.rect : undefined;
+    const fields = located.filter(element => element.role !== "AXWebArea" && element.token && web && inside(element.rect, web)).map(element => ({
+      token: element.token, rect: element.rect, secure: element.role === "AXSecureTextField",
+      identity: `${element.role}|${element.label}|${Math.round(element.rect.x)},${Math.round(element.rect.y)},${Math.round(element.rect.width)}x${Math.round(element.rect.height)}`,
+    }));
+    return { web, fields };
   }
 
-  private async showing(signal: AbortSignal): Promise<string> {
-    const tabs = await this.bridge.request("tabs", {}, signal) as Array<{ tab: number; active: boolean; url?: unknown }>;
-    const tab = Array.isArray(tabs) ? tabs.find(entry => entry.tab === this.bound.tab && entry.active === true) : undefined;
-    if (!tab || typeof tab.url !== "string") throw new Error("The authorized Tron tab is no longer the active tab; nothing was sent");
-    return tab.url;
+  private async continuous(signal: AbortSignal): Promise<Binding> {
+    const binding = await this.bridge.request("binding", { tab: this.bound.tab }, signal) as Binding;
+    if (binding.tab !== this.bound.tab || binding.windowId !== this.bound.windowId || binding.groupId !== this.bound.groupId || !same(binding.window, this.bound.bounds)) {
+      throw new Error("The authorized Tron tab or window changed; nothing was sent");
+    }
+    const { pid, window } = await chromeWindowAt(this.cua, this.bound.bounds, signal);
+    if (pid !== this.bound.pid || window !== this.bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
+    return binding;
   }
+}
+
+function sameDocument(a: Binding, b: Binding): boolean {
+  return a.documentId === b.documentId && a.url === b.url && same(a.window, b.window) && a.innerWidth === b.innerWidth
+    && a.innerHeight === b.innerHeight && a.zoom === b.zoom;
 }
 
 function same(a: Bounds, b: Bounds): boolean {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+}
+
+function contains(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
+}
+
+function inside(inner: Rect, outer: Rect): boolean {
+  return contains(outer, inner.x, inner.y) && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 }

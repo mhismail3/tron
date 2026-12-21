@@ -2481,13 +2481,14 @@ module Protocol {
   // @wire
   datatype ComputerHandoffFrame = ComputerHandoffFrame(capture: string, data: string, mimeType: string, width: int, height: int)
 
-  /// One iPhone input on the latest frame, in its pixels. `text` is typed exactly as given.
+  /// One iPhone input on the latest frame, in its pixels. Text and keys name the field at `x`,`y`;
+  /// `text` is typed exactly as given.
   // @wire tag=kind
   datatype ComputerHandoffInput =
     | {:wire "tap"} Tap(capture: string, x: int, y: int)
     | {:wire "scroll"} Scroll(capture: string, x: int, y: int, dx: int, dy: int)
-    | {:wire "text"} TypeText(capture: string, text: string)
-    | {:wire "key"} Key(capture: string, key: string)
+    | {:wire "text"} TypeText(capture: string, x: int, y: int, text: string)
+    | {:wire "key"} Key(capture: string, x: int, y: int, key: string)
 
   /// `computer.handoff.input`: `outcomeUnknown` means the input may have landed; never resend it.
   // @wire

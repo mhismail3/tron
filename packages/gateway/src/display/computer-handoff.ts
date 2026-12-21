@@ -7,7 +7,7 @@ import { CHROME_KEYS } from "../machine/chrome-operator.js";
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
 type Offer = { id: string; target: HandoffTarget; settle: (end: HandoffEnd) => void };
-type Control = { id: string; offer: Offer; deviceId: string; release: () => void; stop: AbortController;
+type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; stop: AbortController;
   frame: HandoffFrameRef | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
 const leaseTimer: LeaseTimer = (expire, kind) => {
@@ -21,7 +21,8 @@ export class ComputerHandoff {
   private control: Control | undefined;
   private readonly offers = new Map<string, Offer>();
 
-  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer) {}
+  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer,
+    private readonly holdPrivate: () => () => void = () => () => {}) {}
 
   async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal, unreturned: () => void): Promise<string> {
     const ending = await this.offer(sessionId, offerId, target, signal);
@@ -54,7 +55,10 @@ export class ComputerHandoff {
     if (!offer || offer.id !== offerId) throw new Error("This chat is not offering the Mac to the iPhone");
     const holder: { control?: Control } = {};
     const release = this.execution.reserve(sessionId, offer.target.tab, () => { if (holder.control) this.finish(holder.control, "cancelled"); });
-    const control: Control = { id: randomUUID(), offer, deviceId, release, stop: new AbortController(), frame: undefined, busy: false };
+    let unhold: () => void;
+    try { unhold = this.holdPrivate(); }
+    catch (error) { release(); throw error; }
+    const control: Control = { id: randomUUID(), offer, deviceId, release, unhold, stop: new AbortController(), frame: undefined, busy: false };
     holder.control = control;
     this.control = control;
     this.renew(control);
@@ -77,7 +81,7 @@ export class ComputerHandoff {
       const frame = control.frame;
       control.frame = undefined;
       if (!frame || input.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent. Use the latest frame.");
-      if ((input.kind === "tap" || input.kind === "scroll") && !(input.x >= 0 && input.y >= 0 && input.x < frame.width && input.y < frame.height)) {
+      if (!(input.x >= 0 && input.y >= 0 && input.x < frame.width && input.y < frame.height)) {
         throw new Error("Point is outside the frame; nothing was sent");
       }
       if (input.kind === "scroll" && !(Number.isInteger(input.dx) && Number.isInteger(input.dy) && Math.abs(input.dx) <= 50 && Math.abs(input.dy) <= 50 && !input.dx !== !input.dy)) {
@@ -134,6 +138,7 @@ export class ComputerHandoff {
 
   private complete(control: Control, reason: HandoffEnd): void {
     control.release();
+    control.unhold();
     control.offer.settle(reason);
   }
 }

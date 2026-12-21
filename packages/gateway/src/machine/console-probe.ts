@@ -45,6 +45,7 @@ async function consoleCause(): Promise<ConsoleCause | undefined> {
 
 export class ConsoleGate {
   private episode = false;
+  private privateControl = 0;
   private readonly notify: (sessionId: string, cause: ConsoleCause) => Promise<unknown>;
   private readonly lockedUse: LockedUse;
 
@@ -66,6 +67,16 @@ export class ConsoleGate {
       void this.notify(sessionId, cause).catch(() => {});
     }
     throw new ConsoleUnavailableError(cause, cause === "mac_locked" && turn && this.lockedUse.installed() ? refusal ?? "relocked" : undefined);
+  }
+
+  holdPrivate(): () => void {
+    this.privateControl += 1;
+    let held = true;
+    return () => { if (held) { held = false; this.privateControl -= 1; } };
+  }
+
+  observable(): void {
+    if (this.privateControl) throw new Error("The user is controlling the Mac privately from their iPhone; capture is paused until they hand back.");
   }
 
   async busy<T>(work: () => Promise<T>): Promise<T> {

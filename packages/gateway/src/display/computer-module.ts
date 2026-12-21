@@ -17,7 +17,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
     start: async (host) => {
       const settlement = new ComputerSettlement(tronHomePath(host.tronHome, "state/computer-execution"));
       const execution = new ComputerExecution(begin);
-      const handoff = new ComputerHandoff(execution);
+      const handoff = new ComputerHandoff(execution, undefined, () => gate.holdPrivate());
       let chrome: ChromeBridge | undefined;
       if (process.platform === "darwin") {
         try { chrome = await ChromeBridge.start(tronHomePath(host.tronHome, "state/chrome-bridge"), settlement, process.execPath, (level, message) => host.log.log(level, message)); }

@@ -31,7 +31,10 @@ export function createTronNativeCaptureExtension(input: {
         if ((params.action === "view") !== (params.handle !== undefined)) throw new Error("Only view requires a returned source handle");
         if (params.action !== "view" && params.region !== undefined) throw new Error("Only view accepts a display region");
         const sessionId = input.sessionId();
-        if (params.action !== "stop") await input.gate.admit(sessionId);
+        if (params.action !== "stop") {
+          input.gate.observable();
+          await input.gate.admit(sessionId);
+        }
         if (params.action === "catalog") {
           const sources = await input.views.catalogNative(sessionId, signal);
           signal?.throwIfAborted();

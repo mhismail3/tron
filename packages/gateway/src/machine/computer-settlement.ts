@@ -36,13 +36,13 @@ export class ComputerSettlement {
     return this.database = db;
   }
 
-  check(observation: boolean, passive = false): string | undefined {
+  check(observation: boolean, passive = false, refuseUnresolved = false): string | undefined {
     const row = this.db.prepare("SELECT * FROM dispatch").get();
     if (!row) return;
     if (typeof row.boot !== "string" || !UUID.test(row.boot) || typeof row.token !== "string") throw new Error("Invalid Computer dispatch identity");
     const backend = row.daemon === null ? "Chrome" : "Cua";
     if (!row.retired && row.boot.toLowerCase() === boot.toLowerCase() && !(exited(row.daemon) && exited(row.cli))) {
-      if (passive) return;
+      if (passive && !refuseUnresolved) return;
       throw new Error(`${backend} execution is unresolved. Computer input is blocked. Do not replay the action.`);
     }
     if (!observation && !passive) throw new Error(`${backend} execution ended but its effect is unknown. Observe the window or list Chrome tabs first; do not replay.`);

@@ -11,6 +11,10 @@ import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
 
 const execFileAsync = promisify(execFile);
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
+
+export function cuaCall(tool: string, args: Record<string, unknown>, socket: string): { argv: string[]; input: string } {
+  return { argv: ["call", tool, "--socket", socket], input: JSON.stringify(args) };
+}
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const OBSERVATIONS = new Set(["help", "list_apps", "list_windows", "get_window_state", "get_desktop_state", "get_accessibility_tree", "get_cursor_position", "verify_state"]);
 const IMAGES = new Set(["get_window_state", "get_desktop_state"]);
@@ -221,7 +225,8 @@ export class CuaComputerClient {
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
       const token = observation ? undefined : this.settlement.beginInput(endpoint.pid);
-      const call = await this.driver(["call", tool, JSON.stringify(args), "--socket", endpoint.socket], tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token);
+      const { argv, input } = cuaCall(tool, args, endpoint.socket);
+      const call = await this.driver(argv, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token, input);
       const result = parseCuaOutput(call, endpoint.generation, tool);
       if (token && result.terminal) this.settlement.finish(token);
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
@@ -279,11 +284,12 @@ export class CuaComputerClient {
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal, token?: string): Promise<DriverReply> {
+  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal, token?: string, input?: string): Promise<DriverReply> {
     let notStarted = false;
     try {
       const reply = execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
       notStarted = reply.child !== undefined && reply.child.pid === undefined;
+      reply.child?.stdin?.end(input ?? "");
       if (token && reply.child?.pid) {
         try { this.settlement.launched(token, reply.child.pid); }
         catch { await reply.catch(() => {}); throw new Error("Computer dispatch identity unavailable"); }
