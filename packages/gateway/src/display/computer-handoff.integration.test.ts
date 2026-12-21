@@ -209,7 +209,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
-    const { handoff, bridge, cua, execution } = rig();
+    const { handoff, bridge, cua, execution, state } = rig();
     const logs: Array<Record<string, unknown> | undefined> = [];
     const rpc = handoffRpc(handoff, { log: (_level, _message, metadata) => logs.push(metadata) });
     const phone = { client: "c", identity: "phone", isLocal: false };
@@ -222,11 +222,14 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow();
     const next = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "key", capture: next.capture, key: "tab" } }, phone)).toEqual({ outcome: "completed" });
+    const spaced = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
+    expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-7", controlId, input: { kind: "text", capture: spaced.capture, text: " pa ss " } }, phone)).toEqual({ outcome: "completed" });
+    expect(state.typed).toEqual([" pa ss "]);
     await expect(rpc["computer.handoff.end"]!.handle({ commandId: "command-5", controlId, reason: "handBack" }, { ...phone, identity: "other" })).rejects.toThrow("does not have control");
     expect(await rpc["computer.handoff.end"]!.handle({ commandId: "command-6", controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
     expect(await ended).toBe("handBack");
     expect(await agent(execution)).toBe(false);
-    expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "end:refused", "end:completed"]);
+    expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "frame:completed", "input:completed", "end:refused", "end:completed"]);
     expect(JSON.stringify(logs)).not.toContain(frame.capture);
   });
 });

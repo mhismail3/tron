@@ -61,8 +61,8 @@ so every agent `computer`/`chrome` call in every load refuses and Stop or drain 
 control. `native_capture` and shell tools are not fenced. Each input names the capture of
 the latest frame, which it consumes. Before every frame and input the target re-checks
 that the bound tab is the active tab and that exactly one on-screen Chrome window has the
-same pid, window id and frame. Text and keys also need that window to be key with focus in a
-page element. A tab switch seen after an input, or a driver failure after dispatch, reports
+same pid, window id and frame. Text and keys also re-focus that window and need focus in a page
+element; each steals Chrome focus. A tab switch seen after an input, or a driver failure after dispatch, reports
 the effect as unknown. Taps on Chrome's own toolbar are not refused: typing into a focused
 omnibox and dragging the tab into another window are not detectable through the bridge.
 Text is 1 to 200 printable characters, never logged, persisted or returned. It does reach the

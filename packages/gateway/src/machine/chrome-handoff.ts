@@ -47,7 +47,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
         : input.kind === "scroll" ? await this.cua("scroll", { pid, window_id: window, x: input.x, y: input.y,
           direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal)
         : input.kind === "text" ? await this.cua("type_text", { pid, text: input.text, delay_ms: 40 }, signal)
-        : await this.cua("press_key", { pid, key: input.key }, signal);
+        : await this.cua("press_key", { pid, key: input.key === "enter" ? "return" : input.key }, signal);
     } catch { return "outcomeUnknown"; }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.showing(); }

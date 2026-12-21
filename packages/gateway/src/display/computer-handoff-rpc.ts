@@ -1,7 +1,7 @@
 import { GatewayError } from "../errors.js";
 import type { ModuleLog, RpcHandler } from "../kernel/host/module-host.js";
 import type { JsonValue } from "../protocol/types.js";
-import { integer, oneOf, rejectUnknownFields, string } from "../util/validation.js";
+import { integer, oneOf, rejectUnknownFields, string, text } from "../util/validation.js";
 import type { ComputerHandoff, HandoffInput } from "./computer-handoff.js";
 
 export const HANDOFF_CAPABILITY = "computer-handoff.v1";
@@ -19,7 +19,7 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
       if (error instanceof GatewayError) throw error;
       throw new GatewayError("invalid_request", error instanceof Error ? error.message : "Hand-off refused");
     } finally {
-      log.log("info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
+      log.log(op === "frame" ? "debug" : "info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
     }
   } };
 }
@@ -34,7 +34,7 @@ function input(value: unknown): HandoffInput {
     case "tap": rejectUnknownFields(raw, ["kind", "capture", "x", "y"], "input"); return { kind, capture, ...point() };
     case "scroll": rejectUnknownFields(raw, ["kind", "capture", "x", "y", "dx", "dy"], "input");
       return { kind, capture, ...point(), dx: integer(raw.dx, "input.dx", -50, 50), dy: integer(raw.dy, "input.dy", -50, 50) };
-    case "text": rejectUnknownFields(raw, ["kind", "capture", "text"], "input"); return { kind, capture, text: string(raw.text, "input.text", { min: 1, max: 200 }) };
+    case "text": rejectUnknownFields(raw, ["kind", "capture", "text"], "input"); return { kind, capture, text: text(raw.text, "input.text", 200) };
     case "key": rejectUnknownFields(raw, ["kind", "capture", "key"], "input"); return { kind, capture, key: string(raw.key, "input.key", { min: 1, max: 16 }) };
   }
 }
