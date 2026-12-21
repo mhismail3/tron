@@ -140,7 +140,7 @@ The iPhone pins the private host identity at enrollment
   (`captureVisibleTab`), close. A private `binding` op, used only by the iPhone hand-off, samples the
   tab, window, group, top document id, URL, geometry and whether the focused field is editable or a
   password input, with an opaque per-document id for that focused field kept in the extension's
-  isolated world, twice without activating anything (never labels or values) and
+  isolated world and its client rect, twice without activating anything (never labels or values) and
   refuses unless the tab is active in a focused window with a focused, visible document; it is
   read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
   unresolved. Clicks and typing are never synthetic DOM events: the extension
