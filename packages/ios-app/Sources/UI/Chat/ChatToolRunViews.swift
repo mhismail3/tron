@@ -251,12 +251,26 @@ struct ToolRunView: View {
     @Environment(\.canonicalResourceSessionID) private var sessionID
     @Environment(\.pendingExtensionInteractionPresenter) private var presentPendingInteraction
     @Environment(\.displayPresentationHandler) private var presentDisplay
+    @Environment(\.computerHandoffPresentationHandler) private var presentHandoff
     @Environment(\.chatTranscriptSheetRoutes) private var sheetRoutes
     let run: ChatToolRunPresentation
     let installationTag: ChatTranscriptProjectionTag
     let resolveDetails: ([String], ChatTranscriptProjectionTag) -> [ChatToolPresentation]?
     var body: some View {
-        if run.tools.count == 1, let tool = run.tools.first, tool.isDisplayTool {
+        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isRunning }) {
+            if model.connectionState == .connected,
+               model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
+                Button("Take Over", systemImage: "cursorarrow.motionlines", action: {
+                    guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
+                    presentHandoff?(sessionID, profileID)
+                })
+                .buttonStyle(.bordered)
+                .disabled(sessionID == nil || model.selectedGatewayProfileID() == nil)
+                .accessibilityIdentifier("computer-handoff.take-over")
+            } else {
+                ToolActivityChip(run: singleCallRun(tool), action: { activate(singleCallRun(tool)) })
+            }
+        } else if run.tools.count == 1, let tool = run.tools.first, tool.isDisplayTool {
             displayView(tool)
         } else {
             let segments = ToolRunSegment.segments(of: run)

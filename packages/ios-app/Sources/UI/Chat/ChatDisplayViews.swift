@@ -49,6 +49,7 @@ final class ComputerRoute: Identifiable {
     enum Source: Hashable {
         case display(DisplayProjection)
         case decision(Window)
+        case handoff
 
         var isBrowser: Bool {
             if case .display(let display) = self { return display.kind == .browserLive }
@@ -92,6 +93,11 @@ enum ToolDisplayActivation {
 }
 
 typealias DisplayPresentationHandler = @MainActor @Sendable (DisplayRoute) -> Void
+typealias ComputerHandoffPresentationHandler = @MainActor @Sendable (String, String) -> Void
+
+private struct ComputerHandoffPresentationHandlerKey: EnvironmentKey {
+    static let defaultValue: ComputerHandoffPresentationHandler? = nil
+}
 
 private struct DisplayPresentationHandlerKey: EnvironmentKey {
     static let defaultValue: DisplayPresentationHandler? = nil
@@ -110,6 +116,11 @@ extension EnvironmentValues {
     var displayTranscriptReady: Bool {
         get { self[DisplayTranscriptReadyKey.self] }
         set { self[DisplayTranscriptReadyKey.self] = newValue }
+    }
+
+    var computerHandoffPresentationHandler: ComputerHandoffPresentationHandler? {
+        get { self[ComputerHandoffPresentationHandlerKey.self] }
+        set { self[ComputerHandoffPresentationHandlerKey.self] = newValue }
     }
 }
 
@@ -1250,6 +1261,8 @@ private struct LiveDisplayView: View {
                                                      sessionID: source.sessionID, profileID: source.profileID)
             case .decision(let window):
                 lease = window.lease
+            case .handoff:
+                throw GatewayClient.LiveError.ended
             }
         } catch {
             if current() {
@@ -1301,8 +1314,12 @@ struct ComputerSheet: View {
     var onWindowFailure: ((GatewayClient.LiveError) -> Void)?
 
     var body: some View {
-        TronDocumentSheet(title: "Computer") {
-            LiveDisplayView(route: route, onWindowFailure: onWindowFailure)
+        if case .handoff = route.source {
+            HandoffControlView(sessionID: route.sessionID, profileID: route.profileID)
+        } else {
+            TronDocumentSheet(title: "Computer") {
+                LiveDisplayView(route: route, onWindowFailure: onWindowFailure)
+            }
         }
     }
 }

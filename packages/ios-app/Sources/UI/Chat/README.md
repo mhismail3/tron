@@ -215,7 +215,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  load-failure fallback. A running Chrome `handoff` call offers **Take Over** only when the connected
+  Gateway advertises `computer-handoff.v1`; the sheet streams frames and sends capture-bound input,
+  refreshing after each command and stopping control when it closes. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
