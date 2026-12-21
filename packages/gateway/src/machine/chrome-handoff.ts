@@ -9,6 +9,7 @@ import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/typ
 export type HandoffOutcome = "completed" | "outcomeUnknown";
 export type HandoffFrameRef = { capture: string; width: number; height: number };
 export interface HandoffTarget {
+  readonly tab: number;
   frame(signal: AbortSignal): Promise<ComputerHandoffFrame>;
   input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome>;
 }
@@ -38,6 +39,7 @@ export const encodeJpeg: HandoffEncode = async (png, signal) => {
 
 export class ChromeHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
+  get tab(): number { return this.bound.tab; }
 
   private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly bound: Bound) {}
 

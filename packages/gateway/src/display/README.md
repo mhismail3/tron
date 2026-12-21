@@ -58,9 +58,9 @@ Chrome window frame and Cua's pid and window id at bind time (`machine/chrome-ha
 It then offers that target under its tool call id (`computer-handoff.ts`) and the call waits;
 an offer no iPhone takes within 5 minutes (an absent or older app) ends as `expired`. Only Hand
 Back returns success; every other ending (Stop, a lapsed 15 s lease, cancellation, expiry)
-aborts the agent's turn and refuses that chat's `computer` and `chrome` calls until its next
-turn. After Hand Back the chat's next Chrome action must be a successful new snapshot
-(observations excepted). A paired iPhone that takes the offer
+aborts the agent's turn (only while that turn is still current) and refuses that chat's
+`computer` and `chrome` calls until its next turn. After Hand Back the chat's next Chrome action
+must be a successful new snapshot of the handed tab (observations excepted), tracked per chat. A paired iPhone that takes the offer
 (naming that tool call) reserves the shared fence as registered Gateway work, so every agent
 `computer`/`chrome` call in every load refuses and Stop or drain can end control.
 `native_capture` and shell tools are not fenced. Frames are the bound window, downscaled to at

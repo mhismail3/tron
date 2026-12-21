@@ -258,10 +258,10 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
 
   it("continues the task only after Hand Back; any other ending aborts the turn and refuses the chat's computer use until its next turn", async () => {
     const { handoff, bridge, cua, execution } = rig();
-    const chrome = (action: string, sessionId = "chat", fail = false) => execution.run({ ...session, sessionId: () => sessionId } as never, Symbol(), new AbortController().signal, undefined,
-      async () => { if (fail) throw new Error("snapshot failed"); return action; }, { action, tab: 7, disconnected: new AbortController().signal });
+    const chrome = (action: string, sessionId = "chat", fail = false, tab = 7) => execution.run({ ...session, sessionId: () => sessionId } as never, Symbol(), new AbortController().signal, undefined,
+      async () => { if (fail) throw new Error("snapshot failed"); return action; }, { action, tab, disconnected: new AbortController().signal });
     let aborted = 0;
-    const stopped = handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => { aborted += 1; });
+    const stopped = handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => { execution.halt("chat"); aborted += 1; });
     handoff.end(handoff.start("chat", "call-1", "phone").controlId, "phone", "stop");
     await expect(stopped).rejects.toThrow("without Hand Back (stop)");
     expect(aborted).toBe(1);
@@ -275,6 +275,12 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(aborted).toBe(1);
     await expect(chrome("press")).rejects.toThrow("new Chrome snapshot");
     expect(await chrome("snapshot", "other-chat")).toBe("snapshot");
+    const other = handoff.run("other-chat", "call-3", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => {});
+    handoff.end(handoff.start("other-chat", "call-3", "phone").controlId, "phone", "handBack");
+    await other;
+    await expect(chrome("press")).rejects.toThrow("new Chrome snapshot");
+    expect(await chrome("snapshot", "chat", false, 8)).toBe("snapshot");
+    await expect(chrome("press")).rejects.toThrow("new Chrome snapshot");
     await expect(chrome("snapshot", "chat", true)).rejects.toThrow("snapshot failed");
     await expect(chrome("open")).rejects.toThrow("new Chrome snapshot");
     expect(await chrome("tabs")).toBe("tabs");

@@ -52,10 +52,12 @@ struct HandoffControlView: View {
                             .accessibilityLabel("Mac Chrome window")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
-                                    if touchCapture == nil || Date().timeIntervalSince(touchStarted) > 3 {
+                                    if touchCapture == nil {
                                         touchCapture = capture ?? ""
                                         touchStarted = Date()
                                         didPinch = false
+                                    } else if Date().timeIntervalSince(touchStarted) > 3 {
+                                        touchCapture = ""
                                     }
                                 }
                                 .onEnded { value in

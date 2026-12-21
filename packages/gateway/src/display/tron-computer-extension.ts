@@ -79,14 +79,18 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
           const handoff = input.handoff;
           if (!handoff || params.tab === undefined) throw new Error("Needs tab");
           const tab = params.tab;
-          const phone = cua();
+          const phone = cua(), origin = context.signal;
           try {
             const target = await execution.run(session, chromeSource, ended.signal, cancellation, signal =>
               ChromeHandoffTarget.bind({ request: (op, args, call) => bridge.request(op, args, call ?? signal) },
                 (tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), tab, signal),
               { action: "handoff", tab, disconnected: bridge.disconnected });
             const text = await handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
-              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)), () => context.abort());
+              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)), () => {
+              if (!origin || context.signal !== origin || origin.aborted) return;
+              execution.halt(session.sessionId());
+              context.abort();
+            });
             return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
           } finally { await phone.close(); }
         }
