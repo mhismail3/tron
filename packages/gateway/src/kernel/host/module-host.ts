@@ -106,6 +106,7 @@ interface RpcContext {
   readonly identity: string;
   readonly isLocal: boolean;
   readonly signal?: AbortSignal;
+  readonly lifetime?: AbortSignal;
 }
 export interface RpcHandler {
   kind: "read" | "mutation";

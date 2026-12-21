@@ -6,14 +6,14 @@ import type { ComputerHandoff } from "./computer-handoff.js";
 
 export const HANDOFF_CAPABILITY = "computer-handoff.v1";
 
-function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (params: Record<string, unknown>, device: string) => Promise<JsonValue> | JsonValue): RpcHandler {
+function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (params: Record<string, unknown>, device: string, connection?: AbortSignal) => Promise<JsonValue> | JsonValue): RpcHandler {
   return { kind, handle: async (params, context) => {
     if (context.isLocal) throw new GatewayError("auth_required", "Only a paired iPhone may control the Mac");
     const started = performance.now();
     let code = "refused";
     try {
       const { commandId: _commandId, ...body } = params;
-      const result = await handle(body, context.identity);
+      const result = await handle(body, context.identity, context.lifetime);
       code = typeof result === "object" && result !== null && "outcome" in result ? String(result.outcome) : "completed";
       return result;
     } catch (error) {
@@ -28,9 +28,9 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
 
 export function handoffRpc(handoff: ComputerHandoff, log: ModuleLog): Record<string, RpcHandler> {
   return {
-    "computer.handoff.start": phone(log, "start", "mutation", (params, device) => {
+    "computer.handoff.start": phone(log, "start", "mutation", (params, device, connection) => {
       const { sessionId, toolCallId } = decodeComputerHandoffStart(params);
-      return handoff.start(sessionId, toolCallId, device);
+      return handoff.start(sessionId, toolCallId, device, connection);
     }),
     "computer.handoff.frame": phone(log, "frame", "read", async (params, device) => ({ ...await handoff.frame(decodeComputerHandoffFrameRequest(params).controlId, device) })),
     "computer.handoff.input": phone(log, "input", "mutation", async (params, device) => {

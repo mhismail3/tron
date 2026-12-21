@@ -218,7 +218,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   load-failure fallback. An executing Chrome `handoff` call adds **Take Over** beside its run only when the
   connected Gateway advertises `computer-handoff.v1`; the sheet (`ComputerHandoffControl.swift`) polls
   frames, binds each tap or scroll to the frame under the finger at touch-down, clears typed text on
-  send, says "may have been sent" for anything but a Gateway-answered `invalid_request` refusal,
+  send (text and keys go to the field last tapped), says "may have been sent" for anything but a Gateway-answered `invalid_request` refusal,
   never resends, keeps every call on the connection that started control, and stops control when
   it closes without Hand Back. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing

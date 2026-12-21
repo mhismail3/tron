@@ -349,6 +349,20 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(JSON.stringify(logs)).not.toContain(frame.capture);
   });
 
+  it("ends control at once when the iPhone's connection closes or its device is revoked", async () => {
+    const { handoff, bridge, cua, execution } = rig();
+    const rpc = handoffRpc(handoff, { log: () => {} });
+    const connection = new AbortController();
+    const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = await rpc["computer.handoff.start"]!.handle({ commandId: "command-1", sessionId: "chat", toolCallId: "call-1" },
+      { client: "c", identity: "phone", isLocal: false, lifetime: connection.signal }) as { controlId: string };
+    await expect(agent(execution)).rejects.toThrow("user has control");
+    connection.abort();
+    expect(await ended).toBe("disconnected");
+    await expect(rpc["computer.handoff.frame"]!.handle({ controlId }, { client: "c", identity: "phone", isLocal: false })).rejects.toThrow("does not have control");
+    expect(await agent(execution)).toBe(false);
+  });
+
   it("bounds a Retina window capture into a JPEG frame the Gateway can return", async () => {
     const directory = mkdtempSync(join(tmpdir(), "handoff-frame-"));
     try {

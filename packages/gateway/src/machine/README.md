@@ -91,7 +91,8 @@ The iPhone pins the private host identity at enrollment
   Each native operation has an owner deadline; a silent host is an explicit uncertain
   failure, never a fabricated join. Frames are latest-only and never cached.
   Contract: [Mac computer control](../../../mac-app/docs/computer-control.md#direct-gateway-capture-client).
-- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver, whose
+- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver (arguments go to the
+  driver CLI on stdin, never in its argv), whose
   per-generation socket the Native Host owns; the Gateway gets only a read-only
   `{socket, generation, pid}` before each non-help call. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
@@ -136,7 +137,11 @@ The iPhone pins the private host identity at enrollment
   extension (fixed `key`, so id `bgoloklnklafbmglpamkemgljkblkgdn`; permissions
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone sheet): open, read, snapshot (refs `e0…`), wait, screenshot
-  (`captureVisibleTab`), close. Clicks and typing are never synthetic DOM events: the extension
+  (`captureVisibleTab`), close. A private `binding` op, used only by the iPhone hand-off, samples the
+  tab, window, group, top document id, URL and geometry twice without activating anything and
+  refuses unless the tab is active in a focused window with a focused, visible document; it is
+  read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
+  unresolved. Clicks and typing are never synthetic DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
   confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable

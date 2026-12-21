@@ -31,6 +31,7 @@ struct HandoffControlView: View {
     @State private var isFetching = false
     @State private var frameFailures = 0
     @State private var touchCapture: String?
+    @State private var fieldPoint: (x: Double, y: Double)?
     @State private var zoom: CGFloat = 1
     @State private var pan = CGSize.zero
 
@@ -83,8 +84,10 @@ struct HandoffControlView: View {
                                         let dx = horizontal ? min(50, max(-50, Int(-value.translation.width / 40))) : 0
                                         let dy = horizontal ? 0 : min(50, max(-50, Int(-value.translation.height / 40)))
                                         guard dx != 0 || dy != 0 else { return }
+                                        fieldPoint = nil
                                         send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }))
                                     } else {
+                                        fieldPoint = (Double(Int(px)), Double(Int(py)))
                                         send(.object(point.merging(["kind": .string("tap")]) { $1 }))
                                     }
                                 })
@@ -214,14 +217,22 @@ struct HandoffControlView: View {
 
     private func sendText() {
         guard !typedText.isEmpty, let capture, !busy else { return }
+        guard let fieldPoint else {
+            message = "Tap the password field first."
+            return
+        }
         let text = typedText
         typedText = ""
-        send(.object(["kind": .string("text"), "capture": .string(capture), "text": .string(text)]))
+        send(.object(["kind": .string("text"), "capture": .string(capture), "x": .number(fieldPoint.x), "y": .number(fieldPoint.y), "text": .string(text)]))
     }
 
     private func sendKey(_ key: String) {
         guard let capture else { return }
-        send(.object(["kind": .string("key"), "capture": .string(capture), "key": .string(key)]))
+        guard let fieldPoint else {
+            message = "Tap the field first."
+            return
+        }
+        send(.object(["kind": .string("key"), "capture": .string(capture), "x": .number(fieldPoint.x), "y": .number(fieldPoint.y), "key": .string(key)]))
     }
 
     private func finish(handBack: Bool) async {

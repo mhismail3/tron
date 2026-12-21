@@ -49,7 +49,8 @@ export class ComputerHandoff {
     });
   }
 
-  start(sessionId: string, offerId: string, deviceId: string): { controlId: string } {
+  start(sessionId: string, offerId: string, deviceId: string, connection?: AbortSignal): { controlId: string } {
+    connection?.throwIfAborted();
     if (this.control) throw new Error("Another iPhone already has control of the Mac");
     const offer = this.offers.get(sessionId);
     if (!offer || offer.id !== offerId) throw new Error("This chat is not offering the Mac to the iPhone");
@@ -62,6 +63,7 @@ export class ComputerHandoff {
     holder.control = control;
     this.control = control;
     this.renew(control);
+    connection?.addEventListener("abort", () => this.finish(control, "disconnected"), { once: true });
     return { controlId: control.id };
   }
 

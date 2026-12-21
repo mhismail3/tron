@@ -27,7 +27,7 @@ async function bridge() {
   const owner = await ChromeBridge.start(root, settlement, process.execPath, (_level, message) => { logs.push(message); });
   cleanups.push(() => owner.close());
   const connected = () => logs.filter(line => line === "Chrome bridge connected").length;
-  return { root, owner, logs, connected };
+  return { root, owner, logs, connected, settlement };
 }
 
 function chrome(root: string, origin: string) {
@@ -223,6 +223,24 @@ describe("Chrome bridge native host boundary", () => {
     recovered.send({ id: opening.id, ok: true, result: { tab: 9 } });
     await expect(next).resolves.toEqual({ tab: 9 });
     expect(recovered.received.map(message => message.op)).toEqual(["read", "tabs", "open"]);
+  });
+
+  it("lets the read-only hand-off binding pass a retired Chrome claim without clearing it, and refuses it while execution is unresolved", async () => {
+    const { root, owner, connected, settlement } = await bridge();
+    const peer = await extension(root);
+    await waitFor(() => connected() === 1);
+    settlement.claim("chrome-claim", null);
+    await expect(owner.request("binding", { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
+    expect(peer.received).toEqual([]);
+    settlement.retireChrome("chrome-claim");
+    const pending = owner.request("binding", { tab: 7 });
+    await waitFor(() => peer.received.length === 1);
+    expect(peer.received[0]).toMatchObject({ op: "binding", args: { tab: 7 } });
+    expect(peer.received[0]!.track).toBeUndefined();
+    peer.send({ id: peer.received[0]!.id, ok: true, result: { tab: 7 } });
+    await expect(pending).resolves.toEqual({ tab: 7 });
+    expect(settlement.check(true)).toBe("chrome-claim");
+    await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("effect is unknown");
   });
 
   it("keeps a crashed owner's claim and never clears its successor with stale cleanup", async () => {
