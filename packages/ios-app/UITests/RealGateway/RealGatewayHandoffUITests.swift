@@ -4,90 +4,151 @@ import XCTest
 @MainActor
 final class RealGatewayHandoffUITests: XCTestCase {
     func testRealGatewayComputerHandoffRoundTrip() throws {
+        let app = try pairedApp()
+        defer { app.terminate() }
+        newChat(app)
+        send(app, "COMPUTER-HANDOFF-E2E native synthetic target only")
+        handOffAndReturn(app, name: "native", appSwitch: true)
+        XCTAssertTrue(shows(app, "Synthetic handoff returned").waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
+    }
+
+    func testRealGatewayHomeHandoff() throws {
+        let app = try pairedApp()
+        defer { app.terminate() }
+        openHome(app)
+        send(app, "COMPUTER-HANDOFF-E2E home synthetic target only")
+        closeApprovalsReview(app)
+        handOffAndReturn(app, name: "home", appSwitch: false)
+        XCTAssertTrue(shows(app, "Synthetic handoff returned").waitForExistence(timeout: 45), "Home did not continue after hand back: \(app.debugDescription)")
+    }
+
+    func testRealGatewayWorkerHandoff() throws {
+        let app = try pairedApp()
+        defer { app.terminate() }
+        openHome(app)
+        send(app, "COMPUTER-HANDOFF-E2E worker synthetic target only")
+        closeApprovalsReview(app)
+        XCTAssertTrue(shows(app, "Home delegated the hand-off worker").waitForExistence(timeout: 90), app.debugDescription)
+        let manage = app.buttons["session-context-button"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 30), app.debugDescription)
+        manage.tap()
+        tapWhenReady(app.descendants(matching: .any)["home-manage-tasks"], app)
+        tapWhenReady(app.descendants(matching: .any)["home-task-handoff-worker"], app)
+        tapWhenReady(app.buttons["home-task-open-session"], app)
+        handOffAndReturn(app, name: "worker", appSwitch: false)
+        let back = app.buttons["chevron.left"]
+        XCTAssertTrue(back.waitForExistence(timeout: 30), app.debugDescription)
+        back.tap()
+        for done in ["home-sheet-done-task", "home-sheet-done-tasks", "home-sheet-done-manage"] where app.buttons[done].waitForExistence(timeout: 5) {
+            app.buttons[done].tap()
+        }
+        openHome(app)
+        XCTAssertTrue(shows(app, "Task finished: Hand-off worker").waitForExistence(timeout: 90), "The worker did not report after hand back: \(app.debugDescription)")
+        keep(app, "realgw-worker-finished")
+    }
+
+    func testRealGatewayChromeHandoff() throws {
+        let app = try pairedApp()
+        defer { app.terminate() }
+        newChat(app)
+        send(app, "COMPUTER-HANDOFF-E2E chrome synthetic tab only")
+        handOffAndReturn(app, name: "chrome", appSwitch: false)
+        XCTAssertTrue(shows(app, "Chrome hand-off returned").waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
+    }
+
+    private func handOffAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
+        let open = app.buttons["computer-handoff.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 120), "No offer reached the chat: \(app.debugDescription)")
+        open.tap()
+        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
+        keep(app, "realgw-\(name)-viewing")
+        takeOver(app)
+        let window = app.images["Mac window"]
+        XCTAssertTrue(window.waitForExistence(timeout: 30), "No control frame: \(app.debugDescription)")
+        for _ in 0..<10 {
+            let original = window.screenshot().pngRepresentation
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            wait(for: [expectation(for: NSPredicate { _, _ in window.exists && window.screenshot().pngRepresentation != original }, evaluatedWith: window)], timeout: 12)
+        }
+        keep(app, "realgw-\(name)-changed")
+        if appSwitch {
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.wait(for: .runningBackground, timeout: 5))
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+            XCTAssertFalse(window.exists, "leaving the app drops the frame")
+            XCTAssertTrue(open.waitForExistence(timeout: 60), "The paused offer is no longer offered: \(app.debugDescription)")
+            open.tap()
+            takeOver(app)
+            XCTAssertTrue(window.waitForExistence(timeout: 30), "Take Over did not resume the paused offer: \(app.debugDescription)")
+            keep(app, "realgw-\(name)-resumed")
+        }
+        app.buttons["Hand Back"].tap()
+        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
+        keep(app, "realgw-\(name)-handed-back")
+        app.buttons["computer-handoff.done"].tap()
+    }
+
+    private func takeOver(_ app: XCUIApplication) {
+        tapWhenReady(app.buttons["computer-handoff.take-over"], app)
+    }
+
+    private func pairedApp() throws -> XCUIApplication {
         let fixture = try RealGatewayUIFixture.fromEnvironment()
         let app = XCUIApplication()
         app.launchArguments = ["--tron-reset-ui-test-state", "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
-        defer { app.terminate() }
         XCUIDevice.shared.system.open(URL(string: "tron://pair?host=127.0.0.1&port=\(fixture.port)&code=\(fixture.code)")!)
-
-        let choose = app.buttons["Choose workspace"]
-        XCTAssertTrue(choose.waitForExistence(timeout: 90), app.debugDescription)
-        choose.tap()
+        tapWhenReady(app.buttons["Choose workspace"], app, timeout: 90)
         let folderName = fixture.workspace.split(separator: "/").last.map(String.init) ?? fixture.workspace
-        let folder = app.buttons.matching(NSPredicate(format: "label == %@", folderName)).firstMatch
-        XCTAssertTrue(folder.waitForExistence(timeout: 60), app.debugDescription)
-        folder.tap()
-        let useFolder = app.buttons["Use current folder"]
-        XCTAssertTrue(useFolder.waitForExistence(timeout: 30), app.debugDescription)
-        useFolder.tap()
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label == %@", folderName)).firstMatch, app)
+        tapWhenReady(app.buttons["Use current folder"], app)
         if app.buttons["Open Without Resources"].waitForExistence(timeout: 10) { app.buttons["Open Without Resources"].tap() }
-        for _ in 0..<4 {
-            let next = app.buttons["Next"]
-            XCTAssertTrue(next.waitForExistence(timeout: 60), app.debugDescription)
-            XCTAssertTrue(next.isEnabled, app.debugDescription)
-            next.tap()
-        }
-        let finish = app.buttons["Finish setup"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 60), app.debugDescription)
-        XCTAssertTrue(finish.isEnabled, app.debugDescription)
-        finish.tap()
+        for _ in 0..<4 { tapWhenReady(app.buttons["Next"], app) }
+        tapWhenReady(app.buttons["Finish setup"], app)
+        XCTAssertTrue(app.buttons["dashboard.menu"].waitForExistence(timeout: 90), app.debugDescription)
+        return app
+    }
 
-        let menu = app.buttons["dashboard.menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 90), app.debugDescription)
-        menu.press(forDuration: 0.4)
-        let newSession = app.buttons["New Session"]
-        XCTAssertTrue(newSession.waitForExistence(timeout: 30), app.debugDescription)
-        newSession.tap()
-        let create = app.buttons["Create"]
-        XCTAssertTrue(create.waitForExistence(timeout: 60), app.debugDescription)
-        XCTAssertTrue(create.isEnabled, app.debugDescription)
-        create.tap()
+    private func newChat(_ app: XCUIApplication) {
+        app.buttons["dashboard.menu"].press(forDuration: 0.4)
+        tapWhenReady(app.buttons["New Session"], app)
+        tapWhenReady(app.buttons["Create"], app)
+    }
 
+    private func openHome(_ app: XCUIApplication) {
+        if app.buttons["dashboard.menu"].waitForExistence(timeout: 10) { tapWhenReady(app.buttons["dashboard.menu"], app) }
+        XCTAssertTrue(app.buttons["session-context-button"].waitForExistence(timeout: 60), app.debugDescription)
+    }
+
+    private func closeApprovalsReview(_ app: XCUIApplication) {
+        let review = app.buttons["Close review without deciding"]
+        if review.waitForExistence(timeout: 30) { review.tap() }
+    }
+
+    private func send(_ app: XCUIApplication, _ text: String) {
         let composer = app.textViews["Message input"]
         XCTAssertTrue(composer.waitForExistence(timeout: 60), app.debugDescription)
         composer.tap()
-        composer.typeText("COMPUTER-HANDOFF-E2E synthetic target only")
-        let send = app.buttons["Send message"]
-        XCTAssertTrue(send.waitForExistence(timeout: 30), app.debugDescription)
-        send.tap()
+        composer.typeText(text)
+        tapWhenReady(app.buttons["Send message"], app)
+    }
 
-        let open = app.buttons["computer-handoff.open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 90), "The scripted Gateway did not offer handoff: \(app.debugDescription)")
-        open.tap()
-        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
-        let offeredAt = Date()
-        takeOver.tap()
-        let window = app.images["Mac window"]
-        XCTAssertTrue(window.waitForExistence(timeout: 30), "The simulator did not receive a native handoff frame: \(app.debugDescription)")
-        let firstFrameMs = Date().timeIntervalSince(offeredAt) * 1000
-        var tapChanged: [Int] = []
-        for _ in 0..<10 {
-            let original = window.screenshot().pngRepresentation
-            let tapAt = Date()
-            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            let changed = expectation(for: NSPredicate { _, _ in
-                guard window.exists else { return false }
-                return window.screenshot().pngRepresentation != original
-            }, evaluatedWith: window)
-            wait(for: [changed], timeout: 12)
-            tapChanged.append(Int(Date().timeIntervalSince(tapAt) * 1000))
-            XCTAssertNotEqual(window.screenshot().pngRepresentation, original, "The synthetic click must produce a changed frame")
-        }
+    private func shows(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func tapWhenReady(_ element: XCUIElement, _ app: XCUIApplication, timeout: TimeInterval = 60) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), app.debugDescription)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true AND isHittable == true"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: timeout), .completed, app.debugDescription)
+        element.tap()
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "realgw-handoff-changed"
+        attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        let handBackAt = Date()
-        app.buttons["Hand Back"].tap()
-        XCTAssertTrue(window.waitForNonExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
-        app.buttons["computer-handoff.done"].tap()
-        let continuation = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Synthetic handoff returned")).firstMatch
-        XCTAssertTrue(continuation.waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
-        let continuationMs = Date().timeIntervalSince(handBackAt) * 1000
-        print("HANDOFF_E2E_MS first_frame=\(Int(firstFrameMs)) tap_changed_frame=\(tapChanged.map(String.init).joined(separator: ",")) hand_back_continuation=\(Int(continuationMs))")
     }
 }

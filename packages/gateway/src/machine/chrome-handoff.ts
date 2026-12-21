@@ -30,15 +30,24 @@ type Shown = { capture: string; binding: Binding; scaleX: number; scaleY: number
 const FIELDS = "AXWebArea";
 const LIMIT = 200;
 const run = promisify(execFile);
+function jpegSize(data: Buffer): { width: number; height: number } | undefined {
+  if (data[0] !== 0xff || data[1] !== 0xd8) return undefined;
+  for (let at = 2; at + 9 < data.length && data[at] === 0xff;) {
+    const marker = data[at + 1]!;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { height: data.readUInt16BE(at + 5), width: data.readUInt16BE(at + 7) };
+    at += 2 + data.readUInt16BE(at + 2);
+  }
+  return undefined;
+}
+
 export const encodeJpeg: HandoffEncode = async (png, signal) => {
   const directory = await mkdtemp(join(tmpdir(), "tron-handoff-"));
   try {
     await writeFile(join(directory, "f.png"), png, { mode: 0o600 });
     await run("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "60", "-Z", "1440", join(directory, "f.png"), "--out", join(directory, "f.jpg")],
       { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } });
-    const { stdout } = await run("/usr/bin/sips", ["-g", "pixelWidth", "-g", "pixelHeight", join(directory, "f.jpg")], { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } });
-    const width = Number(/pixelWidth: (\d+)/u.exec(stdout)?.[1]), height = Number(/pixelHeight: (\d+)/u.exec(stdout)?.[1]);
     const data = await readFile(join(directory, "f.jpg"));
+    const { width, height } = jpegSize(data) ?? { width: 0, height: 0 };
     if (!(width > 0 && height > 0) || data.byteLength > 600 * 1024) throw new Error("The Chrome frame could not be bounded");
     return { data, mimeType: "image/jpeg", width, height };
   } finally { await rm(directory, { recursive: true, force: true }); }

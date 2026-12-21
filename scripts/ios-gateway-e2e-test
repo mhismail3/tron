@@ -59,7 +59,7 @@ ui_journey_is_owned() {
   for owned in "${ui_owned_journeys[@]}"; do
     [[ "$candidate" == "$owned" ]] && return 0
   done
-  [[ "${TRON_E2E_HANDOFF_TEST_ONLY:-0}" == 1 && "$candidate" == "TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayComputerHandoffRoundTrip" ]]
+  [[ "${TRON_E2E_HANDOFF_TEST_ONLY:-0}" == 1 && "$candidate" == TronMobileUITests/RealGatewayHandoffUITests/testRealGateway*Handoff* ]]
 }
 
 ui_journey_connections() {

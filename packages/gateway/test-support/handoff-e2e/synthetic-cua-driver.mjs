@@ -46,11 +46,15 @@ if (mode === "describe") {
 }
 if (tool === "start_session") result = { status: "completed", active: true, revived: false };
 else if (tool === "end_session") result = { status: "completed", active: false };
-else if (tool === "list_windows") result = { status: "completed", windows: [{ pid, window_id: windowId, app_name: "Synthetic Handoff Target", title: "Synthetic Handoff Target", is_on_screen: true, bounds: { x: 0, y: 0, width: 640, height: 480 }, z_index: 1, layer: 0 }] };
+else if (tool === "list_windows") result = { status: "completed", windows: [
+  { pid, window_id: windowId, app_name: "Synthetic Handoff Target", title: "Synthetic Handoff Target", is_on_screen: true, bounds: { x: 0, y: 0, width: 640, height: 480 }, z_index: 1, layer: 0 },
+  { pid: 424242, window_id: 9, app_name: "Google Chrome", title: "Synthetic Tron tab", is_on_screen: true, bounds: { x: 1000, y: 0, width: 640, height: 480 }, z_index: 2, layer: 0 }] };
 else if (tool === "get_window_state") {
   const clicks = await readFile(stateFile, "utf8").then(text => JSON.parse(text).clicks ?? 0, () => 0);
   const changed = clicks % 2 === 1;
-  result = { status: "completed", pid, window_id: windowId, capture_id: `synthetic-${randomUUID()}`, snapshot_id: "synthetic-snapshot", tree_markdown: `- [0] AXButton "${changed ? "Changed" : "Ready"}"`, screenshot_width: 640, screenshot_height: 480 };
+  const chrome = args.pid === 424242;
+  const web = chrome ? { truncated: false, elements: [{ role: "AXWebArea", frame: { x: 1000, y: 100, w: 640, h: 380 } }], observations: [] } : {};
+  result = { status: "completed", ...web, pid: chrome ? 424242 : pid, window_id: chrome ? 9 : windowId, capture_id: `synthetic-${randomUUID()}`, snapshot_id: "synthetic-snapshot", tree_markdown: `- [0] AXButton "${changed ? "Changed" : "Ready"}"`, screenshot_width: 640, screenshot_height: 480 };
   if (args.screenshot_out_file) {
     await writeFile(args.screenshot_out_file, png(changed));
     result.screenshot_file_path = args.screenshot_out_file;

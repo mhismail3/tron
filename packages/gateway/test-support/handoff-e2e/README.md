@@ -17,18 +17,21 @@ marker under the isolated fixture's HOME, changing the next PNG. Codesign,
 plutil and all other child commands remain real. The driver records its
 operation timestamps to the isolated `~/.tron/handoff-driver-events.jsonl`.
 
-Run it with the simulator slot free:
+Four on-demand journeys share the seam; the prompt picks the scripted turns:
+`testRealGatewayComputerHandoffRoundTrip` (ordinary chat, native window, leaving the app and resuming with
+Take Over), `testRealGatewayHomeHandoff` (Home's own `computer`), `testRealGatewayWorkerHandoff` (Home
+delegates; the worker's chat is opened from Home's task sheet) and `testRealGatewayChromeHandoff`
+(`synthetic-chrome.mjs` runs the bridge's rendered service worker against its native host script with
+synthetic `chrome` APIs; only the Google-Chrome codesign requirement for the synthetic pid 424242 is
+answered by the preload). Run one at a time with the simulator slot free and a short state directory (the
+Chrome bridge socket path must stay short):
 
 ```bash
-TRON_E2E_HANDOFF_TEST_ONLY=1 \
-TRON_IOS_E2E_STATE_DIR="$PWD/.scratch/handoff-e2e" \
-TRON_IOS_E2E_NO_INSTALL=1 \
-scripts/ios-gateway-e2e-test run-ui \
-  --only-testing TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayComputerHandoffRoundTrip
+TRON_E2E_HANDOFF_TEST_ONLY=1 TRON_IOS_E2E_STATE_DIR=/tmp/thc TRON_IOS_E2E_NO_INSTALL=1 \
+scripts/ios-gateway-e2e-test run-ui --only-testing TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayChromeHandoff
 ```
 
-The scripted turn observes the synthetic window, offers it, and after Hand Back observes it again and
-answers. The test prints `HANDOFF_E2E_MS` with the first frame after Take Over, ten tap-to-changed-frame
-durations and Hand Back to the agent's answer, measured as XCTest wall time: a changed frame is detected by
-screenshot polling, which adds up to about a second. Gateway handler times are the `computer.handoff`
-log lines in the fixture's `gateway.jsonl`.
+Each journey taps ten times, waiting for a changed frame each time, hands back and waits for the agent's
+continuation. The app logs `computer.handoff.input-to-changed-frame` and
+`computer.handoff.takeover-to-frame` durations to the fixture's `app-log`; Gateway handler times are the
+`computer.handoff` lines in its `gateway.jsonl`.
