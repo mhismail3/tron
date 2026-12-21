@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { chromeWindowAt } from "./chrome-operator.js";
+import { ConsoleUnavailableError } from "./console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 
 export type HandoffOutcome = "completed" | "outcomeUnknown";
@@ -103,7 +104,10 @@ export class ChromeHandoffTarget implements HandoffTarget {
       result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
         : await this.cua("scroll", { pid, window_id: window, ...at, direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"),
           amount: Math.abs(input.dy || input.dx) }, signal);
-    } catch { return "outcomeUnknown"; }
+    } catch (error) {
+      if (error instanceof ConsoleUnavailableError) throw error;
+      return "outcomeUnknown";
+    }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
     catch { return "outcomeUnknown"; }

@@ -63,17 +63,18 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       bind: (cua: Parameters<typeof ChromeHandoffTarget.bind>[1], signal: AbortSignal) => Promise<HandoffTarget>, chrome?: { action: string; tab: number; disconnected: AbortSignal }) => {
       const handoff = input.handoff!;
       handoff.admit(toolCallId);
-      const phone = cua(handoff.wake(toolCallId)), origin = context.signal;
+      const phone = cua(handoff.wake(toolCallId)), origin = context.signal, withdrawn = new AbortController();
       try {
         const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, signal =>
           bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal), chrome);
-        const running = handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, currentToolCallSignal(),
+        const running = handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([withdrawn.signal, ended.signal, currentToolCallSignal(),
           cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), () => {
           if (!origin || context.signal !== origin || origin.aborted) return;
           execution.halt(session.sessionId());
           context.abort();
         });
-        if (handoff.offered(session.sessionId(), toolCallId)) update?.({ content: [], details: { handoff: "ready" } });
+        try { if (handoff.offered(session.sessionId(), toolCallId)) update?.({ content: [], details: { handoff: "ready" } }); }
+        catch (error) { withdrawn.abort(); await running.catch(() => {}); throw error; }
         return await running;
       } finally { await phone.close(); }
     };

@@ -9,8 +9,15 @@ enum TronScreenCapture {
     static func holdPrivate() -> Bool {
         privateControls += 1
         guard privateControls == 1 else { return true }
-        do { try ScreenBroadcastPassStore.shared.presentPrivate() } catch { return false }
+        do { try ScreenBroadcastPassStore.shared.presentPrivate() } catch {
+            privateControls -= 1
+            return false
+        }
         return true
+    }
+
+    static func clearStalePrivate() {
+        if privateControls == 0 { try? ScreenBroadcastPassStore.shared.endPrivate() }
     }
 
     static func releasePrivate() {

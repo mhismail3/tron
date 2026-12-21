@@ -123,7 +123,7 @@ struct HandoffControlView: View {
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(!ended)
-            .onAppear { privateHeld = TronScreenCapture.holdPrivate() }
+            .onAppear { if !privateHeld { privateHeld = TronScreenCapture.holdPrivate() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { mask() } }
             .task { await start() }
             .task(id: controlID) {
@@ -131,17 +131,20 @@ struct HandoffControlView: View {
                 while !Task.isCancelled && !ended {
                     try? await Task.sleep(for: .seconds(1))
                     let touching = touchCapture != nil && Date().timeIntervalSince(touchStarted) <= 3
-                    if !Task.isCancelled && !ended && !touching && scenePhase == .active && Date().timeIntervalSince(interacted) >= 2 { await fetchFrame() }
+                    if !Task.isCancelled && !ended && !touching && foreground && Date().timeIntervalSince(interacted) >= 2 { await fetchFrame() }
                 }
             }
             .onDisappear {
                 mask()
-                TronScreenCapture.releasePrivate()
+                if privateHeld { TronScreenCapture.releasePrivate() }
+                privateHeld = false
                 guard !ended, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
         }
     }
+
+    private var foreground: Bool { UIApplication.shared.applicationState == .active }
 
     private var current: Bool { model.selectedGatewayProfileID() == profileID }
 
@@ -163,13 +166,13 @@ struct HandoffControlView: View {
     }
 
     private func fetchFrame() async {
-        guard let controlID, let connectionID, !ended, !isFetching, !isSending, scenePhase == .active else { return }
+        guard let controlID, let connectionID, !ended, !isFetching, !isSending, foreground else { return }
         isFetching = true
         defer { isFetching = false }
         do {
             let value: JSONValue = try await model.client.requestValue("computer.handoff.frame", HandoffFrameParams(controlId: controlID), expectedEpochID: connectionID)
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
-            guard current, !ended, self.controlID == controlID, scenePhase == .active, frame.width > 0, frame.height > 0,
+            guard current, !ended, self.controlID == controlID, foreground, frame.width > 0, frame.height > 0,
                   let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { throw GatewayClient.LiveError.ended }
             capture = frame.capture
             frameSize = CGSize(width: frame.width, height: frame.height)
@@ -185,13 +188,12 @@ struct HandoffControlView: View {
 
     private func send(_ input: JSONValue) {
         guard let controlID, let connectionID, current, !ended else { return }
-        guard !isSending else {
+        guard !isSending, !isFetching else {
             message = "Busy. Try again."
             return
         }
         isSending = true
         Task {
-            while isFetching { try? await Task.sleep(for: .milliseconds(20)) }
             guard input.objectValue?["capture"]?.stringValue == capture else {
                 isSending = false
                 message = "The screen changed. Tap again."

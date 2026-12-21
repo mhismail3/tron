@@ -219,17 +219,20 @@ Manage Session, Home's chat and sheets, New Session and session history.
   connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"`; the sheet
   (`ComputerHandoffControl.swift`) polls frames (paused for 2 s after a touch and while the app is not
   active), binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
-  input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for anything but a
+  input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for
+  anything but a
   Gateway-answered `invalid_request` refusal, never resends, keeps every call on the connection that started control,
   sends a Hand Back or Stop pressed while starting exactly once after start, and stops control when it closes
   without Hand Back. It drops the frame at the first failed refresh, when the app leaves the foreground, at end and
   for any result that arrives after control changed. While the sheet is up the app holds a private marker in the
   shared Keychain group that the ReplayKit broadcast checks before and after each picture, so a broadcast refuses
   to share the screen until the sheet is gone. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
-  sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
+  sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown
+  extension/MCP names are humanized without changing
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
-  native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a `provider-api-key` review adds its secure key field); generic
+  native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a
+  `provider-api-key` review adds its secure key field); generic
   forms and ask_user never authorize effects. “Review the exact card” rereads the decision and opens
   a dedicated conversation route with its own identity. Only the matching live change can appear
   automatically on that visit. Closing the review, leaving the active scene or losing the original

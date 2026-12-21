@@ -113,7 +113,7 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
         let result: JSONValue
         switch method {
         case "computer.handoff.start":
-            if HostedLaunch.arguments.contains("-computer-handoff-slow-start") { try? await Task.sleep(for: .seconds(2)) }
+            if HostedLaunch.arguments.contains("-computer-handoff-slow-start") { try? await Task.sleep(for: .seconds(5)) }
             result = .object(["controlId": .string("fixture-control")])
         case "computer.handoff.frame":
             if HostedLaunch.arguments.contains("-computer-handoff-revoked"), methods.contains(where: { $0.hasPrefix("computer.handoff.input") }) {

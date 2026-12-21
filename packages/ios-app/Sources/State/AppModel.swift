@@ -630,6 +630,7 @@ final class AppModel {
         self.gitInspection = gitInspection
         self.logUploader = logUploader
         self.workspaceInspection = workspaceInspection
+        TronScreenCapture.clearStalePrivate()
         self.deviceHost = DeviceCapabilityHost(
             send: { method, params in _ = try await client.requestValue(method, params) },
             open: { url in await UIApplication.shared.open(url) },

@@ -14,14 +14,14 @@ export class ComputerExecution {
   private readonly halted = new Set<string>();
 
   halt(sessionId: string): void { this.halted.add(sessionId); }
+  resume(sessionId: string): void { this.halted.delete(sessionId); }
+
+  constructor(private readonly begin: BeginComputerWork) {}
 
   observedTabs(sessionId: string, tabs: readonly unknown[]): void {
     const handed = this.handedBack.get(sessionId);
     if (handed !== undefined && !tabs.includes(handed)) this.handedBack.delete(sessionId);
   }
-  resume(sessionId: string): void { this.halted.delete(sessionId); }
-
-  constructor(private readonly begin: BeginComputerWork) {}
 
   reserve(sessionId: string, tab: number | undefined, cancel: () => void): () => void {
     if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");

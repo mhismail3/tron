@@ -169,7 +169,7 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
                 retired = true
                 return false
             }
-            return !store.presentsPrivate() && body()
+            return body()
         }
     }
 }
@@ -321,19 +321,22 @@ package final class ScreenBroadcastPublisher: @unchecked Sendable {
 package final class ScreenBroadcastHost {
     package typealias Send = @MainActor (String, JSONValue) async throws -> Void
     package static let capability = "screen.broadcast"
+    private static let privateRefusal = "The iPhone is showing private Mac control; nothing was shared."
 
     private let send: Send
     private let allowed: @MainActor () async -> Bool
     private let picture: @MainActor () async -> Data?
     private let freshPicture: (@MainActor (CMTime) async -> Data?)?
     private let shown: @MainActor () -> Void
+    private let privateShown: @MainActor () -> Bool
     private let now: @MainActor () -> Date
 
     package init(send: @escaping Send, allowed: @escaping @MainActor () async -> Bool, picture: @escaping @MainActor () async -> Data?,
                  freshPicture: (@MainActor (CMTime) async -> Data?)? = nil, shown: @escaping @MainActor () -> Void,
-                 now: @escaping @MainActor () -> Date = Date.init) {
+                 privateShown: @escaping @MainActor () -> Bool = { false }, now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.allowed = allowed
+        self.privateShown = privateShown
         self.picture = picture
         self.freshPicture = freshPicture
         self.shown = shown
@@ -350,6 +353,7 @@ package final class ScreenBroadcastHost {
         guard await allowed() else {
             return await answer(invoke.invocationId, "refused", "Let Tron see this screen is off on this iPhone.")
         }
+        guard !privateShown() else { return await answer(invoke.invocationId, "refused", Self.privateRefusal) }
         let data: Data?
         if fresh { data = await freshPicture?(requestTime) }
         else { data = await picture() }
@@ -361,6 +365,7 @@ package final class ScreenBroadcastHost {
         }
         let image = JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string(data.base64EncodedString())])
         guard await allowed(), !Task.isCancelled, deadline > now() else { return }
+        guard !privateShown() else { return await answer(invoke.invocationId, "refused", Self.privateRefusal) }
         shown()
         await answer(invoke.invocationId, "ok", nil, image: image)
     }

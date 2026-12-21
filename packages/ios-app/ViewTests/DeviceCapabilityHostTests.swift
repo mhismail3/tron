@@ -242,7 +242,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
     }
 
-    func testBroadcastRefusesWhileTheAppPresentsPrivateControl() throws {
+    func testBroadcastRefusesWhileTheAppPresentsPrivateControl() async throws {
         let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
         let profile = GatewayProfile(id: UUID().uuidString, label: "Fixture", host: "localhost", port: 9847, machineId: "fixture")
         let tokens = KeychainGatewayTokenStore()
@@ -257,16 +257,41 @@ final class DeviceCapabilityHostTests: XCTestCase {
         let publisher = ScreenBroadcastPublisher(store: store)
         publisher.update(.profile(profile))
         publisher.queue.sync {}
-        let running = try XCTUnwrap(ScreenBroadcastGrant(store: store))
-        XCTAssertTrue(running.admit { true })
+        let grant = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        let phone = Broadcast()
+        let host = ScreenBroadcastHost(
+            send: { _, params in phone.sent.append(params.objectValue ?? [:]) },
+            allowed: { await grant.allowsSharing() },
+            picture: {
+                phone.pictures += 1
+                if phone.revokeDuringPicture { try? store.presentPrivate() }
+                return Data([0xFF, 0xD8, 0xFF])
+            },
+            shown: { phone.shown += 1 },
+            privateShown: { store.presentsPrivate() },
+            now: { phone.now }
+        )
+        let invoke = { (id: String) in
+            DeviceInvoke(invocationId: id, capabilityId: "screen.broadcast", input: WireMap([]),
+                         deadline: GatewayTimestamp.preciseString(from: phone.now.addingTimeInterval(15)))
+        }
         try store.presentPrivate()
         try store.presentPrivate()
-        XCTAssertFalse(running.admit { true }, "a running broadcast refuses while private control is presented")
-        let started = try XCTUnwrap(ScreenBroadcastGrant(store: store))
-        XCTAssertFalse(started.admit { true }, "a broadcast started during private control refuses too")
+        await host.handle(invoke("private"))
+        XCTAssertEqual(phone.pictures, 0, "nothing is captured while private control is presented")
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "refused")
+        let stillShared = await grant.allowsSharing()
+        XCTAssertTrue(stillShared, "private presentation pauses sharing without ending the broadcast")
         try store.endPrivate()
-        XCTAssertTrue(running.admit { true }, "private presentation pauses sharing without revoking the grant")
-        XCTAssertTrue(started.admit { true })
+        phone.revokeDuringPicture = true
+        await host.handle(invoke("during"))
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "refused", "a picture taken as private control appears is not shared")
+        XCTAssertNil(phone.sent.last?["image"])
+        try store.endPrivate()
+        phone.revokeDuringPicture = false
+        await host.handle(invoke("after"))
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "ok")
+        XCTAssertEqual(phone.shown, 1)
     }
 
     func testBroadcastRegrantAfterInterruptedWithdrawal() throws {

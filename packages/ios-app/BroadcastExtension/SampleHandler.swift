@@ -117,7 +117,8 @@ enum ScreenBroadcastSession {
                     allowed: { await grant.allowsSharing() && !Task.isCancelled },
                     picture: { jpeg(frames.snapshot()) },
                     freshPicture: { jpeg(await frames.snapshot(after: $0)) },
-                    shown: { ScreenBroadcastNotice.show() }
+                    shown: { ScreenBroadcastNotice.show() },
+                    privateShown: { ScreenBroadcastPassStore.shared.presentsPrivate() }
                 )
                 _ = try? await client.requestValue("device.manifest", JSONValue.object([
                     "commandId": .string(UUID().uuidString.lowercased()),

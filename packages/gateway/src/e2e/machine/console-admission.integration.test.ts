@@ -480,7 +480,8 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
 
   it("hands off only the window this load just observed, under its tool call, and continues once after Hand Back", async () => {
     const f = await fixture();
-    const finder = Number((await execute("/usr/bin/pgrep", ["-x", "Finder"])).stdout.trim().split("\n")[0]);
+    const finder = Number((await execute("/usr/bin/pgrep", ["-x", "Finder"]).catch(() => ({ stdout: "" }))).stdout.trim().split("\n")[0]);
+    expect(finder, "this test needs a logged-in GUI session: it hands off a window of the running Finder").toBeGreaterThan(1);
     const seenAt = (id: string, pid: number): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid, window_id: 2, include_screenshot: false } }];
     const handTo = (id: string, pid: number, window_id = 2): [string, string, Record<string, unknown>] => [id, "computer", { tool: "handoff", arguments: { pid, window_id } }];
     await f.turn([window("seen"), ["other", "computer", { tool: "handoff", arguments: { pid: 1, window_id: 3 } }]]);
@@ -491,7 +492,8 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
     const phone = { client: "phone-connection", identity: "phone", isLocal: false };
     const sessionId = f.slot.id;
-    const turn = f.turn([seenAt("again", finder), handTo("hand", finder), handTo("unobserved", finder), seenAt("fresh", finder),
+    const turn = f.turn([seenAt("again", finder), handTo("hand", finder), handTo("unobserved", finder),
+      ["stale", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }], seenAt("fresh", finder),
       ["after", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }]]);
     const started = await waitFor(async () => {
       try { return await rpc("computer.handoff.start").handle({ commandId: "hand-start-1", sessionId, toolCallId: "hand" }, phone) as { controlId: string }; }
@@ -502,6 +504,7 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await turn;
     expect(JSON.stringify(f.result("hand").content)).toContain("handed the task back");
     expect(JSON.stringify(f.result("unobserved").content)).toContain("latest get_window_state");
+    expect(f.result("stale").isError).toBe(true);
     expect(f.result("after").isError).not.toBe(true);
   });
 

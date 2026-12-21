@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
+import { ConsoleUnavailableError } from "./console-probe.js";
 import { encodeJpeg, type HandoffFrameRef, type HandoffOutcome, type HandoffTarget } from "./chrome-handoff.js";
 
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
@@ -18,7 +19,7 @@ const run = promisify(execFile);
 export const identifyProcess: Identify = async (pid, signal) => {
   const options = { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } };
   const { stderr } = await run("/usr/bin/codesign", ["-dv", "--verbose=2", String(pid)], options);
-  await run("/usr/bin/codesign", ["--verify", String(pid)], options);
+  await run("/usr/bin/codesign", ["--verify", "-R=anchor apple generic", String(pid)], options);
   const field = (name: string) => new RegExp(`^${name}=(.+)$`, "mu").exec(stderr)?.[1];
   const executable = field("Executable"), identifier = field("Identifier");
   const bundle = executable && /^(.+?\.app)\/Contents\/MacOS\/[^/]+$/u.exec(executable)?.[1];
@@ -28,7 +29,7 @@ export const identifyProcess: Identify = async (pid, signal) => {
   const schemes = (Array.isArray(info.CFBundleURLTypes) ? info.CFBundleURLTypes : []).flatMap(type => Array.isArray(type.CFBundleURLSchemes) ? type.CFBundleURLSchemes : [])
     .filter((scheme): scheme is string => typeof scheme === "string").map(scheme => scheme.toLowerCase());
   if (schemes.includes("http") || schemes.includes("https") || BROWSERS.test(identifier)) return { identifier, schemes };
-  if (info.CFBundleIdentifier !== identifier || /^Signature=adhoc$/mu.test(stderr) || !/^Authority=/mu.test(stderr)) {
+  if (info.CFBundleIdentifier !== identifier) {
     throw new Error("That window's app has no verifiable bundle identity; nothing was offered");
   }
   return { identifier, schemes };
@@ -81,7 +82,10 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
       result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
         : await this.cua("scroll", { pid, window_id: window, ...at,
           direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal);
-    } catch { return "outcomeUnknown"; }
+    } catch (error) {
+      if (error instanceof ConsoleUnavailableError) throw error;
+      return "outcomeUnknown";
+    }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
     catch { return "outcomeUnknown"; }

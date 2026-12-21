@@ -68,7 +68,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       return { ended, cancel, ...handoff.start("chat", "call-1", "phone") };
     };
     const expireCap = () => { for (const fire of caps.splice(0)) fire(); };
-    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, expireCap };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, expireCap, caps };
   }
   const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 1000, height: 800 });
   const agent = (execution: ComputerExecution, source = Symbol()) =>
@@ -448,6 +448,21 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.frame(controlId, "phone")).rejects.toThrow("does not have control");
   });
 
+  it("ends control as locked when the Mac relocks before an input is dispatched, reporting nothing sent", async () => {
+    const { handoff, bridge, cua, state } = rig();
+    const gated: typeof cua = async (tool, args, signal) => {
+      if (tool === "click" && state.hold) throw new ConsoleUnavailableError("mac_locked", "relocked");
+      return cua(tool, args, signal);
+    };
+    const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, gated, 7, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    const frame = await handoff.frame(controlId, "phone");
+    state.hold = true;
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 })).rejects.toThrow(ConsoleUnavailableError);
+    expect(await ended).toBe("locked");
+    expect(state.clicks).toHaveLength(0);
+  });
+
   it("ends an idle iPhone's control at the absolute limit even while polling keeps the connection alive, including a frame in flight", async () => {
     const { handoff, offer, expireCap, leases, cua, bridge } = rig();
     const first = await offer();
@@ -472,7 +487,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("accepts Hand Back during a frame refresh, drops that frame and continues once, but not during an input", async () => {
-    const { handoff, bridge, cua } = rig();
+    const { handoff, bridge, cua, caps } = rig();
     let release!: () => void, reached!: () => void, holding = false;
     const reaching = new Promise<void>(resolve => { reached = resolve; });
     const slow: typeof cua = async (tool, args, signal) => {
@@ -496,6 +511,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     release();
     await expect(refresh).rejects.toThrow("does not have control");
     expect(await ended).toBe("handBack");
+    expect(caps).toHaveLength(0);
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
