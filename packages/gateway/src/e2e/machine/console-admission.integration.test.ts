@@ -106,6 +106,7 @@ async function fixture() {
   const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
+  if (tool === 'launch_app' && mode.startsWith('launch:')) { console.log(mode.slice(8)); process.exit(Number(mode[7])); }
   if (mode === 'permissions' && tool === 'set_value') {
     const reason = 'PRIVATE_TARGET';
     if (args.value === 'approved') { console.log(JSON.stringify({ path: 'apple_events', effect: 'confirmed', verified: true })); return; }
@@ -405,6 +406,35 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(JSON.stringify(f.result("replay").content)).toContain("effect is unknown");
     expect(f.result("fresh").isError).not.toBe(true);
     expect((await f.lastCall()).tool).toBe("get_window_state");
+  });
+
+  it("settles launch_app only on the pinned driver's launched or not-launched replies and keeps the fence on any other", async () => {
+    const launch = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "launch_app", arguments: { bundle_id: "com.apple.calculator" } }];
+    const replies = [
+      { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator", name: "Calculator", windows: [], launch_state: { requested: true, process_running: true, window_ready: false } }, settles: true, shows: "process_running" },
+      { exit: 1, body: { error: "APP_NOT_INSTALLED", name: "Calculator", suggestions: [] }, settles: true, shows: "Computer action refused" },
+      { exit: 1, body: { error: "PROTECTED_HOST_ENTRYPOINT" }, settles: true, shows: "Computer action refused" },
+      { exit: 1, body: { error: "LAUNCH_HELPER_FAILED", launch_state: { requested: false, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+      { exit: 1, body: { code: "typed_output_mismatch", execution_state: "unknown", tool: "launch_app", detail: "fixture" }, settles: false, shows: "Effect is not verified" },
+      { exit: 1, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: true, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+      { exit: 1, body: { error: "LAUNCH_CALLBACK_TIMEOUT", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+      { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator" }, settles: false, shows: "Effect is not verified" },
+      { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+    ];
+    for (const [index, reply] of replies.entries()) {
+      const f = await fixture();
+      await f.mode(`launch:${reply.exit}${JSON.stringify(reply.body)}`);
+      await f.turn([window(`before-${index}`), launch(`launch-${index}`), window(`after-${index}`)]);
+      const after = JSON.stringify(f.result(`after-${index}`).content);
+      if (reply.settles) {
+        expect(f.result(`after-${index}`).isError, after).not.toBe(true);
+        expect((await f.lastCall()).tool).toBe("get_window_state");
+      } else {
+        expect(after, JSON.stringify(reply.body)).toContain("Cua execution is unresolved");
+        expect((await f.lastCall()).tool).toBe("launch_app");
+      }
+      expect(JSON.stringify(f.result(`launch-${index}`).content)).toContain(reply.shows);
+    }
   });
 
   it("ends a driver call that never answers at its deadline as an uncertain effect and leaves no driver process", async () => {
