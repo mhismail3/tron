@@ -83,7 +83,7 @@ and accepts taps only inside the single AX web area whose size and bottom-right 
 binding's viewport in screen points (truncated AX results, side panels, DevTools and toolbars
 are refused). The native target re-checks the same pid, window id, app name and frame, on screen
 and not covered: any on-screen window with unreadable bounds, or intersecting it at the same or a
-higher z_index, an unknown z_index or another layer, refuses. A tab switch or
+higher z_index, an unknown z_index or a positive or unknown layer, refuses. A tab switch or
 window change seen after an input, or a driver failure after dispatch, reports the effect as
 unknown. Click and scroll delivery are not proven live either; the window rechecks are not atomic
 with dispatch. The 15 s lease pauses during an input; the fence is released only after an in-flight
