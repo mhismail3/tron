@@ -140,7 +140,10 @@ paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):
 so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
 `computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire
 types; a repeated command id returns the stored outcome without dispatching. Each call logs
-`computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures.
+`computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures; the
+outcome of a console refusal is its cause (`mac_locked`, `display_asleep`), and only completed
+views and frames log at debug. A view never wakes a locked Mac: after Locked use relocks idle under
+an offer, views are refused `mac_locked` until Take Over, whose first frame wakes it once.
 AX frame coordinates and z-order semantics are taken from the pinned driver's source, not proven
 live.
 
