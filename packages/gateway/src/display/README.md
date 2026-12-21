@@ -62,8 +62,8 @@ read-only frames of the offered target (Chrome through the bridge's passive `pee
 Locked use); its captures accept no input, and any other session, tool call or generation, or an
 offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. Home offers too (`computer`
 is a default Home tool, `chrome` a deferred one) and so do delegated workers; the iPhone opens the
-offer from that chat, or from a maintainer decision posted with a `handoff` source just before the
-handoff in the same reply (`modules/decisions/README.md`). Agent `display` live views and Decision
+offer from that chat, or from a maintainer decision posted with a `handoff` source earlier in the same
+reply, with no handoff before it (`modules/decisions/README.md`). Agent `display` live views and Decision
 Center `native_live` windows are never bound to an offer: Native Host catalog handles are opaque and carry no pid or window id on the Gateway, and a
 managed browser is not the user's Chrome, so those viewers stay read-only. `chrome` action `handoff` offers
 the tab that is active in the Tron group without touching Chrome (`machine/chrome-handoff.ts`);

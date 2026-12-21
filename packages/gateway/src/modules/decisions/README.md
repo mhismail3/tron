@@ -84,8 +84,8 @@ iPhone, and whose answers wake whoever waits.
   It neither answers nor delivers a decision. Viewing does not pause work or authorize private input.
 - An explicit `handoff` source on a maintainer post or supersede names the `computer` or `chrome`
   handoff called after this decision in the same reply; it stores that reply's ordinary entry
-  reference and is refused when the reply has no handoff after it. On an open maintainer item from
-  the same poster, the entry resolves to a `handoff` Details row whose `tron://handoff/<session>/<tool
+  reference and is refused when the reply has no handoff after it or one before it. On an open
+  maintainer item from the same poster, any entry source holding a handoff call resolves to a `handoff` Details row whose `tron://handoff/<session>/<tool
   call>?offer=<generation>` link opens that exact live offer in the iPhone's Computer sheet, or to
   "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
   the generation and private control.
