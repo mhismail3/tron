@@ -56,10 +56,54 @@ final class RealGatewayHandoffUITests: XCTestCase {
         XCTAssertTrue(shows(app, "Chrome hand-off returned").waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
     }
 
+    func testRealGatewayDecisionHandoff() throws {
+        let fixture = try RealGatewayUIFixture.fromEnvironment()
+        let app = try pairedApp()
+        defer { app.terminate() }
+        newChat(app)
+        send(app, "COMPUTER-HANDOFF-E2E decision synthetic target only")
+        XCTAssertTrue(app.buttons["computer-handoff.open"].waitForExistence(timeout: 120), "No offer reached the chat: \(app.debugDescription)")
+        tapWhenReady(app.buttons["chevron.left"], app)
+        tapWhenReady(app.buttons["decision-dashboard-row"], app)
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch, app)
+        let source = app.buttons["decision-source-0"]
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(source.label.contains("Take over the Mac"), source.label)
+        keep(app, "realgw-decision-source")
+        source.tap()
+        controlAndReturn(app, name: "decision", appSwitch: false)
+        XCTAssertTrue(source.waitForExistence(timeout: 30), "Done did not return to the decision: \(app.debugDescription)")
+        keep(app, "realgw-decision-returned")
+        let sessions = URL(fileURLWithPath: try XCTUnwrap(fixture.agentDirectory)).appendingPathComponent("sessions")
+        XCTAssertTrue(waitUntil(60) {
+            let files = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+            return files.contains { $0.pathExtension == "jsonl" && ((try? String(contentsOf: $0, encoding: .utf8))?.contains("Decision hand-off returned") ?? false) }
+        }, "The agent did not continue after hand back")
+        tapWhenReady(app.buttons["decision-details-done"], app)
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch, app)
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(waitUntil(30) { source.label.contains("ended") }, "An ended hand-off must not stay openable: \(source.label)")
+        keep(app, "realgw-decision-ended")
+    }
+
+    private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        return condition()
+    }
+
     private func handOffAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
         let open = app.buttons["computer-handoff.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 120), "No offer reached the chat: \(app.debugDescription)")
         open.tap()
+        controlAndReturn(app, name: name, appSwitch: appSwitch)
+    }
+
+    private func controlAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
+        let open = app.buttons["computer-handoff.open"]
         XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
         keep(app, "realgw-\(name)-viewing")
         takeOver(app)

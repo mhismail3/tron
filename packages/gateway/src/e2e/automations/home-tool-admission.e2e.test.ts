@@ -540,6 +540,48 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a delegated worker hands
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });
 
+it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision posted with the hand-off in one reply opens that exact offer, and nothing else", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "decision-handoff-"));
+  try {
+    const { finder } = await handoffDesktop(fixture);
+    const gateway = await startLockGateway("decision-handoff", options);
+    owned.push(gateway);
+    const phone = await gateway.connect("phone"), local = await gateway.connect("mac-local", { local: true });
+    const slot = await gateway.registry.create(gateway.cwd);
+    await slot.setTools(["computer", "decision"]);
+    const ask = (id: string, extra: Record<string, unknown> = {}) => fauxToolCall("decision", { action: "post", key: id, kind: "choice", category: "hands-on", pattern: "one-off",
+      title: "Sign in on the Mac", question: "Take over the Mac to finish signing in?", context: "The agent is waiting on a login.",
+      options: [{ id: "take", label: "Take over", consequence: "You sign in, then hand back" }, { id: "later", label: "Later", consequence: "The agent keeps waiting" }],
+      recommended: "take", why: "Only you can pass the login", blocks: { text: "The login" }, sources: [{ kind: "handoff" }], ...extra }, { id });
+    const handoff = (id: string) => fauxToolCall("computer", { tool: "handoff", arguments: { pid: finder, window_id: 7 } }, { id });
+    gateway.script([
+      () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe" }), { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([ask("alone")], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([ask("for-home", { audience: "home" })], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-again" }), { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([ask("together"), handoff("offer")], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage("Continued after Hand Back."),
+    ]);
+    expect((await phone.request("session.open", { sessionId: slot.id })).ok).toBe(true);
+    expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId: slot.id, text: "Let me sign in on the Mac." })).ok).toBe(true);
+    const item = await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.find((entry: { key: string }) => entry.key === "together"), "the decision");
+    expect(JSON.stringify(toolResult(slot, "alone").content)).toContain("right after this decision");
+    expect(JSON.stringify(toolResult(slot, "for-home").content)).toContain("maintainer decision");
+    expect(item.sources).toEqual([{ kind: "entry", sessionId: slot.id, entryId: expect.any(String), label: "Take over the Mac" }]);
+    const context = async () => (await phone.request("decision.context", { id: item.id })).result.sources[0];
+    const opened = await waitFor(async () => { const source = await context(); return source.openTarget ? source : undefined; }, "the live offer in the decision");
+    const target = new URL(opened.openTarget);
+    expect([opened.kind, target.protocol, target.host, decodeURIComponent(target.pathname)]).toEqual(["handoff", "tron:", "handoff", `/${slot.id}/offer`]);
+    const offer = target.searchParams.get("offer")!;
+    expect(offer).toBe((slot.toolExecutions.get("offer")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer);
+    const timings = await takeOverAndHandBack(gateway, phone, local, slot.id, "offer", { x: 100, y: 100 }, offer);
+    await gateway.settled(slot.id);
+    expect(await context()).toEqual({ kind: "handoff", label: "Take over the Mac", unavailable: "This hand-off has ended." });
+    expect((await phone.request("computer.handoff.view", { sessionId: slot.id, toolCallId: "offer", offer })).error?.message).toContain("read-only");
+    evidence.push({ case: "decision-handoff", timings });
+  } finally { await rm(fixture, { recursive: true, force: true }); }
+});
+
 function syntheticChrome(bridgeRoot: string, jpeg: string) {
   const host = spawn(join(bridgeRoot, "host"), [`chrome-extension://${CHROME_EXTENSION_ID}/`], { stdio: ["pipe", "pipe", "pipe"] });
   const posted: Array<Record<string, unknown>> = [];

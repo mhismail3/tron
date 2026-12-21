@@ -16,6 +16,7 @@ const run = promisify(execFile);
 
 export interface DecisionReaders {
   window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
+  handoff(sessionId: string, entryId: string): Promise<{ toolCallId: string; offer: string | undefined } | undefined>;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -123,10 +124,18 @@ export function patternAnswers(all: readonly Decision[], pattern: string, except
 export async function decisionContext(decision: Decision, all: readonly Decision[], readers: DecisionReaders, decisions: (id: string) => Decision): Promise<DecisionContext> {
   return {
     id: decision.id, ...(decision.summary ? { summary: decision.summary } : {}), options: decision.options,
-    sources: await Promise.all(decision.sources.map(source =>
-      source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open"
-        && decision.audience === "maintainer" && readers.window(source.sessionId, source.entryId)
-        ? { kind: "native_live", label: "View Mac window" } : resolve(source, readers, decisions))),
+    sources: await Promise.all(decision.sources.map(async source => {
+      const own = source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open" && decision.audience === "maintainer";
+      if (!own) return resolve(source, readers, decisions);
+      if (readers.window(source.sessionId, source.entryId)) return { kind: "native_live", label: "View Mac window" };
+      const handoff = await readers.handoff(source.sessionId, source.entryId);
+      if (handoff) {
+        return { kind: "handoff", label: "Take over the Mac", ...(handoff.offer
+          ? { openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer)}` }
+          : { unavailable: "This hand-off has ended." }) };
+      }
+      return resolve(source, readers, decisions);
+    })),
     history: patternAnswers(all, decision.pattern, decision.id),
     reversalSources: await Promise.all((decision.reversed?.sources ?? []).map(source => resolve(source, readers, decisions))),
   };

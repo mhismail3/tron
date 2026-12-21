@@ -10,7 +10,7 @@ import { createTronComputerExtension } from "./tron-computer-extension.js";
 
 type Views = { shield(): () => void; onViewerRevoked(listener: (viewerId: string) => void): () => void };
 
-export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, views: () => Views | undefined): ModuleDescriptor {
+export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, views: () => Views | undefined, publish: (handoff: ComputerHandoff) => void): ModuleDescriptor {
   const module: ModuleDescriptor = {
     name: "tron-computer",
     purpose: "Lets the agent inspect and operate the Mac desktop and the user's own Chrome.",
@@ -25,6 +25,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
         const unshield = views()?.shield() ?? (() => {}), release = gate.holdPrivate();
         return () => { release(); unshield(); };
       });
+      publish(handoff);
       let chrome: ChromeBridge | undefined;
       if (process.platform === "darwin") {
         try { chrome = await ChromeBridge.start(tronHomePath(host.tronHome, "state/chrome-bridge"), settlement, process.execPath, (level, message) => host.log.log(level, message)); }
