@@ -53,9 +53,74 @@ final class ComputerHandoffUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(unknown: Bool = false) -> XCUIApplication {
+    func testTakeOverAppearsOnlyOnceTheOfferIsReady() {
+        let app = launch(extra: ["-computer-handoff-not-ready"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts["Computer hand-off fixture"].waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertFalse(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 3), app.debugDescription)
+        keep(app, "computer-handoff-not-ready")
+    }
+
+    @MainActor
+    func testHandBackWhileStartingEndsOnceAsHandBack() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-slow-start"])
+        defer { app.terminate() }
+        let takeOver = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
+        takeOver.tap()
+        let handBack = app.buttons["Hand Back"]
+        XCTAssertTrue(handBack.waitForExistence(timeout: 5), app.debugDescription)
+        handBack.tap()
+        keep(app, "computer-handoff-handing-back")
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertTrue(waitFor(log, containing: "computer.handoff.end", timeout: 15), app.debugDescription)
+        XCTAssertTrue(handBack.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(log.label, "computer.handoff.start,computer.handoff.end(reason=handBack)")
+    }
+
+    @MainActor
+    func testRemoteCancelMasksTheFrameAtTheFirstFailedRefresh() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-revoked"])
+        defer { app.terminate() }
+        let takeOver = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
+        takeOver.tap()
+        let frame = app.images["Mac window"]
+        XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
+        frame.tap()
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertTrue(waitFor(log, containing: "computer.handoff.input", timeout: 10), app.debugDescription)
+        XCTAssertTrue(frame.waitForNonExistence(timeout: 3), app.debugDescription)
+        XCTAssertFalse(log.label.contains("computer.handoff.end"), log.label)
+        XCTAssertTrue(app.buttons["Stop"].isEnabled, app.debugDescription)
+        keep(app, "computer-handoff-masked")
+    }
+
+    @MainActor
+    func testViewOnlyFrameRefusesTapsButKeepsStop() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-view-only"])
+        defer { app.terminate() }
+        let takeOver = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
+        takeOver.tap()
+        let frame = app.images["Mac window"]
+        XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
+        frame.tap()
+        XCTAssertTrue(app.staticTexts["View only: Tron can't find the page area here."].waitForExistence(timeout: 5), app.debugDescription)
+        keep(app, "computer-handoff-view-only")
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertFalse(log.label.contains("computer.handoff.input"), log.label)
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(waitFor(log, containing: "computer.handoff.end(reason=stop)", timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    private func launch(unknown: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-tron-computer-handoff-fixture"] + (unknown ? ["-computer-handoff-unknown"] : [])
+        app.launchArguments = ["-tron-computer-handoff-fixture"] + (unknown ? ["-computer-handoff-unknown"] : []) + extra
             + ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         return app

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { CommandReceiptStore } from "../transport/command-receipts.js";
-import { ConsoleGate } from "../machine/console-probe.js";
+import { ConsoleGate, ConsoleUnavailableError } from "../machine/console-probe.js";
 import { LockedUse } from "../machine/locked-use.js";
 import type { HandoffTarget } from "../machine/chrome-handoff.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
@@ -22,23 +22,30 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   function rig() {
     const sent: string[] = [];
     const state = { activeTab: 7, windows: [shown] as Window[], clicks: [] as Array<Record<string, unknown>>,
-      url: "https://example.com/", documentId: "doc-1", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false };
+      url: "https://example.com/", documentId: "doc-1", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, locked: false, focused: true, hold: false,
+      webIn: "elements" as "elements" | "observations" | "both", observationsTruncated: false, malformedWeb: false };
     const bridge = { request: async (op: string) => {
       sent.push(op);
+      if (op === "tabs") return [{ tab: 7, active: state.activeTab === 7 }, { tab: 8, active: state.activeTab === 8 }];
+      if (op === "prepare") { if (state.locked) throw new Error("locked"); state.focused = true; return {}; }
       if (op !== "binding") throw new Error(`unexpected ${op}`);
-      if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
+      if (state.activeTab !== 7 || state.locked || !state.focused) throw new Error("The Tron tab is not the active, focused tab");
       return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
         innerWidth: 1000, innerHeight: 700, zoom: 1 };
     } };
     let captures = 0;
     const cua = async (tool: string, args: Record<string, unknown>) => {
       sent.push(`cua:${tool}`);
+      if (tool === "list_windows") state.locked = false;
       if (tool === "list_windows") return { status: "completed", output: { windows: state.windows.map(entry => ({ ...entry, bounds: { ...entry.bounds, x: entry.bounds.x + state.origin.x, y: entry.bounds.y + state.origin.y } })) } };
       if (tool === "get_window_state") {
         const snapshot = ++captures;
         const at = state.axRelative ? { x: 0, y: 0 } : state.origin;
-        const elements = state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, w: 1000, h: 700 } }] : [];
-        return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements, truncated: state.truncated },
+        const web = { role: "AXWebArea", frame: state.malformedWeb ? { x: at.x, y: at.y + 100, w: "wide", h: 700 } : { x: at.x, y: at.y + 100, w: 1000, h: 700 } };
+        const elements = state.webArea && state.webIn !== "observations" ? [web] : [];
+        const observations = state.webArea && state.webIn !== "elements" ? [{ ...web, label: "Example" }] : [];
+        return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements, observations, elements_complete: false,
+          truncated: state.truncated, ...(state.observationsTruncated ? { observations_truncated: true } : {}) },
           ...(args.include_screenshot === false ? {} : { image: { data: "AAAA", mimeType: "image/png" } }) };
       }
       if (tool === "click") state.clicks.push(args);
@@ -52,14 +59,16 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     });
     const leases: Array<() => void> = [];
     const offers: Array<() => void> = [];
-    const handoff = new ComputerHandoff(execution, (expire, kind) => { const list = kind === "lease" ? leases : offers; list.push(expire); return () => { const at = list.indexOf(expire); if (at >= 0) list.splice(at, 1); }; });
+    const caps: Array<() => void> = [];
+    const handoff = new ComputerHandoff(execution, (expire, kind) => { const list = kind === "lease" ? leases : kind === "offer" ? offers : caps; list.push(expire); return () => { const at = list.indexOf(expire); if (at >= 0) list.splice(at, 1); }; });
     const expire = () => { for (const fire of leases.splice(0)) fire(); };
     const expireOffers = () => { for (const fire of offers.splice(0)) fire(); };
     const offer = async (cancel = new AbortController()) => {
       const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, cancel.signal, encode), cancel.signal);
       return { ended, cancel, ...handoff.start("chat", "call-1", "phone") };
     };
-    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers };
+    const expireCap = () => { for (const fire of caps.splice(0)) fire(); };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, expireCap };
   }
   const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 1000, height: 800 });
   const agent = (execution: ComputerExecution, source = Symbol()) =>
@@ -323,6 +332,172 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(moving.frame(new AbortController().signal)).rejects.toThrow("changed during the capture");
   });
 
+  it("offers a cold, unfocused Tron tab without touching Chrome, and prepares it only after takeover: wake, focus, then strict pinning", async () => {
+    const { bridge, cua, sent, state, handoff } = rig();
+    state.activeTab = 8;
+    await expect(ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode)).rejects.toThrow("not the active Tron tab");
+    state.activeTab = 7; state.focused = false; state.locked = true;
+    sent.length = 0;
+    const target = await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode);
+    expect(sent).toEqual(["tabs"]);
+    void handoff.offer("chat", "call-1", target, new AbortController().signal);
+    expect(sent).toEqual(["tabs"]);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    const frame = await handoff.frame(controlId, "phone");
+    expect(sent.slice(1, 5)).toEqual(["tabs", "cua:list_windows", "prepare", "binding"]);
+    state.locked = true; state.focused = false;
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 })).rejects.toThrow("not the active, focused tab");
+    state.focused = true;
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: (await handoff.frame(controlId, "phone")).capture, x: 10, y: 150 })).toBe("completed");
+    expect(sent.filter(op => op === "prepare")).toHaveLength(1);
+    expect(() => handoff.admit("call-1/2")).toThrow("top-level tool call");
+  });
+
+  it("never retargets: a tab substituted before takeover refuses preparation once and for all", async () => {
+    const { bridge, cua, sent, state, handoff } = rig();
+    const target = await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode);
+    void handoff.offer("chat", "call-1", target, new AbortController().signal);
+    state.activeTab = 8;
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("not the active Tron tab");
+    state.activeTab = 7;
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("could not be prepared");
+    expect(sent.filter(op => op === "prepare" || op === "cua:click")).toEqual([]);
+  });
+
+  it("refuses a frame whose preparation finishes after control ended", async () => {
+    const { bridge, cua, handoff } = rig();
+    let release!: () => void, asked!: () => void;
+    const asking = new Promise<void>(resolve => { asked = resolve; });
+    const slow = await ChromeHandoffTarget.bind({ request: async (op: string) => {
+      if (op === "prepare") { asked(); await new Promise<void>(resolve => { release = resolve; }); }
+      return bridge.request(op);
+    } }, cua, 7, new AbortController().signal, encode);
+    void handoff.offer("chat", "call-1", slow, new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    const pending = handoff.frame(controlId, "phone");
+    await asking;
+    handoff.end(controlId, "phone", "stop");
+    release();
+    await expect(pending).rejects.toThrow("does not have control");
+  });
+
+  it("lifts the post-hand-off snapshot requirement only when a fresh tab list confirms the handed tab is gone", async () => {
+    const { handoff, bridge, cua, execution } = rig();
+    const chrome = (action: string) => execution.run(session, Symbol(), new AbortController().signal, undefined, async () => action,
+      { action, tab: 8, disconnected: new AbortController().signal });
+    void handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => {}).catch(() => {});
+    handoff.end(handoff.start("chat", "call-1", "phone").controlId, "phone", "stop");
+    await expect(chrome("open")).rejects.toThrow("new Chrome snapshot");
+    execution.observedTabs("chat", [7, 8]);
+    await expect(chrome("open")).rejects.toThrow("new Chrome snapshot");
+    execution.observedTabs("other-chat", [8]);
+    await expect(chrome("open")).rejects.toThrow("new Chrome snapshot");
+    execution.observedTabs("chat", [8]);
+    expect(await chrome("open")).toBe("open");
+  });
+
+  it("finds the page area in Cua's actionable elements or its display-only observations, and refuses ambiguous, partial or malformed evidence", async () => {
+    const { handoff, offer, state, sent } = rig();
+    const { controlId } = await offer();
+    const next = async () => (await handoff.frame(controlId, "phone")).capture;
+    state.webIn = "observations";
+    const viewable = await handoff.frame(controlId, "phone");
+    expect(viewable.interactive).toBe(true);
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: viewable.capture, x: 10, y: 150 })).toBe("completed");
+    expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 0, dy: 2 })).toBe("completed");
+    const clicks = sent.filter(op => op === "cua:click").length, scrolls = sent.filter(op => op === "cua:scroll").length;
+    for (const [name, change] of [
+      ["second web area", () => { state.webIn = "both"; }],
+      ["observations truncated", () => { state.webIn = "observations"; state.observationsTruncated = true; }],
+      ["malformed web area", () => { state.observationsTruncated = false; state.malformedWeb = true; }],
+      ["no web area", () => { state.malformedWeb = false; state.webArea = false; }],
+      ["tree truncated", () => { state.webArea = true; state.truncated = true; }],
+    ] as const) {
+      change();
+      const frame = await handoff.frame(controlId, "phone");
+      expect(frame.interactive, name).toBe(false);
+      await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 }), name).rejects.toThrow("not in the page");
+    }
+    expect(sent.filter(op => op === "cua:click")).toHaveLength(clicks);
+    expect(sent.filter(op => op === "cua:scroll")).toHaveLength(scrolls);
+  });
+
+  it("wakes Locked Use for binding and once for the takeover, never from later polling, and ends control when the Mac relocks", async () => {
+    const { handoff, bridge, cua, state } = rig();
+    const wake = handoff.wake("call-1");
+    expect(wake(true)).toBe(true);
+    let relocked = false, held!: () => void, reached!: () => void;
+    const reaching = new Promise<void>(resolve => { reached = resolve; });
+    const gated: typeof cua = async (tool, args, signal) => {
+      if (relocked) throw new ConsoleUnavailableError("mac_locked", "relocked");
+      if (tool === "get_window_state" && state.hold) { reached(); await new Promise<void>(resolve => { held = resolve; }); }
+      return cua(tool, args, signal);
+    };
+    const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, gated, 7, new AbortController().signal, encode), new AbortController().signal);
+    expect(wake(true)).toBe(false);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    expect([wake(false), wake(true), wake(true)]).toEqual([false, true, false]);
+    await handoff.frame(controlId, "phone");
+    state.hold = true;
+    const inFlight = handoff.frame(controlId, "phone");
+    await reaching;
+    relocked = true; held();
+    await expect(inFlight).rejects.toThrow(ConsoleUnavailableError);
+    expect(await ended).toBe("locked");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("does not have control");
+  });
+
+  it("ends an idle iPhone's control at the absolute limit even while polling keeps the connection alive, including a frame in flight", async () => {
+    const { handoff, offer, expireCap, leases, cua, bridge } = rig();
+    const first = await offer();
+    for (let poll = 0; poll < 3; poll += 1) await handoff.frame(first.controlId, "phone");
+    expect(leases).toHaveLength(1);
+    expireCap();
+    expect(await first.ended).toBe("timeLimit");
+    await expect(handoff.frame(first.controlId, "phone")).rejects.toThrow("does not have control");
+    let release!: () => void, reached!: () => void;
+    const reaching = new Promise<void>(resolve => { reached = resolve; });
+    const slow: typeof cua = async (tool, args, signal) => {
+      if (tool === "get_window_state") { reached(); await new Promise<void>(resolve => { release = resolve; }); }
+      return cua(tool, args, signal);
+    };
+    const ended = handoff.offer("chat", "call-2", await ChromeHandoffTarget.bind(bridge, slow, 7, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-2", "phone");
+    const inFlight = handoff.frame(controlId, "phone");
+    await reaching;
+    expireCap(); release();
+    await expect(inFlight).rejects.toThrow("does not have control");
+    expect(await ended).toBe("timeLimit");
+  });
+
+  it("accepts Hand Back during a frame refresh, drops that frame and continues once, but not during an input", async () => {
+    const { handoff, bridge, cua } = rig();
+    let release!: () => void, reached!: () => void, holding = false;
+    const reaching = new Promise<void>(resolve => { reached = resolve; });
+    const slow: typeof cua = async (tool, args, signal) => {
+      if (holding && (tool === "get_window_state" || tool === "click")) { reached(); await new Promise<void>(resolve => { release = resolve; }); }
+      return cua(tool, args, signal);
+    };
+    const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, slow, 7, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    const frame = await handoff.frame(controlId, "phone");
+    holding = true;
+    const tap = handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 });
+    await reaching;
+    expect(() => handoff.end(controlId, "phone", "handBack")).toThrow("still in flight");
+    release(); holding = false;
+    expect(await tap).toBe("completed");
+    holding = true;
+    const refreshing = new Promise<void>(resolve => { reached = resolve; });
+    const refresh = handoff.frame(controlId, "phone");
+    await refreshing;
+    handoff.end(controlId, "phone", "handBack");
+    release();
+    await expect(refresh).rejects.toThrow("does not have control");
+    expect(await ended).toBe("handBack");
+  });
+
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
     const { handoff, bridge, cua, execution } = rig();
     const logs: Array<Record<string, unknown> | undefined> = [];
@@ -396,7 +571,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
         tab: 7,
         async frame(): Promise<ComputerHandoffFrame> {
           frameNumber += 1;
-          return { capture: `capture-${frameNumber}`, data: "aW1hZ2U=", mimeType: "image/jpeg", width: 10, height: 10 };
+          return { capture: `capture-${frameNumber}`, data: "aW1hZ2U=", mimeType: "image/jpeg", width: 10, height: 10, interactive: true };
         },
         async input(input) {
           inputs.push(input);
@@ -465,10 +640,14 @@ describe("iPhone hand-off of a native Mac window", () => {
     const handoff = new ComputerHandoff(execution, () => () => {});
     return { calls, state, cua, execution, handoff };
   }
+  const notesApp = async () => ({ identifier: "com.example.notes", schemes: ["notes"] });
+  function bindNative(cua: Parameters<typeof NativeWindowHandoffTarget.bind>[0], identify: Parameters<typeof NativeWindowHandoffTarget.bind>[5] = notesApp) {
+    return NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode, identify);
+  }
 
   it("lets the iPhone tap and scroll in the exact observed window, refuses keys before dispatch, then hands the task back once", async () => {
     const { calls, cua, handoff } = rig();
-    const target = await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode);
+    const target = await bindNative(cua);
     const back = handoff.run("chat", "call-n", target, new AbortController().signal, () => {});
     const started = handoff.start("chat", "call-n", "phone");
     const { controlId } = started;
@@ -488,12 +667,15 @@ describe("iPhone hand-off of a native Mac window", () => {
 
   it("refuses browsers, substituted, moved, hidden or covered windows", async () => {
     const { cua, state, handoff } = rig();
-    await expect(NativeWindowHandoffTarget.bind(cua, undefined, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("latest get_window_state");
-    await expect(NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 8 }, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("latest get_window_state");
+    await expect(NativeWindowHandoffTarget.bind(cua, undefined, { pid: 41, window: 7 }, new AbortController().signal, encode, notesApp)).rejects.toThrow("latest get_window_state");
+    await expect(NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 8 }, { pid: 41, window: 7 }, new AbortController().signal, encode, notesApp)).rejects.toThrow("latest get_window_state");
+    await expect(bindNative(cua, async () => ({ identifier: "com.apple.Safari", schemes: [] }))).rejects.toThrow("chrome tool");
+    await expect(bindNative(cua, async () => ({ identifier: "com.example.notes", schemes: ["https"] }))).rejects.toThrow("chrome tool");
+    await expect(bindNative(cua, async () => { throw new Error("codesign failed"); })).rejects.toThrow("no verifiable bundle identity");
     state.windows = [{ ...notes, app_name: "Safari" }];
-    await expect(NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("chrome tool");
+    expect(await bindNative(cua)).toBeInstanceOf(NativeWindowHandoffTarget);
     state.windows = [notes];
-    const target = await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode);
+    const target = await bindNative(cua);
     void handoff.offer("chat", "call-n", target, new AbortController().signal);
     const { controlId } = handoff.start("chat", "call-n", "phone");
     const tap = async () => handoff.input(controlId, "phone", { kind: "tap", capture: (await handoff.frame(controlId, "phone")).capture, x: 10, y: 10 });
@@ -523,7 +705,7 @@ describe("iPhone hand-off of a native Mac window", () => {
 
   it("refuses any keyboard input before dispatch, even into a secure field", async () => {
     const { calls, cua, handoff } = rig();
-    void handoff.offer("chat", "call-n", await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode), new AbortController().signal);
+    void handoff.offer("chat", "call-n", await bindNative(cua), new AbortController().signal);
     const { controlId } = handoff.start("chat", "call-n", "phone");
     const rpc = handoffRpc(handoff, { log: () => {} });
     const frame = await handoff.frame(controlId, "phone");

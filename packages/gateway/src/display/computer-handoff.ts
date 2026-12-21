@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { ComputerExecution } from "./computer-execution.js";
+import { ConsoleUnavailableError } from "../machine/console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
 
-type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
+type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired" | "locked" | "timeLimit";
 
 type Offer = { id: string; target: HandoffTarget; settle: (end: HandoffEnd) => void };
-type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; forget?: () => void; stop: AbortController;
-  frame: HandoffFrameRef | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
-type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
+type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; forget?: () => void; cap?: () => void; stop: AbortController;
+  frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; lease?: () => void; ending?: HandoffEnd };
+type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap") => () => void;
 const leaseTimer: LeaseTimer = (expire, kind) => {
-  const timer = setTimeout(expire, kind === "lease" ? 15_000 : 300_000);
+  const timer = setTimeout(expire, kind === "lease" ? 15_000 : kind === "offer" ? 300_000 : 600_000);
   timer.unref();
   return () => clearTimeout(timer);
 };
@@ -29,6 +30,23 @@ export class ComputerHandoff {
     if (ending !== "handBack") throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.`);
     return "The user handed the task back. Take a new snapshot before any action.";
   }
+
+  admit(offerId: string): void {
+    if (offerId.includes("/")) throw new Error("Only a top-level tool call can hand the Mac to the iPhone; a call made from codemode has no Take Over. Nothing was offered");
+  }
+
+  wake(offerId: string): (unlock: boolean) => boolean {
+    let offered = false, woke = false;
+    return unlock => {
+      if (!unlock) return false;
+      const control = this.control?.offer.id === offerId ? this.control : undefined;
+      if (control) { offered = true; if (woke) return false; woke = true; return true; }
+      if ([...this.offers.values()].some(offer => offer.id === offerId)) offered = true;
+      return !offered;
+    };
+  }
+
+  offered(sessionId: string, offerId: string): boolean { return this.offers.get(sessionId)?.id === offerId; }
 
   offer(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
     signal.throwIfAborted();
@@ -62,6 +80,7 @@ export class ComputerHandoff {
     holder.control = control;
     this.control = control;
     this.renew(control);
+    control.cap = this.lease(() => this.finish(control, "timeLimit"), "cap");
     const lost = () => this.finish(control, "disconnected");
     connection?.addEventListener("abort", lost, { once: true });
     control.forget = () => connection?.removeEventListener("abort", lost);
@@ -81,6 +100,7 @@ export class ComputerHandoff {
   async input(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
     if (input.kind !== "tap" && input.kind !== "scroll") throw new Error("Only taps and scrolls are supported; nothing was sent");
     return this.exclusive(controlId, deviceId, async control => {
+      control.inputting = true;
       const frame = control.frame;
       control.frame = undefined;
       if (!frame || input.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent. Use the latest frame.");
@@ -96,7 +116,7 @@ export class ComputerHandoff {
 
   end(controlId: string, deviceId: string, reason: "handBack" | "stop"): void {
     const control = this.current(controlId, deviceId);
-    if (control.busy && reason === "handBack") throw new Error("An input is still in flight; wait for its result, then hand back");
+    if (control.inputting && reason === "handBack") throw new Error("An input is still in flight; wait for its result, then hand back");
     this.finish(control, reason);
   }
 
@@ -112,9 +132,14 @@ export class ComputerHandoff {
     if (control.busy) throw new Error("Another input is in flight; nothing was queued");
     control.busy = true;
     try { return await work(control); }
-    catch (error) { control.frame = undefined; throw error; }
+    catch (error) {
+      control.frame = undefined;
+      if (error instanceof ConsoleUnavailableError) this.finish(control, "locked");
+      throw error;
+    }
     finally {
       control.busy = false;
+      control.inputting = false;
       if (control.ending) this.complete(control, control.ending);
       else if (this.control === control) this.renew(control);
     }
@@ -137,6 +162,7 @@ export class ComputerHandoff {
 
   private complete(control: Control, reason: HandoffEnd): void {
     control.forget?.();
+    control.cap?.();
     control.release();
     control.unhold();
     control.offer.settle(reason);

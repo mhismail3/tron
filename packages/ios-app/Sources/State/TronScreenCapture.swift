@@ -1,9 +1,22 @@
+import TronMobileCore
 import UIKit
 
 @MainActor
 enum TronScreenCapture {
     static let maximumBytes = 600 * 1_024
-    static var privateControls = 0
+    private(set) static var privateControls = 0
+
+    static func holdPrivate() -> Bool {
+        privateControls += 1
+        guard privateControls == 1 else { return true }
+        do { try ScreenBroadcastPassStore.shared.presentPrivate() } catch { return false }
+        return true
+    }
+
+    static func releasePrivate() {
+        privateControls -= 1
+        if privateControls == 0 { try? ScreenBroadcastPassStore.shared.endPrivate() }
+    }
 
     static func capture() -> (mimeType: String, data: Data)? {
         guard privateControls == 0, let window = UIApplication.shared.connectedScenes

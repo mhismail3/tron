@@ -122,10 +122,11 @@ async function fixture() {
     process.exit(1);
   }
   if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify(args.capture_id ? { code: 'capture_target_mismatch', effect: 'refused' } : { status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
-  if (tool === 'list_windows') return console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Fixture Notes', title: 'Untitled', pid: 1, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 4, height: 4 }, z_index: 3, layer: 0 }] }));
+  const app = mode.startsWith('app:') ? Number(mode.slice(4)) : 1;
+  if (tool === 'list_windows') return console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Fixture Notes', title: 'Untitled', pid: app, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 4, height: 4 }, z_index: 3, layer: 0 }] }));
   const png = Buffer.alloc(33); Buffer.from([137,80,78,71,13,10,26,10]).copy(png); png.writeUInt32BE(13, 8); png.write('IHDR', 12); png.writeUInt32BE(4, 16); png.writeUInt32BE(4, 20);
   if (args.screenshot_out_file) await fs.writeFile(args.screenshot_out_file, png);
-  const window = tool === 'get_window_state' ? { pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
+  const window = tool === 'get_window_state' ? { pid: app, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
   console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 4, screenshot_height: 4, capture_id: tool === 'get_window_state' ? 'window-' + args.max_elements : 'desktop' } : {}) }));
 })().catch(error => { console.error(error); process.exit(1); });
 `);
@@ -479,12 +480,19 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
 
   it("hands off only the window this load just observed, under its tool call, and continues once after Hand Back", async () => {
     const f = await fixture();
+    const finder = Number((await execute("/usr/bin/pgrep", ["-x", "Finder"])).stdout.trim().split("\n")[0]);
+    const seenAt = (id: string, pid: number): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid, window_id: 2, include_screenshot: false } }];
+    const handTo = (id: string, pid: number, window_id = 2): [string, string, Record<string, unknown>] => [id, "computer", { tool: "handoff", arguments: { pid, window_id } }];
     await f.turn([window("seen"), ["other", "computer", { tool: "handoff", arguments: { pid: 1, window_id: 3 } }]]);
     expect(JSON.stringify(f.result("other").content)).toContain("latest get_window_state");
+    await f.turn([window("launchd"), handTo("unsigned", 1)]);
+    expect(JSON.stringify(f.result("unsigned").content)).toContain("no verifiable bundle identity");
+    await f.mode(`app:${finder}`);
     const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
     const phone = { client: "phone-connection", identity: "phone", isLocal: false };
     const sessionId = f.slot.id;
-    const turn = f.turn([window("again"), ["hand", "computer", { tool: "handoff", arguments: { pid: 1, window_id: 2 } }]]);
+    const turn = f.turn([seenAt("again", finder), handTo("hand", finder), handTo("unobserved", finder), seenAt("fresh", finder),
+      ["after", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }]]);
     const started = await waitFor(async () => {
       try { return await rpc("computer.handoff.start").handle({ commandId: "hand-start-1", sessionId, toolCallId: "hand" }, phone) as { controlId: string }; }
       catch { return undefined; }
@@ -493,6 +501,8 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(await rpc("computer.handoff.end").handle({ commandId: "hand-end", controlId: started.controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
     await turn;
     expect(JSON.stringify(f.result("hand").content)).toContain("handed the task back");
+    expect(JSON.stringify(f.result("unobserved").content)).toContain("latest get_window_state");
+    expect(f.result("after").isError).not.toBe(true);
   });
 
   it("releases the OS assertion when the owning runtime process is killed", async () => {

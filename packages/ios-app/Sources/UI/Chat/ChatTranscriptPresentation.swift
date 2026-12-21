@@ -865,8 +865,9 @@ struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
     init(_ tool: ChatToolPresentation) {
         id = tool.id
         isDisplayTool = tool.isDisplayTool
-        isComputerHandoff = (tool.toolName == "chrome" && tool.request?.objectValue?["action"]?.stringValue == "handoff")
-            || (tool.toolName == "computer" && tool.request?.objectValue?["tool"]?.stringValue == "handoff")
+        isComputerHandoff = ((tool.toolName == "chrome" && tool.request?.objectValue?["action"]?.stringValue == "handoff")
+            || (tool.toolName == "computer" && tool.request?.objectValue?["tool"]?.stringValue == "handoff"))
+            && tool.response?.objectValue?["details"]?.objectValue?["handoff"]?.stringValue == "ready"
         decisionID = tool.decisionID
         toolName = tool.toolName
         title = tool.title

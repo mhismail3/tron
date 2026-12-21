@@ -216,11 +216,16 @@ Manage Session, Home's chat and sheets, New Session and session history.
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
   load-failure fallback. An executing Chrome or computer `handoff` call adds **Take Over** beside its run only when the
-  connected Gateway advertises `computer-handoff.v1`; the sheet (`ComputerHandoffControl.swift`) polls
-  frames, binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
-  input, says "may have been sent" for anything but a Gateway-answered `invalid_request` refusal,
-  never resends, keeps every call on the connection that started control, and stops control when it
-  closes without Hand Back. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"`; the sheet
+  (`ComputerHandoffControl.swift`) polls frames (paused for 2 s after a touch and while the app is not
+  active), binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
+  input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for anything but a
+  Gateway-answered `invalid_request` refusal, never resends, keeps every call on the connection that started control,
+  sends a Hand Back or Stop pressed while starting exactly once after start, and stops control when it closes
+  without Hand Back. It drops the frame at the first failed refresh, when the app leaves the foreground, at end and
+  for any result that arrives after control changed. While the sheet is up the app holds a private marker in the
+  shared Keychain group that the ReplayKit broadcast checks before and after each picture, so a broadcast refuses
+  to share the screen until the sheet is gone. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the

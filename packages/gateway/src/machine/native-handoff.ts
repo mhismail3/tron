@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import { encodeJpeg, type HandoffFrameRef, type HandoffOutcome, type HandoffTarget } from "./chrome-handoff.js";
 
@@ -8,7 +10,29 @@ type Window = { app_name?: unknown; title?: unknown; pid?: unknown; window_id?: 
 type Bound = { pid: number; window: number; app: string; bounds: Bounds };
 type Shown = { capture: string; scaleX: number; scaleY: number };
 
-const BROWSERS = /chrome|chromium|safari|firefox|edge|brave|arc|opera|vivaldi|orion|duckduckgo|tor browser|webkit/iu;
+export type Identify = (pid: number, signal: AbortSignal) => Promise<{ identifier: string; schemes: string[] }>;
+
+const BROWSERS = /^(com\.google\.chrome|org\.chromium|com\.apple\.safari|com\.apple\.safaritechnologypreview|org\.mozilla|com\.microsoft\.edge|com\.brave|company\.thebrowser|com\.operasoftware|com\.vivaldi|com\.kagi|com\.duckduckgo|org\.torproject|app\.zen-browser|com\.openai\.atlas)/iu;
+const run = promisify(execFile);
+
+export const identifyProcess: Identify = async (pid, signal) => {
+  const options = { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } };
+  const { stderr } = await run("/usr/bin/codesign", ["-dv", "--verbose=2", String(pid)], options);
+  await run("/usr/bin/codesign", ["--verify", String(pid)], options);
+  const field = (name: string) => new RegExp(`^${name}=(.+)$`, "mu").exec(stderr)?.[1];
+  const executable = field("Executable"), identifier = field("Identifier");
+  const bundle = executable && /^(.+?\.app)\/Contents\/MacOS\/[^/]+$/u.exec(executable)?.[1];
+  if (!bundle || !identifier) throw new Error("That window's app has no verifiable bundle identity; nothing was offered");
+  const { stdout } = await run("/usr/bin/plutil", ["-convert", "json", "-o", "-", `${bundle}/Contents/Info.plist`], options);
+  const info = JSON.parse(stdout) as { CFBundleIdentifier?: unknown; CFBundleURLTypes?: Array<{ CFBundleURLSchemes?: unknown }> };
+  const schemes = (Array.isArray(info.CFBundleURLTypes) ? info.CFBundleURLTypes : []).flatMap(type => Array.isArray(type.CFBundleURLSchemes) ? type.CFBundleURLSchemes : [])
+    .filter((scheme): scheme is string => typeof scheme === "string").map(scheme => scheme.toLowerCase());
+  if (schemes.includes("http") || schemes.includes("https") || BROWSERS.test(identifier)) return { identifier, schemes };
+  if (info.CFBundleIdentifier !== identifier || /^Signature=adhoc$/mu.test(stderr) || !/^Authority=/mu.test(stderr)) {
+    throw new Error("That window's app has no verifiable bundle identity; nothing was offered");
+  }
+  return { identifier, schemes };
+};
 
 export class NativeWindowHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
@@ -16,12 +40,17 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
   private constructor(private readonly cua: Cua, private readonly encode: Encode, private readonly bound: Bound) {}
 
   static async bind(cua: Cua, observed: { pid: number; window: number } | undefined, requested: { pid: unknown; window: unknown }, signal: AbortSignal,
-    encode: Encode = encodeJpeg): Promise<NativeWindowHandoffTarget> {
+    encode: Encode = encodeJpeg, identify: Identify = identifyProcess): Promise<NativeWindowHandoffTarget> {
     if (!observed || observed.pid !== requested.pid || observed.window !== requested.window) {
       throw new Error("Hand off only the window your latest get_window_state observed; pass its pid and window_id. Nothing was offered");
     }
     const found = await windowOf(cua, observed.pid, observed.window, signal);
-    if (BROWSERS.test(found.app)) throw new Error("Browser windows are handed off only through the chrome tool; nothing was offered");
+    const app = await identify(observed.pid, signal).catch((error: unknown) => {
+      throw error instanceof Error && /bundle identity/u.test(error.message) ? error : new Error("That window's app has no verifiable bundle identity; nothing was offered");
+    });
+    if (BROWSERS.test(app.identifier) || app.schemes.includes("http") || app.schemes.includes("https")) {
+      throw new Error("Browser windows are handed off only through the chrome tool; nothing was offered");
+    }
     return new NativeWindowHandoffTarget(cua, encode, found);
   }
 
@@ -37,7 +66,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
     await this.continuous(signal);
     this.shown = { capture: output.capture_id, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height };
-    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height };
+    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true };
   }
 
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {

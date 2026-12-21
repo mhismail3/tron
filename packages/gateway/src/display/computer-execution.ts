@@ -14,6 +14,11 @@ export class ComputerExecution {
   private readonly halted = new Set<string>();
 
   halt(sessionId: string): void { this.halted.add(sessionId); }
+
+  observedTabs(sessionId: string, tabs: readonly unknown[]): void {
+    const handed = this.handedBack.get(sessionId);
+    if (handed !== undefined && !tabs.includes(handed)) this.handedBack.delete(sessionId);
+  }
   resume(sessionId: string): void { this.halted.delete(sessionId); }
 
   constructor(private readonly begin: BeginComputerWork) {}

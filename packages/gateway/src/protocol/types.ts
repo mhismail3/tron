@@ -3945,7 +3945,8 @@ export function encodeComputerHandoffStarted(v: ComputerHandoffStarted): string 
 }
 /**
  * `computer.handoff.frame`: a fresh capture of the bound window. `capture` names it for the
- * next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
+ * next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels. `interactive`
+ * false means no input target was located in it (view only); Stop and Hand Back still work.
  */
 export interface ComputerHandoffFrameRequest { controlId: string }
 export function decodeComputerHandoffFrameRequest(v: unknown, p = "$"): ComputerHandoffFrameRequest {
@@ -3962,14 +3963,15 @@ export interface ComputerHandoffFrame {
   mimeType: string;
   width: number;
   height: number;
+  interactive: boolean;
 }
 export function decodeComputerHandoffFrame(v: unknown, p = "$"): ComputerHandoffFrame {
   const o = obj(v, p);
-  only(o, p, ["capture","data","mimeType","width","height"]);
-  return { capture: str(own(o, "capture"), p + ".capture"), data: str(own(o, "data"), p + ".data"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), width: int(own(o, "width"), p + ".width"), height: int(own(o, "height"), p + ".height") };
+  only(o, p, ["capture","data","mimeType","width","height","interactive"]);
+  return { capture: str(own(o, "capture"), p + ".capture"), data: str(own(o, "data"), p + ".data"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), width: int(own(o, "width"), p + ".width"), height: int(own(o, "height"), p + ".height"), interactive: bool(own(o, "interactive"), p + ".interactive") };
 }
 export function encodeComputerHandoffFrame(v: ComputerHandoffFrame): string {
-  return "{" + (',"capture":' + JSON.stringify(v.capture) + ',"data":' + JSON.stringify(v.data) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"width":' + encNum(v.width) + ',"height":' + encNum(v.height)).slice(1) + "}";
+  return "{" + (',"capture":' + JSON.stringify(v.capture) + ',"data":' + JSON.stringify(v.data) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"width":' + encNum(v.width) + ',"height":' + encNum(v.height) + ',"interactive":' + JSON.stringify(v.interactive)).slice(1) + "}";
 }
 /**
  * One iPhone pointer input on the latest frame, in its pixels. There is no keyboard input: the

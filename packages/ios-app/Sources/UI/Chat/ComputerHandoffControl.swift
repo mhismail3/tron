@@ -16,9 +16,14 @@ struct HandoffControlView: View {
     let toolCallID: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var privateHeld = false
     @State private var controlID: String?
     @State private var connectionID: Int?
     @State private var touchStarted = Date.distantPast
+    @State private var interacted = Date.distantPast
+    @State private var requestedEnd: String?
+    @State private var interactive = true
     @State private var didPinch = false
     @State private var capture: String?
     @State private var frameImage: UIImage?
@@ -49,6 +54,7 @@ struct HandoffControlView: View {
                             .accessibilityLabel("Mac window")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
+                                    interacted = Date()
                                     if touchCapture == nil {
                                         touchCapture = capture ?? ""
                                         touchStarted = Date()
@@ -58,12 +64,17 @@ struct HandoffControlView: View {
                                     }
                                 }
                                 .onEnded { value in
+                                    interacted = Date()
                                     let aimed = touchCapture
                                     touchCapture = nil
                                     guard !didPinch else { return }
                                     let moved = abs(value.translation.width) >= 12 || abs(value.translation.height) >= 12
                                     if zoom > 1 && moved {
                                         pan = CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height)
+                                        return
+                                    }
+                                    guard interactive else {
+                                        message = "View only: Tron can't find the page area here."
                                         return
                                     }
                                     guard let aimed, !aimed.isEmpty, aimed == capture else {
@@ -98,11 +109,12 @@ struct HandoffControlView: View {
                 HStack {
                     Spacer()
                     Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
+                        .disabled(requestedEnd != nil)
                 }
                 HStack {
                     Button("Hand Back") { Task { await finish(handBack: true) } }
                         .buttonStyle(.borderedProminent)
-                        .disabled(ended)
+                        .disabled(ended || requestedEnd != nil)
                     Spacer()
                     if ended { Text("Control ended").font(.footnote) }
                 }
@@ -111,18 +123,20 @@ struct HandoffControlView: View {
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(!ended)
-            .onAppear { TronScreenCapture.privateControls += 1 }
+            .onAppear { privateHeld = TronScreenCapture.holdPrivate() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { mask() } }
             .task { await start() }
             .task(id: controlID) {
                 guard controlID != nil else { return }
                 while !Task.isCancelled && !ended {
                     try? await Task.sleep(for: .seconds(1))
                     let touching = touchCapture != nil && Date().timeIntervalSince(touchStarted) <= 3
-                    if !Task.isCancelled && !ended && !touching { await fetchFrame() }
+                    if !Task.isCancelled && !ended && !touching && scenePhase == .active && Date().timeIntervalSince(interacted) >= 2 { await fetchFrame() }
                 }
             }
             .onDisappear {
-                TronScreenCapture.privateControls -= 1
+                mask()
+                TronScreenCapture.releasePrivate()
                 guard !ended, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
@@ -133,14 +147,15 @@ struct HandoffControlView: View {
 
     private func start() async {
         do {
-            guard current, let connection = await model.client.activeConnectionID() else { throw GatewayClient.LiveError.ended }
+            guard privateHeld, current, let connection = await model.client.activeConnectionID() else { throw GatewayClient.LiveError.ended }
             connectionID = connection
             let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
                 HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID), expectedEpochID: connection)
             let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
             controlID = id
-            if ending || ended {
-                await endBestEffort(id)
+            if let reason = requestedEnd {
+                requestedEnd = nil
+                await finish(handBack: reason == "handBack")
                 return
             }
             await fetchFrame()
@@ -148,20 +163,21 @@ struct HandoffControlView: View {
     }
 
     private func fetchFrame() async {
-        guard let controlID, let connectionID, !ended, !isFetching, !isSending else { return }
+        guard let controlID, let connectionID, !ended, !isFetching, !isSending, scenePhase == .active else { return }
         isFetching = true
         defer { isFetching = false }
         do {
             let value: JSONValue = try await model.client.requestValue("computer.handoff.frame", HandoffFrameParams(controlId: controlID), expectedEpochID: connectionID)
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
-            guard current, frame.width > 0, frame.height > 0,
+            guard current, !ended, self.controlID == controlID, scenePhase == .active, frame.width > 0, frame.height > 0,
                   let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { throw GatewayClient.LiveError.ended }
             capture = frame.capture
             frameSize = CGSize(width: frame.width, height: frame.height)
+            interactive = frame.interactive
             frameImage = image
             frameFailures = 0
         } catch {
-            capture = nil
+            mask()
             frameFailures += 1
             if frameFailures >= 5 || (error as? GatewayFailure)?.message.contains("does not have control") == true { stopControl() }
         }
@@ -169,13 +185,19 @@ struct HandoffControlView: View {
 
     private func send(_ input: JSONValue) {
         guard let controlID, let connectionID, current, !ended else { return }
-        guard !isSending, !isFetching else {
+        guard !isSending else {
             message = "Busy. Try again."
             return
         }
-        capture = nil
         isSending = true
         Task {
+            while isFetching { try? await Task.sleep(for: .milliseconds(20)) }
+            guard input.objectValue?["capture"]?.stringValue == capture else {
+                isSending = false
+                message = "The screen changed. Tap again."
+                return
+            }
+            capture = nil
             do {
                 let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
@@ -199,6 +221,11 @@ struct HandoffControlView: View {
     }
 
     private func finish(handBack: Bool) async {
+        guard controlID != nil || ended else {
+            requestedEnd = handBack ? "handBack" : "stop"
+            message = handBack ? "Handing back…" : "Stopping…"
+            return
+        }
         guard !ending else { return }
         ending = true
         defer { ending = false }
@@ -222,6 +249,11 @@ struct HandoffControlView: View {
             let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
                 HandoffEndParams(commandId: UUID().uuidString, controlId: id, reason: "stop"), expectedEpochID: connectionID)
         } catch {}
+    }
+
+    private func mask() {
+        frameImage = nil
+        capture = nil
     }
 
     private func stopControl() {

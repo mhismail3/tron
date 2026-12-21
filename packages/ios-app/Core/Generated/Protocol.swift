@@ -8836,12 +8836,14 @@ package struct ComputerHandoffFrame: Hashable, Sendable {
   package var mimeType: String
   package var width: Int
   package var height: Int
-  package init(capture: String, data: String, mimeType: String, width: Int, height: Int) {
+  package var interactive: Bool
+  package init(capture: String, data: String, mimeType: String, width: Int, height: Int, interactive: Bool) {
     self.capture = capture
     self.data = data
     self.mimeType = mimeType
     self.width = width
     self.height = height
+    self.interactive = interactive
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ComputerHandoffFrame {
     let o = try wObj(v, p)
@@ -8850,7 +8852,8 @@ package struct ComputerHandoffFrame: Hashable, Sendable {
     let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
     let f_width: Int = wAbsent(o.value("width")) ? 0 : try wInt(o.value("width")!, p + ".width", nat: false)
     let f_height: Int = wAbsent(o.value("height")) ? 0 : try wInt(o.value("height")!, p + ".height", nat: false)
-    return ComputerHandoffFrame(capture: f_capture, data: f_data, mimeType: f_mimeType, width: f_width, height: f_height)
+    let f_interactive: Bool = wAbsent(o.value("interactive")) ? false : try wBool(o.value("interactive")!, p + ".interactive")
+    return ComputerHandoffFrame(capture: f_capture, data: f_data, mimeType: f_mimeType, width: f_width, height: f_height, interactive: f_interactive)
   }
   package func encode() -> String {
     var s = ""
@@ -8859,6 +8862,7 @@ package struct ComputerHandoffFrame: Hashable, Sendable {
     s += ",\"mimeType\":" + wEscape(self.mimeType)
     s += ",\"width\":" + String(self.width)
     s += ",\"height\":" + String(self.height)
+    s += ",\"interactive\":" + (self.interactive ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }
 }

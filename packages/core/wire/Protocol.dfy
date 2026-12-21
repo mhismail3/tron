@@ -2474,12 +2474,13 @@ module Protocol {
   datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)
 
   /// `computer.handoff.frame`: a fresh capture of the bound window. `capture` names it for the
-  /// next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
+  /// next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels. `interactive`
+  /// false means no input target was located in it (view only); Stop and Hand Back still work.
   // @wire
   datatype ComputerHandoffFrameRequest = ComputerHandoffFrameRequest(controlId: string)
 
   // @wire
-  datatype ComputerHandoffFrame = ComputerHandoffFrame(capture: string, data: string, mimeType: string, width: int, height: int)
+  datatype ComputerHandoffFrame = ComputerHandoffFrame(capture: string, data: string, mimeType: string, width: int, height: int, interactive: bool)
 
   /// One iPhone pointer input on the latest frame, in its pixels. There is no keyboard input: the
   /// pinned driver can fall back to process-wide key events, so delivery to exactly one field is not proven.

@@ -38,6 +38,30 @@ package struct ScreenBroadcastPassStore: Sendable {
         return query
     }
 
+    private var privacy: [String: Any] {
+        var query = identity
+        query[kSecAttrService as String] = "com.tron.mobile.screen-broadcast.private"
+        return query
+    }
+
+    package func presentsPrivate() -> Bool { SecItemCopyMatching(privacy as CFDictionary, nil) != errSecItemNotFound }
+
+    package func presentPrivate() throws {
+        var item = privacy
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem || status == errSecMissingEntitlement else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+    }
+
+    package func endPrivate() throws {
+        let status = SecItemDelete(privacy as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainGatewayTokenStore.KeychainError(status: status)
+        }
+    }
+
     func isDenied() throws -> Bool {
         let status = SecItemCopyMatching(denial as CFDictionary, nil)
         if status == errSecItemNotFound { return false }
@@ -145,7 +169,7 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
                 retired = true
                 return false
             }
-            return body()
+            return !store.presentsPrivate() && body()
         }
     }
 }

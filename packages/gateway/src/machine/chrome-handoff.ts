@@ -42,22 +42,38 @@ export const encodeJpeg: HandoffEncode = async (png, signal) => {
 
 export class ChromeHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
-  get tab(): number { return this.bound.tab; }
+  private bound: Bound | undefined;
+  private prepared = false;
 
-  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly bound: Bound) {}
+  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, readonly tab: number) {}
 
   static async bind(bridge: Bridge, cua: Cua, tab: number, signal: AbortSignal, encode: HandoffEncode = encodeJpeg): Promise<ChromeHandoffTarget> {
-    const binding = await bridge.request("binding", { tab }, signal) as Binding;
-    const { pid, window } = await chromeWindowAt(cua, binding.window, signal);
-    return new ChromeHandoffTarget(bridge, cua, encode, { tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window });
+    await activeTab(bridge, tab, signal);
+    return new ChromeHandoffTarget(bridge, cua, encode, tab);
+  }
+
+  private async prepare(signal: AbortSignal): Promise<Bound> {
+    if (this.bound) return this.bound;
+    if (this.prepared) throw new Error("The authorized Tron tab could not be prepared; nothing was sent. Stop and ask the agent to offer it again");
+    this.prepared = true;
+    await activeTab(this.bridge, this.tab, signal);
+    await this.cua("list_windows", {}, signal);
+    await this.bridge.request("prepare", { tab: this.tab }, signal);
+    const binding = await this.bridge.request("binding", { tab: this.tab }, signal) as Binding;
+    if (binding.tab !== this.tab) throw new Error("The authorized Tron tab changed; nothing was sent");
+    const { pid, window } = await chromeWindowAt(this.cua, binding.window, signal);
+    this.bound = { tab: this.tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window };
+    return this.bound;
   }
 
   async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
     this.shown = undefined;
+    const bound = await this.prepare(signal);
     const before = await this.continuous(signal);
-    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true,
+    const state = await this.cua("get_window_state", { pid: bound.pid, window_id: bound.window, include_screenshot: true,
       tree_format: "elements", query: FIELDS, max_elements: LIMIT }, signal);
-    const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown; elements?: unknown; truncated?: unknown };
+    const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown; elements?: unknown; observations?: unknown;
+      truncated?: unknown; observations_truncated?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
       || typeof output.screenshot_width !== "number" || typeof output.screenshot_height !== "number") {
       throw new Error("The authorized Chrome window could not be captured");
@@ -65,9 +81,12 @@ export class ChromeHandoffTarget implements HandoffTarget {
     const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
     const after = await this.continuous(signal);
     if (!sameDocument(before, after)) throw new Error("The page changed during the capture; take another frame");
-    const web = output.truncated === false || output.truncated === undefined ? this.locate(output.elements, encoded.width, encoded.height, after) : undefined;
+    const complete = output.truncated === false && (output.observations_truncated === false || output.observations_truncated === undefined);
+    const rows = [...(Array.isArray(output.elements) ? output.elements : []), ...(Array.isArray(output.observations) ? output.observations : [])];
+    const web = complete && Array.isArray(output.elements) && (output.observations === undefined || Array.isArray(output.observations))
+      ? this.locate(rows, encoded.width, encoded.height, after) : undefined;
     this.shown = { capture: output.capture_id, binding: after, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height, web };
-    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height };
+    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: web !== undefined };
   }
 
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {
@@ -77,7 +96,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (!shown.web || !contains(shown.web, input.x, input.y)) throw new Error("That point is not in the page; nothing was sent");
     const current = await this.continuous(signal);
     if (!sameDocument(shown.binding, current)) throw new Error("The page changed since that frame; nothing was sent");
-    const { pid, window } = this.bound;
+    const { pid, window } = this.bound!;
     const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
     let result: { status: string };
     try {
@@ -91,32 +110,35 @@ export class ChromeHandoffTarget implements HandoffTarget {
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 
-  private locate(elements: unknown, width: number, height: number, binding: Binding): Rect | undefined {
-    const scaleX = width / this.bound.bounds.width, scaleY = height / this.bound.bounds.height;
-    const list = Array.isArray(elements) ? elements as Array<{ role?: unknown; frame?: unknown }> : [];
+  private locate(rows: unknown[], width: number, height: number, binding: Binding): Rect | undefined {
+    const bounds = this.bound!.bounds, scaleX = width / bounds.width, scaleY = height / bounds.height;
+    const list = rows as Array<{ role?: unknown; frame?: unknown }>;
     if (list.length >= LIMIT) return undefined;
-    const located = list.flatMap(element => {
+    const located = list.flatMap((element): Array<{ role: string; rect: Rect | undefined }> => {
       const frame = element.frame as { x?: unknown; y?: unknown; w?: unknown; h?: unknown } | undefined;
       const [x, y, w, h] = [frame?.x, frame?.y, frame?.w, frame?.h];
       if (typeof element.role !== "string" || typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number"
-        || ![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return [];
-      const rect = { x: (x - this.bound.bounds.left) * scaleX, y: (y - this.bound.bounds.top) * scaleY, width: w * scaleX, height: h * scaleY };
+        || ![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return [{ role: element.role === "AXWebArea" ? "AXWebArea" : "", rect: undefined }];
+      const rect = { x: (x - bounds.left) * scaleX, y: (y - bounds.top) * scaleY, width: w * scaleX, height: h * scaleY };
       return [{ role: element.role, rect }];
     });
     const webs = located.filter(element => element.role === "AXWebArea");
     const candidate = webs.length === 1 ? webs[0]!.rect : undefined;
+    if (!candidate) return undefined;
     const near = (a: number, b: number) => Math.abs(a - b) <= 2 * Math.max(scaleX, scaleY);
-    return candidate && near(candidate.width, binding.innerWidth * binding.zoom * scaleX) && near(candidate.height, binding.innerHeight * binding.zoom * scaleY)
+    return near(candidate.width, binding.innerWidth * binding.zoom * scaleX) && near(candidate.height, binding.innerHeight * binding.zoom * scaleY)
       && near(candidate.x + candidate.width, width) && near(candidate.y + candidate.height, height) && candidate.x >= -1 && candidate.y >= -1 ? candidate : undefined;
   }
 
   private async continuous(signal: AbortSignal): Promise<Binding> {
-    const binding = await this.bridge.request("binding", { tab: this.bound.tab }, signal) as Binding;
-    if (binding.tab !== this.bound.tab || binding.windowId !== this.bound.windowId || binding.groupId !== this.bound.groupId || !same(binding.window, this.bound.bounds)) {
+    const bound = this.bound;
+    if (!bound) throw new Error("That frame is no longer current; nothing was sent");
+    const { pid, window } = await chromeWindowAt(this.cua, bound.bounds, signal);
+    if (pid !== bound.pid || window !== bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
+    const binding = await this.bridge.request("binding", { tab: bound.tab }, signal) as Binding;
+    if (binding.tab !== bound.tab || binding.windowId !== bound.windowId || binding.groupId !== bound.groupId || !same(binding.window, bound.bounds)) {
       throw new Error("The authorized Tron tab or window changed; nothing was sent");
     }
-    const { pid, window } = await chromeWindowAt(this.cua, this.bound.bounds, signal);
-    if (pid !== this.bound.pid || window !== this.bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
     return binding;
   }
 }
@@ -132,4 +154,9 @@ function same(a: Bounds, b: Bounds): boolean {
 
 function contains(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
+}
+
+async function activeTab(bridge: Bridge, tab: number, signal: AbortSignal): Promise<void> {
+  const tabs = await bridge.request("tabs", {}, signal) as Array<{ tab?: unknown; active?: unknown }>;
+  if (!Array.isArray(tabs) || !tabs.some(entry => entry.tab === tab && entry.active === true)) throw new Error("That tab is not the active Tron tab; nothing was sent");
 }

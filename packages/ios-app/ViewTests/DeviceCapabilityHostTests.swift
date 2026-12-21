@@ -242,6 +242,33 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(ScreenBroadcastGrant(store: inaccessible))
     }
 
+    func testBroadcastRefusesWhileTheAppPresentsPrivateControl() throws {
+        let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
+        let profile = GatewayProfile(id: UUID().uuidString, label: "Fixture", host: "localhost", port: 9847, machineId: "fixture")
+        let tokens = KeychainGatewayTokenStore()
+        try store.regrant()
+        try store.endPrivate()
+        try tokens.save(UUID().uuidString, profileID: profile.id)
+        defer {
+            XCTAssertNoThrow(try store.endPrivate())
+            XCTAssertNoThrow(try store.regrant())
+            XCTAssertNoThrow(try tokens.delete(profileID: profile.id))
+        }
+        let publisher = ScreenBroadcastPublisher(store: store)
+        publisher.update(.profile(profile))
+        publisher.queue.sync {}
+        let running = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertTrue(running.admit { true })
+        try store.presentPrivate()
+        try store.presentPrivate()
+        XCTAssertFalse(running.admit { true }, "a running broadcast refuses while private control is presented")
+        let started = try XCTUnwrap(ScreenBroadcastGrant(store: store))
+        XCTAssertFalse(started.admit { true }, "a broadcast started during private control refuses too")
+        try store.endPrivate()
+        XCTAssertTrue(running.admit { true }, "private presentation pauses sharing without revoking the grant")
+        XCTAssertTrue(started.admit { true })
+    }
+
     func testBroadcastRegrantAfterInterruptedWithdrawal() throws {
         let store = ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost")
         let profile = GatewayProfile(id: UUID().uuidString, label: "Fixture", host: "localhost", port: 9847, machineId: "fixture")

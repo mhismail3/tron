@@ -211,6 +211,7 @@ function serviceWorker(pageFunction: typeof page): void {
       return { hit };
     },
     focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "focus", args) as object) }; },
+    prepare: async (args) => placement(await owned(args.tab), true),
     active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);
