@@ -150,9 +150,10 @@ The iPhone pins the private host identity at enrollment
   2 px), else nothing is sent. With no card or a decline nothing is sent. Every result and every
   error (which may quote page labels) is prefixed as untrusted web content. A screenshot is
   returned only when the Tron tab was the active tab both before and after the capture. Input reaches only the one Chrome window whose frame
-  matches the Tron window, and only while it is on screen. Group membership is by the title
-  "Tron", and confinement is enforced only in the extension's service worker; the extension
-  itself holds `<all_urls>`.
+  matches the Tron window, and only while it is on screen. The service worker accepts only a
+  single group titled "Tron" and colored purple. Multiple title matches or a different color
+  block access and creation. Only when no title matches can `open` create a group. The
+  extension itself holds `<all_urls>`.
 - The module lists `chrome` among its tools only when the bridge started; otherwise the tool is
   not registered and a warning is logged.
 - **Chrome bridge** (`chrome-bridge.ts`): at start the Gateway rewrites

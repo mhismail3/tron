@@ -433,7 +433,7 @@ describe("Chrome operator authorization", () => {
 });
 
 describe("Chrome extension and module", () => {
-  async function screenshot(userSwitchesTab: "before" | "during" | false) {
+  function worker(colors: string[], userSwitchesTab: "before" | "during" | false = false) {
     let listener: ((message: unknown) => void) | undefined, active = 5;
     const posted: Array<Record<string, unknown>> = [], captured: number[] = [];
     const event = () => ({ addListener: () => {} });
@@ -441,7 +441,7 @@ describe("Chrome extension and module", () => {
       runtime: { id: "tron", lastError: undefined, onMessage: event(), onStartup: event(), onInstalled: event(), getManifest: () => ({ version: "1" }), reload: () => {},
         connectNative: () => ({ onMessage: { addListener: (handler: (message: unknown) => void) => { listener = handler; } }, onDisconnect: event(), postMessage: (message: Record<string, unknown>) => { posted.push(message); } }) },
       alarms: { create: () => {}, onAlarm: event() },
-      tabGroups: { query: async () => [{ id: 1 }] },
+      tabGroups: { query: async () => colors.map((color, index) => ({ id: index + 1, color })) },
       windows: { get: async () => ({ id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600 }), getLastFocused: async () => ({ id: 9 }), update: async () => {} },
       tabs: { onUpdated: event(), get: async (id: number) => ({ id, groupId: 1, windowId: 9, title: "Tron", url: "https://example.com/" }),
         update: async (id: number) => { active = id; }, getZoom: async () => { if (userSwitchesTab === "before") active = 6; return 1; },
@@ -449,12 +449,31 @@ describe("Chrome extension and module", () => {
         captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
-    listener!({ id: "shot", op: "screenshot", track: true, args: { tab: 5 } });
-    listener!({ id: "version", op: "version", retired: "shot" });
+    return { send: listener!, posted, captured };
+  }
+
+  it("refuses ambiguous or non-purple Tron groups before listing, opening or capturing tabs", async () => {
+    const empty = worker([]);
+    empty.send({ id: "list", op: "tabs" });
+    expect(await waitFor(() => empty.posted[0], "empty group list")).toMatchObject({ ok: true, result: [] });
+    for (const colors of [["purple", "purple"], ["purple", "blue"], ["blue"]]) {
+      const { send, posted, captured } = worker(colors);
+      for (const op of ["tabs", "open", "screenshot"]) {
+        send({ id: op, op, args: { url: "https://example.com/", ...(op === "screenshot" ? { tab: 5 } : {}) } });
+        expect(await waitFor(() => posted.shift(), op)).toMatchObject({ ok: false, error: expect.stringContaining("Tron group") });
+      }
+      expect(captured).toEqual([]);
+    }
+  });
+
+  async function screenshot(userSwitchesTab: "before" | "during" | false) {
+    const { send, posted, captured } = worker(["purple"], userSwitchesTab);
+    send({ id: "shot", op: "screenshot", track: true, args: { tab: 5 } });
+    send({ id: "version", op: "version", retired: "shot" });
     const before = posted.shift()!;
     expect(before.retired).toBeUndefined();
-    await waitFor(() => posted.length === 1);
-    listener!({ id: "version", op: "version", retired: "other" });
+    await waitFor(() => posted.length === 1, "screenshot reply");
+    send({ id: "version", op: "version", retired: "other" });
     expect(posted[1]).toMatchObject({ worker: before.worker, retired: "shot" });
     return { reply: posted[0]!, captured };
   }
