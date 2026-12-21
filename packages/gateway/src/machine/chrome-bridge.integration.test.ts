@@ -150,6 +150,22 @@ describe("Chrome bridge native host boundary", () => {
     expect(peer.received.map(message => message.op)).toEqual(["active"]);
   });
 
+  it("requires a separate native tap to start everyday Chrome and refuses navigation arguments", async () => {
+    const { peer, a } = await runtimes();
+    peer.host.stdin.end();
+    await waitFor(() => peer.host.exitCode !== null, "Chrome host exit");
+    await expect(a.chrome.execute("navigate", { action: "start", url: "https://example.com/" })).rejects.toThrow("start takes no arguments");
+    const pending = a.chrome.execute("launch", { action: "start" });
+    const card = await waitFor(() => a.slot.snapshot().extensionPresentation.pendingInteractions[0], "Chrome start approval");
+    if (card.method !== "change") throw new Error("Expected a native change");
+    expect(card.review.requiresTap).toBe(true);
+    expect(card.review.items[0]?.exact).toBe("/Applications/Google Chrome.app");
+    await a.slot.respondToInteraction(card.id, card.hostEpoch, card.presentationRevision,
+      { digest: card.review.digest, approved: false }, false, { deviceId: "phone", commandId: "decline" });
+    await expect(pending).rejects.toThrow("not approved");
+    expect(peer.received).toEqual([]);
+  });
+
   it("rejects an intervening owner's refs and stale approval without releasing its in-flight request", async () => {
     const { peer, a, b } = await runtimes();
     const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });

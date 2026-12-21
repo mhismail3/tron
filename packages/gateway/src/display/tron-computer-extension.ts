@@ -6,14 +6,14 @@ import type { ComputerSettlement } from "../machine/computer-settlement.js";
 import { CuaComputerClient } from "../machine/cua-client.js";
 import type { ConsoleGate } from "../machine/console-probe.js";
 import { lockedUseTurn } from "../machine/locked-use.js";
-import type { ChromeBridge } from "../machine/chrome-bridge.js";
+import { CHROME_APP, type ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
 import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
 import { changeReview } from "../kernel/settings/settings-types.js";
 
 const CHROME_PARAMETERS = Type.Object({
-  action: Type.Union(["tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close"].map(value => Type.Literal(value))),
+  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close"].map(value => Type.Literal(value))),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
@@ -64,13 +64,24 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Use the user's own everyday Chrome, signed in as them, through the Tron extension. It works only in tabs of its own purple \"Tron\" tab group: tabs lists them, open loads an http(s) URL in a new Tron tab (or tab), read returns page text, snapshot lists interactive elements with refs (e0, e1, ...), click and type act on a ref with real Mac mouse and key events at a human pace, press sends one key to the focused field, wait waits for text or load, screenshot captures the tab, close closes a Tron tab. Every click on a control other than a plain link, tab or text field (any button or submit), a link or tab labelled like post, send, buy, sign in or delete, Space on such a control, and Return in a non-search field need the user's tap on a native card first. Password fields and embedded frames are never typed or pressed into.",
+      description: "Everyday Chrome via the Tron extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: tabs lists tabs, open loads HTTP(S) in a new or specified tab, read gets text, snapshot gives refs for real mouse/keyboard click and type, press sends one key, wait for text/load, screenshot or close a tab. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
       execute: (toolCallId, params, cancellation, _update, context) =>
         execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
           const native = nativeChangeConfirmer(context, session.requestChange, signal);
+          if (params.action === "start") {
+            if (Object.keys(params).some(key => key !== "action")) throw new Error("Chrome start takes no arguments.");
+            const card = changeReview({ subject: "chrome.start", sessionId: session.sessionId(), toolCallId }, {
+              title: "Start your Google Chrome?", requiresTap: true,
+              reason: "Chrome may restore signed-in tabs. No URL, profile override or debugging.",
+              items: [{ label: "Google Chrome", before: "Not requested", after: "One background launch request", exact: CHROME_APP }],
+            });
+            if (!native || !await review(async () => (await native(card, async () => true)) === true)) throw new Error("Start not approved. No launch.");
+            await bridge.requestStart(signal);
+            return { content: [{ type: "text" as const, text: "Launch requested. Check tabs for connection; do not relaunch." }], details: { action: "start" } };
+          }
           const confirm: ChromeConfirm | undefined = native && ((action, page) => review(async () => {
             const card = changeReview({ subject: "chrome.action", sessionId: session.sessionId(), toolCallId, action, url: page.url }, {
               title: "Allow Tron to act in your Chrome once", requiresTap: true,
@@ -83,7 +94,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
             (tool, args) => gate.busy(() => computer.invoke(tool, args, signal)));
           const result = await operator.run(params, confirm, signal);
           return { content: [{ type: "text" as const, text: result.text.slice(0, 64 * 1024) }, ...(result.image ? [{ type: "image" as const, ...result.image }] : [])], details: { action: params.action, ...(result.tabs === undefined ? {} : { tabs: result.tabs }) } };
-        }, { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
+        }, params.action === "start" ? undefined : { action: params.action, tab: params.tab, disconnected: bridge.disconnected }),
     });
   };
 }

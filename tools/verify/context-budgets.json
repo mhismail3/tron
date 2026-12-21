@@ -3,7 +3,7 @@
   "packages/gateway/src/admin/tron-settings-extension.ts": 3602,
   "packages/gateway/src/automations/tron-schedule-extension.ts": 1369,
   "packages/gateway/src/display/computer-contract.ts": 553,
-  "packages/gateway/src/display/tron-computer-extension.ts": 1232,
+  "packages/gateway/src/display/tron-computer-extension.ts": 1216,
   "packages/gateway/src/display/tron-display-extension.ts": 845,
   "packages/gateway/src/display/tron-native-capture-extension.ts": 1122,
   "packages/gateway/src/extensions/tron-ask-user-extension.ts": 871,

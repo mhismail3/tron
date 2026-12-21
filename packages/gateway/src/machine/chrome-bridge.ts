@@ -1,10 +1,14 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { chromeReceipt, type ComputerSettlement } from "./computer-settlement.js";
 import { CHROME_EXTENSION_ID, CHROME_HOST_NAME, chromeExtensionFiles } from "./chrome-extension.js";
 
+export const CHROME_APP = "/Applications/Google Chrome.app";
+const run = promisify(execFile);
 const ORIGIN = `chrome-extension://${CHROME_EXTENSION_ID}/`;
 const FRAME_LIMIT = 16 * 1024 * 1024;
 const HANDSHAKE_LIMIT = 4096;
@@ -72,6 +76,25 @@ export class ChromeBridge {
     await new Promise<void>((resolve, reject) => { bridge.server.once("error", reject); bridge.server.listen(socketPath, () => { bridge.server.off("error", reject); resolve(); }); });
     await chmod(socketPath, 0o600);
     return bridge;
+  }
+
+  async requestStart(signal: AbortSignal): Promise<void> {
+    this.settlement.check(false);
+    const options = { env: {}, timeout: 10_000 };
+    try {
+      if (await realpath(CHROME_APP) !== CHROME_APP) throw new Error("Redirected Chrome app path");
+      await run("/usr/bin/codesign", ["--verify", '-R=anchor apple generic and identifier "com.google.Chrome" and certificate leaf[subject.OU] = "EQHXZ8M8AV"', CHROME_APP], { ...options, signal });
+    } catch { throw new Error("Could not verify the installed Google Chrome app. Nothing was launched."); }
+    signal.throwIfAborted();
+    if (this.peer) throw new Error("Chrome is already connected. List tabs instead.");
+    const token = randomUUID();
+    this.settlement.claim(token, null);
+    try { await run("/usr/bin/open", ["-g", "-a", CHROME_APP], options); }
+    catch {
+      this.settlement.retireChrome(token);
+      throw new Error("Chrome startup is uncertain. Check tabs; do not repeat the launch.");
+    }
+    this.settlement.finish(token);
   }
 
   request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
