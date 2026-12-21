@@ -219,8 +219,10 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   `launch_app` is not a published action-result tool in the pinned driver, so its reply has no
   `effect`: a positive `pid` with `launch_state.requested` and `process_running` both true is a
   completed launch, and a pre-launch refusal (`APP_NOT_INSTALLED`, `APP_NAME_AMBIGUOUS`,
-  `FILE_NOT_FOUND`, `PROTECTED_HOST_ENTRYPOINT`) or `launch_state.requested: false` is refused;
-  any other launch reply, a requested launch that failed or timed out included, keeps the claim.
+  `FILE_NOT_FOUND`, `PROTECTED_HOST_ENTRYPOINT`, returned before any launch) is refused; any other
+  launch reply keeps the claim, including a failed or timed-out launch and a helper failure the
+  driver only reports as "not known to have been requested". After a completed launch with URLs,
+  arguments or a new instance, the daemon may keep demoting the launched app for up to about 8 s.
   A missing or malformed reply or unknown execution state leaves the claim.
   `end_session` is not proof: in [0.76.7](https://github.com/trycua/cua/blob/7c2380af8973b8359ef0691e505696370fcb0272/libs/cua-driver/rust/crates/cua-driver-core/src/tool.rs#L2857-L2923)
   a worker can retain a lease after lifecycle dispatch ends. Without a terminal

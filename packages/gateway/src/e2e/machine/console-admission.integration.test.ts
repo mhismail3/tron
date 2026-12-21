@@ -413,7 +413,10 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const replies = [
       { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator", name: "Calculator", windows: [], launch_state: { requested: true, process_running: true, window_ready: false } }, settles: true, shows: "process_running" },
       { exit: 1, body: { error: "APP_NOT_INSTALLED", name: "Calculator", suggestions: [] }, settles: true, shows: "Computer action refused" },
-      { exit: 1, body: { error: "LAUNCH_HELPER_FAILED", launch_state: { requested: false, process_running: false, window_ready: false } }, settles: true, shows: "Computer action refused" },
+      { exit: 1, body: { error: "PROTECTED_HOST_ENTRYPOINT" }, settles: true, shows: "Computer action refused" },
+      { exit: 1, body: { error: "LAUNCH_HELPER_FAILED", launch_state: { requested: false, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+      { exit: 1, body: { code: "typed_output_mismatch", execution_state: "unknown", tool: "launch_app", detail: "fixture" }, settles: false, shows: "Effect is not verified" },
+      { exit: 1, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: true, window_ready: false } }, settles: false, shows: "Effect is not verified" },
       { exit: 1, body: { error: "LAUNCH_CALLBACK_TIMEOUT", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
       { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator" }, settles: false, shows: "Effect is not verified" },
       { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },

@@ -70,11 +70,10 @@ function driverObject(call: DriverReply, operation: string): Record<string, unkn
 const NOT_LAUNCHED = new Set(["APP_NOT_INSTALLED", "APP_NAME_AMBIGUOUS", "FILE_NOT_FOUND", "PROTECTED_HOST_ENTRYPOINT"]);
 
 function launchOutcome(call: DriverReply, object: Record<string, unknown>): "completed" | "refused" | undefined {
-  const state = object.launch_state as { requested?: unknown; process_running?: unknown } | undefined;
-  if (!call.failed && object.error === undefined && typeof object.pid === "number" && object.pid > 0
-    && state?.requested === true && state.process_running === true) return "completed";
-  if (call.failed && typeof object.error === "string"
-    && (state === undefined ? NOT_LAUNCHED.has(object.error) : state.requested === false && state.process_running === false)) return "refused";
+  const state = object.launch_state;
+  if (!call.failed && object.error === undefined && typeof object.pid === "number" && object.pid > 0 && typeof state === "object" && state !== null
+    && (state as { requested?: unknown }).requested === true && (state as { process_running?: unknown }).process_running === true) return "completed";
+  if (call.failed && state === undefined && typeof object.error === "string" && NOT_LAUNCHED.has(object.error)) return "refused";
   return undefined;
 }
 
