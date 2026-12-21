@@ -52,7 +52,6 @@ ui_owned_journeys=(
   "TronMobileUITests/RealGatewayPairAndChatUITests/testMacReplacementRowAndProgressFollowTheJournal"
   "TronMobileUITests/RealGatewayPairAndChatUITests/testGatewayRestartWaitsForLiveWorkThenRestartsIdleAndReconnects"
   "TronMobileUITests/RealGatewayPairAndChatUITests/testProjectSettingsTrustRowTrustsABlockedProject"
-  "TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayComputerHandoffRoundTrip"
 )
 
 ui_journey_is_owned() {

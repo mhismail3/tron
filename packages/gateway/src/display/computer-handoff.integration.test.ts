@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ChromeHandoffTarget, encodeJpeg } from "../machine/chrome-handoff.js";
+import { verifyChrome } from "../machine/app-identity.js";
 import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { ComputerExecution } from "./computer-execution.js";
 import { ComputerHandoff } from "./computer-handoff.js";
@@ -73,7 +74,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, expireCap, caps, pauses, expirePauses };
   }
   const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 1000, height: 800 });
-  const chromeApp = async () => ({ identifier: "com.google.Chrome", schemes: ["http", "https"], team: "EQHXZ8M8AV" });
+  const chromeApp = async () => {};
   const agent = (execution: ComputerExecution, source = Symbol()) =>
     execution.run(session, source, new AbortController().signal, undefined, async (_signal, continuing) => continuing);
 
@@ -360,10 +361,11 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
 
   it("controls only a window whose process is the signed Google Chrome, checked once after takeover", async () => {
     const { bridge, cua, handoff, sent } = rig();
+    const finder = Number(execFileSync("/usr/bin/pgrep", ["-x", "Finder"], { encoding: "utf8" }).trim().split("\n")[0]);
+    expect(finder, "needs a logged-in GUI session").toBeGreaterThan(1);
     for (const [name, identify] of [
-      ["other team", async () => ({ identifier: "com.google.Chrome", schemes: ["https"], team: "ABCDE12345" })],
-      ["other app", async () => ({ identifier: "com.example.chromish", schemes: ["https"], team: "EQHXZ8M8AV" })],
-      ["unsigned", async () => { throw new Error("codesign failed"); }],
+      ["Finder through the real codesign requirement", (_pid: number, signal: AbortSignal) => verifyChrome(finder, signal)],
+      ["unverifiable", async () => { throw new Error("codesign failed"); }],
     ] as const) {
       const ended = handoff.offer("chat", name, await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode, identify), new AbortController().signal);
       const { controlId } = handoff.start("chat", name, "phone");
@@ -662,11 +664,23 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const tap = handoff.input(tapping.controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 });
     await reaching;
     tapping.lifetime.abort();
+    tapping.cancel.abort();
+    await expect(agent(execution)).rejects.toThrow("user has control");
+    let settled = false;
+    void tapping.ended.then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
     release();
     await tap.catch(() => {});
-    expect(await tapping.ended).toBe("disconnected");
+    expect(await tapping.ended).toBe("cancelled");
     expect(pauses).toHaveLength(0);
     expect(await agent(execution)).toBe(false);
+    const paused = await begin("call-4");
+    paused.lifetime.abort();
+    expect(pauses).toHaveLength(1);
+    paused.cancel.abort();
+    expect(await paused.ended).toBe("cancelled");
+    expect(pauses).toHaveLength(0);
   });
 
   it("bounds a Retina window capture into a JPEG frame the Gateway can return", async () => {

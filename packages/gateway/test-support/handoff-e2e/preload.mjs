@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { register } from "node:module";
 
-if (process.env.TRON_E2E_HANDOFF_TEST_ONLY !== "1") throw new Error("handoff E2E preload requires its explicit test-only flag");
+if (process.env.TRON_E2E_HANDOFF_TEST_ONLY !== "1" || process.env.TRON_MACHINE_GROUP_ID !== "tron-ios-e2e") {
+  throw new Error("handoff E2E preload runs only in the isolated iOS E2E Gateway with its explicit test-only flag");
+}
 const require = createRequire(import.meta.url);
 const childProcess = require("node:child_process");
 const originalExecFile = childProcess.execFile;

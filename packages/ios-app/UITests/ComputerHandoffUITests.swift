@@ -134,12 +134,11 @@ final class ComputerHandoffUITests: XCTestCase {
         XCTAssertTrue(log.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(log.label.contains("computer.handoff.end"), log.label)
         keep(app, "computer-handoff-after-app-switch")
-        if !app.images["Mac window"].exists {
-            XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
-            takeOver.tap()
-            XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertEqual(log.label.components(separatedBy: "computer.handoff.start").count - 1, 2, log.label)
-        }
+        XCTAssertFalse(app.images["Mac window"].exists, "leaving the app drops the frame")
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
+        takeOver.tap()
+        XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(log.label.components(separatedBy: "computer.handoff.start").count - 1, 2, log.label)
         app.buttons["Hand Back"].tap()
         XCTAssertTrue(waitFor(log, containing: "computer.handoff.end(reason=handBack)", timeout: 10), app.debugDescription)
     }

@@ -3,7 +3,7 @@
 This is opt-in test support for `RealGatewayHandoffUITests`. The default
 `ios-gateway-e2e-test` launch path is unchanged. Set
 `TRON_E2E_HANDOFF_TEST_ONLY=1` to admit the one selector and start the isolated
-Gateway with `preload.mjs`; without that flag both paths remain refused/ordinary.
+Gateway with `preload.mjs`, which also refuses to run outside the `tron-ios-e2e` machine group; without the flag the selector is refused and the Gateway starts as before.
 
 The preload enables `+computer` in the isolated fixture's `settings.json`,
 modifies only its `tron-e2e.ts` extension and installs a Node loader for

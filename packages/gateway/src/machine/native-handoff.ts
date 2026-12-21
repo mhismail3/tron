@@ -1,5 +1,5 @@
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
-import { BROWSERS, identifyProcess, type Identify } from "./app-identity.js";
+import { identifyProcess, type Identify } from "./app-identity.js";
 import { ConsoleUnavailableError } from "./console-probe.js";
 import { encodeJpeg, type HandoffDispatch, type HandoffFrameRef, type HandoffTarget } from "./chrome-handoff.js";
 
@@ -9,6 +9,8 @@ type Bounds = { x: number; y: number; width: number; height: number };
 type Window = { app_name?: unknown; title?: unknown; pid?: unknown; window_id?: unknown; is_on_screen?: unknown; bounds?: Bounds; z_index?: unknown; layer?: unknown };
 type Bound = { pid: number; window: number; app: string; bounds: Bounds };
 type Shown = { capture: string; scaleX: number; scaleY: number };
+
+const BROWSERS = /^(com\.google\.chrome|org\.chromium|com\.apple\.safari|com\.apple\.safaritechnologypreview|org\.mozilla|com\.microsoft\.edge|com\.brave|company\.thebrowser|com\.operasoftware|com\.vivaldi|com\.kagi|com\.duckduckgo|org\.torproject|app\.zen-browser|com\.openai\.atlas)/iu;
 
 export class NativeWindowHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;

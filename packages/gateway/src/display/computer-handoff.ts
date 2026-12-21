@@ -7,7 +7,7 @@ import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit";
 
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
-type Offer = { id: string; target: HandoffTarget; held?: Held | undefined; settle: (end: HandoffEnd) => void };
+type Offer = { id: string; target: HandoffTarget; held?: Held | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
   frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
@@ -87,6 +87,7 @@ export class ComputerHandoff {
     }
     const control: Control = { id: randomUUID(), offer, deviceId, stop: new AbortController(), frame: undefined, busy: false };
     this.control = control;
+    offer.control = control;
     this.renew(control);
     const lost = () => this.finish(control, connection?.reason === "device_revoked" ? "revoked" : "disconnected");
     connection?.addEventListener("abort", lost, { once: true });
@@ -172,13 +173,16 @@ export class ComputerHandoff {
 
   private complete(control: Control, reason: HandoffEnd): void {
     control.forget?.();
+    if (control.offer.control === control) control.offer.control = undefined;
     const held = control.offer.held;
     if (reason === "disconnected" && !control.uncertain && held) held.paused = this.lease(() => control.offer.settle("disconnected"), "pause");
     else control.offer.settle(reason);
   }
 
   private close(offer: Offer, reason: HandoffEnd): void {
-    if (this.control?.offer === offer) this.finish(this.control, reason);
+    const control = offer.control;
+    if (control && this.control === control) this.finish(control, reason);
+    else if (control?.ending) { control.ending = reason; control.uncertain = true; }
     else offer.settle(reason);
   }
 }

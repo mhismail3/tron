@@ -73,7 +73,10 @@ package struct ScreenBroadcastPassStore: Sendable {
         let status = SecItemCopyMatching(query as CFDictionary, &found)
         if status == errSecItemNotFound { return 0 }
         guard status == errSecSuccess, let items = found as? [Data], !items.isEmpty else { return .infinity }
-        let times = items.map { $0.count == 8 ? $0.withUnsafeBytes { $0.loadUnaligned(as: Double.self) } : .infinity }
+        let times = items.map { item -> Double in
+            let time = item.count == 8 ? item.withUnsafeBytes { $0.loadUnaligned(as: Double.self) } : .infinity
+            return time.isFinite && time > 0 ? time : .infinity
+        }
         return times.max() ?? .infinity
     }
 

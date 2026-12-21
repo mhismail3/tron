@@ -248,6 +248,9 @@ export class BrowserLiveViewRegistry {
       held = false;
       this.shields -= 1;
       this.shieldedUntil = performance.now() + 3_000;
+      for (const view of this.views.values()) {
+        if (view.firstFrameDeadline !== undefined) view.firstFrameDeadline = Math.max(view.firstFrameDeadline, this.shieldedUntil + 10_000);
+      }
     };
   }
   private shielded(): boolean { return this.shields > 0 || performance.now() < this.shieldedUntil; }
@@ -263,7 +266,7 @@ export class BrowserLiveViewRegistry {
       throw new GatewayError("not_found", "Browser viewing has ended");
     }
     if (viewer.delivery) throw new GatewayError("busy", "This viewer already has an outstanding frame response", true);
-    if (view.firstFrameDeadline !== undefined && performance.now() >= view.firstFrameDeadline && !view.latest) {
+    if (!this.shielded() && view.firstFrameDeadline !== undefined && performance.now() >= view.firstFrameDeadline && !view.latest) {
       this.failNativeView(view, "first_frame_timeout");
       throw new GatewayError("not_found", "Native capture produced no frame", false, { liveViewFailure: "first_frame_timeout" });
     }

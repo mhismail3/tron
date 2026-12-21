@@ -77,7 +77,7 @@ for example to read a second factor) ends input at once and pauses the offer for
 stays excluded, nothing is replayed and Locked use is not woken again; only the same iPhone's explicit
 Take Over resumes it, and every input then needs a frame taken after the resume, revalidating the same
 target. A device revocation, Stop, an input in flight at the loss, the cap or the pause running out
-end it. Every other ending (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
+end it. Every ending other than Hand Back (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
 that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
 next Chrome action must be a successful new snapshot of the handed tab (observations excepted),
 unless a new tab list from that chat shows the tab gone;
@@ -91,7 +91,8 @@ refused. Stop, drain, the iPhone connection closing or its device being revoked 
 once. While anyone holds control, and for 3 s after, every live viewer (`browser_live` and
 `native_live`, including viewers opened earlier and other devices) gets no frames and its last
 frame is dropped, so the next frame it sees was produced after control ended; unrelated views pause
-too. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
+too. A native viewer's first-frame deadline does not run out while it is shielded. The shield is
+time-bounded, not tied to capture time. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
 pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
 frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
 process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is
