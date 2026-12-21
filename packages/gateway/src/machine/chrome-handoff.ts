@@ -75,8 +75,9 @@ export class ChromeHandoffTarget implements HandoffTarget {
   }
 
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {
-    const shown = this.shown;
+    const shown = this.shown, chosen = this.selected;
     this.shown = undefined;
+    this.selected = undefined;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
     if (!shown.web || !contains(shown.web, input.x, input.y)) throw new Error("That point is not in the page; nothing was sent");
     const current = await this.continuous(signal);
@@ -86,13 +87,11 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (input.kind === "text" || input.kind === "key") {
       const hits = shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y));
       field = hits.length === 1 ? hits[0] : undefined;
-      const chosen = this.selected;
       if (!field || !current.editable || !chosen || chosen.documentId !== current.documentId || !sameRect(chosen.rect, field.rect)) {
         throw new Error("No single field you tapped on this page is under that point; nothing was typed. Tap the field, then try again");
       }
       if (input.kind === "text" && (!field.secure || !current.secure)) throw new Error("Private text goes only into password fields; nothing was typed");
     }
-    this.selected = undefined;
     const tapped = input.kind === "tap" ? shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y)) : [];
     const next = input.kind === "key" ? undefined : field ?? (tapped.length === 1 ? tapped[0] : undefined);
     const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };

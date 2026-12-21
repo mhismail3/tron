@@ -275,6 +275,14 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(sent.filter(op => op === "binding").length).toBeGreaterThan(10);
   });
 
+  it("forgets the tapped field when any later input is refused before dispatch", async () => {
+    const { handoff, offer, select } = rig();
+    const { controlId } = await offer();
+    await select(controlId);
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: (await handoff.frame(controlId, "phone")).capture, x: 10, y: 50 })).rejects.toThrow("not in the page");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: (await handoff.frame(controlId, "phone")).capture, x: 150, y: 210, text: "CANARY-8" })).rejects.toThrow("No single field you tapped");
+  });
+
   it("locates the page only when Cua's web area matches the binding's viewport in screen points, wherever the window is", async () => {
     const { handoff, offer, state, select } = rig();
     state.origin = { x: 200, y: 100 };

@@ -255,6 +255,7 @@ struct HandoffControlView: View {
             } catch {}
         }
         ended = true
+        frameImage = nil
         dismiss()
     }
 
@@ -269,6 +270,7 @@ struct HandoffControlView: View {
     private func stopControl() {
         guard !ended else { return }
         ended = true
+        frameImage = nil
         typedText = ""
         message = "Control ended"
         if let controlID { Task { await endBestEffort(controlID) } }
