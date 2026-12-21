@@ -1,6 +1,12 @@
 import type { ChromeBridge } from "./chrome-bridge.js";
 import { chromeWindowAt } from "./chrome-operator.js";
-import type { HandoffFrame, HandoffInput, HandoffOutcome, HandoffTarget } from "../display/computer-handoff.js";
+import type { ComputerHandoffFrame as HandoffFrame, ComputerHandoffInput as HandoffInput } from "../protocol/types.js";
+
+export type HandoffOutcome = "completed" | "outcomeUnknown";
+export interface HandoffTarget {
+  frame(signal: AbortSignal): Promise<HandoffFrame>;
+  input(input: HandoffInput, frame: HandoffFrame, signal: AbortSignal): Promise<HandoffOutcome>;
+}
 
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bounds = { left: number; top: number; width: number; height: number };

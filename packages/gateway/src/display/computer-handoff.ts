@@ -1,20 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { ComputerExecution } from "./computer-execution.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
+import type { HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
 import { CHROME_KEYS } from "../machine/chrome-operator.js";
 
-export type HandoffOutcome = "completed" | "outcomeUnknown";
-export type HandoffFrame = ComputerHandoffFrame;
-export type HandoffInput = ComputerHandoffInput;
-export interface HandoffTarget {
-  frame(signal: AbortSignal): Promise<HandoffFrame>;
-  input(input: HandoffInput, frame: HandoffFrame, signal: AbortSignal): Promise<HandoffOutcome>;
-}
 export type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
 type Offer = { target: HandoffTarget; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; release: () => void; stop: AbortController;
-  frame: HandoffFrame | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
+  frame: ComputerHandoffFrame | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
 export type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
 const leaseTimer: LeaseTimer = (expire, kind) => {
   const timer = setTimeout(expire, kind === "lease" ? 15_000 : 300_000);
@@ -60,7 +54,7 @@ export class ComputerHandoff {
     return { controlId: control.id };
   }
 
-  async frame(controlId: string, deviceId: string): Promise<HandoffFrame> {
+  async frame(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
     return this.exclusive(controlId, deviceId, async control => {
       control.frame = undefined;
       control.frame = await control.offer.target.frame(control.stop.signal);
@@ -68,7 +62,7 @@ export class ComputerHandoff {
     });
   }
 
-  async input(controlId: string, deviceId: string, input: HandoffInput): Promise<HandoffOutcome> {
+  async input(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
     return this.exclusive(controlId, deviceId, async control => {
       const frame = control.frame;
       control.frame = undefined;
