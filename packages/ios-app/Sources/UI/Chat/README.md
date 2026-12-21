@@ -232,7 +232,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   set the marker the sheet shows no frame. The ReplayKit broadcast refuses while any variant's marker
   exists or cannot be read, and afterwards shares only frames presented after the latest clearance. A
   stale marker is cleared at launch. Leaving the app (for a second factor) drops the frame and sends no
-  Stop; opening the viewer and Take Over again resumes the paused offer. Display and decision live views stay
+  Stop; opening the viewer and Take Over again resumes the paused offer. A decision's `handoff` source opens the same viewer for its exact offer. Display and decision live views stay
   read-only. In control it logs `computer.handoff.takeover-to-frame` and `computer.handoff.input-to-changed-frame`
   (milliseconds from the tap to the first frame whose bytes differ) to the app log. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown

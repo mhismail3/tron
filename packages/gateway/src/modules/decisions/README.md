@@ -82,6 +82,13 @@ iPhone, and whose answers wake whoever waits.
   sources activate it. With `decision.window.v1`, a paired `decision.window` read checks the
   decision ID, revision, source index, session and entry and issues an ephemeral viewing lease.
   It neither answers nor delivers a decision. Viewing does not pause work or authorize private input.
+- An explicit `handoff` source on a maintainer post or supersede names the `computer` or `chrome`
+  handoff called after this decision in the same reply; it stores that reply's ordinary entry
+  reference and is refused when the reply has no handoff after it. On an open maintainer item from
+  the same poster, the entry resolves to a `handoff` Details row whose `tron://handoff/<session>/<tool
+  call>?offer=<generation>` link opens that exact live offer in the iPhone's Computer sheet, or to
+  "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
+  the generation and private control.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
   `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,

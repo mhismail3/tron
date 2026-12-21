@@ -312,7 +312,7 @@ struct DecisionDetailsSheet: View {
             guard url.scheme == "tron", url.host == "handoff", parts.count == 2, let sessionID = parts.first, let toolCallID = parts.last,
                   sessionID == decision.poster.sessionId, decision.state == .open, decision.audience == .maintainer,
                   let offer = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "offer" })?.value,
-                  let profileID, model.selectedGatewayProfileID() == profileID,
+                  let connectionID, let profileID, model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID,
                   model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true else { return nil }
             return {
                 guard window == nil, scenePhase == .active else { return }

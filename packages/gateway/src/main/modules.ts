@@ -104,10 +104,9 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
       changed: owners().decisionsChanged,
       window: (sessionId, target) => owners().display.window(sessionId, target),
       handoffEntry: (sessionId, toolCallId) => registry().liveRuntime(sessionId)?.sessionManager.getBranch()
-        .findLast(entry => entry.type === "message" && handoffCall(entry.message, toolCallId))?.id,
-      handoff: async (sessionId, entryId) => {
-        const entry = (await registry().readTaskEvidence(sessionId)).find(candidate => candidate.id === entryId);
-        const toolCallId = entry?.type === "message" ? handoffCall(entry.message) : undefined;
+        .findLast(entry => entry.type === "message" && handoffCall(entry.message, toolCallId) !== undefined && handoffCall(entry.message, toolCallId) === handoffCall(entry.message))?.id,
+      handoff: (sessionId, message) => {
+        const toolCallId = handoffCall(message);
         return toolCallId ? { toolCallId, offer: liveHandoff?.offered(sessionId, toolCallId) } : undefined;
       },
       openWindow: (sessionId, source, client, viewer, current) => {

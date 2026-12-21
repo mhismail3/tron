@@ -558,15 +558,24 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe" }), { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("alone")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("for-home", { audience: "home" })], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([handoff("earlier"), ask("after-handoff"),
+        fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-between" }), handoff("later")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-again" }), { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("together"), handoff("offer")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage("Continued after Hand Back."),
     ]);
     expect((await phone.request("session.open", { sessionId: slot.id })).ok).toBe(true);
     expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId: slot.id, text: "Let me sign in on the Mac." })).ok).toBe(true);
+    for (const id of ["earlier", "later"]) {
+      const offer = await waitFor(() => (slot.toolExecutions.get(id)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, `the ${id} offer`);
+      const started = await phone.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId: slot.id, toolCallId: id, offer });
+      expect(started.ok, JSON.stringify(started)).toBe(true);
+      expect((await phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId: started.result.controlId, reason: "handBack" })).ok).toBe(true);
+    }
     const item = await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.find((entry: { key: string }) => entry.key === "together"), "the decision");
-    expect(JSON.stringify(toolResult(slot, "alone").content)).toContain("right after this decision");
+    expect(JSON.stringify(toolResult(slot, "alone").content)).toContain("later in this same reply");
     expect(JSON.stringify(toolResult(slot, "for-home").content)).toContain("maintainer decision");
+    expect(JSON.stringify(toolResult(slot, "after-handoff").content)).toContain("no handoff before this decision");
     expect(item.sources).toEqual([{ kind: "entry", sessionId: slot.id, entryId: expect.any(String), label: "Take over the Mac" }]);
     const context = async () => (await phone.request("decision.context", { id: item.id })).result.sources[0];
     const opened = await waitFor(async () => { const source = await context(); return source.openTarget ? source : undefined; }, "the live offer in the decision");

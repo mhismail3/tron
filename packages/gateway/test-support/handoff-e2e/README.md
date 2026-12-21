@@ -2,7 +2,7 @@
 
 This is opt-in test support for `RealGatewayHandoffUITests`. The default
 `ios-gateway-e2e-test` launch path is unchanged. Set
-`TRON_E2E_HANDOFF_TEST_ONLY=1` to admit the four `testRealGateway*Handoff*` selectors and start the isolated
+`TRON_E2E_HANDOFF_TEST_ONLY=1` to admit the `testRealGateway*Handoff*` selectors and start the isolated
 Gateway with `preload.mjs`, which also refuses to run outside the `tron-ios-e2e` machine group; without the flag those selectors are refused and the Gateway starts as before.
 
 The preload enables `+computer` and `+chrome` in the isolated fixture's `settings.json`,
@@ -18,10 +18,11 @@ marker under the isolated fixture's HOME, changing the next PNG. Codesign,
 plutil and all other child commands remain real. The driver records its
 operation timestamps to the isolated `~/.tron/handoff-driver-events.jsonl`.
 
-Four on-demand journeys share the seam; the prompt picks the scripted turns:
+Five on-demand journeys share the seam; the prompt picks the scripted turns:
 `testRealGatewayComputerHandoffRoundTrip` (ordinary chat, native window, leaving the app and resuming with
 Take Over), `testRealGatewayHomeHandoff` (Home's own `computer`), `testRealGatewayWorkerHandoff` (Home
-delegates; the worker's chat is opened from Home's task sheet) and `testRealGatewayChromeHandoff`
+delegates; the worker's chat is opened from Home's task sheet) and `testRealGatewayDecisionHandoff` (a maintainer decision posted with a `handoff` source opens the same
+Computer sheet from Decision Center and reads "ended" afterwards), plus `testRealGatewayChromeHandoff`
 (`synthetic-chrome.mjs` runs the bridge's rendered service worker against its native host script with
 synthetic `chrome` APIs; only the Google-Chrome codesign requirement for the synthetic pid 424242 is
 answered by the preload). Run one at a time with the simulator slot free and a short state directory (the

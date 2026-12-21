@@ -13,7 +13,7 @@ const id = (description: string) => text(160, description);
 const SOURCES = [
   Type.Object({ kind: Type.Literal("native_live"), viewId: id("Mac window you showed via native_capture view; read-only"),
     generation: id("Exact generation from the same view") }, { additionalProperties: false }),
-  Type.Object({ kind: Type.Literal("handoff") }, { additionalProperties: false, description: "Your handoff, called next in this reply, for the maintainer to take over" }),
+  Type.Object({ kind: Type.Literal("handoff") }, { additionalProperties: false, description: "Your handoff later in this reply; maintainer only" }),
   Type.Object({ kind: Type.Literal("entry"), sessionId: id("Session id"), entryId: id("Canonical entry id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkin"), taskId: id("Home task id"), checkinId: id("Check-in id"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("report"), taskId: id("Home task id"), operationId: id("The task operation whose report it is"), label }, { additionalProperties: false }),
@@ -137,7 +137,7 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
         }
         if (source.kind === "handoff") {
           const entryId = handoffEntry(who.sessionId, toolCallId);
-          if (!entryId) throw new GatewayError("not_found", "Call computer or chrome handoff right after this decision, in the same reply");
+          if (!entryId) throw new GatewayError("not_found", "Call computer or chrome handoff later in this same reply, with no handoff before this decision");
           return { kind: "entry", sessionId: who.sessionId, entryId, label: "Take over the Mac" };
         }
         const entryId = windowEntry(who.sessionId, source);
