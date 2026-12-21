@@ -156,6 +156,12 @@ The iPhone pins the private host identity at enrollment
   extension itself holds `<all_urls>`.
 - The module lists `chrome` among its tools only when the bridge started; otherwise the tool is
   not registered and a warning is logged.
+- **Chrome startup**: only `chrome` with `action: "start"` and no other fields requests a
+  normal background launch. A fresh native tap covers one request, not navigation. The
+  Gateway checks the fixed, non-redirected `/Applications/Google Chrome.app` path and
+  its Apple-anchored Google signature and bundle ID, then asks Launch Services to open
+  it without a URL, profile or browser arguments. Chrome may restore its own tabs.
+  A successful request is not a connection: use `tabs` to check. No automatic launch or retry.
 - **Chrome bridge** (`chrome-bridge.ts`): at start the Gateway rewrites
   `<tronHome>/state/chrome-bridge` (0700: `extension/`, `host.mjs`, `host`) and listens on its
   0600 Unix socket `s`. Chrome launches `host` for the native host manifest
@@ -186,6 +192,9 @@ token, process IDs for Cua and a retirement bit. A conflicting insert cannot rep
 it. Every release compares the original token. Neither a deadline nor a successful
 Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
 
+- Chrome startup: the claim covers the `open` process, not the lifetime of the browser.
+  An unsuccessful request requires observation; a crash losing its completion leaves the
+  claim unresolved until reboot.
 - Chrome: a terminal response identifies the request on the admitted socket.
   After host loss the same extension worker can report its last completed tracked
   ID on reconnect or when an old call finishes. Only a match to the stored digest of
