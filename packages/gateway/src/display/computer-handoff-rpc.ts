@@ -1,7 +1,7 @@
 import { GatewayError } from "../errors.js";
 import type { ModuleLog, RpcHandler } from "../kernel/host/module-host.js";
 import type { JsonValue } from "../protocol/types.js";
-import { decodeComputerHandoffEnd, decodeComputerHandoffFrameRequest, decodeComputerHandoffInputRequest, decodeComputerHandoffStart, WireError } from "../protocol/types.js";
+import { decodeComputerHandoffEnd, decodeComputerHandoffFrameRequest, decodeComputerHandoffInputRequest, decodeComputerHandoffStart, decodeComputerHandoffView, WireError } from "../protocol/types.js";
 import type { ComputerHandoff } from "./computer-handoff.js";
 
 export const HANDOFF_CAPABILITY = "computer-handoff.v1";
@@ -29,8 +29,12 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
 export function handoffRpc(handoff: ComputerHandoff, log: ModuleLog): Record<string, RpcHandler> {
   return {
     "computer.handoff.start": phone(log, "start", "mutation", (params, device, connection) => {
-      const { sessionId, toolCallId } = decodeComputerHandoffStart(params);
-      return handoff.start(sessionId, toolCallId, device, connection);
+      const { sessionId, toolCallId, offer } = decodeComputerHandoffStart(params);
+      return handoff.start(sessionId, toolCallId, offer, device, connection);
+    }),
+    "computer.handoff.view": phone(log, "view", "read", async (params) => {
+      const { sessionId, toolCallId, offer } = decodeComputerHandoffView(params);
+      return { ...await handoff.view(sessionId, toolCallId, offer) };
     }),
     "computer.handoff.frame": phone(log, "frame", "read", async (params, device) => ({ ...await handoff.frame(decodeComputerHandoffFrameRequest(params).controlId, device) })),
     "computer.handoff.input": phone(log, "input", "mutation", async (params, device) => {

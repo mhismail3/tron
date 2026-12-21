@@ -2,7 +2,8 @@ import SwiftUI
 import TronMobileCore
 import UIKit
 
-private struct HandoffStartParams: Encodable { let commandId, sessionId, toolCallId: String }
+private struct HandoffStartParams: Encodable { let commandId, sessionId, toolCallId, offer: String }
+private struct HandoffViewParams: Encodable { let sessionId, toolCallId, offer: String }
 private struct HandoffFrameParams: Encodable { let controlId: String }
 private struct HandoffEndParams: Encodable { let commandId, controlId, reason: String }
 private struct HandoffInputParams: Encodable {
@@ -14,6 +15,7 @@ struct HandoffControlView: View {
     let sessionID: String
     let profileID: String
     let toolCallID: String
+    let offer: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -37,6 +39,11 @@ struct HandoffControlView: View {
     @State private var touchCapture: String?
     @State private var zoom: CGFloat = 1
     @State private var pan = CGSize.zero
+    @State private var controlling = false
+    @State private var takenAt: Date?
+    @State private var inputAt: Date?
+    @State private var shownData: String?
+    @State private var viewNotice: String?
 
     var body: some View {
         NavigationStack {
@@ -51,7 +58,7 @@ struct HandoffControlView: View {
                             .frame(width: displayed.width, height: displayed.height)
                             .position(x: proxy.size.width / 2 + pan.width, y: proxy.size.height / 2 + pan.height)
                             .contentShape(Rectangle())
-                            .accessibilityLabel("Mac window")
+                            .accessibilityLabel(controlling ? "Mac window" : "Mac window, view only")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
                                     interacted = Date()
@@ -71,6 +78,10 @@ struct HandoffControlView: View {
                                     let moved = abs(value.translation.width) >= 12 || abs(value.translation.height) >= 12
                                     if zoom > 1 && moved {
                                         pan = CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height)
+                                        return
+                                    }
+                                    guard controlling else {
+                                        message = "Take Over to control the Mac."
                                         return
                                     }
                                     guard interactive else {
@@ -105,27 +116,46 @@ struct HandoffControlView: View {
                 } else if !ended {
                     TronSheetLoadingState(label: "Connecting to the Mac…", accent: .tronAccent)
                 }
-                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-                HStack {
-                    Spacer()
-                    Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
-                        .disabled(requestedEnd != nil)
-                }
-                HStack {
-                    Button("Hand Back") { Task { await finish(handBack: true) } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(ended || requestedEnd != nil)
-                    Spacer()
-                    if ended { Text("Control ended").font(.footnote) }
+                if let notice = message ?? viewNotice { Text(notice).font(.footnote).foregroundStyle(.secondary) }
+                if controlling && !ended {
+                    HStack {
+                        Spacer()
+                        Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
+                            .disabled(requestedEnd != nil)
+                    }
+                    HStack {
+                        Button("Hand Back") { Task { await finish(handBack: true) } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(requestedEnd != nil)
+                        Spacer()
+                    }
                 }
             }
             .padding()
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)
-            .interactiveDismissDisabled(!ended)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if ended {
+                        Button("Done") { dismiss() }
+                            .accessibilityIdentifier("computer-handoff.done")
+                    } else if !controlling {
+                        Button("Take Over", systemImage: "cursorarrow.motionlines") { Task { await start() } }
+                            .labelStyle(.titleAndIcon)
+                            .disabled(!privateHeld)
+                            .accessibilityIdentifier("computer-handoff.take-over")
+                    }
+                }
+            }
+            .interactiveDismissDisabled(controlling && !ended)
             .onAppear { if !privateHeld { privateHeld = TronScreenCapture.holdPrivate() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { mask() } }
-            .task { await start() }
+            .task {
+                while !Task.isCancelled && !controlling && !ended {
+                    if foreground { await fetchView() }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
             .task(id: controlID) {
                 guard controlID != nil else { return }
                 while !Task.isCancelled && !ended {
@@ -148,12 +178,43 @@ struct HandoffControlView: View {
 
     private var current: Bool { model.selectedGatewayProfileID() == profileID }
 
+    private func fetchView() async {
+        guard privateHeld, current, !controlling, !ended, !isFetching else { return }
+        isFetching = true
+        defer { isFetching = false }
+        do {
+            let value: JSONValue = try await model.client.requestValue("computer.handoff.view",
+                HandoffViewParams(sessionId: sessionID, toolCallId: toolCallID, offer: offer))
+            let frame = try value.decodeWire(ComputerHandoffFrame.decode)
+            guard current, !controlling, !ended, foreground, frame.width > 0, frame.height > 0,
+                  let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { return }
+            capture = nil
+            frameSize = CGSize(width: frame.width, height: frame.height)
+            frameImage = image
+            viewNotice = nil
+        } catch {
+            mask()
+            let text = (error as? GatewayFailure)?.message ?? ""
+            if text.contains("read-only") {
+                ended = true
+                viewNotice = "This offer has ended."
+            } else {
+                viewNotice = text.contains("private control") ? "The Mac is under private control. Take Over to resume if it was you." : "Waiting for the Mac…"
+            }
+        }
+    }
+
     private func start() async {
+        guard !controlling else { return }
+        controlling = true
+        viewNotice = nil
+        mask()
+        takenAt = Date()
         do {
             guard privateHeld, current, let connection = await model.client.activeConnectionID() else { throw GatewayClient.LiveError.ended }
             connectionID = connection
             let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
-                HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID), expectedEpochID: connection)
+                HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID, offer: offer), expectedEpochID: connection)
             let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
             controlID = id
             if let reason = requestedEnd {
@@ -179,6 +240,15 @@ struct HandoffControlView: View {
             interactive = frame.interactive
             frameImage = image
             frameFailures = 0
+            if let takenAt {
+                self.takenAt = nil
+                await model.appLog.recordCausal(name: "computer.handoff.takeover-to-frame", outcome: "shown", durationMilliseconds: Int(Date().timeIntervalSince(takenAt) * 1000))
+            }
+            if let inputAt, frame.data != shownData {
+                self.inputAt = nil
+                await model.appLog.recordCausal(name: "computer.handoff.input-to-changed-frame", outcome: "shown", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
+            }
+            shownData = frame.data
         } catch {
             mask()
             frameFailures += 1
@@ -200,6 +270,7 @@ struct HandoffControlView: View {
                 return
             }
             capture = nil
+            inputAt = Date()
             do {
                 let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
@@ -242,7 +313,7 @@ struct HandoffControlView: View {
         }
         ended = true
         frameImage = nil
-        dismiss()
+        message = handBack ? "Handed back to Tron." : "Stopped. Tron will not continue this step."
     }
 
     private func endBestEffort(_ id: String) async {

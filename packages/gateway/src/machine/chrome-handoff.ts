@@ -14,6 +14,7 @@ export type HandoffFrameRef = { capture: string; width: number; height: number }
 export interface HandoffTarget {
   readonly tab?: number;
   frame(signal: AbortSignal): Promise<ComputerHandoffFrame>;
+  peek(signal: AbortSignal): Promise<ComputerHandoffFrame>;
   input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch>;
 }
 type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
@@ -68,6 +69,14 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (!await this.verify(pid, signal).then(() => true, () => false)) throw new Error("The Tron window does not belong to a verified Google Chrome; nothing was sent");
     this.bound = { tab: this.tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window };
     return this.bound;
+  }
+
+  async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
+    const { dataUrl } = await this.bridge.request("peek", { tab: this.tab }, signal) as { dataUrl?: unknown };
+    const match = typeof dataUrl === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/u.exec(dataUrl) : null;
+    if (!match) throw new Error("Chrome returned no picture of the Tron tab");
+    const encoded = await this.encode(Buffer.from(match[1]!, "base64"), signal);
+    return { capture: "", data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: false };
   }
 
   async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {

@@ -257,18 +257,18 @@ struct ToolRunView: View {
     let installationTag: ChatTranscriptProjectionTag
     let resolveDetails: ([String], ChatTranscriptProjectionTag) -> [ChatToolPresentation]?
     var body: some View {
-        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }),
+        if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }), let offer = tool.handoffOffer,
            model.connectionState == .connected,
            model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
             VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
                 runContent
-                Button("Take Over", systemImage: "cursorarrow.motionlines", action: {
+                Button("Open Computer", systemImage: "display", action: {
                     guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
-                    presentHandoff?(sessionID, profileID, tool.id)
+                    presentHandoff?(sessionID, profileID, tool.id, offer)
                 })
                 .buttonStyle(.bordered)
                 .disabled(sessionID == nil || model.selectedGatewayProfileID() == nil)
-                .accessibilityIdentifier("computer-handoff.take-over")
+                .accessibilityIdentifier("computer-handoff.open")
             }
         } else {
             runContent

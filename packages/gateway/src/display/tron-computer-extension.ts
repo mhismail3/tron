@@ -73,7 +73,8 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
           execution.halt(session.sessionId());
           context.abort();
         });
-        try { if (handoff.offered(session.sessionId(), toolCallId)) update?.({ content: [], details: { handoff: "ready" } }); }
+        const generation = handoff.offered(session.sessionId(), toolCallId);
+        try { if (generation) update?.({ content: [], details: { handoff: "ready", offer: generation } }); }
         catch (error) { withdrawn.abort(); await running.catch(() => {}); throw error; }
         return await running;
       } finally { await phone.close(); }

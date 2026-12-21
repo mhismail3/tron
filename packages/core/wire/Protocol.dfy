@@ -2464,11 +2464,19 @@ module Protocol {
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
 
-  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
-  /// Mac window that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
-  /// hand-off calls.
+  /// `computer.handoff.view` (paired iPhone, `computer-handoff.v1`): a read-only frame of the Chrome tab or
+  /// Mac window this chat's agent offers in tool call `toolCallId`, for the Computer viewer before anyone
+  /// takes over. `offer` is the generation the tool call reported in `details.offer`; any other offer,
+  /// session or generation, and any offer someone has already taken over, is refused. The frame's
+  /// `interactive` is false and its capture accepts no input.
   // @wire
-  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string, toolCallId: string)
+  datatype ComputerHandoffView = ComputerHandoffView(sessionId: string, toolCallId: string, offer: string)
+
+  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+  /// Mac window that this chat's agent offered in tool call `toolCallId` with generation `offer`. The answer
+  /// names the control for the other hand-off calls.
+  // @wire
+  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string, toolCallId: string, offer: string)
 
   // @wire
   datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)

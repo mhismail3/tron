@@ -8,7 +8,9 @@ import { ComputerHandoff } from "./computer-handoff.js";
 import { HANDOFF_CAPABILITY, handoffRpc } from "./computer-handoff-rpc.js";
 import { createTronComputerExtension } from "./tron-computer-extension.js";
 
-export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, shieldViews: () => () => void): ModuleDescriptor {
+type Views = { shield(): () => void; onViewerRevoked(listener: (viewerId: string) => void): () => void };
+
+export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, views: () => Views | undefined): ModuleDescriptor {
   const module: ModuleDescriptor = {
     name: "tron-computer",
     purpose: "Lets the agent inspect and operate the Mac desktop and the user's own Chrome.",
@@ -17,9 +19,11 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
     start: async (host) => {
       const settlement = new ComputerSettlement(tronHomePath(host.tronHome, "state/computer-execution"));
       const execution = new ComputerExecution(begin);
-      const handoff = new ComputerHandoff(execution, undefined, () => {
-        const views = shieldViews(), release = gate.holdPrivate();
-        return () => { release(); views(); };
+      let forget: (() => void) | undefined;
+      const handoff: ComputerHandoff = new ComputerHandoff(execution, undefined, () => {
+        forget ??= views()?.onViewerRevoked(deviceId => handoff.revoke(deviceId));
+        const unshield = views()?.shield() ?? (() => {}), release = gate.holdPrivate();
+        return () => { release(); unshield(); };
       });
       let chrome: ChromeBridge | undefined;
       if (process.platform === "darwin") {
@@ -33,7 +37,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
           if (process.platform !== "darwin") return undefined;
           return createTronComputerExtension({ session, gate, execution, settlement, chrome, handoff });
         },
-        stop: async () => { try { await chrome?.close(); } finally { settlement.close(); } },
+        stop: async () => { forget?.(); try { await chrome?.close(); } finally { settlement.close(); } },
       };
     },
   };

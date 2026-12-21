@@ -215,9 +215,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. An executing Chrome or computer `handoff` call adds **Take Over** beside its run only when the
-  connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"`; the sheet
-  (`ComputerHandoffControl.swift`) polls frames (paused for 2 s after a touch and while the app is not
+  load-failure fallback. An executing Chrome or computer `handoff` call adds **Open Computer** beside its run only when the
+  connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
+  `offer`. It opens the one Computer viewer (`ComputerSheet` → `ComputerHandoffControl.swift`): read-only
+  `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar; Take Over turns the
+  same sheet into control with Stop and Hand Back, and Hand Back or Stop leaves it in place with Done. In
+  control it polls frames (paused for 2 s after a touch and while the app is not
   active), binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
   input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for
   anything but a
@@ -229,7 +232,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   set the marker the sheet shows no frame. The ReplayKit broadcast refuses while any variant's marker
   exists or cannot be read, and afterwards shares only frames presented after the latest clearance. A
   stale marker is cleared at launch. Leaving the app (for a second factor) drops the frame and sends no
-  Stop; Take Over again resumes the paused offer. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  Stop; opening the viewer and Take Over again resumes the paused offer. Display and decision live views stay
+  read-only. In control it logs `computer.handoff.takeover-to-frame` and `computer.handoff.input-to-changed-frame`
+  (milliseconds from the tap to the first frame whose bytes differ) to the app log. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown
   extension/MCP names are humanized without changing
   invocation identity.

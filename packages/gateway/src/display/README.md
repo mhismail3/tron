@@ -55,7 +55,12 @@ managed browsers, capture or other processes, or grants controller authority.
 
 **iPhone hand-off.** Two targets share one offer, sheet and fence. Only a top-level tool call
 offers (a call made from codemode is refused before anything is offered), and the call emits a
-`details.handoff: "ready"` partial update once the offer exists. `chrome` action `handoff` offers
+`details: {handoff: "ready", offer}` partial update once the offer exists; `offer` is a fresh
+generation for that tool call. Until someone takes over, `computer.handoff.view` serves paired iPhones
+read-only frames of the offered target (Chrome through the bridge's passive `peek {tab}`, a
+`captureVisibleTab` of the already active tab; native through the window checks below, never waking
+Locked use); its captures accept no input, and any other session, tool call or generation, or an
+offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. `chrome` action `handoff` offers
 the tab that is active in the Tron group without touching Chrome (`machine/chrome-handoff.ts`);
 only after the iPhone takes over does the first frame re-check that same tab, wake Locked use
 through Cua, focus it with the bridge's `prepare {tab}` and pin it with the private, read-only
@@ -76,8 +81,8 @@ returns success. A lost iPhone connection or a lapsed 15 s lease (the app went t
 for example to read a second factor) ends input at once and pauses the offer for 2 minutes: the agent
 stays excluded, nothing is replayed and Locked use is not woken again; only the same iPhone's explicit
 Take Over resumes it, and every input then needs a frame taken after the resume, revalidating the same
-target. A device revocation, Stop, an input in flight at the loss, the cap or the pause running out
-end it. Every ending other than Hand Back (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
+target. A device revocation (also while paused), Stop, an input in flight at the loss, the cap or the
+pause running out end it. Every ending other than Hand Back (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
 that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
 next Chrome action must be a successful new snapshot of the handed tab (observations excepted),
 unless a new tab list from that chat shows the tab gone;
@@ -88,11 +93,10 @@ after a native one the Cua observation is already stale. A paired iPhone that ta
 after; once any private control has happened `iphone_screen_capture` asks the ReplayKit broadcast
 for a fresh frame (presented and delivered after the request on the host clock, within 2 s) or is
 refused. Stop, drain, the iPhone connection closing or its device being revoked end control at
-once. While anyone holds control, and for 3 s after, every live viewer (`browser_live` and
-`native_live`, including viewers opened earlier and other devices) gets no frames and its last
-frame is dropped, so the next frame it sees was produced after control ended; unrelated views pause
-too. A native viewer's first-frame deadline does not run out while it is shielded. The shield is
-time-bounded, not tied to capture time. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
+once. Taking over closes every live viewer lease (`browser_live`, `native_live`, decision windows;
+earlier viewers and other devices) and stops its observer, and new leases are refused until control
+ends; a viewer opened afterwards starts a new observer, so every frame it sees was captured after
+control ended. Unrelated views close too. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
 pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
 frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
 process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is
@@ -124,7 +128,8 @@ detected. Control ends as `timeLimit` 10 minutes after
 takeover however actively the iPhone polls; either needs a new offer and takeover.
 `computer-handoff-rpc.ts` serves
 paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):
-`computer.handoff.start` `{sessionId, toolCallId}`, `computer.handoff.frame` `{controlId}` (a read,
+`computer.handoff.view` `{sessionId, toolCallId, offer}` (a read), `computer.handoff.start`
+`{sessionId, toolCallId, offer}`, `computer.handoff.frame` `{controlId}` (a read,
 so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
 `computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire
 types; a repeated command id returns the stored outcome without dispatching. Each call logs

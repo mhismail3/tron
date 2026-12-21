@@ -496,10 +496,13 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       ["stale", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }], seenAt("fresh", finder),
       ["after", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: finder, window_id: 2 } }]]);
     const started = await waitFor(async () => {
-      try { return await rpc("computer.handoff.start").handle({ commandId: "hand-start-1", sessionId, toolCallId: "hand" }, phone) as { controlId: string }; }
+      const offer = (f.slot.toolExecutions.get("hand")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer;
+      if (!offer) return undefined;
+      await expect(rpc("computer.handoff.view").handle({ sessionId, toolCallId: "hand", offer: "stale" }, phone)).rejects.toThrow("read-only");
+      try { return await rpc("computer.handoff.start").handle({ commandId: "hand-start-1", sessionId, toolCallId: "hand", offer }, phone) as { controlId: string }; }
       catch { return undefined; }
     }, "the native offer");
-    await expect(rpc("computer.handoff.start").handle({ commandId: "hand-start-2", sessionId, toolCallId: "seen" }, { ...phone, identity: "other" })).rejects.toThrow();
+    await expect(rpc("computer.handoff.start").handle({ commandId: "hand-start-2", sessionId, toolCallId: "seen", offer: "none" }, { ...phone, identity: "other" })).rejects.toThrow();
     expect(await rpc("computer.handoff.end").handle({ commandId: "hand-end", controlId: started.controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
     await turn;
     expect(JSON.stringify(f.result("hand").content)).toContain("handed the task back");

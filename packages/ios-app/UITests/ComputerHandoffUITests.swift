@@ -6,9 +6,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch()
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         let frame = app.images["Mac window"]
         XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
         keep(app, "computer-handoff-frame")
@@ -26,7 +24,10 @@ final class ComputerHandoffUITests: XCTestCase {
         app.buttons["Hand Back"].tap()
         XCTAssertTrue(app.buttons["Hand Back"].waitForNonExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(waitFor(log, containing: "computer.handoff.end", timeout: 10), app.debugDescription)
-        XCTAssertTrue(takeOver.isHittable, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 5), app.debugDescription)
+        keep(app, "computer-handoff-handed-back")
+        app.buttons["computer-handoff.done"].tap()
+        XCTAssertTrue(app.buttons["computer-handoff.open"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(log.label.hasSuffix("computer.handoff.end(reason=handBack)"), log.label)
     }
 
@@ -35,9 +36,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(unknown: true)
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         let frame = app.images["Mac window"]
         XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
         keep(app, "computer-handoff-unknown-frame")
@@ -57,7 +56,7 @@ final class ComputerHandoffUITests: XCTestCase {
         let app = launch(extra: ["-computer-handoff-not-ready"])
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Computer hand-off fixture"].waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertFalse(app.buttons["computer-handoff.open"].waitForExistence(timeout: 3), app.debugDescription)
         keep(app, "computer-handoff-not-ready")
     }
 
@@ -66,9 +65,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(extra: ["-computer-handoff-slow-start"])
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         let handBack = app.buttons["Hand Back"]
         XCTAssertTrue(handBack.waitForExistence(timeout: 5), app.debugDescription)
         handBack.tap()
@@ -84,9 +81,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(extra: ["-computer-handoff-revoked"])
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         let frame = app.images["Mac window"]
         XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
         frame.tap()
@@ -103,9 +98,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(extra: ["-computer-handoff-view-only"])
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         let frame = app.images["Mac window"]
         XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
         frame.tap()
@@ -122,9 +115,7 @@ final class ComputerHandoffUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch()
         defer { app.terminate() }
-        let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.wait(for: .runningBackground, timeout: 5))
@@ -135,12 +126,43 @@ final class ComputerHandoffUITests: XCTestCase {
         XCTAssertFalse(log.label.contains("computer.handoff.end"), log.label)
         keep(app, "computer-handoff-after-app-switch")
         XCTAssertFalse(app.images["Mac window"].exists, "leaving the app drops the frame")
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
-        takeOver.tap()
+        openComputer(app).tap()
         XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertEqual(log.label.components(separatedBy: "computer.handoff.start").count - 1, 2, log.label)
         app.buttons["Hand Back"].tap()
         XCTAssertTrue(waitFor(log, containing: "computer.handoff.end(reason=handBack)", timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    func testTheComputerViewerShowsTheOfferReadOnlyUntilTakeOver() {
+        continueAfterFailure = false
+        let app = launch()
+        defer { app.terminate() }
+        let takeOver = openComputer(app)
+        let viewing = app.images["Mac window, view only"]
+        XCTAssertTrue(viewing.waitForExistence(timeout: 15), app.debugDescription)
+        keep(app, "computer-handoff-viewing")
+        viewing.tap()
+        XCTAssertTrue(app.staticTexts["Take Over to control the Mac."].waitForExistence(timeout: 5), app.debugDescription)
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertFalse(log.label.contains("computer.handoff.input"), log.label)
+        XCTAssertFalse(app.buttons["Hand Back"].exists)
+        takeOver.tap()
+        XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["Hand Back"].exists)
+        XCTAssertFalse(app.buttons["computer-handoff.take-over"].exists)
+        app.buttons["Hand Back"].tap()
+        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    private func openComputer(_ app: XCUIApplication) -> XCUIElement {
+        let open = app.buttons["computer-handoff.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 30), app.debugDescription)
+        open.tap()
+        let takeOver = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
+        return takeOver
     }
 
     @MainActor

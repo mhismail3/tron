@@ -68,7 +68,7 @@ struct HostedComputerHandoffFixture: View {
     private static func makeSnapshot() -> SessionSnapshot {
         let transcript = try! JSONValue.wire(#"[{"id":"computer-message","parentId":null,"presentationId":"computer-message","timestamp":"2026-12-21T12:00:00Z","kind":"message","role":"assistant","content":[{"id":"computer-tool-part","ordinal":0,"type":"toolCall","toolCallId":"computer-call-41","name":"computer","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}}}]}]"#)
             .arrayValue!.map { try $0.decodeWire(TranscriptItem.decode) }
-        let execution = try! JSONValue.wire(#"{"toolCallId":"computer-call-41","toolName":"computer","order":1,"status":"running","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}},\#(HostedLaunch.arguments.contains("-computer-handoff-not-ready") ? "" : #""partialResult":{"content":[],"details":{"handoff":"ready"}},"#)"isError":false,"startedAt":"2026-12-21T12:00:00Z","updatedAt":"2026-12-21T12:00:00Z","lastProgressAt":"2026-12-21T12:00:00Z","progressSequence":1}"#)
+        let execution = try! JSONValue.wire(#"{"toolCallId":"computer-call-41","toolName":"computer","order":1,"status":"running","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}},\#(HostedLaunch.arguments.contains("-computer-handoff-not-ready") ? "" : #""partialResult":{"content":[],"details":{"handoff":"ready","offer":"fixture-offer"}},"#)"isError":false,"startedAt":"2026-12-21T12:00:00Z","updatedAt":"2026-12-21T12:00:00Z","lastProgressAt":"2026-12-21T12:00:00Z","progressSequence":1}"#)
             .decodeWire(ToolExecutionState.decode)
         return SessionSnapshot(sessionId: "computer-handoff-session", runtimeGeneration: "computer-handoff-runtime", revision: 1, eventSequence: 1,
             phase: .running, acceptsQueuedPrompts: true, configurationBlocker: .nonNull(.running), name: "Computer hand-off fixture", cwd: "/workspace",
@@ -95,7 +95,7 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
     private var frameCount = 0
     private let frameData: Data
     private let snapshot: JSONValue
-    var log: String { methods.filter { $0.hasPrefix("computer.") }.joined(separator: ",") }
+    var log: String { methods.filter { $0.hasPrefix("computer.") && !$0.hasPrefix("computer.handoff.view") }.joined(separator: ",") }
 
     init(frameData: Data, snapshot: JSONValue) { self.frameData = frameData; self.snapshot = snapshot }
 
@@ -112,6 +112,9 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
         methods.append(method + detail)
         let result: JSONValue
         switch method {
+        case "computer.handoff.view":
+            result = .object(["capture": .string("view"), "data": .string(frameData.base64EncodedString()), "mimeType": .string("image/jpeg"),
+                "width": .number(160), "height": .number(100), "interactive": .bool(false)])
         case "computer.handoff.start":
             if HostedLaunch.arguments.contains("-computer-handoff-slow-start") { try? await Task.sleep(for: .seconds(5)) }
             result = .object(["controlId": .string("fixture-control")])

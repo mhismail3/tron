@@ -138,42 +138,54 @@ describe("authenticated disposable live-view HTTP", () => {
     expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(leaseId)).result).status).toBe(404);
   });
 
-  it("shields existing and new viewers from every frame while the iPhone controls the Mac and until a fresh frame after hand back", async () => {
+  it("revokes viewers during private control and admits only a fresh observer after hand back", async () => {
     const f = await fixture();
     const opened = await send(f.port, f.device.token, "POST").result;
     const { leaseId } = JSON.parse(opened.data.toString());
-    const socket = f.sockets[0]!; socket.open();
-    await waitFor(() => socket.commands.some((command) => command.method === "Page.startScreencast"), "the screencast start command");
-    const acquire = () => {
+    const oldSocket = f.sockets[0]!; oldSocket.open();
+    await waitFor(() => oldSocket.commands.some((command) => command.method === "Page.startScreencast"), "the first screencast start command");
+    oldSocket.frame(7);
+    await waitFor(() => {
       const delivery = f.views.acquireFrame(registration.sessionId, registration.viewId, registration.generation, leaseId, f.device.deviceId, () => {});
       delivery.release();
-      return delivery.frame;
-    };
-    let acks = 0;
-    const acked = async () => {
-      await waitFor(() => socket.commands.filter((command) => command.method === "Page.screencastFrameAck").length > acks, "the frame's acknowledgement");
-      acks = socket.commands.filter((command) => command.method === "Page.screencastFrameAck").length;
-    };
-    socket.frame(7);
-    await acked();
-    expect("data" in acquire()).toBe(true);
+      return "data" in delivery.frame;
+    }, "the first browser frame");
+    expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(leaseId)).result).status).toBe(200);
+
     const release = f.views.shield();
-    expect(acquire()).toEqual({ status: "waiting" });
-    socket.frame(8);
-    await acked();
-    expect(acquire()).toEqual({ status: "waiting" });
-    const second = await send(f.port, f.device.token, "POST").result;
-    expect(second.status).toBe(200);
-    expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(JSON.parse(second.data.toString()).leaseId)).result).status).toBe(204);
-    const now = performance.now();
+    expect(oldSocket.readyState).toBe(3);
+    expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(leaseId)).result).status).toBe(404);
+    expect(() => f.views.acquireFrame(registration.sessionId, registration.viewId, registration.generation, leaseId, f.device.deviceId, () => {}))
+      .toThrow(expect.objectContaining({ code: "not_found" }));
+    const refused = await send(f.port, f.device.token, "POST").result;
+    expect(refused.status).toBe(503);
     release();
-    socket.frame(9);
-    await acked();
-    expect(acquire()).toEqual({ status: "waiting" });
-    vi.spyOn(performance, "now").mockReturnValue(now + 3_001);
-    expect(acquire()).toEqual({ status: "waiting" });
-    socket.frame(10);
-    await waitFor(() => "data" in acquire(), "a fresh frame after hand back");
+
+    const next = await send(f.port, f.device.token, "POST").result;
+    expect(next.status).toBe(200);
+    const nextLeaseId = JSON.parse(next.data.toString()).leaseId;
+    const freshSocket = f.sockets[1]!; freshSocket.open();
+    await waitFor(() => freshSocket.commands.some((command) => command.method === "Page.startScreencast"), "the fresh screencast start command");
+    oldSocket.frame(8);
+    expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(nextLeaseId)).result).status).toBe(204);
+    freshSocket.frame(9);
+    await waitFor(async () => (await send(f.port, f.device.token, "GET", `${route}/frame`, headers(nextLeaseId)).result).status === 200,
+      "a frame from the fresh browser observer");
+  });
+
+  it("notifies viewer-revocation listeners after closing that viewer's leases", async () => {
+    const f = await fixture();
+    const listener = vi.fn();
+    const unsubscribe = f.views.onViewerRevoked(listener);
+    const opened = f.views.open(registration.sessionId, registration.viewId, registration.generation, "viewer-a");
+    f.views.closeViewerIdentity("viewer-a");
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledWith("viewer-a");
+    expect(() => f.views.acquireFrame(registration.sessionId, registration.viewId, registration.generation, opened.leaseId, "viewer-a", () => {}))
+      .toThrow(expect.objectContaining({ code: "not_found" }));
+    unsubscribe();
+    f.views.closeViewerIdentity("viewer-a");
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it("bounds outstanding frame writes per viewer and aborts them on revocation", async () => {

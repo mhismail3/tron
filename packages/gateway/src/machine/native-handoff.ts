@@ -47,6 +47,12 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true };
   }
 
+  async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
+    const frame = await this.frame(signal);
+    this.shown = undefined;
+    return { ...frame, interactive: false };
+  }
+
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch> {
     const shown = this.shown;
     this.shown = undefined;

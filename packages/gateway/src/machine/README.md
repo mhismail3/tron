@@ -146,7 +146,9 @@ The iPhone pins the private host identity at enrollment
   unresolved. A private `prepare {tab}` op, run once after an iPhone takes over, requires that
   owned tab to be already active, asks Chrome to focus its window once if the window itself is not
   focused (Chrome's last-focused window can still be behind another app), then re-reads the binding
-  for up to 2 s; it never activates a tab, and fails if the tab leaves its window or group. Clicks and typing are never synthetic
+  for up to 2 s; it never activates a tab, and fails if the tab leaves its window or group. A private,
+  passive `peek {tab}` captures that owned tab only while it is already active in a non-minimized window
+  (the hand-off viewer before takeover); it activates nothing. Clicks and typing are never synthetic
   DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener

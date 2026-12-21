@@ -3921,18 +3921,34 @@ export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
 /**
- * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
- * Mac window that this chat's agent offered in tool call `toolCallId`. The answer names the control for the other
- * hand-off calls.
+ * `computer.handoff.view` (paired iPhone, `computer-handoff.v1`): a read-only frame of the Chrome tab or
+ * Mac window this chat's agent offers in tool call `toolCallId`, for the Computer viewer before anyone
+ * takes over. `offer` is the generation the tool call reported in `details.offer`; any other offer,
+ * session or generation, and any offer someone has already taken over, is refused. The frame's
+ * `interactive` is false and its capture accepts no input.
  */
-export interface ComputerHandoffStart { sessionId: string; toolCallId: string }
+export interface ComputerHandoffView { sessionId: string; toolCallId: string; offer: string }
+export function decodeComputerHandoffView(v: unknown, p = "$"): ComputerHandoffView {
+  const o = obj(v, p);
+  only(o, p, ["sessionId","toolCallId","offer"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), toolCallId: str(own(o, "toolCallId"), p + ".toolCallId"), offer: str(own(o, "offer"), p + ".offer") };
+}
+export function encodeComputerHandoffView(v: ComputerHandoffView): string {
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"toolCallId":' + JSON.stringify(v.toolCallId) + ',"offer":' + JSON.stringify(v.offer)).slice(1) + "}";
+}
+/**
+ * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+ * Mac window that this chat's agent offered in tool call `toolCallId` with generation `offer`. The answer
+ * names the control for the other hand-off calls.
+ */
+export interface ComputerHandoffStart { sessionId: string; toolCallId: string; offer: string }
 export function decodeComputerHandoffStart(v: unknown, p = "$"): ComputerHandoffStart {
   const o = obj(v, p);
-  only(o, p, ["sessionId","toolCallId"]);
-  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), toolCallId: str(own(o, "toolCallId"), p + ".toolCallId") };
+  only(o, p, ["sessionId","toolCallId","offer"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), toolCallId: str(own(o, "toolCallId"), p + ".toolCallId"), offer: str(own(o, "offer"), p + ".offer") };
 }
 export function encodeComputerHandoffStart(v: ComputerHandoffStart): string {
-  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"toolCallId":' + JSON.stringify(v.toolCallId)).slice(1) + "}";
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"toolCallId":' + JSON.stringify(v.toolCallId) + ',"offer":' + JSON.stringify(v.offer)).slice(1) + "}";
 }
 export interface ComputerHandoffStarted { controlId: string }
 export function decodeComputerHandoffStarted(v: unknown, p = "$"): ComputerHandoffStarted {

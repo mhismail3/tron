@@ -52,8 +52,12 @@ final class RealGatewayHandoffUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 30), app.debugDescription)
         send.tap()
 
+        let open = app.buttons["computer-handoff.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 90), "The scripted Gateway did not offer handoff: \(app.debugDescription)")
+        open.tap()
+        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
         let takeOver = app.buttons["computer-handoff.take-over"]
-        XCTAssertTrue(takeOver.waitForExistence(timeout: 90), "The scripted Gateway did not offer handoff: \(app.debugDescription)")
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
         let offeredAt = Date()
         takeOver.tap()
         let window = app.images["Mac window"]
@@ -79,7 +83,9 @@ final class RealGatewayHandoffUITests: XCTestCase {
         let handBackAt = Date()
         app.buttons["Hand Back"].tap()
         XCTAssertTrue(window.waitForNonExistence(timeout: 15), app.debugDescription)
-        let continuation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic handoff returned")).firstMatch
+        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["computer-handoff.done"].tap()
+        let continuation = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Synthetic handoff returned")).firstMatch
         XCTAssertTrue(continuation.waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
         let continuationMs = Date().timeIntervalSince(handBackAt) * 1000
         print("HANDOFF_E2E_MS first_frame=\(Int(firstFrameMs)) tap_changed_frame=\(tapChanged.map(String.init).joined(separator: ",")) hand_back_continuation=\(Int(continuationMs))")

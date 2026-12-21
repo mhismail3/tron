@@ -93,7 +93,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
       const work = registry().administrativeWorkRegistry;
       if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
       return work.begin({ kind: "foreground-agent-operation", method: "computer", hostEpoch: work.runtimeEpoch, sessionId, cancellation });
-    }, () => owners().display.liveViews?.shield() ?? (() => {})),
+    }, () => owners().display.liveViews),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
       automationName: automationId => owners().automationName?.(automationId) })),

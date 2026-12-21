@@ -837,7 +837,8 @@ struct ChatToolPayload: Hashable, Sendable {
 struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
     let id: String
     let isDisplayTool: Bool
-    let isComputerHandoff: Bool
+    let handoffOffer: String?
+    var isComputerHandoff: Bool { handoffOffer != nil }
     let decisionID: String?
     let toolName: String?
     let title: String
@@ -865,9 +866,10 @@ struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
     init(_ tool: ChatToolPresentation) {
         id = tool.id
         isDisplayTool = tool.isDisplayTool
-        isComputerHandoff = ((tool.toolName == "chrome" && tool.request?.objectValue?["action"]?.stringValue == "handoff")
+        let details = tool.response?.objectValue?["details"]?.objectValue
+        handoffOffer = ((tool.toolName == "chrome" && tool.request?.objectValue?["action"]?.stringValue == "handoff")
             || (tool.toolName == "computer" && tool.request?.objectValue?["tool"]?.stringValue == "handoff"))
-            && tool.response?.objectValue?["details"]?.objectValue?["handoff"]?.stringValue == "ready"
+            && details?["handoff"]?.stringValue == "ready" ? details?["offer"]?.stringValue : nil
         decisionID = tool.decisionID
         toolName = tool.toolName
         title = tool.title

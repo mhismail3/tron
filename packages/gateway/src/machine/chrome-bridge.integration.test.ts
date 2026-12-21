@@ -606,7 +606,7 @@ describe("Chrome extension and module", () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
-    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); }, () => () => {});
+    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); }, () => undefined);
     const failed = module();
     await (await failed.start(host(join(root, "h".repeat(100))))).stop?.();
     expect(failed.tools).toEqual(["computer"]);
