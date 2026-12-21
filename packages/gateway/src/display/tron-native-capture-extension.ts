@@ -38,6 +38,7 @@ export function createTronNativeCaptureExtension(input: {
         if (params.action === "catalog") {
           const sources = await input.views.catalogNative(sessionId, signal);
           signal?.throwIfAborted();
+          input.gate.observable();
           return { content: [{ type: "text", text: JSON.stringify({ sources }) }], details: { sources } };
         }
         if (params.action === "stop") {
@@ -45,6 +46,12 @@ export function createTronNativeCaptureExtension(input: {
           return { content: [{ type: "text", text: "This session's native views are closed." }], details: {} };
         }
         const view = await input.views.registerNative(sessionId, params.handle!, params.region);
+        try { input.gate.observable(); }
+        catch (error) {
+          input.views.retireView(sessionId, view.viewId, view.generation);
+          await input.views.joinRetirements();
+          throw error;
+        }
         if (signal?.aborted) {
           input.views.retireView(sessionId, view.viewId, view.generation);
           await input.views.joinRetirements();

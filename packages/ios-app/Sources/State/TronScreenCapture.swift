@@ -3,9 +3,10 @@ import UIKit
 @MainActor
 enum TronScreenCapture {
     static let maximumBytes = 600 * 1_024
+    static var privateControls = 0
 
     static func capture() -> (mimeType: String, data: Data)? {
-        guard let window = UIApplication.shared.connectedScenes
+        guard privateControls == 0, let window = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return nil }
         for scale in [2.0, 1.0] {
             let format = UIGraphicsImageRendererFormat()

@@ -12,7 +12,7 @@ import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
 const execFileAsync = promisify(execFile);
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
 
-export function cuaCall(tool: string, args: Record<string, unknown>, socket: string): { argv: string[]; input: string } {
+function cuaCall(tool: string, args: Record<string, unknown>, socket: string): { argv: string[]; input: string } {
   return { argv: ["call", tool, "--socket", socket], input: JSON.stringify(args) };
 }
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
@@ -198,7 +198,8 @@ export class CuaComputerClient {
         this.endpoint = endpoint;
       }
       if (observation) {
-        const started = await this.driver(["call", "start_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket], DEADLINE_MS, signal);
+        const session = cuaCall("start_session", { session: this.binding.runtimeLoadID }, endpoint.socket);
+        const started = await this.driver(session.argv, DEADLINE_MS, signal, undefined, session.input);
         const activation = parseCuaOutput(started, endpoint.generation, "start_session");
         const state = activation.output as Record<string, unknown>;
         if (activation.status !== "completed") throw new Error(`Cua session activation failed: ${JSON.stringify(state)}`);
@@ -289,6 +290,7 @@ export class CuaComputerClient {
     try {
       const reply = execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
       notStarted = reply.child !== undefined && reply.child.pid === undefined;
+      reply.child?.stdin?.on("error", () => {});
       reply.child?.stdin?.end(input ?? "");
       if (token && reply.child?.pid) {
         try { this.settlement.launched(token, reply.child.pid); }
@@ -321,7 +323,8 @@ export class CuaComputerClient {
       const signal = AbortSignal.timeout(DEADLINE_MS);
       for (;;) {
         signal.throwIfAborted();
-        const ended = await this.driver(["call", "end_session", JSON.stringify({ session: this.binding.runtimeLoadID }), "--socket", endpoint.socket]);
+        const session = cuaCall("end_session", { session: this.binding.runtimeLoadID }, endpoint.socket);
+        const ended = await this.driver(session.argv, DEADLINE_MS, undefined, undefined, session.input);
         const result = driverObject(ended, "end_session");
         if (result.code === "session_cleanup_pending") {
           await delay(100, undefined, { signal }); continue;

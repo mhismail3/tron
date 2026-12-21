@@ -7,7 +7,7 @@ import { CHROME_KEYS } from "../machine/chrome-operator.js";
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
 type Offer = { id: string; target: HandoffTarget; settle: (end: HandoffEnd) => void };
-type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; stop: AbortController;
+type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; forget?: () => void; stop: AbortController;
   frame: HandoffFrameRef | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
 const leaseTimer: LeaseTimer = (expire, kind) => {
@@ -63,7 +63,9 @@ export class ComputerHandoff {
     holder.control = control;
     this.control = control;
     this.renew(control);
-    connection?.addEventListener("abort", () => this.finish(control, "disconnected"), { once: true });
+    const lost = () => this.finish(control, "disconnected");
+    connection?.addEventListener("abort", lost, { once: true });
+    control.forget = () => connection?.removeEventListener("abort", lost);
     return { controlId: control.id };
   }
 
@@ -139,6 +141,7 @@ export class ComputerHandoff {
   }
 
   private complete(control: Control, reason: HandoffEnd): void {
+    control.forget?.();
     control.release();
     control.unhold();
     control.offer.settle(reason);

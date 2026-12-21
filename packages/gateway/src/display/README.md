@@ -63,18 +63,26 @@ while that turn is still current) and refuses that chat's `computer` and `chrome
 its next turn. After Hand Back the chat's next Chrome action must be a successful new snapshot
 of the handed tab (observations excepted), tracked per chat. A paired iPhone that takes the
 offer (naming that tool call) reserves the shared fence as registered Gateway work, so every
-agent `computer`/`chrome` call in every load refuses, `native_capture` catalog/view refuse, and
+agent `computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
+`iphone_screen_capture` refuse (checked again after their asynchronous work), and
 Stop, drain, the iPhone connection closing or its device being revoked end control at once.
 Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`) with Cua's AX
 elements for the web area and text fields; the binding must be identical before and after
-capture. Each input names and consumes the latest frame's capture and must find the same tab,
+capture. A truncated or capped AX result, or a web area whose size and bottom-right edge do not
+match the binding's viewport in screen points, leaves the frame without a page area. Each input
+names and consumes the latest frame's capture and must find the same tab,
 window, group, document, URL and geometry, and exactly one on-screen Chrome window with the
 same pid, window id and frame. Taps and scrolls must fall inside the single AX web area (so the
 toolbar, tab strip, side panels and DevTools are refused, as is any frame without one). Text
-and keys name a point that must hit exactly one editable AX field; private text goes only into a
-secure (password) field, and right before typing a fresh AX read must show the same field at
-that point, whose element token then targets the keystrokes. Focus is not atomic: page script
-could move focus between Cua focusing that element and its keystrokes. Text is 1 to 200
+and keys name a point that must hit exactly one AX text field (text field, secure field, text
+area, search field or combo box) and the binding must report a focused editable field; private
+text goes only into a secure (password) field. The keystrokes target that frame's AX element token,
+so a replaced or removed element is refused by Cua. Focus is not atomic: page script could move
+focus between Cua focusing that element and its keystrokes. Cua's AX output can carry values of
+non-secure fields inside the Gateway process; it is never returned or stored. Native live views
+already open keep streaming to their paired viewers (never to the agent) during control. AX frame
+coordinates are taken as global screen points; that is checked against the binding, not proven
+live. Text is 1 to 200
 printable characters, never logged, persisted, returned or put on a command line. A tab switch
 seen after an input, or a driver failure after dispatch, reports the effect as unknown. The 15 s
 lease pauses during an input; the fence is released only after an in-flight input settles. Phone

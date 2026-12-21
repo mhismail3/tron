@@ -37,9 +37,9 @@ vi.mock("node:child_process", async original => {
   const { promisify } = await import("node:util");
   const run = promisify(actual.execFile);
   const execFile = Object.assign((...args: any[]) => (actual.execFile as any)(...args), {
-    [promisify.custom]: async (file: string, args: string[], options: any) => {
+    [promisify.custom]: (file: string, args: string[], options: any) => {
       if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
-        return { stdout: JSON.stringify({ console: true, locked: false, asleep: false }), stderr: "" };
+        return Promise.resolve({ stdout: JSON.stringify({ console: true, locked: false, asleep: false }), stderr: "" });
       }
       return file === DRIVER ? run(process.execPath, [desktop.driver, ...args], options) : run(file, args, options);
     },
@@ -369,7 +369,7 @@ it.skipIf(process.platform !== "darwin")("real Gateway: Home observes and acts t
   const dispatched = join(fixture, "dispatched.log");
   desktop.driver = join(fixture, "driver.cjs");
   await writeFile(desktop.driver, `const fs = require('node:fs');
-const tool = process.argv[3], args = JSON.parse(process.argv[4]);
+const tool = process.argv[3], input = fs.readFileSync(0, 'utf8'), args = input ? JSON.parse(input) : {};
 if (tool === 'start_session') { console.log(JSON.stringify({ active: true, revived: false })); return; }
 fs.appendFileSync(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }) + '\\n');
 if (tool === 'end_session') { console.log(JSON.stringify({ active: false })); return; }

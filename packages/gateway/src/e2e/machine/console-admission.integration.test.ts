@@ -99,10 +99,10 @@ async function fixture() {
   await writeFile(boundary.driver, `const fs = require('node:fs/promises');
 (async () => {
   if (process.argv[2] === 'describe') return console.log('name: click\\n\\ninput_schema:\\n' + JSON.stringify({ properties: { session: {}, element_token: {}, capture_id: { type: 'string', description: 'Optional' } }, required: ['session'] }));
-  const tool = process.argv[3], args = JSON.parse(process.argv[4]);
+  const tool = process.argv[3], args = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
   if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: false }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
-  await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }));
+  await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args, argv: process.argv.slice(2) }));
   const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
@@ -158,7 +158,7 @@ async function fixture() {
     root,
     mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
-    lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown> },
+    lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown>; argv: string[] },
     release: () => writeFile(release, "released"),
     turn: async (calls: Array<[string, string, Record<string, unknown>]>) => {
       faux.setResponses([
@@ -464,6 +464,10 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     for (const id of ["other", "row"]) expect(JSON.stringify(f.result(id).content)).toContain("stale_element_token");
     expect(f.result("fresh").isError).not.toBe(true);
     expect(await f.lastCall()).toMatchObject({ tool: "click", args: { post_action_wait: "none" } });
+    await f.turn([window("w4"), ["typed", "computer", { tool: "type_text", arguments: { pid: 1, text: "CANARY-argv-9c1" } }]]);
+    const typed = await f.lastCall();
+    expect(typed).toMatchObject({ tool: "type_text", args: { text: "CANARY-argv-9c1" } });
+    expect(typed.argv.join(" ")).not.toContain("CANARY");
     await f.mode("stale");
     await f.turn([["window", "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }],
       ["click", "computer", { tool: "click", arguments: { element_token: "s00000001:0", pid: 1, window_id: 2 } }]]);

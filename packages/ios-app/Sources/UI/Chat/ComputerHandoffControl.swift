@@ -87,8 +87,9 @@ struct HandoffControlView: View {
                                         fieldPoint = nil
                                         send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }))
                                     } else {
-                                        fieldPoint = (Double(Int(px)), Double(Int(py)))
-                                        send(.object(point.merging(["kind": .string("tap")]) { $1 }))
+                                        let tapped = (x: Double(Int(px)), y: Double(Int(py)))
+                                        fieldPoint = nil
+                                        send(.object(point.merging(["kind": .string("tap")]) { $1 })) { fieldPoint = tapped }
                                     }
                                 })
                             .simultaneousGesture(MagnificationGesture()
@@ -129,6 +130,7 @@ struct HandoffControlView: View {
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(!ended)
+            .onAppear { TronScreenCapture.privateControls += 1 }
             .task { await start() }
             .task(id: controlID) {
                 guard controlID != nil else { return }
@@ -139,6 +141,7 @@ struct HandoffControlView: View {
                 }
             }
             .onDisappear {
+                TronScreenCapture.privateControls -= 1
                 typedText = ""
                 guard !ended, let controlID else { return }
                 Task { await endBestEffort(controlID) }
@@ -184,7 +187,7 @@ struct HandoffControlView: View {
         }
     }
 
-    private func send(_ input: JSONValue) {
+    private func send(_ input: JSONValue, completed: @escaping () -> Void = {}) {
         guard let controlID, let connectionID, current, !ended else { return }
         guard !isSending, !isFetching else {
             message = "Busy. Try again."
@@ -198,8 +201,10 @@ struct HandoffControlView: View {
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
                 let result = try value.decodeWire(ComputerHandoffInputResult.decode)
                 message = result.outcome == .completed ? nil : Self.uncertain
+                if result.outcome == .completed { completed() } else { fieldPoint = nil }
             } catch {
                 message = Self.notSent(error) ? "Not sent. Check the screen and try again." : Self.uncertain
+                fieldPoint = nil
             }
             isSending = false
             await fetchFrame()

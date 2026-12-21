@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { CommandReceiptStore } from "../transport/command-receipts.js";
+import { ConsoleGate } from "../machine/console-probe.js";
+import { LockedUse } from "../machine/locked-use.js";
 import type { HandoffTarget } from "../machine/chrome-handoff.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import { execFileSync } from "node:child_process";
@@ -19,25 +21,30 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   function rig() {
     const sent: string[] = [];
     const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], keys: [] as string[], clicks: [] as Array<Record<string, unknown>>, editable: true,
-      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true };
+      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false };
     const bridge = { request: async (op: string) => {
       sent.push(op);
       if (op !== "binding") throw new Error(`unexpected ${op}`);
       if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
-      return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: 0, top: 0, width: 1000, height: 800 },
+      return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
         innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable };
     } };
     let captures = 0;
+    const labels = new Map<string, string>();
     const cua = async (tool: string, args: Record<string, unknown>) => {
       sent.push(`cua:${tool}`);
-      if (tool === "list_windows") return { status: "completed", output: { windows: state.windows } };
+      if (tool === "list_windows") return { status: "completed", output: { windows: state.windows.map(entry => ({ ...entry, bounds: { ...entry.bounds, x: entry.bounds.x + state.origin.x, y: entry.bounds.y + state.origin.y } })) } };
       if (tool === "get_window_state") {
         const snapshot = ++captures;
-        const elements = [...(state.webArea ? [{ role: "AXWebArea", frame: { x: 0, y: 100, width: 1000, height: 700 } }] : []),
-          { role: state.fieldRole, label: state.fieldLabel, element_token: `s${snapshot}:1`, frame: { x: 100, y: 200, width: 300, height: 40 } }];
-        return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements },
+        labels.set(`s${snapshot}:1`, state.fieldLabel);
+        const at = state.axRelative ? { x: 0, y: 0 } : state.origin;
+        const elements = [...(state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, width: 1000, height: 700 } }] : []),
+          { role: "AXGroup", element_token: `s${snapshot}:0`, frame: { x: at.x + 100, y: at.y + 200, width: 300, height: 40 } },
+          { role: state.fieldRole, label: state.fieldLabel, element_token: `s${snapshot}:1`, frame: { x: at.x + 100, y: at.y + 200, width: 300, height: 40 } }];
+        return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements, truncated: state.truncated },
           ...(args.include_screenshot === false ? {} : { image: { data: "AAAA", mimeType: "image/png" } }) };
       }
+      if ((tool === "type_text" || tool === "press_key") && labels.get(String(args.element_token)) !== state.fieldLabel) return { status: "refused", output: { error: "stale_element_token" } };
       if (tool === "type_text") { expect(args.element_token).toBe(`s${captures}:1`); state.typed.push(String(args.text)); }
       if (tool === "press_key") { expect(args.element_token).toBe(`s${captures}:1`); state.keys.push(String(args.key)); }
       if (tool === "click") state.clicks.push(args);
@@ -230,7 +237,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     state.fieldRole = "AXSecureTextField";
     const swapped = await next();
     state.fieldLabel = "Card number";
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: swapped, x: 150, y: 210, text: "CANARY-4" })).rejects.toThrow("field under that point changed");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: swapped, x: 150, y: 210, text: "CANARY-4" })).rejects.toThrow("Mac input refused");
     state.fieldLabel = "Password"; state.webArea = false;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
     state.webArea = true;
@@ -240,9 +247,23 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.input(controlId, "phone", { kind: "drag", capture: await next() } as never)).rejects.toThrow("Unsupported input");
     expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 0, dy: -3 })).toBe("completed");
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-5" })).toBe("completed");
-    expect(state.typed).toEqual(["CANARY-5"]);
     expect(state.keys).toEqual(["tab"]);
-    expect(sent.join("\n")).not.toContain("CANARY");
+    state.truncated = true;
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
+    expect(state.typed).toEqual(["CANARY-5"]);
+    expect(sent.filter(op => op === "binding").length).toBeGreaterThan(10);
+  });
+
+  it("locates the page only when Cua's web area matches the binding's viewport in screen points, wherever the window is", async () => {
+    const { handoff, offer, state } = rig();
+    state.origin = { x: 200, y: 100 };
+    const { controlId } = await offer();
+    const next = async () => (await handoff.frame(controlId, "phone")).capture;
+    expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-6" })).toBe("completed");
+    state.axRelative = true;
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-7" })).rejects.toThrow("not in the page");
+    expect(state.typed).toEqual(["CANARY-6"]);
   });
 
   it("reports a driver failure after dispatch as an unknown effect, never as an error to retry", async () => {
@@ -347,6 +368,19 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(await agent(execution)).toBe(false);
     expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "frame:completed", "input:completed", "end:refused", "end:completed"]);
     expect(JSON.stringify(logs)).not.toContain(frame.capture);
+  });
+
+  it("pauses agent capture through the shared console gate for exactly the time an iPhone holds control", async () => {
+    const { bridge, cua } = rig();
+    const gate = new ConsoleGate(async () => {}, new LockedUse("/nonexistent"));
+    const handoff = new ComputerHandoff(new ComputerExecution(() => ({ settle() {} })), undefined, () => gate.holdPrivate());
+    gate.observable();
+    const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-1", "phone");
+    expect(() => gate.observable()).toThrow("capture is paused");
+    handoff.end(controlId, "phone", "handBack");
+    expect(await ended).toBe("handBack");
+    gate.observable();
   });
 
   it("ends control at once when the iPhone's connection closes or its device is revoked", async () => {

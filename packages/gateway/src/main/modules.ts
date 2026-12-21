@@ -97,7 +97,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
       automationName: automationId => owners().automationName?.(automationId) })),
-    createIphoneModule(() => owners().iphone),
+    createIphoneModule(() => owners().iphone, () => gate.observable()),
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
       window: (sessionId, target) => owners().display.window(sessionId, target),
