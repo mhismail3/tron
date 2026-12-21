@@ -21,13 +21,13 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   function rig() {
     const sent: string[] = [];
     const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], keys: [] as string[], clicks: [] as Array<Record<string, unknown>>, editable: true,
-      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true };
+      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true, fieldId: "field-a" };
     const bridge = { request: async (op: string) => {
       sent.push(op);
       if (op !== "binding") throw new Error(`unexpected ${op}`);
       if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
       return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
-        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure };
+        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure, fieldId: state.editable ? state.fieldId : null };
     } };
     let captures = 0;
     const labels = new Map<string, string>();
@@ -38,9 +38,9 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
         const snapshot = ++captures;
         labels.set(`s${snapshot}:1`, state.fieldLabel);
         const at = state.axRelative ? { x: 0, y: 0 } : state.origin;
-        const elements = [...(state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, width: 1000, height: 700 } }] : []),
-          { role: "AXGroup", element_token: `s${snapshot}:0`, frame: { x: at.x + 100, y: at.y + 200, width: 300, height: 40 } },
-          { role: state.fieldRole, label: state.fieldLabel, element_token: `s${snapshot}:1`, frame: { x: at.x + 100, y: at.y + 200, width: 300, height: 40 } }];
+        const elements = [...(state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, w: 1000, h: 700 } }] : []),
+          { role: "AXGroup", element_token: `s${snapshot}:0`, frame: { x: at.x + 100, y: at.y + 200, w: 300, h: 40 } },
+          { role: state.fieldRole, label: state.fieldLabel, element_token: `s${snapshot}:1`, frame: { x: at.x + 100, y: at.y + 200, w: 300, h: 40 } }];
         return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements, truncated: state.truncated },
           ...(args.include_screenshot === false ? {} : { image: { data: "AAAA", mimeType: "image/png" } }) };
       }
@@ -256,6 +256,11 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: swapped, x: 150, y: 210, text: "CANARY-4" })).rejects.toThrow("Mac input refused");
     state.fieldLabel = "Password";
     await select(controlId);
+    const replaced = await next();
+    state.fieldId = "field-b";
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: replaced, x: 150, y: 210, text: "CANARY-4a" })).rejects.toThrow("No single field you tapped");
+    await select(controlId);
+    expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4c" })).toBe("completed");
     state.documentId = "doc-2";
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4b" })).rejects.toThrow("No single field you tapped");
     state.webArea = false;
@@ -271,7 +276,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(state.keys).toEqual(["tab"]);
     state.truncated = true;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
-    expect(state.typed).toEqual(["CANARY-5"]);
+    expect(state.typed).toEqual(["CANARY-4c", "CANARY-5"]);
     expect(sent.filter(op => op === "binding").length).toBeGreaterThan(10);
   });
 

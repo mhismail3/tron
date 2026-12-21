@@ -80,8 +80,9 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
+        let deliveryTime = CMClockGetTime(CMClockGetHostTimeClock())
         guard sampleBufferType == .video, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        lock.withLock { frames }?.store(pixels)
+        lock.withLock { frames }?.store(pixels, presentationTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer), deliveryTime: deliveryTime)
     }
 }
 
@@ -115,6 +116,7 @@ enum ScreenBroadcastSession {
                     send: { method, params in _ = try await client.requestValue(method, params) },
                     allowed: { await grant.allowsSharing() && !Task.isCancelled },
                     picture: { jpeg(frames.snapshot()) },
+                    freshPicture: { jpeg(await frames.snapshot(after: $0)) },
                     shown: { ScreenBroadcastNotice.show() }
                 )
                 _ = try? await client.requestValue("device.manifest", JSONValue.object([

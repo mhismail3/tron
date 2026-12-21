@@ -18,7 +18,7 @@ type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffe
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bridge = { request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> };
 type Bounds = { left: number; top: number; width: number; height: number };
-type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean; secure: boolean };
+type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean; secure: boolean; fieldId: string | null };
 type Rect = { x: number; y: number; width: number; height: number };
 type Field = { token: string; rect: Rect; secure: boolean };
 type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; pid: number; window: number };
@@ -44,7 +44,7 @@ export const encodeJpeg: HandoffEncode = async (png, signal) => {
 
 export class ChromeHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
-  private selected: { documentId: string; rect: Rect } | undefined;
+  private selected: { documentId: string; fieldId: string } | undefined;
   get tab(): number { return this.bound.tab; }
 
   private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly bound: Bound) {}
@@ -87,13 +87,13 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (input.kind === "text" || input.kind === "key") {
       const hits = shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y));
       field = hits.length === 1 ? hits[0] : undefined;
-      if (!field || !current.editable || !chosen || chosen.documentId !== current.documentId || !sameRect(chosen.rect, field.rect)) {
+      if (!field || !current.editable || !chosen || chosen.documentId !== current.documentId || current.fieldId !== chosen.fieldId) {
         throw new Error("No single field you tapped on this page is under that point; nothing was typed. Tap the field, then try again");
       }
       if (input.kind === "text" && (!field.secure || !current.secure)) throw new Error("Private text goes only into password fields; nothing was typed");
     }
     const tapped = input.kind === "tap" ? shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y)) : [];
-    const next = input.kind === "key" ? undefined : field ?? (tapped.length === 1 ? tapped[0] : undefined);
+    const selecting = input.kind === "text" || tapped.length === 1;
     const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
     let result: { status: string };
     try {
@@ -104,10 +104,12 @@ export class ChromeHandoffTarget implements HandoffTarget {
         : await this.cua("press_key", { pid, window_id: window, element_token: field!.token, key: input.key === "enter" ? "return" : input.key }, signal);
     } catch { return "outcomeUnknown"; }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
-    try { await this.continuous(signal); }
+    let after: Binding;
+    try { after = await this.continuous(signal); }
     catch { return "outcomeUnknown"; }
     if (result.status !== "completed") return "outcomeUnknown";
-    if (next) this.selected = { documentId: current.documentId, rect: next.rect };
+    if (selecting && after.editable && after.fieldId && after.documentId === current.documentId
+      && (input.kind !== "text" || after.fieldId === current.fieldId)) this.selected = { documentId: after.documentId, fieldId: after.fieldId };
     return "completed";
   }
 
@@ -116,9 +118,11 @@ export class ChromeHandoffTarget implements HandoffTarget {
     const list = Array.isArray(elements) ? elements as Array<{ role?: unknown; element_token?: unknown; frame?: unknown }> : [];
     if (list.length >= LIMIT) return { web: undefined, fields: [] };
     const located = list.flatMap(element => {
-      const frame = element.frame as Rect | undefined;
-      if (typeof element.role !== "string" || !frame || ![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite) || frame.width <= 0 || frame.height <= 0) return [];
-      const rect = { x: (frame.x - this.bound.bounds.left) * scaleX, y: (frame.y - this.bound.bounds.top) * scaleY, width: frame.width * scaleX, height: frame.height * scaleY };
+      const frame = element.frame as { x?: unknown; y?: unknown; w?: unknown; h?: unknown } | undefined;
+      const [x, y, w, h] = [frame?.x, frame?.y, frame?.w, frame?.h];
+      if (typeof element.role !== "string" || typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number"
+        || ![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return [];
+      const rect = { x: (x - this.bound.bounds.left) * scaleX, y: (y - this.bound.bounds.top) * scaleY, width: w * scaleX, height: h * scaleY };
       return [{ role: element.role, token: typeof element.element_token === "string" ? element.element_token : "", rect }];
     });
     const webs = located.filter(element => element.role === "AXWebArea");
@@ -146,10 +150,6 @@ export class ChromeHandoffTarget implements HandoffTarget {
 function sameDocument(a: Binding, b: Binding): boolean {
   return a.documentId === b.documentId && a.url === b.url && same(a.window, b.window) && a.innerWidth === b.innerWidth
     && a.innerHeight === b.innerHeight && a.zoom === b.zoom;
-}
-
-function sameRect(a: Rect, b: Rect): boolean {
-  return Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 function same(a: Bounds, b: Bounds): boolean {

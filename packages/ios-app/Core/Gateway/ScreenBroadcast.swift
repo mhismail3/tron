@@ -1,3 +1,4 @@
+import CoreMedia
 import CoreVideo
 import Foundation
 import Security
@@ -151,7 +152,13 @@ package final class ScreenBroadcastGrant: @unchecked Sendable {
 
 package final class ScreenBroadcastFrames: @unchecked Sendable {
     private let lock = NSLock()
-    private var latest: CVPixelBuffer?
+    private struct Frame {
+        let pixels: CVPixelBuffer
+        let presentationTime: CMTime
+        let deliveryTime: CMTime
+    }
+
+    private var latest: Frame?
     private var connection: UUID?
     private var retired = false
 
@@ -189,13 +196,29 @@ package final class ScreenBroadcastFrames: @unchecked Sendable {
         }
     }
 
-    package func store(_ frame: CVPixelBuffer) {
+    package func store(_ frame: CVPixelBuffer, presentationTime: CMTime, deliveryTime: CMTime) {
         lock.withLock {
-            if connection != nil { latest = frame }
+            if connection != nil { latest = Frame(pixels: frame, presentationTime: presentationTime, deliveryTime: deliveryTime) }
         }
     }
 
-    package func snapshot() -> CVPixelBuffer? { lock.withLock { latest } }
+    package func snapshot() -> CVPixelBuffer? { lock.withLock { latest?.pixels } }
+
+    package func snapshot(after requestTime: CMTime) async -> CVPixelBuffer? {
+        let deadline = CMTimeAdd(requestTime, CMTime(seconds: 2, preferredTimescale: 1_000_000_000))
+        while true {
+            if let frame = lock.withLock({ latest }),
+               CMTIME_IS_VALID(frame.presentationTime),
+               CMTimeCompare(frame.presentationTime, requestTime) > 0,
+               CMTimeCompare(frame.deliveryTime, requestTime) > 0 {
+                return frame.pixels
+            }
+            let remaining = CMTimeSubtract(deadline, CMClockGetTime(CMClockGetHostTimeClock()))
+            guard CMTimeCompare(remaining, .zero) > 0 else { return nil }
+            let nanoseconds = min(20_000_000, UInt64(CMTimeGetSeconds(remaining) * 1_000_000_000))
+            do { try await Task.sleep(for: .nanoseconds(Int64(nanoseconds))) } catch { return nil }
+        }
+    }
 }
 
 package final class ScreenBroadcastPublisher: @unchecked Sendable {
@@ -278,19 +301,24 @@ package final class ScreenBroadcastHost {
     private let send: Send
     private let allowed: @MainActor () async -> Bool
     private let picture: @MainActor () async -> Data?
+    private let freshPicture: (@MainActor (CMTime) async -> Data?)?
     private let shown: @MainActor () -> Void
     private let now: @MainActor () -> Date
 
     package init(send: @escaping Send, allowed: @escaping @MainActor () async -> Bool, picture: @escaping @MainActor () async -> Data?,
-                 shown: @escaping @MainActor () -> Void, now: @escaping @MainActor () -> Date = Date.init) {
+                 freshPicture: (@MainActor (CMTime) async -> Data?)? = nil, shown: @escaping @MainActor () -> Void,
+                 now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.allowed = allowed
         self.picture = picture
+        self.freshPicture = freshPicture
         self.shown = shown
         self.now = now
     }
 
     package func handle(_ invoke: DeviceInvoke) async {
+        let requestTime = CMClockGetTime(CMClockGetHostTimeClock())
+        let fresh = invoke.input["fresh"] == .boolean(true)
         guard let deadline = GatewayTimestamp.parse(invoke.deadline), deadline > now() else { return }
         guard invoke.capabilityId == Self.capability else {
             return await answer(invoke.invocationId, "refused", "The screen broadcast hosts only \(Self.capability).")
@@ -298,7 +326,13 @@ package final class ScreenBroadcastHost {
         guard await allowed() else {
             return await answer(invoke.invocationId, "refused", "Let Tron see this screen is off on this iPhone.")
         }
-        guard let data = await picture() else {
+        let data: Data?
+        if fresh { data = await freshPicture?(requestTime) }
+        else { data = await picture() }
+        guard let data else {
+            if fresh {
+                return await answer(invoke.invocationId, "refused", "No fresh screen frame arrived after the request.")
+            }
             return await answer(invoke.invocationId, "error", "The screen broadcast has no picture yet.")
         }
         let image = JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string(data.base64EncodedString())])

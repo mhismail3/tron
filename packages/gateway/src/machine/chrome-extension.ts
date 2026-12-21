@@ -152,18 +152,21 @@ function serviceWorker(pageFunction: typeof page): void {
         while (field?.shadowRoot) field = field.shadowRoot.activeElement;
         const editable = field?.isConnected === true && (field.tagName === "TEXTAREA" || (field.tagName === "INPUT"
           && ["text", "password", "search", "email", "tel", "url", "number"].includes(field.type))) && field.matches(":focus:enabled:read-write");
-        return { url: scope.location.href, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight, editable, secure: editable && field.type === "password" };
+        const ids = scope.tronHandoffFields ??= new WeakMap();
+        if (editable && !ids.has(field)) ids.set(field, scope.crypto.randomUUID());
+        return { url: scope.location.href, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight, editable, secure: editable && field.type === "password",
+          fieldId: editable ? ids.get(field) : null };
       } }),
     ]);
     const { left, top, width, height } = window;
     const frame = frames[0], page = frame?.result;
     if (window.id !== tab.windowId || window.focused !== true || window.state === "minimized" || frames.length !== 1 || frame?.frameId !== 0
-      || typeof frame.documentId !== "string" || !frame.documentId || !page || page.url !== tab.url || typeof page.editable !== "boolean" || typeof page.secure !== "boolean"
+      || typeof frame.documentId !== "string" || !frame.documentId || !page || page.url !== tab.url || typeof page.editable !== "boolean" || typeof page.secure !== "boolean" || (page.fieldId !== null && typeof page.fieldId !== "string")
       || ![left, top].every(Number.isFinite) || ![width, height, zoom, page.innerWidth, page.innerHeight].every(n => Number.isFinite(n) && n > 0)) {
       throw new Error("The Tron page is not focused or its binding is incomplete");
     }
     return { tab: tab.id, windowId: tab.windowId, groupId: tab.groupId, documentId: frame.documentId, url: web(tab.url),
-      window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight, editable: page.editable, secure: page.secure };
+      window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight, editable: page.editable, secure: page.secure, fieldId: page.fieldId };
   };
 
   const operations: Record<string, (args: any) => Promise<unknown>> = {

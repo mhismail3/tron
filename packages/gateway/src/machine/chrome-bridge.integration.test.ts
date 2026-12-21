@@ -507,11 +507,12 @@ describe("Chrome extension and module", () => {
     const field = { tagName: "INPUT", type: "password", isConnected: true, matches: () => true, get value() { throw new Error("private"); } };
     const doc = { visibilityState: "visible", hasFocus: () => true, activeElement: { shadowRoot: { activeElement: field } } as unknown };
     let documentId = "first", frameId = 0, change = () => {};
+    const isolated = { document: doc, location: { href: tab.url }, innerWidth: 780, innerHeight: 500, crypto } as Record<string, unknown>;
     chrome.tabs.get = async () => ({ ...tab });
     chrome.windows.get = async () => ({ ...window });
     chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
     Object.assign(chrome, { scripting: { executeScript: async ({ func }: { func: () => unknown }) => {
-      const result = runInNewContext(`(${func})()`, { document: doc, location: { href: tab.url }, innerWidth: 780, innerHeight: 500 });
+      const result = runInNewContext(`(${func})()`, isolated);
       const frame = { documentId, frameId, result };
       change();
       return [frame];
@@ -521,11 +522,18 @@ describe("Chrome extension and module", () => {
       return waitFor(() => posted.shift(), "Chrome binding");
     };
     expect(await probe()).toEqual({ id: "check", ok: true, result: { tab: 5, windowId: 9, groupId: 1, documentId, url: tab.url,
-      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1, editable: true, secure: true } });
+      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1, editable: true, secure: true, fieldId: expect.any(String) } });
+    const first = (await probe()).result.fieldId;
+    expect((await probe()).result.fieldId).toBe(first);
+    expect(Object.keys(field)).not.toContain("tronHandoffFields");
+    doc.activeElement = { tagName: "INPUT", type: "password", isConnected: true, matches: () => true, get value(): string { throw new Error("private"); } };
+    const replacement = (await probe()).result.fieldId;
+    expect(replacement).toEqual(expect.any(String));
+    expect(replacement).not.toBe(first);
     doc.activeElement = { tagName: "INPUT", type: "text", isConnected: true, matches: () => true, get value(): string { throw new Error("private"); } };
     expect(await probe()).toMatchObject({ ok: true, result: { editable: true, secure: false } });
     doc.activeElement = { tagName: "IFRAME", isConnected: true, matches: () => true };
-    expect(await probe()).toMatchObject({ ok: true, result: { editable: false, secure: false } });
+    expect(await probe()).toMatchObject({ ok: true, result: { editable: false, secure: false, fieldId: null } });
     doc.activeElement = field;
     doc.hasFocus = () => false;
     expect(await probe()).toMatchObject({ ok: false });

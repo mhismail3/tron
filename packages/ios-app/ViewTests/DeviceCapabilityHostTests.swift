@@ -3,6 +3,7 @@ import Foundation
 import notify
 @testable import TronMobile
 @testable import TronMobileCore
+import CoreMedia
 import XCTest
 
 @MainActor
@@ -294,24 +295,44 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(ScreenBroadcastGrant(store: store))
     }
 
+    func testFreshBroadcastPictureIgnoresFramesFromBeforeTheRequest() async throws {
+        let frames = ScreenBroadcastFrames()
+        var marker: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
+        let pixel = try XCTUnwrap(marker)
+        _ = try XCTUnwrap(frames.begin())
+        let now = CMClockGetTime(CMClockGetHostTimeClock())
+        let seconds = { (value: Double) in CMTimeAdd(now, CMTime(seconds: value, preferredTimescale: 1_000_000_000)) }
+        frames.store(pixel, presentationTime: seconds(-4), deliveryTime: seconds(-4))
+        let stale = await frames.snapshot(after: seconds(-3))
+        XCTAssertNil(stale)
+        frames.store(pixel, presentationTime: seconds(-4), deliveryTime: seconds(-2.5))
+        let late = await frames.snapshot(after: seconds(-3))
+        XCTAssertNil(late, "a frame presented before the request does not count even if delivered after it")
+        frames.store(pixel, presentationTime: seconds(-2.9), deliveryTime: seconds(-2.8))
+        let fresh = await frames.snapshot(after: seconds(-3))
+        XCTAssertTrue(fresh === pixel)
+        XCTAssertTrue(frames.snapshot() === pixel)
+    }
+
     func testBroadcastRetiresFramesAndQueuedSubmissions() throws {
         let frames = ScreenBroadcastFrames()
         var marker: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &marker), kCVReturnSuccess)
         let pixel = try XCTUnwrap(marker)
         let first = try XCTUnwrap(frames.begin())
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertTrue(frames.snapshot() === pixel)
         frames.end()
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertNil(frames.snapshot())
         let second = try XCTUnwrap(frames.begin())
         XCTAssertNil(frames.snapshot())
         XCTAssertFalse(frames.admit(first) { XCTFail("retired connection sent a frame") })
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertTrue(frames.admit(second) {})
         frames.retire()
-        frames.store(pixel)
+        frames.store(pixel, presentationTime: CMClockGetTime(CMClockGetHostTimeClock()), deliveryTime: CMClockGetTime(CMClockGetHostTimeClock()))
         XCTAssertNil(frames.snapshot())
         XCTAssertNil(frames.begin())
         XCTAssertFalse(frames.admit(second) { XCTFail("retired broadcast sent a frame") })

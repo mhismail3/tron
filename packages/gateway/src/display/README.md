@@ -65,9 +65,9 @@ of the handed tab (observations excepted), tracked per chat. A paired iPhone tha
 offer (naming that tool call) reserves the shared fence as registered Gateway work, so every
 agent `computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
 `iphone_screen_capture` refuse, both during control, for any capture that overlapped it, and for
-3 s after it ends; the iPhone sheet drops the Mac frame when control ends so the screen changes,
-but the ReplayKit broadcast keeps its latest frame without a generation, so a static screen after
-that could still return an older frame (residual), and
+3 s after it ends; once any private control has happened, `iphone_screen_capture` asks the
+ReplayKit broadcast for a fresh frame (presented and delivered after the request on the host
+clock, within 2 s) and is refused rather than given the retained one, and
 Stop, drain, the iPhone connection closing or its device being revoked end control at once.
 Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`) with Cua's AX
 elements for the web area and text fields; the binding must be identical before and after
@@ -78,12 +78,12 @@ window, group, document, URL and geometry, and exactly one on-screen Chrome wind
 same pid, window id and frame. Taps and scrolls must fall inside the single AX web area (so the
 toolbar, tab strip, side panels and DevTools are refused, as is any frame without one). Text
 and keys name a point that must hit exactly one AX text field (text field, secure field, text
-area, search field or combo box) at the same place as the field the user last tapped (or typed
-into) in this document, and the binding must report a focused editable field; a key, a scroll, a
-refused or uncertain input, or a new document clears that selection. The selection is the field's
-place, not its AX element across frames: the same top document could replace it in place between
-frames (a field inside a frame is refused, since the binding then sees no focused top-document
-field), so the page that owns the document is the trust boundary. Private text goes only into
+area, search field or combo box), and the binding's focused field must be the element the user's
+last completed tap (or typing) focused in this document: the extension's isolated world gives each
+focused field an opaque per-document id (a WeakMap, never a DOM attribute or value). A key, a
+scroll, a refused or uncertain input, or a new document clears that selection; a field replaced in place
+gets a new id and is refused, and a field inside a frame is refused because the binding then sees
+no focused top-document field. Private text goes only into
 an AX secure field while the binding reports the focused field as a password input. The keystrokes target that frame's AX element token,
 so a replaced or removed element is refused by Cua. Focus is not atomic: page script could move
 focus between Cua focusing that element and its keystrokes. Cua's AX output can carry values of

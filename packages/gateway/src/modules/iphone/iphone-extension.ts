@@ -37,7 +37,7 @@ function runReview(input: { sessionId: string; toolCallId: string; device: strin
 }
 
 export function createIphoneExtension(input: { sessionId: () => string; bus: PhoneBus; requestChange: NativeChangeRequest;
-  wake: () => Promise<string>; captured: (outcome: string) => void; observable: () => () => void }): ExtensionFactory {
+  wake: () => Promise<string>; captured: (outcome: string) => void; observable: () => () => void; fresh: () => boolean }): ExtensionFactory {
   return (pi) => {
     const approved = new Set<string>();
     const exposure = "deferred";
@@ -93,7 +93,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
       execute: async (_id, _params, signal) => {
         const observed = input.observable();
         const capability = ["screen.broadcast", "screen.capture"].find(id => input.bus.hosts(id));
-        const answer: PhoneAnswer = capability ? await input.bus.invoke(capability, {}, 15_000, signal) : { outcome: "unavailable" };
+        const answer: PhoneAnswer = capability ? await input.bus.invoke(capability, capability === "screen.broadcast" && input.fresh() ? { fresh: true } : {}, 15_000, signal) : { outcome: "unavailable" };
         observed();
         const outcome = answer.outcome;
         input.captured(outcome);

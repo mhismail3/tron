@@ -84,6 +84,8 @@ export class ConsoleGate {
     };
   }
 
+  privateSeen(): boolean { return this.privateEpoch > 0; }
+
   observable(): () => void {
     const epoch = this.privateEpoch;
     const check = () => {
