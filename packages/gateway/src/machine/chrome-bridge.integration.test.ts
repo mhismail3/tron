@@ -465,7 +465,7 @@ describe("Chrome extension and module", () => {
         captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
-    return { send: listener!, posted, captured };
+    return { send: listener!, posted, captured, chrome };
   }
 
   it("refuses ambiguous or non-purple Tron groups before listing, opening or capturing tabs", async () => {
@@ -474,12 +474,58 @@ describe("Chrome extension and module", () => {
     expect(await waitFor(() => empty.posted[0], "empty group list")).toMatchObject({ ok: true, result: [] });
     for (const colors of [["purple", "purple"], ["purple", "blue"], ["blue"]]) {
       const { send, posted, captured } = worker(colors);
-      for (const op of ["tabs", "open", "screenshot"]) {
-        send({ id: op, op, args: { url: "https://example.com/", ...(op === "screenshot" ? { tab: 5 } : {}) } });
+      for (const op of ["tabs", "open", "screenshot", "binding"]) {
+        send({ id: op, op, args: { url: "https://example.com/", ...(op === "screenshot" || op === "binding" ? { tab: 5 } : {}) } });
         expect(await waitFor(() => posted.shift(), op)).toMatchObject({ ok: false, error: expect.stringContaining("Tron group") });
       }
       expect(captured).toEqual([]);
     }
+  });
+
+  it("binds only a stable focused top document without activating a tab or disclosing field contents", async () => {
+    const { chrome, send, posted } = worker(["purple"]);
+    const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Private", url: "https://example.com/" };
+    const window = { ...await chrome.windows.get(), focused: true };
+    const field = { tagName: "INPUT", type: "password", isConnected: true, matches: () => true, get value() { throw new Error("private"); } };
+    const doc = { visibilityState: "visible", hasFocus: () => true, activeElement: { shadowRoot: { activeElement: field } } as unknown };
+    let documentId = "first", frameId = 0, change = () => {};
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ ...window });
+    chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
+    Object.assign(chrome, { scripting: { executeScript: async ({ func }: { func: () => unknown }) => {
+      const result = runInNewContext(`(${func})()`, { document: doc, location: { href: tab.url }, innerWidth: 780, innerHeight: 500 });
+      const frame = { documentId, frameId, result };
+      change();
+      return [frame];
+    } } });
+    const probe = () => {
+      send({ id: "check", op: "binding", args: { tab: 5 } });
+      return waitFor(() => posted.shift(), "Chrome binding");
+    };
+    expect(await probe()).toEqual({ id: "check", ok: true, result: { tab: 5, windowId: 9, groupId: 1, documentId, url: tab.url,
+      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1, editable: true } });
+    doc.activeElement = { tagName: "IFRAME", isConnected: true, matches: () => true };
+    expect(await probe()).toMatchObject({ ok: true, result: { editable: false } });
+    doc.activeElement = field;
+    doc.hasFocus = () => false;
+    expect(await probe()).toMatchObject({ ok: false });
+    doc.hasFocus = () => true;
+    window.focused = false;
+    expect(await probe()).toMatchObject({ ok: false });
+    window.focused = true;
+    tab.active = false;
+    expect(await probe()).toMatchObject({ ok: false });
+    tab.active = true;
+    tab.splitViewId = 2;
+    expect(await probe()).toMatchObject({ ok: false });
+    tab.splitViewId = -1;
+    frameId = 1;
+    expect(await probe()).toMatchObject({ ok: false });
+    frameId = 0;
+    change = () => { documentId = "replacement"; };
+    expect(await probe()).toMatchObject({ ok: false });
+    change = () => { tab.windowId = window.id = 10; };
+    expect(await probe()).toMatchObject({ ok: false });
   });
 
   async function screenshot(userSwitchesTab: "before" | "during" | false) {

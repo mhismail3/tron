@@ -139,7 +139,39 @@ function serviceWorker(pageFunction: typeof page): void {
       zoom, keyWindow: last.id === tab.windowId };
   };
 
+  const binding = async (id: unknown) => {
+    const tab = await owned(id);
+    if (tab.id !== id || ![tab.id, tab.windowId, tab.groupId].every(n => Number.isInteger(n) && n >= 0)
+      || tab.active !== true || tab.status !== "complete" || tab.pendingUrl || tab.discarded || tab.splitViewId >= 0) throw new Error("The Tron tab is not active and ready");
+    const [window, zoom, frames] = await Promise.all([
+      chrome.windows.get(tab.windowId), chrome.tabs.getZoom(tab.id),
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func: () => {
+        const scope = globalThis as any, doc = scope.document;
+        if (!doc.hasFocus() || doc.visibilityState !== "visible") return null;
+        let field = doc.activeElement;
+        while (field?.shadowRoot) field = field.shadowRoot.activeElement;
+        const editable = field?.isConnected === true && (field.tagName === "TEXTAREA" || (field.tagName === "INPUT"
+          && ["text", "password", "search", "email", "tel", "url", "number"].includes(field.type))) && field.matches(":focus:enabled:read-write");
+        return { url: scope.location.href, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight, editable };
+      } }),
+    ]);
+    const { left, top, width, height } = window;
+    const frame = frames[0], page = frame?.result;
+    if (window.id !== tab.windowId || window.focused !== true || window.state === "minimized" || frames.length !== 1 || frame?.frameId !== 0
+      || typeof frame.documentId !== "string" || !frame.documentId || !page || page.url !== tab.url || typeof page.editable !== "boolean"
+      || ![left, top].every(Number.isFinite) || ![width, height, zoom, page.innerWidth, page.innerHeight].every(n => Number.isFinite(n) && n > 0)) {
+      throw new Error("The Tron page is not focused or its binding is incomplete");
+    }
+    return { tab: tab.id, windowId: tab.windowId, groupId: tab.groupId, documentId: frame.documentId, url: web(tab.url),
+      window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight, editable: page.editable };
+  };
+
   const operations: Record<string, (args: any) => Promise<unknown>> = {
+    binding: async ({ tab }) => {
+      const before = await binding(tab), after = await binding(tab);
+      if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error("The Tron page changed while checking its binding");
+      return after;
+    },
     tabs: async () => {
       const tron = await group();
       return tron ? (await chrome.tabs.query({ groupId: tron.id })).map(view) : [];
