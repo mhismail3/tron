@@ -513,7 +513,9 @@ describe("iPhone hand-off of a native Mac window", () => {
     await attempt([notes, { ...notes, app_name: "Tie", pid: 99, window_id: 9, z_index: 5 }], "covers");
     await attempt([notes, { ...notes, app_name: "Badge", pid: 99, window_id: 9, z_index: 1, layer: 25 }], "covers");
     await attempt([notes, { ...notes, app_name: "Broken", pid: 99, window_id: 9, bounds: undefined as never }], "covers");
-    state.windows = [notes, { ...notes, app_name: "Elsewhere", pid: 99, window_id: 9, z_index: 9, bounds: { x: 2000, y: 0, width: 100, height: 100 } }, { ...notes, window_id: 11, pid: 98, app_name: "Behind", z_index: 1 }];
+    await attempt([notes, { ...notes, app_name: "Unknown state", pid: 99, window_id: 9, z_index: 9, is_on_screen: undefined as never }], "covers");
+    state.windows = [notes, { ...notes, app_name: "Elsewhere", pid: 99, window_id: 9, z_index: 9, bounds: { x: 2000, y: 0, width: 100, height: 100 } }, { ...notes, window_id: 11, pid: 98, app_name: "Behind", z_index: 1 },
+      { ...notes, window_id: 12, pid: 97, app_name: "Desktop", z_index: 0, layer: -2147483624, bounds: { x: 0, y: 0, width: 4000, height: 3000 } }];
     expect(await tap()).toBe("completed");
     state.windows = [notes];
     expect(await tap()).toBe("completed");

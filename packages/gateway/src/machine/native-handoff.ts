@@ -72,8 +72,8 @@ async function windowOf(cua: Cua, pid: number, window: number, signal: AbortSign
   const target = matches[0];
   if (matches.length !== 1 || !target || target.is_on_screen !== true || typeof target.app_name !== "string" || !finite(target.bounds)
     || typeof target.z_index !== "number" || target.layer !== 0) throw new Error("The authorized window is not uniquely visible; nothing was sent");
-  const covered = windows.some(entry => entry !== target && entry.is_on_screen === true && (!finite(entry.bounds) || (intersects(entry.bounds, target.bounds!)
-    && (typeof entry.z_index !== "number" || entry.z_index >= (target.z_index as number) || entry.layer !== 0))));
+  const covered = windows.some(entry => entry !== target && entry.is_on_screen !== false && (!finite(entry.bounds) || (intersects(entry.bounds, target.bounds!)
+    && (typeof entry.z_index !== "number" || entry.z_index >= (target.z_index as number) || typeof entry.layer !== "number" || entry.layer > 0))));
   if (covered) throw new Error("Another window covers the authorized window; nothing was sent");
   return { pid, window, app: target.app_name, bounds: target.bounds };
 }
