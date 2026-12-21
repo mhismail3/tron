@@ -113,7 +113,7 @@ struct HandoffControlView: View {
                     }
                     .frame(minHeight: 260)
                     .clipped()
-                } else if !ended {
+                } else if !ended && message == nil && viewNotice == nil {
                     TronSheetLoadingState(label: "Connecting to the Mac…", accent: .tronAccent)
                 }
                 if let notice = message ?? viewNotice { Text(notice).font(.footnote).foregroundStyle(.secondary) }
@@ -199,7 +199,15 @@ struct HandoffControlView: View {
                 ended = true
                 viewNotice = "This offer has ended."
             } else {
-                viewNotice = text.contains("private control") ? "The Mac is under private control. Take Over to resume if it was you." : "Waiting for the Mac…"
+                viewNotice = if text.contains("private control") {
+                    "The Mac is under private control. Take Over to resume if it was you."
+                } else if text.hasPrefix("mac_locked") {
+                    "The Mac is locked. Take Over unlocks it to show the window."
+                } else if text.hasPrefix("display_asleep") {
+                    "The Mac's display is asleep. Wake it to show the window."
+                } else {
+                    "Can't show the window: \(text.isEmpty ? "the Mac didn't answer." : text)"
+                }
             }
         }
     }
