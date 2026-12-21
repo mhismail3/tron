@@ -156,6 +156,19 @@ final class ComputerHandoffUITests: XCTestCase {
     }
 
     @MainActor
+    func testHandBackAfterControlAlreadyEndedSaysSoInsteadOfClaimingSuccess() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-end-lost"])
+        defer { app.terminate() }
+        openComputer(app).tap()
+        XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Hand Back"].tap()
+        XCTAssertTrue(app.staticTexts["Control had already ended. Check the chat."].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Handed back to Tron."].exists)
+        keep(app, "computer-handoff-end-lost")
+    }
+
+    @MainActor
     private func openComputer(_ app: XCUIApplication) -> XCUIElement {
         let open = app.buttons["computer-handoff.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 30), app.debugDescription)

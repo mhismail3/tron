@@ -306,6 +306,7 @@ struct HandoffControlView: View {
         guard !ending else { return }
         ending = true
         defer { ending = false }
+        var lost = false
         if let controlID, let connectionID, !ended {
             do {
                 let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
@@ -313,11 +314,11 @@ struct HandoffControlView: View {
             } catch where handBack && (error as? GatewayFailure)?.message.contains("does not have control") != true {
                 message = "Hand Back did not complete. Wait for the last input, then try again."
                 return
-            } catch {}
+            } catch { lost = handBack }
         }
         ended = true
         frameImage = nil
-        message = handBack ? "Handed back to Tron." : "Stopped. Tron will not continue this step."
+        message = lost ? "Control had already ended. Check the chat." : handBack ? "Handed back to Tron." : "Stopped. Tron will not continue this step."
     }
 
     private func endBestEffort(_ id: String) async {

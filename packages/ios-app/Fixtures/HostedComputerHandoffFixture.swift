@@ -130,6 +130,11 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
         case "computer.handoff.input":
             result = .object(["outcome": .string(HostedLaunch.arguments.contains("-computer-handoff-unknown") ? "outcomeUnknown" : "completed")])
         case "computer.handoff.end":
+            if HostedLaunch.arguments.contains("-computer-handoff-end-lost") {
+                deliver(try JSONEncoder.gateway.encode(JSONValue.object(["type": .string("response"), "id": .string(id), "ok": .bool(false),
+                    "error": .object(["code": .string("invalid_request"), "message": .string("This iPhone does not have control of the Mac"), "retryable": .bool(false)])])))
+                return
+            }
             result = .object(["ended": .bool(true)])
         case "session.open":
             result = .object(["session": snapshot, "syncToken": .string("fixture-sync"), "subscriptionToken": .string("fixture-subscription"), "completionRevision": .number(0)])
