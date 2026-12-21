@@ -219,20 +219,20 @@ def reload_failures(now: datetime) -> list[dict]:
             for cause, count in sorted(failed.items())]
 
 
-def rule_candidates(decisions: list[dict], now: datetime) -> list[dict]:
-    metrics = Path("/Applications/Tron.app/Contents/Resources/Gateway/app/dist/modules/decisions/decision-metrics.js")
-    script = f"import({json.dumps(str(metrics))}).then(m => process.stdout.write(JSON.stringify(m.ruleCandidates(JSON.parse(require('fs').readFileSync(0, 'utf8')), {int(now.timestamp() * 1000)}))))"
-    candidates = json.loads(subprocess.run([str(ROOT / "scripts/tron-node"), "exec", "node", "-e", script], input=json.dumps(decisions), capture_output=True, text=True, check=True).stdout)
-    return [finding("rule-candidate", item["pattern"], item["pattern"], f"pattern {item['pattern']}: {item['answers']} answers in 30 days, "
-                    f"{item['recommendedAcceptRate']:.0%} took the recommendation ({item['recommended']})") for item in candidates]
-
-
 def context_health() -> int:
     now = datetime.now(timezone.utc)
-    decisions = [json.loads(path.read_text())["decision"] for path in (TRON / "state/decisions").glob("*.json")]
+    store = TRON / "state/decisions"
+    decisions = [json.loads(path.read_text())["decision"] for path in store.glob("*.json")]
+    misses = [json.loads(path.read_text()) for path in (store / "misses").glob("*.json")]
+    metrics = "/Applications/Tron.app/Contents/Resources/Gateway/app/dist/modules/decisions/decision-metrics.js"
+    script = f"import('{metrics}').then(m => console.log(JSON.stringify(m.ruleCandidates(...JSON.parse(require('fs').readFileSync(0))))))"
+    args = json.dumps([decisions, misses, int(now.timestamp() * 1000)])
+    candidates = json.loads(subprocess.check_output([ROOT / "scripts/tron-node", "exec", "node", "-e", script], input=args, text=True))
     settled = {item["key"]: item["state"] for item in decisions if item["state"] == "open"
                or item["state"] == "answered" and moment(item["answer"]["at"]) >= now - 90 * DAY}
-    found = [*dangling(now), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now), *rule_candidates(decisions, now)]
+    found = [*dangling(now), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now)]
+    found.extend(finding("rule-candidate", item["pattern"], item["pattern"], f"pattern {item['pattern']}: {item['answers']} answers in 30 days, "
+                         f"{item['recommendedAcceptRate']:.0%} took the recommendation ({item['recommended']})") for item in candidates)
     for item in found:
         item["skip"] = settled.get(item["key"])
         print(f"{'skip ' + item['skip'] if item['skip'] else 'card'}\t{item['key']}\t{item['kind']}\t{item['measure']}", file=sys.stderr)
