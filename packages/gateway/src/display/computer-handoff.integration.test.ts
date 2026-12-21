@@ -32,13 +32,15 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       return { settle() { entry.settled = true; } };
     });
     const leases: Array<() => void> = [];
-    const handoff = new ComputerHandoff(execution, expire => { leases.push(expire); return () => { const at = leases.indexOf(expire); if (at >= 0) leases.splice(at, 1); }; });
+    const offers: Array<() => void> = [];
+    const handoff = new ComputerHandoff(execution, (expire, kind) => { const list = kind === "lease" ? leases : offers; list.push(expire); return () => { const at = list.indexOf(expire); if (at >= 0) list.splice(at, 1); }; });
     const expire = () => { for (const fire of leases.splice(0)) fire(); };
+    const expireOffers = () => { for (const fire of offers.splice(0)) fire(); };
     const offer = async (cancel = new AbortController()) => {
       const ended = handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, cancel.signal), cancel.signal);
       return { ended, cancel, ...handoff.start("chat", "phone") };
     };
-    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers };
   }
   const agent = (execution: ComputerExecution, source = Symbol()) =>
     execution.run(session, source, new AbortController().signal, undefined, async (_signal, continuing) => continuing);
@@ -170,6 +172,20 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(await agent(execution)).toBe(false);
   });
 
+  it("expires an offer no iPhone takes, without touching control an iPhone already holds", async () => {
+    const { handoff, bridge, cua, execution, expireOffers } = rig();
+    const unclaimed = handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal), new AbortController().signal);
+    expireOffers();
+    expect(await unclaimed).toBe("expired");
+    expect(() => handoff.start("chat", "phone")).toThrow("not offering");
+    const held = handoff.offer("chat", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "phone");
+    expireOffers();
+    await expect(agent(execution)).rejects.toThrow("user has control");
+    handoff.end(controlId, "phone", "handBack");
+    expect(await held).toBe("handBack");
+  });
+
   it("lets Gateway Stop or drain cancel iPhone control through its registered work", async () => {
     const { handoff, offer, work, execution } = rig();
     const { controlId, ended } = await offer();
@@ -219,7 +235,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const { controlId } = await rpc["computer.handoff.start"]!.handle({ commandId: "command-2", sessionId: "chat" }, phone) as { controlId: string };
     expect(rpc["computer.handoff.frame"]!.kind).toBe("read");
     const frame = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
-    await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow();
+    await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow("z");
     const next = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "key", capture: next.capture, key: "tab" } }, phone)).toEqual({ outcome: "completed" });
     const spaced = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };

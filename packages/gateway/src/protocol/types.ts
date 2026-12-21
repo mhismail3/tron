@@ -3920,6 +3920,133 @@ export function decodeDeviceEvent(v: unknown, p = "$"): DeviceEvent {
 export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
+/**
+ * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
+ * that this chat's agent offered. The answer names the control for the other hand-off calls.
+ */
+export interface ComputerHandoffStart { sessionId: string }
+export function decodeComputerHandoffStart(v: unknown, p = "$"): ComputerHandoffStart {
+  const o = obj(v, p);
+  only(o, p, ["sessionId"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId") };
+}
+export function encodeComputerHandoffStart(v: ComputerHandoffStart): string {
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId)).slice(1) + "}";
+}
+export interface ComputerHandoffStarted { controlId: string }
+export function decodeComputerHandoffStarted(v: unknown, p = "$"): ComputerHandoffStarted {
+  const o = obj(v, p);
+  only(o, p, ["controlId"]);
+  return { controlId: str(own(o, "controlId"), p + ".controlId") };
+}
+export function encodeComputerHandoffStarted(v: ComputerHandoffStarted): string {
+  return "{" + (',"controlId":' + JSON.stringify(v.controlId)).slice(1) + "}";
+}
+/**
+ * `computer.handoff.frame`: a fresh capture of the bound Chrome window. `capture` names it for the
+ * next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
+ */
+export interface ComputerHandoffFrameRequest { controlId: string }
+export function decodeComputerHandoffFrameRequest(v: unknown, p = "$"): ComputerHandoffFrameRequest {
+  const o = obj(v, p);
+  only(o, p, ["controlId"]);
+  return { controlId: str(own(o, "controlId"), p + ".controlId") };
+}
+export function encodeComputerHandoffFrameRequest(v: ComputerHandoffFrameRequest): string {
+  return "{" + (',"controlId":' + JSON.stringify(v.controlId)).slice(1) + "}";
+}
+export interface ComputerHandoffFrame {
+  capture: string;
+  data: string;
+  mimeType: string;
+  width: number;
+  height: number;
+}
+export function decodeComputerHandoffFrame(v: unknown, p = "$"): ComputerHandoffFrame {
+  const o = obj(v, p);
+  only(o, p, ["capture","data","mimeType","width","height"]);
+  return { capture: str(own(o, "capture"), p + ".capture"), data: str(own(o, "data"), p + ".data"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), width: int(own(o, "width"), p + ".width"), height: int(own(o, "height"), p + ".height") };
+}
+export function encodeComputerHandoffFrame(v: ComputerHandoffFrame): string {
+  return "{" + (',"capture":' + JSON.stringify(v.capture) + ',"data":' + JSON.stringify(v.data) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"width":' + encNum(v.width) + ',"height":' + encNum(v.height)).slice(1) + "}";
+}
+/** One iPhone input on the latest frame, in its pixels. `text` is typed exactly as given. */
+export type ComputerHandoffInput =
+  | { kind: "tap"; capture: string; x: number; y: number }
+  | {
+    kind: "scroll";
+    capture: string;
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+  }
+  | { kind: "text"; capture: string; text: string }
+  | { kind: "key"; capture: string; key: string };
+export function decodeComputerHandoffInput(v: unknown, p = "$"): ComputerHandoffInput {
+  const o = obj(v, p);
+  switch (own(o, "kind")) {
+    case "tap": only(o, p, ["kind","capture","x","y"]); return { kind: "tap", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y") };
+    case "scroll": only(o, p, ["kind","capture","x","y","dx","dy"]); return { kind: "scroll", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y"), dx: int(own(o, "dx"), p + ".dx"), dy: int(own(o, "dy"), p + ".dy") };
+    case "text": only(o, p, ["kind","capture","text"]); return { kind: "text", capture: str(own(o, "capture"), p + ".capture"), text: str(own(o, "text"), p + ".text") };
+    case "key": only(o, p, ["kind","capture","key"]); return { kind: "key", capture: str(own(o, "capture"), p + ".capture"), key: str(own(o, "key"), p + ".key") };
+    default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
+  }
+}
+export function encodeComputerHandoffInput(v: ComputerHandoffInput): string {
+  switch (v.kind) {
+    case "tap": return "{\"kind\":\"tap\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + "}";
+    case "scroll": return "{\"kind\":\"scroll\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + ',"dx":' + encNum(v.dx) + ',"dy":' + encNum(v.dy) + "}";
+    case "text": return "{\"kind\":\"text\"" + ',"capture":' + JSON.stringify(v.capture) + ',"text":' + JSON.stringify(v.text) + "}";
+    case "key": return "{\"kind\":\"key\"" + ',"capture":' + JSON.stringify(v.capture) + ',"key":' + JSON.stringify(v.key) + "}";
+  }
+}
+/** `computer.handoff.input`: `outcomeUnknown` means the input may have landed; never resend it. */
+export interface ComputerHandoffInputRequest { controlId: string; input: ComputerHandoffInput }
+export function decodeComputerHandoffInputRequest(v: unknown, p = "$"): ComputerHandoffInputRequest {
+  const o = obj(v, p);
+  only(o, p, ["controlId","input"]);
+  return { controlId: str(own(o, "controlId"), p + ".controlId"), input: decodeComputerHandoffInput(own(o, "input"), p + ".input") };
+}
+export function encodeComputerHandoffInputRequest(v: ComputerHandoffInputRequest): string {
+  return "{" + (',"controlId":' + JSON.stringify(v.controlId) + ',"input":' + encodeComputerHandoffInput(v.input)).slice(1) + "}";
+}
+export type ComputerHandoffOutcome = "completed" | "outcomeUnknown" | "unknown";
+const ComputerHandoffOutcomeValues: ReadonlyArray<unknown> = ["completed", "outcomeUnknown", "unknown"];
+export function decodeComputerHandoffOutcome(v: unknown, p = "$"): ComputerHandoffOutcome { if (!ComputerHandoffOutcomeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as ComputerHandoffOutcome; }
+export function encodeComputerHandoffOutcome(v: ComputerHandoffOutcome): string { return JSON.stringify(v); }
+export interface ComputerHandoffInputResult { outcome: ComputerHandoffOutcome }
+export function decodeComputerHandoffInputResult(v: unknown, p = "$"): ComputerHandoffInputResult {
+  const o = obj(v, p);
+  only(o, p, ["outcome"]);
+  return { outcome: decodeComputerHandoffOutcome(own(o, "outcome"), p + ".outcome") };
+}
+export function encodeComputerHandoffInputResult(v: ComputerHandoffInputResult): string {
+  return "{" + (',"outcome":' + encodeComputerHandoffOutcome(v.outcome)).slice(1) + "}";
+}
+export type ComputerHandoffEndReason = "handBack" | "stop";
+const ComputerHandoffEndReasonValues: ReadonlyArray<unknown> = ["handBack", "stop"];
+export function decodeComputerHandoffEndReason(v: unknown, p = "$"): ComputerHandoffEndReason { if (!ComputerHandoffEndReasonValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as ComputerHandoffEndReason; }
+export function encodeComputerHandoffEndReason(v: ComputerHandoffEndReason): string { return JSON.stringify(v); }
+/** `computer.handoff.end`: Hand Back resumes the agent's task once; Stop ends control without it. */
+export interface ComputerHandoffEnd { controlId: string; reason: ComputerHandoffEndReason }
+export function decodeComputerHandoffEnd(v: unknown, p = "$"): ComputerHandoffEnd {
+  const o = obj(v, p);
+  only(o, p, ["controlId","reason"]);
+  return { controlId: str(own(o, "controlId"), p + ".controlId"), reason: decodeComputerHandoffEndReason(own(o, "reason"), p + ".reason") };
+}
+export function encodeComputerHandoffEnd(v: ComputerHandoffEnd): string {
+  return "{" + (',"controlId":' + JSON.stringify(v.controlId) + ',"reason":' + encodeComputerHandoffEndReason(v.reason)).slice(1) + "}";
+}
+export interface ComputerHandoffEnded { ended: boolean }
+export function decodeComputerHandoffEnded(v: unknown, p = "$"): ComputerHandoffEnded {
+  const o = obj(v, p);
+  only(o, p, ["ended"]);
+  return { ended: bool(own(o, "ended"), p + ".ended") };
+}
+export function encodeComputerHandoffEnded(v: ComputerHandoffEnded): string {
+  return "{" + (',"ended":' + JSON.stringify(v.ended)).slice(1) + "}";
+}
 /** One answer option as an inbound decision event names it. */
 export interface InboundDecisionChoice { id: string; label: string }
 export function decodeInboundDecisionChoice(v: unknown, p = "$"): InboundDecisionChoice {

@@ -1,26 +1,23 @@
 import { randomUUID } from "node:crypto";
 import type { ComputerExecution } from "./computer-execution.js";
+import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import { CHROME_KEYS } from "../machine/chrome-operator.js";
 
 export type HandoffOutcome = "completed" | "outcomeUnknown";
-export type HandoffFrame = { capture: string; data: string; mimeType: string; width: number; height: number };
-export type HandoffInput =
-  | { kind: "tap"; capture: string; x: number; y: number }
-  | { kind: "scroll"; capture: string; x: number; y: number; dx: number; dy: number }
-  | { kind: "text"; capture: string; text: string }
-  | { kind: "key"; capture: string; key: string };
+export type HandoffFrame = ComputerHandoffFrame;
+export type HandoffInput = ComputerHandoffInput;
 export interface HandoffTarget {
   frame(signal: AbortSignal): Promise<HandoffFrame>;
   input(input: HandoffInput, frame: HandoffFrame, signal: AbortSignal): Promise<HandoffOutcome>;
 }
-export type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled";
+export type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
 type Offer = { target: HandoffTarget; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; release: () => void; stop: AbortController;
   frame: HandoffFrame | undefined; busy: boolean; lease?: () => void; ending?: HandoffEnd };
-export type LeaseTimer = (expire: () => void) => () => void;
-const fifteenSeconds: LeaseTimer = expire => {
-  const timer = setTimeout(expire, 15_000);
+export type LeaseTimer = (expire: () => void, kind: "lease" | "offer") => () => void;
+const leaseTimer: LeaseTimer = (expire, kind) => {
+  const timer = setTimeout(expire, kind === "lease" ? 15_000 : 300_000);
   timer.unref();
   return () => clearTimeout(timer);
 };
@@ -30,7 +27,7 @@ export class ComputerHandoff {
   private control: Control | undefined;
   private readonly offers = new Map<string, Offer>();
 
-  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = fifteenSeconds) {}
+  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer) {}
 
   offer(sessionId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
     signal.throwIfAborted();
@@ -40,9 +37,11 @@ export class ComputerHandoff {
         if (this.offers.get(sessionId) !== offer) return;
         this.offers.delete(sessionId);
         signal.removeEventListener("abort", cancel);
+        expiry();
         resolve(end);
       } };
       const cancel = () => this.control?.offer === offer ? this.finish(this.control, "cancelled") : offer.settle("cancelled");
+      const expiry = this.lease(() => { if (this.control?.offer !== offer) offer.settle("expired"); }, "offer");
       this.offers.set(sessionId, offer);
       signal.addEventListener("abort", cancel, { once: true });
     });
@@ -117,7 +116,7 @@ export class ComputerHandoff {
 
   private renew(control: Control): void {
     control.lease?.();
-    control.lease = this.lease(() => control.busy ? this.renew(control) : this.finish(control, "disconnected"));
+    control.lease = this.lease(() => control.busy ? this.renew(control) : this.finish(control, "disconnected"), "lease");
   }
 
   private finish(control: Control, reason: HandoffEnd): void {

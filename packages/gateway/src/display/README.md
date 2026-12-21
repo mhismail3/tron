@@ -55,7 +55,8 @@ managed browsers, capture or other processes, or grants controller authority.
 
 **iPhone hand-off.** `chrome` action `handoff` binds one Tron tab: its tab id, the
 Chrome window frame and Cua's pid and window id at bind time (`machine/chrome-handoff.ts`).
-It then offers that target (`computer-handoff.ts`) and the agent's tool call waits.
+It then offers that target (`computer-handoff.ts`) and the agent's tool call waits; an offer no
+iPhone takes within 5 minutes (an absent or older app) ends as `expired`.
 A paired iPhone that takes the offer reserves the shared fence as registered Gateway work,
 so every agent `computer`/`chrome` call in every load refuses and Stop or drain can end
 control. `native_capture` and shell tools are not fenced. Each input names the capture of
@@ -74,9 +75,8 @@ new snapshot. Phone inputs use the agent turn's Locked use lease. `computer-hand
 serves paired iPhones only (`computer-handoff.v1`, offered while the Chrome bridge runs):
 `computer.handoff.start` `{sessionId}`, `computer.handoff.frame` `{controlId}` (a read, so
 frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
-`computer.handoff.end` `{controlId, reason}`. Each call logs `computer.handoff` with `<op>:<outcome>` and its duration in ms, never
-frames, captures or text. The iPhone sheet controls and generated wire
-types are not built yet.
+`computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire types. Each call logs `computer.handoff` with `<op>:<outcome>` and its duration in ms, never
+frames, captures or text. The iPhone sheet controls are not built yet.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

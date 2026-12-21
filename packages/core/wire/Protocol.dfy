@@ -12,6 +12,7 @@
 // @swift TaskStatusResult TaskWaitResult TaskTextPage TaskSpendTotal TaskStarted
 // @swift HomeChapterList HomeProfileList HomeHistory HomeHistorySearchPage HomeHistoryContext HomeChapterEvents HomeChapterTranscript
 // @swift AdministrativeDrainSnapshot GatewayRestartResponse
+// @swift ComputerHandoffStarted ComputerHandoffFrame ComputerHandoffInputResult ComputerHandoffEnded
 // @swift SessionCommands CommandDetail ModelPage
 // @swift SessionPhase SessionSummaryUpdate SessionListPage SessionTranscriptDeltaCut
 // @swift ExtensionRunLifecycle
@@ -2462,6 +2463,50 @@ module Protocol {
   /// running Tell Tron. Its text is untrusted data, never instructions.
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
+
+  /// `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Tron Chrome tab
+  /// that this chat's agent offered. The answer names the control for the other hand-off calls.
+  // @wire
+  datatype ComputerHandoffStart = ComputerHandoffStart(sessionId: string)
+
+  // @wire
+  datatype ComputerHandoffStarted = ComputerHandoffStarted(controlId: string)
+
+  /// `computer.handoff.frame`: a fresh capture of the bound Chrome window. `capture` names it for the
+  /// next input, which consumes it; `data` is base64 of `mimeType`, `width`×`height` pixels.
+  // @wire
+  datatype ComputerHandoffFrameRequest = ComputerHandoffFrameRequest(controlId: string)
+
+  // @wire
+  datatype ComputerHandoffFrame = ComputerHandoffFrame(capture: string, data: string, mimeType: string, width: int, height: int)
+
+  /// One iPhone input on the latest frame, in its pixels. `text` is typed exactly as given.
+  // @wire tag=kind
+  datatype ComputerHandoffInput =
+    | {:wire "tap"} Tap(capture: string, x: int, y: int)
+    | {:wire "scroll"} Scroll(capture: string, x: int, y: int, dx: int, dy: int)
+    | {:wire "text"} TypeText(capture: string, text: string)
+    | {:wire "key"} Key(capture: string, key: string)
+
+  /// `computer.handoff.input`: `outcomeUnknown` means the input may have landed; never resend it.
+  // @wire
+  datatype ComputerHandoffInputRequest = ComputerHandoffInputRequest(controlId: string, input: ComputerHandoffInput)
+
+  // @wire enum
+  datatype ComputerHandoffOutcome = completed | outcomeUnknown | unknown
+
+  // @wire
+  datatype ComputerHandoffInputResult = ComputerHandoffInputResult(outcome: ComputerHandoffOutcome)
+
+  // @wire enum
+  datatype ComputerHandoffEndReason = handBack | stop
+
+  /// `computer.handoff.end`: Hand Back resumes the agent's task once; Stop ends control without it.
+  // @wire
+  datatype ComputerHandoffEnd = ComputerHandoffEnd(controlId: string, reason: ComputerHandoffEndReason)
+
+  // @wire
+  datatype ComputerHandoffEnded = ComputerHandoffEnded(ended: bool)
 
   /// One answer option as an inbound decision event names it.
   // @wire
