@@ -39,8 +39,8 @@ Each finding carries `key` `context-health:<fingerprint>`, `kind`, `where`, `tex
 (skills and tools an enabled automation prompt or global AGENTS.md names but nothing defines),
 `reload_failures`, `duplicates` (global AGENTS.md sentences a context-lint layer repeats), `prefixes`
 (prefix growth and churn per request kind; churn compares a session's consecutive tools and system hashes under
-one `hashKey`, and only their sizes across Gateway runs), `idle_tools` and the installed Gateway's `ruleCandidates`
-on decisions and misses. Open keys and keys answered within 90 days print as `skip` and stay out of JSON.
+one `hashKey`, and only their sizes across Gateway runs), `idle_tools` (non-deferred registrations only)
+and the installed Gateway's `ruleCandidates` on decisions and misses. Open keys and keys answered within 90 days print as `skip` and stay out of JSON.
 The weekly scout posts up to 5 cards, one per remaining finding, with the measure and exact diff.
 
 ## Rule-change score
