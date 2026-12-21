@@ -1,10 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
 import { runInNewContext } from "node:vm";
 import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "../../machine/chrome-extension.js";
-import { execFile as execFileCallback } from "node:child_process";
+import { execFile as execFileCallback, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
@@ -66,6 +65,7 @@ afterEach(async () => {
     await writeFile("test-results/home-tool-admission/provider-tools.json", JSON.stringify({ evidence,
       traces: owned.map(gateway => gateway.record()) }, null, 2));
   } finally {
+    desktop.chromePid = "";
     try { for (const gateway of owned.splice(0).reverse()) await gateway.dispose(); }
     finally { for (const owner of notifications.splice(0)) owner.dispose(); vi.restoreAllMocks(); }
   }
@@ -459,27 +459,27 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   const [view, viewMs] = await timed(() => phone.request("computer.handoff.view", { sessionId, toolCallId, offer }));
   expect(view.ok, JSON.stringify(view)).toBe(true);
   expect(view.result.interactive).toBe(false);
-  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer: "stale" })).ok).toBe(false);
-  expect((await local.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer })).ok).toBe(false);
+  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer: "stale" })).error?.message).toContain("read-only");
+  expect((await local.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer })).error?.message).toContain("paired iPhone");
   const [started, startMs] = await timed(() => phone.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer }));
   expect(started.ok, JSON.stringify(started)).toBe(true);
   const controlId = started.result.controlId as string;
-  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer })).ok).toBe(false);
-  let [frame, firstFrameMs] = await timed(() => phone.request("computer.handoff.frame", { controlId }));
-  expect(frame.ok, JSON.stringify(frame)).toBe(true);
+  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer })).error?.message).toContain("private control");
+  const [first, firstFrameMs] = await timed(() => phone.request("computer.handoff.frame", { controlId }));
+  expect(first.ok, JSON.stringify(first)).toBe(true);
   const viewInput = await phone.request("computer.handoff.input", { commandId: gateway.commandId(), controlId, input: { kind: "tap", capture: view.result.capture, x: 10, y: 10 } });
-  expect(viewInput.ok).toBe(false);
-  frame = await phone.request("computer.handoff.frame", { controlId });
+  expect(viewInput.error?.message).toContain("no longer current");
+  let frame = await phone.request("computer.handoff.frame", { controlId });
   const changes: number[] = [];
   for (let tap = 0; tap < 5; tap++) {
     const before = frame.result.data as string;
-    const started = performance.now();
+    const tapped = performance.now();
     const input = await phone.request("computer.handoff.input", { commandId: gateway.commandId(), controlId, input: { kind: "tap", capture: frame.result.capture, ...at } });
     expect(input.result?.outcome, JSON.stringify(input)).toBe("completed");
     frame = await phone.request("computer.handoff.frame", { controlId });
     expect(frame.ok, JSON.stringify(frame)).toBe(true);
     expect(frame.result.data, "each tap changes the window").not.toBe(before);
-    changes.push(performance.now() - started);
+    changes.push(performance.now() - tapped);
   }
   const [ended, endMs] = await timed(() => phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" }));
   expect(ended.ok, JSON.stringify(ended)).toBe(true);
@@ -588,7 +588,6 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a chat hands its Chrome 
       await promisify(execFileCallback)("/usr/bin/sips", ["-s", "format", "png", "-z", "600", "800", join(ICONS, `${icon}.icns`), "--out", out]);
     }
     await promisify(execFileCallback)("/usr/bin/sips", ["-s", "format", "jpeg", states[0]!, "--out", peek]);
-    desktop.chromePid = "424242";
     const dispatched = join(fixture, "dispatched.log"), clicks = join(fixture, "clicks");
     desktop.driver = join(fixture, "driver.cjs");
     await writeFile(desktop.driver, `const fs = require('node:fs');
@@ -605,6 +604,7 @@ const state = tool === 'get_window_state' ? { pid: 424242, window_id: 9, snapsho
   ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 800, screenshot_height: 600, capture_id: 'cap-' + Date.now() + '-' + Math.random() } : {}) } : {};
 console.log(JSON.stringify({ status: 'completed', ...state }));
 `);
+    desktop.chromePid = "424242";
     const gateway = await startLockGateway("chrome-handoff", options);
     owned.push(gateway);
     const chrome = syntheticChrome(join(gateway.tronHome, "state", "chrome-bridge"), (await readFile(peek)).toString("base64"));
@@ -631,7 +631,7 @@ console.log(JSON.stringify({ status: 'completed', ...state }));
       await gateway.settled(slot.id);
       expect(JSON.stringify(toolResult(slot, "chrome-offer").content)).toContain("handed the task back");
       expect(toolResult(slot, "chrome-early").isError).toBe(true);
-      expect(JSON.stringify(toolResult(slot, "chrome-early").content)).toContain("snapshot");
+      expect(JSON.stringify(toolResult(slot, "chrome-early").content)).toContain("just under iPhone control");
       for (const id of ["chrome-fresh", "chrome-next"]) expect(toolResult(slot, id).isError, id).toBe(false);
       evidence.push({ case: "chrome-handoff", timings });
     } finally { chrome.close(); desktop.chromePid = ""; }
