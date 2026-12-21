@@ -60,7 +60,11 @@ generation for that tool call. Until someone takes over, `computer.handoff.view`
 read-only frames of the offered target (Chrome through the bridge's passive `peek {tab}`, a
 `captureVisibleTab` of the already active tab; native through the window checks below, never waking
 Locked use); its captures accept no input, and any other session, tool call or generation, or an
-offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. `chrome` action `handoff` offers
+offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. Home offers too (`computer`
+is a default Home tool, `chrome` a deferred one) and so do delegated workers; the iPhone opens the
+offer from that chat. Agent `display` live views and Decision Center windows are never bound to an
+offer: Native Host catalog handles are opaque and carry no pid or window id on the Gateway, and a
+managed browser is not the user's Chrome, so those viewers stay read-only. `chrome` action `handoff` offers
 the tab that is active in the Tron group without touching Chrome (`machine/chrome-handoff.ts`);
 only after the iPhone takes over does the first frame re-check that same tab, wake Locked use
 through Cua, focus it with the bridge's `prepare {tab}` and pin it with the private, read-only

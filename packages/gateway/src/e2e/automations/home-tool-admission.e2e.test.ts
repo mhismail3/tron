@@ -1,6 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { runInNewContext } from "node:vm";
+import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "../../machine/chrome-extension.js";
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
 import { once } from "node:events";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
@@ -16,7 +21,7 @@ import { NotificationGrantStore } from "../../notifications/grant-store.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const desktop = vi.hoisted(() => ({ driver: "", generation: crypto.randomUUID() }));
+const desktop = vi.hoisted(() => ({ driver: "", generation: crypto.randomUUID(), chromePid: "" }));
 vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureTransport: () => {
   const identity = { bootID: crypto.randomUUID(), connectionID: crypto.randomUUID(), sessionID: crypto.randomUUID() };
   const generation = desktop.generation;
@@ -40,6 +45,9 @@ vi.mock("node:child_process", async original => {
     [promisify.custom]: (file: string, args: string[], options: any) => {
       if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
         return Promise.resolve({ stdout: JSON.stringify({ console: true, locked: false, asleep: false }), stderr: "" });
+      }
+      if (file === "/usr/bin/codesign" && desktop.chromePid && args[2] === desktop.chromePid && args[1]?.startsWith('-R=anchor apple generic and (identifier "com.google.Chrome"')) {
+        return Promise.resolve({ stdout: "", stderr: "" });
       }
       return file === DRIVER ? run(process.execPath, [desktop.driver, ...args], options) : run(file, args, options);
     },
@@ -403,6 +411,231 @@ console.log(JSON.stringify({ status: 'completed', ...window }));
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }
+});
+
+const ICONS = "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources";
+async function handoffDesktop(fixture: string) {
+  const finder = Number((await promisify(execFileCallback)("/usr/bin/pgrep", ["-x", "Finder"])).stdout.trim().split("\n")[0]);
+  expect(finder, "this test needs a logged-in GUI session: the window belongs to the running Finder").toBeGreaterThan(1);
+  const states = [join(fixture, "before.png"), join(fixture, "after.png")];
+  for (const [icon, out] of [["GenericApplicationIcon", states[0]!], ["GenericDocumentIcon", states[1]!]] as const) {
+    await promisify(execFileCallback)("/usr/bin/sips", ["-s", "format", "png", "-z", "600", "800", join(ICONS, `${icon}.icns`), "--out", out]);
+  }
+  const dispatched = join(fixture, "dispatched.log"), clicks = join(fixture, "clicks");
+  desktop.driver = join(fixture, "driver.cjs");
+  await writeFile(desktop.driver, `const fs = require('node:fs');
+const tool = process.argv[3], input = fs.readFileSync(0, 'utf8'), args = input ? JSON.parse(input) : {};
+if (tool === 'start_session') { console.log(JSON.stringify({ active: true, revived: false })); return; }
+fs.appendFileSync(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }) + '\\n');
+if (tool === 'end_session') { console.log(JSON.stringify({ active: false })); return; }
+if (tool === 'list_windows') { console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Finder', title: 'Fixture', pid: ${finder}, window_id: 7, is_on_screen: true, bounds: { x: 0, y: 0, width: 800, height: 600 }, z_index: 3, layer: 0 }] })); return; }
+if (tool === 'click') fs.appendFileSync(${JSON.stringify(clicks)}, 'x');
+const changed = (fs.existsSync(${JSON.stringify(clicks)}) ? fs.readFileSync(${JSON.stringify(clicks)}, 'utf8').length : 0) % 2 === 1;
+if (args.screenshot_out_file) fs.copyFileSync(changed ? ${JSON.stringify(states[1])} : ${JSON.stringify(states[0])}, args.screenshot_out_file);
+const window = tool === 'get_window_state' ? { pid: ${finder}, window_id: 7, snapshot_id: 's0000000a', elements: [{ element_token: 's0000000a:0', role: 'AXButton', label: 'Approve' }],
+  ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 800, screenshot_height: 600, capture_id: 'cap-' + Date.now() + '-' + Math.random() } : {}) } : {};
+console.log(JSON.stringify({ status: 'completed', ...window }));
+`);
+  const calls = async () => (await readFile(dispatched, "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { tool: string; args: Record<string, unknown> });
+  return { finder, calls };
+}
+
+function handoffSteps(role: string, finder: number, finish: () => ReturnType<typeof fauxAssistantMessage>) {
+  const observe = (id: string) => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id }), { stopReason: "toolUse" });
+  return [
+    () => observe(`${role}-observe`),
+    () => fauxAssistantMessage(fauxToolCall("computer", { tool: "handoff", arguments: { pid: finder, window_id: 7 } }, { id: `${role}-offer` }), { stopReason: "toolUse" }),
+    () => observe(`${role}-fresh`),
+    () => fauxAssistantMessage(fauxToolCall("computer", { tool: "click", arguments: { pid: finder, window_id: 7, element_token: "s0000000a:0" } }, { id: `${role}-next` }), { stopReason: "toolUse" }),
+    finish,
+  ];
+}
+
+type Phone = Awaited<ReturnType<LockGateway["connect"]>>;
+async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Phone, sessionId: string, toolCallId: string, at = { x: 100, y: 100 }, known?: string) {
+  const slot = await gateway.registry.acquire(sessionId);
+  const offer = known ?? await waitFor(() => (slot.toolExecutions.get(toolCallId)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, `the ${toolCallId} offer`);
+  const timed = async <T>(work: () => Promise<T>): Promise<[T, number]> => { const started = performance.now(); const value = await work(); return [value, performance.now() - started]; };
+  const [view, viewMs] = await timed(() => phone.request("computer.handoff.view", { sessionId, toolCallId, offer }));
+  expect(view.ok, JSON.stringify(view)).toBe(true);
+  expect(view.result.interactive).toBe(false);
+  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer: "stale" })).ok).toBe(false);
+  expect((await local.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer })).ok).toBe(false);
+  const [started, startMs] = await timed(() => phone.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer }));
+  expect(started.ok, JSON.stringify(started)).toBe(true);
+  const controlId = started.result.controlId as string;
+  expect((await phone.request("computer.handoff.view", { sessionId, toolCallId, offer })).ok).toBe(false);
+  let [frame, firstFrameMs] = await timed(() => phone.request("computer.handoff.frame", { controlId }));
+  expect(frame.ok, JSON.stringify(frame)).toBe(true);
+  const viewInput = await phone.request("computer.handoff.input", { commandId: gateway.commandId(), controlId, input: { kind: "tap", capture: view.result.capture, x: 10, y: 10 } });
+  expect(viewInput.ok).toBe(false);
+  frame = await phone.request("computer.handoff.frame", { controlId });
+  const changes: number[] = [];
+  for (let tap = 0; tap < 5; tap++) {
+    const before = frame.result.data as string;
+    const started = performance.now();
+    const input = await phone.request("computer.handoff.input", { commandId: gateway.commandId(), controlId, input: { kind: "tap", capture: frame.result.capture, ...at } });
+    expect(input.result?.outcome, JSON.stringify(input)).toBe("completed");
+    frame = await phone.request("computer.handoff.frame", { controlId });
+    expect(frame.ok, JSON.stringify(frame)).toBe(true);
+    expect(frame.result.data, "each tap changes the window").not.toBe(before);
+    changes.push(performance.now() - started);
+  }
+  const [ended, endMs] = await timed(() => phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" }));
+  expect(ended.ok, JSON.stringify(ended)).toBe(true);
+  return { viewMs, startMs, firstFrameMs, changes, endMs };
+}
+
+function toolResult(slot: Awaited<ReturnType<LockGateway["registry"]["acquire"]>>, id: string) {
+  const result = slot.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id);
+  if (result?.type !== "message" || result.message.role !== "toolResult") throw new Error(`${id} result missing`);
+  return result.message;
+}
+
+it.skipIf(process.platform !== "darwin")("real Gateway: Home hands a window to the paired iPhone, which views it, takes over, changes it and hands back; Home observes again and acts", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "home-handoff-"));
+  try {
+    const { finder, calls } = await handoffDesktop(fixture);
+    const { gateway, phone, sessionId } = await resumedHome("handoff", false);
+    gateway.script(handoffSteps("home", finder, () => fauxAssistantMessage("Home continued after Hand Back.")));
+    const local = await gateway.connect("mac-local", { local: true });
+    expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Let me take over the fixture window." })).ok).toBe(true);
+    const timings = await takeOverAndHandBack(gateway, phone, local, sessionId, "home-offer");
+    await gateway.settled(sessionId);
+    const slot = await gateway.registry.acquire(sessionId);
+    expect(JSON.stringify(toolResult(slot, "home-offer").content)).toContain("handed the task back");
+    for (const id of ["home-observe", "home-fresh", "home-next"]) expect(toolResult(slot, id).isError, id).toBe(false);
+    expect((await calls()).filter(call => call.tool === "click")).toHaveLength(6);
+    evidence.push({ case: "home-handoff", timings });
+  } finally { await rm(fixture, { recursive: true, force: true }); }
+});
+
+it.skipIf(process.platform !== "darwin")("real Gateway: a delegated worker hands a window to the paired iPhone and continues with a fresh observation after Hand Back", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "worker-handoff-"));
+  try {
+    const { finder, calls } = await handoffDesktop(fixture);
+    const { gateway, phone } = await resumedHome("worker-handoff", false);
+    const worker = handoffSteps("worker", finder, () => fauxAssistantMessage(fauxToolCall("report", { resultId: "handoff-result", outcome: "final",
+      text: "Worker continued after Hand Back.", evidence: ["fresh observation and click after Hand Back"] })));
+    let workerStep = 0, homeStep = 0;
+    gateway.script(Array.from({ length: 12 }, () => async (context: Parameters<Parameters<LockGateway["script"]>[0][number]>[0]) => {
+      if (getCurrentTools(context.messages).some(tool => tool.name === "report")) return worker[workerStep++]!();
+      return homeStep++ === 0 ? fauxAssistantMessage(fauxToolCall("delegate", { taskId: "handoff-task", target: gateway.cwd,
+        intent: "Hand the fixture window to the iPhone, then continue.", title: "Hand-off probe" })) : fauxAssistantMessage("Home saw the worker finish.");
+    }));
+    const local = await gateway.connect("mac-local", { local: true });
+    expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Delegate the hand-off probe." })).ok).toBe(true);
+    const task = await waitFor(async () => {
+      const status = await phone.request("tasks.status", { owner: "home", taskId: "handoff-task" });
+      return status.ok && status.result.sessionId ? status.result : undefined;
+    }, "the worker task session");
+    const timings = await takeOverAndHandBack(gateway, phone, local, task.sessionId, "worker-offer");
+    await gateway.settled(task.sessionId);
+    const slot = await gateway.registry.acquire(task.sessionId);
+    expect(JSON.stringify(toolResult(slot, "worker-offer").content)).toContain("handed the task back");
+    for (const id of ["worker-observe", "worker-fresh", "worker-next"]) expect(toolResult(slot, id).isError, id).toBe(false);
+    expect((await calls()).filter(call => call.tool === "click")).toHaveLength(6);
+    await waitFor(async () => (await phone.request("tasks.status", { owner: "home", taskId: "handoff-task" })).result?.lifecycle === "terminal", "the worker report");
+    evidence.push({ case: "worker-handoff", timings });
+  } finally { await rm(fixture, { recursive: true, force: true }); }
+});
+
+function syntheticChrome(bridgeRoot: string, jpeg: string) {
+  const host = spawn(join(bridgeRoot, "host"), [`chrome-extension://${CHROME_EXTENSION_ID}/`], { stdio: ["pipe", "pipe", "pipe"] });
+  const posted: Array<Record<string, unknown>> = [];
+  let deliver: ((message: unknown) => void) | undefined, buffer = Buffer.alloc(0);
+  host.stdout.on("data", (chunk: Buffer) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= 4 && buffer.length >= 4 + buffer.readUInt32LE(0)) {
+      const size = buffer.readUInt32LE(0);
+      deliver?.(JSON.parse(buffer.subarray(4, 4 + size).toString("utf8")));
+      buffer = buffer.subarray(4 + size);
+    }
+  });
+  const tab = { id: 7, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Synthetic", url: "https://example.com/" };
+  const window = { id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600, focused: false };
+  const activations: string[] = [];
+  const event = () => ({ addListener: () => {} });
+  const isolated = { document: { title: "Synthetic", visibilityState: "visible", hasFocus: () => window.focused, querySelectorAll: () => [] },
+    location: { href: tab.url }, innerWidth: 800, innerHeight: 500, getComputedStyle: () => ({}) } as Record<string, unknown>;
+  const chrome = {
+    runtime: { id: CHROME_EXTENSION_ID, lastError: undefined, onMessage: event(), onStartup: event(), onInstalled: event(), getManifest: () => ({ version: JSON.parse(chromeExtensionFiles()["manifest.json"]!).version }), reload: () => {},
+      connectNative: () => ({ onMessage: { addListener: (handler: (message: unknown) => void) => { deliver = handler; } }, onDisconnect: event(),
+        postMessage: (message: Record<string, unknown>) => {
+          posted.push(message);
+          const body = Buffer.from(JSON.stringify(message)), header = Buffer.alloc(4);
+          header.writeUInt32LE(body.length);
+          host.stdin.write(Buffer.concat([header, body]));
+        } }) },
+    alarms: { create: () => {}, onAlarm: event() },
+    tabGroups: { query: async () => [{ id: 1, color: "purple", title: "Tron" }] },
+    windows: { get: async () => ({ ...window }), getLastFocused: async () => ({ id: 9 }),
+      update: async (_id: number, change: { focused?: boolean }) => { activations.push("window"); if (change.focused) window.focused = true; } },
+    tabs: { onUpdated: event(), get: async () => ({ ...tab }), query: async () => [{ ...tab }], getZoom: async () => 1,
+      update: async () => { activations.push("tab"); }, captureVisibleTab: async () => `data:image/jpeg;base64,${jpeg}` },
+    scripting: { executeScript: async ({ func, args }: { func: (...values: unknown[]) => unknown; args?: unknown[] }) =>
+      [{ documentId: "doc-1", frameId: 0, result: await runInNewContext(`(${func})(...${JSON.stringify(args ?? [])})`, isolated) }] },
+  };
+  runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
+  return { host, posted, window, activations, close: () => { host.kill("SIGKILL"); } };
+}
+
+it.skipIf(process.platform !== "darwin")("real Gateway: a chat hands its Chrome tab to the paired iPhone through the rendered extension, then snapshots it again before acting", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "chrome-handoff-"));
+  try {
+    const states = [join(fixture, "before.png"), join(fixture, "after.png")], peek = join(fixture, "peek.jpg");
+    for (const [icon, out] of [["GenericApplicationIcon", states[0]!], ["GenericDocumentIcon", states[1]!]] as const) {
+      await promisify(execFileCallback)("/usr/bin/sips", ["-s", "format", "png", "-z", "600", "800", join(ICONS, `${icon}.icns`), "--out", out]);
+    }
+    await promisify(execFileCallback)("/usr/bin/sips", ["-s", "format", "jpeg", states[0]!, "--out", peek]);
+    desktop.chromePid = "424242";
+    const dispatched = join(fixture, "dispatched.log"), clicks = join(fixture, "clicks");
+    desktop.driver = join(fixture, "driver.cjs");
+    await writeFile(desktop.driver, `const fs = require('node:fs');
+const tool = process.argv[3], input = fs.readFileSync(0, 'utf8'), args = input ? JSON.parse(input) : {};
+if (tool === 'start_session') { console.log(JSON.stringify({ active: true, revived: false })); return; }
+fs.appendFileSync(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }) + '\\n');
+if (tool === 'end_session') { console.log(JSON.stringify({ active: false })); return; }
+if (tool === 'list_windows') { console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Google Chrome', title: 'Synthetic', pid: 424242, window_id: 9, is_on_screen: true, bounds: { x: 0, y: 0, width: 800, height: 600 }, z_index: 1, layer: 0 }] })); return; }
+if (tool === 'click') fs.appendFileSync(${JSON.stringify(clicks)}, 'x');
+const changed = (fs.existsSync(${JSON.stringify(clicks)}) ? fs.readFileSync(${JSON.stringify(clicks)}, 'utf8').length : 0) % 2 === 1;
+if (args.screenshot_out_file) fs.copyFileSync(changed ? ${JSON.stringify(states[1])} : ${JSON.stringify(states[0])}, args.screenshot_out_file);
+const state = tool === 'get_window_state' ? { pid: 424242, window_id: 9, snapshot_id: 's0000000c', truncated: false, elements_complete: false,
+  elements: [{ role: 'AXWebArea', frame: { x: 0, y: 100, w: 800, h: 500 } }], observations: [],
+  ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 800, screenshot_height: 600, capture_id: 'cap-' + Date.now() + '-' + Math.random() } : {}) } : {};
+console.log(JSON.stringify({ status: 'completed', ...state }));
+`);
+    const gateway = await startLockGateway("chrome-handoff", options);
+    owned.push(gateway);
+    const chrome = syntheticChrome(join(gateway.tronHome, "state", "chrome-bridge"), (await readFile(peek)).toString("base64"));
+    try {
+      await waitFor(() => chrome.posted.some(message => message.id === "version"), "the extension's version answer");
+      const phone = await gateway.connect("phone"), local = await gateway.connect("mac-local", { local: true });
+      const slot = await gateway.registry.create(gateway.cwd);
+      await slot.setTools(["chrome", "computer"]);
+      gateway.script([
+        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "handoff", tab: 7 }, { id: "chrome-offer" }), { stopReason: "toolUse" }),
+        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "click", tab: 7, ref: "e0" }, { id: "chrome-early" }), { stopReason: "toolUse" }),
+        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "snapshot", tab: 7 }, { id: "chrome-fresh" }), { stopReason: "toolUse" }),
+        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "screenshot", tab: 7 }, { id: "chrome-next" }), { stopReason: "toolUse" }),
+        () => fauxAssistantMessage("Chrome work continued after Hand Back."),
+      ]);
+      expect((await phone.request("session.open", { sessionId: slot.id })).ok).toBe(true);
+      const prompted = await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId: slot.id, text: "Let me take over the Tron tab." });
+      expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+      const offer = await waitFor(() => (slot.toolExecutions.get("chrome-offer")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, "the Chrome offer");
+      expect(chrome.activations, "offering touches nothing in Chrome").toEqual([]);
+      const timings = await takeOverAndHandBack(gateway, phone, local, slot.id, "chrome-offer", { x: 100, y: 300 }, offer);
+      expect(chrome.window.focused, "takeover focused the pinned window").toBe(true);
+      expect(chrome.activations).toEqual(["window"]);
+      await gateway.settled(slot.id);
+      expect(JSON.stringify(toolResult(slot, "chrome-offer").content)).toContain("handed the task back");
+      expect(toolResult(slot, "chrome-early").isError).toBe(true);
+      expect(JSON.stringify(toolResult(slot, "chrome-early").content)).toContain("snapshot");
+      for (const id of ["chrome-fresh", "chrome-next"]) expect(toolResult(slot, id).isError, id).toBe(false);
+      evidence.push({ case: "chrome-handoff", timings });
+    } finally { chrome.close(); desktop.chromePid = ""; }
+  } finally { await rm(fixture, { recursive: true, force: true }); }
 });
 
 it("real Gateway: Home uses the packaged managed browser", async () => {
