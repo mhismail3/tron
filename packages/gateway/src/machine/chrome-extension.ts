@@ -100,7 +100,12 @@ function serviceWorker(pageFunction: typeof page): void {
   let retired: string | undefined;
   let port: any;
 
-  const group = async () => (await chrome.tabGroups.query({ title: GROUP }))[0];
+  const group = async () => {
+    const groups = await chrome.tabGroups.query({ title: GROUP });
+    if (groups.length > 1) throw new Error("Multiple Tron groups found; cannot choose a tab group safely");
+    if (groups.length && groups[0].color !== "purple") throw new Error("The Tron group is not purple");
+    return groups[0];
+  };
   const owned = async (id: unknown) => {
     if (typeof id !== "number" || !Number.isInteger(id)) throw new Error("A Tron tab id is required; list tabs or open one");
     const [tab, tron] = await Promise.all([chrome.tabs.get(id), group()]);
