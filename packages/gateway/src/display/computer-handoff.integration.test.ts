@@ -21,13 +21,13 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   function rig() {
     const sent: string[] = [];
     const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], keys: [] as string[], clicks: [] as Array<Record<string, unknown>>, editable: true,
-      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true, fieldId: "field-a" };
+      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true, fieldId: "field-a", fieldRect: { x: 100, y: 100, width: 300, height: 40 } };
     const bridge = { request: async (op: string) => {
       sent.push(op);
       if (op !== "binding") throw new Error(`unexpected ${op}`);
       if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
       return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
-        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure, fieldId: state.editable ? state.fieldId : null };
+        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure, fieldId: state.editable ? state.fieldId : null, fieldRect: state.editable ? state.fieldRect : null };
     } };
     let captures = 0;
     const labels = new Map<string, string>();
@@ -259,6 +259,10 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const replaced = await next();
     state.fieldId = "field-b";
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: replaced, x: 150, y: 210, text: "CANARY-4a" })).rejects.toThrow("No single field you tapped");
+    await select(controlId);
+    state.fieldRect = { x: -500, y: 100, width: 300, height: 40 };
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4d" })).rejects.toThrow("focused field is not the one under that point");
+    state.fieldRect = { x: 100, y: 100, width: 300, height: 40 };
     await select(controlId);
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4c" })).toBe("completed");
     state.documentId = "doc-2";

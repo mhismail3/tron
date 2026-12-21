@@ -30,7 +30,9 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
   per shortcut name and device per session (on first use); a declined card runs nothing.
 - `iphone_screen_capture {}` invokes `screen.broadcast` (the whole screen, from the iPhone's ReplayKit
   broadcast extension on its own connection) when a connected iPhone hosts it, else `screen.capture` (the
-  Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. A device's
+  Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. It refuses
+  while an iPhone privately controls the Mac and shortly after, and once any private control has happened it
+  asks the broadcast for `{fresh: true}`, a frame captured after the request, or a refusal. A device's
   new manifest displaces other connections hosting an overlapping capability, so the extension's
   manifest stands beside the app's; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
   refuses an invoke that arrives after the toggle went off, so the device is the one authority. No

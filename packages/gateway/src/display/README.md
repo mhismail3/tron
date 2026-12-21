@@ -81,9 +81,11 @@ and keys name a point that must hit exactly one AX text field (text field, secur
 area, search field or combo box), and the binding's focused field must be the element the user's
 last completed tap (or typing) focused in this document: the extension's isolated world gives each
 focused field an opaque per-document id (a WeakMap, never a DOM attribute or value). A key, a
-scroll, a refused or uncertain input, or a new document clears that selection; a field replaced in place
-gets a new id and is refused, and a field inside a frame is refused because the binding then sees
-no focused top-document field. Private text goes only into
+scroll, a refused or uncertain input, or a new document clears that selection. The focused field's box must
+also be the AX field under the point. A replacement that takes focus gets a new id and is refused;
+a field inside a frame is refused because the binding then sees no focused top-document field.
+Within one document the page itself remains the trust boundary: script can still choose which of
+its fields gets focus after a tap, or move focus between Cua's focus check and the keystrokes. Private text goes only into
 an AX secure field while the binding reports the focused field as a password input. The keystrokes target that frame's AX element token,
 so a replaced or removed element is refused by Cua. Focus is not atomic: page script could move
 focus between Cua focusing that element and its keystrokes. Cua's AX output can carry values of

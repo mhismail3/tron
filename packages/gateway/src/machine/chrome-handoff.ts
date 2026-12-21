@@ -18,7 +18,7 @@ type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffe
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bridge = { request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> };
 type Bounds = { left: number; top: number; width: number; height: number };
-type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean; secure: boolean; fieldId: string | null };
+type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean; secure: boolean; fieldId: string | null; fieldRect: Rect | null };
 type Rect = { x: number; y: number; width: number; height: number };
 type Field = { token: string; rect: Rect; secure: boolean };
 type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; pid: number; window: number };
@@ -91,6 +91,13 @@ export class ChromeHandoffTarget implements HandoffTarget {
         throw new Error("No single field you tapped on this page is under that point; nothing was typed. Tap the field, then try again");
       }
       if (input.kind === "text" && (!field.secure || !current.secure)) throw new Error("Private text goes only into password fields; nothing was typed");
+      const box = current.fieldRect, web = shown.web, perPixel = web.width / current.innerWidth;
+      const focused = box && { x: web.x + box.x * perPixel, y: web.y + box.y * perPixel, width: box.width * perPixel, height: box.height * perPixel };
+      const tolerance = 2 * Math.max(1, perPixel);
+      if (!focused || Math.abs(focused.x - field.rect.x) > tolerance || Math.abs(focused.y - field.rect.y) > tolerance
+        || Math.abs(focused.width - field.rect.width) > tolerance || Math.abs(focused.height - field.rect.height) > tolerance) {
+        throw new Error("The focused field is not the one under that point; nothing was typed. Tap the field, then try again");
+      }
     }
     const tapped = input.kind === "tap" ? shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y)) : [];
     const selecting = input.kind === "text" || tapped.length === 1;
