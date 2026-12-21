@@ -118,8 +118,10 @@ document holds no policy.
   DHKEM(X25519, HKDF-SHA256)/HKDF-SHA256/ChaCha20-Poly1305 from `node:crypto`, info `tron-push-v1`.
   AAD is u16-length-prefixed `tron-push-v1`, kid, requestId, notificationKind, interruptionLevel (or
   empty) and the u64 big-endian `expiresAtMs`. Plaintext is version byte 1, u16-length-prefixed UTF-8
-  title (≤256 B), body (≤512 B), sessionId (≤160 B), machineId (≤256 B), then `expiresAtMs`, zero-padded
-  to 1,280 B; output is enc ‖ ciphertext, always 1,328 B. A field over its bound throws. The
+  title (≤256 B), body (≤512 B), sessionId (≤160 B), machineId (≤256 B), then `expiresAtMs`, then the
+  Decision Center target: one byte (1 for a decision push, else 0) and a u16-length-prefixed decision
+  id (≤64 B, empty for the digest), zero-padded to 1,280 B. An opener that stops after `expiresAtMs`
+  ignores the target and a sealer that omits it leaves zeros (no target); output is enc ‖ ciphertext, always 1,328 B. A field over its bound throws. The
   [fixture](../../../protocol-fixtures/push-seal.json) is the cross-platform vector the iPhone opens.
 
 ## Invariants

@@ -76,9 +76,10 @@ Gateway-backed notification inbox.
   loads the private key named by `tron.kid`, rebuilds the AAD from the clear `tron.{kid, requestId,
   kind, level, expiresAt}` and opens `tron.sealed` with CryptoKit HPKE (the Gateway's
   `push-seal.ts` layout). Both outcomes first drop any clear `sessionId`, `machineId` and thread
-  identifier, so a route comes only from the sealed plaintext. An open alert gets its title, body,
+  identifier and `decisions`, so a route comes only from the sealed plaintext. An open alert gets its title, body,
   `threadIdentifier` = session and `userInfo.sessionId/machineId`, so tap routing and delivered reads
-  treat it like any routed alert.
+  treat it like any routed alert, plus `userInfo.decisions` (`{}` or `{id}`) when the plaintext names
+  the Decision Center target.
   Any failure, an alert at or past its sealed expiry, or `serviceExtensionTimeWillExpire` delivers
   the relay's generic title and body with `userInfo.tron.fallback` = `payload`, `key`,
   `keychain`, `open`, `expired` or `timeout`. A fallback alert carries no route: tapping it opens

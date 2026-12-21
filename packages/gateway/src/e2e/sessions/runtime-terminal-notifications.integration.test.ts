@@ -246,6 +246,36 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     expect(value.enqueue).toHaveBeenCalledTimes(1);
   });
 
+  it("seals the Decision Center target into decision pushes from Home and into no other push", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-decision-push-"));
+    cleanup.push(() => rm(root, { recursive: true, force: true }));
+    const payloads: Array<Record<string, unknown>> = [];
+    const relay = new PushRelayClient("https://push.example.test", async (_url, init) => {
+      payloads.push(openRelayBody(String(init.body)));
+      return new Response(JSON.stringify({ status: "accepted_by_apns", apnsId: "fixture-apns" }), { status: 200 }) as never;
+    });
+    const store = new NotificationGrantStore(root);
+    const notifications = new NotificationService(store, relay, async () => ({ inputNeeded: true, finished: true, waiting: true }),
+      Date.now, () => {}, undefined, undefined, sessionId => sessionId === "home-session");
+    cleanup.push(async () => notifications.dispose());
+    await notifications.initialize();
+    await notifications.upsertGrant({ deviceId: "device_abcdefgh", installationId: "install_abcdefgh", grantId: "grant_abcdefgh",
+      secret: Buffer.alloc(32, 9).toString("base64url"), previewsEnabled: true, relayOrigin: "https://push.example.test", sealKey: pushRecipient().sealKey });
+    const route = { sessionId: "home-session", machineId: "machine-terminal-test" };
+    const id = "dc-0f7a1755-0e54-4c96-8f66-7513c0dc9e3f";
+    await notifications.enqueue({ sessionId: "home-session", sourceId: `decision:${id}`, kind: "ask", title: "Decision Needed", message: "Pick one", decisions: { id }, interruptionLevel: "time-sensitive", route });
+    await notifications.enqueue({ sessionId: "home-session", sourceId: "decisions-digest:1", kind: "ask", title: "Decisions Needed", message: "2 decisions", decisions: {}, interruptionLevel: "time-sensitive", route });
+    await notifications.enqueue({ sessionId: "home-session", sourceId: "home-update", kind: "explicit", title: "Anything", message: "Home update", route });
+    await waitFor(async () => payloads.length === 3 && (await store.snapshot()).pending.length === 0, "three sealed payloads settled at the relay");
+    expect(payloads.map(({ title, sessionId, machineId, decisions }) => ({ title, sessionId, machineId, decisions }))).toEqual([
+      { title: "Decision Needed", ...route, decisions: { id } },
+      { title: "Decisions Needed", ...route, decisions: {} },
+      { title: "Home", ...route, decisions: undefined },
+    ]);
+    await expect(notifications.enqueue({ sessionId: "home-session", sourceId: "too-long", kind: "ask", message: "x", decisions: { id: "d".repeat(65) }, route }))
+      .rejects.toMatchObject({ code: "invalid_request" });
+  });
+
   it.each([true, false])("routes Home titles and sibling notification reads across chapters without reading other chats (previews: %s)", async (previewsEnabled) => {
     const root = await mkdtemp(join(tmpdir(), "tron-home-title-"));
     cleanup.push(() => rm(root, { recursive: true, force: true }));

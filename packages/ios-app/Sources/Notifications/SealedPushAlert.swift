@@ -32,7 +32,7 @@ enum SealedPushAlert {
     private static let suite = HPKE.Ciphersuite(kem: .Curve25519_HKDF_SHA256, kdf: .HKDF_SHA256, aead: .chaChaPoly)
 
     static func content(opening original: UNNotificationContent, now: Date) -> UNNotificationContent {
-        let alert: (title: String, body: String, sessionId: String, machineId: String)
+        let alert: (title: String, body: String, sessionId: String, machineId: String, decisions: [String: String]?)
         do { alert = try open(original.userInfo, now: now) }
         catch { return fallback(original, error) }
         let content = unrouted(original)
@@ -43,6 +43,7 @@ enum SealedPushAlert {
             content.userInfo["sessionId"] = alert.sessionId
             content.userInfo["machineId"] = alert.machineId
         }
+        if let decisions = alert.decisions { content.userInfo["decisions"] = decisions }
         return content
     }
 
@@ -59,10 +60,11 @@ enum SealedPushAlert {
         content.threadIdentifier = ""
         content.userInfo["sessionId"] = nil
         content.userInfo["machineId"] = nil
+        content.userInfo["decisions"] = nil
         return content
     }
 
-    private static func open(_ userInfo: [AnyHashable: Any], now: Date) throws(PushAlertFallback) -> (title: String, body: String, sessionId: String, machineId: String) {
+    private static func open(_ userInfo: [AnyHashable: Any], now: Date) throws(PushAlertFallback) -> (title: String, body: String, sessionId: String, machineId: String, decisions: [String: String]?) {
         guard let tron = userInfo["tron"] as? [AnyHashable: Any],
               let kid = tron["kid"] as? String, let requestId = tron["requestId"] as? String,
               let kind = tron["kind"] as? String, let level = tron["level"] as? String,
@@ -83,18 +85,22 @@ enum SealedPushAlert {
         } catch { throw .open }
         guard plaintext.first == 1 else { throw .open }
         var offset = 1
-        var fields: [String] = []
-        for _ in 0..<4 {
+        func text() throws(PushAlertFallback) -> String {
             guard offset + 2 <= plaintext.count else { throw .open }
             let end = offset + 2 + (Int(plaintext[offset]) << 8 | Int(plaintext[offset + 1]))
             guard end <= plaintext.count, let text = String(bytes: plaintext[(offset + 2)..<end], encoding: .utf8) else { throw .open }
-            fields.append(text)
             offset = end
+            return text
         }
-        guard offset + 8 <= plaintext.count else { throw .open }
+        let fields = [try text(), try text(), try text(), try text()]
+        guard offset + 9 <= plaintext.count else { throw .open }
         let expiry = plaintext[offset..<(offset + 8)].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
         guard Double(expiry) > now.timeIntervalSince1970 * 1_000 else { throw .expired }
-        return (fields[0], fields[1], fields[2], fields[3])
+        let target = plaintext[offset + 8]
+        offset += 9
+        let decisionID = try text()
+        let decisions: [String: String]? = target == 1 ? (decisionID.isEmpty ? [:] : ["id": decisionID]) : nil
+        return (fields[0], fields[1], fields[2], fields[3], decisions)
     }
 
     private static func field(_ bytes: Data) -> Data {

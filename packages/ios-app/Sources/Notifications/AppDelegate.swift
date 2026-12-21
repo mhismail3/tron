@@ -38,7 +38,7 @@ struct PushNotificationTap: Equatable, Sendable {
               target.keys.allSatisfy({ $0 as? String == "id" }) else { return nil }
         guard let id = target["id"] else { return Decisions(id: nil) }
         guard let candidate = id as? String,
-              (1...160).contains(candidate.utf8.count),
+              (1...64).contains(candidate.utf8.count),
               candidate.unicodeScalars.allSatisfy({
                   CharacterSet.alphanumerics.contains($0) && $0.isASCII || "-_".unicodeScalars.contains($0)
               }) else { return nil }

@@ -22,10 +22,11 @@ describe("push seal", () => {
     const recipientPublicKey = hex("4310ee97d88cc1f088a5576c77ab0cf5c3ac797f3d95139c6c84b5429c59662a");
     const alert: PushAlert = {
       kid: "k", requestId: "r", notificationKind: "explicit", expiresAtMs: 2 ** 53 - 1,
-      title: "é".repeat(128), body: "b".repeat(512), sessionId: "s".repeat(160), machineId: "m".repeat(256),
+      title: "é".repeat(128), body: "b".repeat(512), sessionId: "s".repeat(160), machineId: "m".repeat(256), decisions: { id: "d".repeat(64) },
     };
     expect(sealPushAlert(recipientPublicKey, alert).length).toBe(1_328);
     expect(() => sealPushAlert(recipientPublicKey, { ...alert, title: `${alert.title}x` })).toThrow(RangeError);
+    expect(() => sealPushAlert(recipientPublicKey, { ...alert, decisions: { id: "d".repeat(65) } })).toThrow(RangeError);
   });
 
   it("opens the cross-platform fixture to its stated content and refuses a changed clear field", async () => {
@@ -37,8 +38,9 @@ describe("push seal", () => {
     expect(sealed.length).toBe(1_328);
     expect(createPublicKey(x25519PrivateKey(privateKey)).export({ format: "der", type: "spki" }).subarray(12).toString("base64")).toBe(fixture.recipientPublicKey);
     expect(pushAlertAad(fixture.alert).toString("base64")).toBe(fixture.aad);
-    const { title, body, sessionId, machineId, expiresAtMs } = fixture.alert;
-    expect(readAlert(open(privateKey, pushAlertAad(fixture.alert), sealed))).toEqual({ title, body, sessionId, machineId, expiresAtMs });
+    const { title, body, sessionId, machineId, expiresAtMs, decisions } = fixture.alert;
+    expect(decisions?.id).toBeTruthy();
+    expect(readAlert(open(privateKey, pushAlertAad(fixture.alert), sealed))).toEqual({ title, body, sessionId, machineId, expiresAtMs, decisions });
     expect(() => open(privateKey, pushAlertAad({ ...fixture.alert, interruptionLevel: "active" }), sealed)).toThrow();
   });
 });
