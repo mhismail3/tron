@@ -67,8 +67,21 @@ function driverObject(call: DriverReply, operation: string): Record<string, unkn
   return output as Record<string, unknown>;
 }
 
+const NOT_LAUNCHED = new Set(["APP_NOT_INSTALLED", "APP_NAME_AMBIGUOUS", "FILE_NOT_FOUND", "PROTECTED_HOST_ENTRYPOINT"]);
+
+function launchOutcome(call: DriverReply, object: Record<string, unknown>): "completed" | "refused" | undefined {
+  const state = object.launch_state as { requested?: unknown; process_running?: unknown } | undefined;
+  if (!call.failed && object.error === undefined && typeof object.pid === "number" && object.pid > 0
+    && state?.requested === true && state.process_running === true) return "completed";
+  if (call.failed && typeof object.error === "string"
+    && (state === undefined ? NOT_LAUNCHED.has(object.error) : state.requested === false && state.process_running === false)) return "refused";
+  return undefined;
+}
+
 function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation: string) {
   const object = driverObject(call, operation);
+  const launch = operation === "launch_app" ? launchOutcome(call, object) : undefined;
+  if (launch) return { status: launch, terminal: true, output: launch === "completed" ? object : { operation, code: object.error }, endpointGeneration };
   const refused = object.status === "refused" || object.status === "background_unavailable" || object.effect === "refused" || object.refusal !== undefined
     || (typeof object.code === "string" && object.activated !== true && object.effect !== "confirmed" && object.status !== "completed");
   const affirmative = object.effect === "confirmed" || object.activated === true || object.success === true

@@ -216,6 +216,11 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   delay, reload or screenshot cannot establish retirement.
 - Cua: the pinned CLI renders the daemon's tool result (`cli.rs`, `run_call`).
   A recognized terminal reply can still describe an indeterminate **effect**.
+  `launch_app` is not a published action-result tool in the pinned driver, so its reply has no
+  `effect`: a positive `pid` with `launch_state.requested` and `process_running` both true is a
+  completed launch, and a pre-launch refusal (`APP_NOT_INSTALLED`, `APP_NAME_AMBIGUOUS`,
+  `FILE_NOT_FOUND`, `PROTECTED_HOST_ENTRYPOINT`) or `launch_state.requested: false` is refused;
+  any other launch reply, a requested launch that failed or timed out included, keeps the claim.
   A missing or malformed reply or unknown execution state leaves the claim.
   `end_session` is not proof: in [0.76.7](https://github.com/trycua/cua/blob/7c2380af8973b8359ef0691e505696370fcb0272/libs/cua-driver/rust/crates/cua-driver-core/src/tool.rs#L2857-L2923)
   a worker can retain a lease after lifecycle dispatch ends. Without a terminal
