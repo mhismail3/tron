@@ -55,6 +55,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       ended = new AbortController();
       computer.invalidateObservation();
       turn = lockedUseTurn(session.sessionId(), randomUUID());
+      execution.resume(session.sessionId());
     });
     pi.on("agent_end", async () => { ended.abort(); try { await computer.endTurn(); } finally { await gate.endTurn(turn); } });
     pi.registerTool(computerTool((params, cancellation) => {
@@ -85,7 +86,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
                 (tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), tab, signal),
               { action: "handoff", tab, disconnected: bridge.disconnected });
             const text = await handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
-              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)));
+              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)), () => context.abort());
             return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
           } finally { await phone.close(); }
         }

@@ -58,14 +58,15 @@ Chrome window frame and Cua's pid and window id at bind time (`machine/chrome-ha
 It then offers that target under its tool call id (`computer-handoff.ts`) and the call waits;
 an offer no iPhone takes within 5 minutes (an absent or older app) ends as `expired`. Only Hand
 Back returns success; every other ending (Stop, a lapsed 15 s lease, cancellation, expiry)
-fails the call so the task does not continue on its own, and after any control the next Chrome
-action must be a new snapshot (observations excepted). A paired iPhone that takes the offer
+aborts the agent's turn and refuses that chat's `computer` and `chrome` calls until its next
+turn. After Hand Back the chat's next Chrome action must be a successful new snapshot
+(observations excepted). A paired iPhone that takes the offer
 (naming that tool call) reserves the shared fence as registered Gateway work, so every agent
 `computer`/`chrome` call in every load refuses and Stop or drain can end control.
 `native_capture` and shell tools are not fenced. Frames are the bound window, downscaled to at
 most 1440 px JPEG (under 600 KiB) with `sips`; inputs are in frame pixels and mapped back.
 Each input names the capture of the latest frame, which it consumes, and must find the same
-page URL that frame showed. Before every frame and input the target re-checks that the bound
+page URL that frame showed; a frame whose URL changed during capture is refused. Before every frame and input the target re-checks that the bound
 tab is the active tab and that exactly one on-screen Chrome window has the same pid, window id
 and frame; a frame finished after control ended is not returned. Text and keys also re-focus
 that window and need focus in a page element; each steals Chrome focus. A tab switch seen

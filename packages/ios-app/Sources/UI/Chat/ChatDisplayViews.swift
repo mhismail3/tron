@@ -1262,7 +1262,7 @@ private struct LiveDisplayView: View {
             case .decision(let window):
                 lease = window.lease
             case .handoff:
-                throw GatewayClient.LiveError.ended
+                preconditionFailure("Hand-off routes render HandoffControlView")
             }
         } catch {
             if current() {

@@ -256,21 +256,41 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(pending).rejects.toThrow("does not have control");
   });
 
-  it("continues the task only after Hand Back, and requires a new Chrome snapshot before acting", async () => {
+  it("continues the task only after Hand Back; any other ending aborts the turn and refuses the chat's computer use until its next turn", async () => {
     const { handoff, bridge, cua, execution } = rig();
-    const chrome = (action: string) => execution.run(session, Symbol(), new AbortController().signal, undefined, async () => action,
-      { action, tab: 7, disconnected: new AbortController().signal });
-    const stopped = handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
+    const chrome = (action: string, sessionId = "chat", fail = false) => execution.run({ ...session, sessionId: () => sessionId } as never, Symbol(), new AbortController().signal, undefined,
+      async () => { if (fail) throw new Error("snapshot failed"); return action; }, { action, tab: 7, disconnected: new AbortController().signal });
+    let aborted = 0;
+    const stopped = handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => { aborted += 1; });
     handoff.end(handoff.start("chat", "call-1", "phone").controlId, "phone", "stop");
     await expect(stopped).rejects.toThrow("without Hand Back (stop)");
-    const back = handoff.run("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
-    handoff.end(handoff.start("chat", "call-1", "phone").controlId, "phone", "handBack");
+    expect(aborted).toBe(1);
+    await expect(chrome("snapshot")).rejects.toThrow("without Hand Back");
+    await expect(agent(execution)).rejects.toThrow("without Hand Back");
+    expect(await chrome("snapshot", "other-chat")).toBe("snapshot");
+    execution.resume("chat");
+    const back = handoff.run("chat", "call-2", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal, () => { aborted += 1; });
+    handoff.end(handoff.start("chat", "call-2", "phone").controlId, "phone", "handBack");
     expect(await back).toContain("handed the task back");
+    expect(aborted).toBe(1);
     await expect(chrome("press")).rejects.toThrow("new Chrome snapshot");
+    expect(await chrome("snapshot", "other-chat")).toBe("snapshot");
+    await expect(chrome("snapshot", "chat", true)).rejects.toThrow("snapshot failed");
     await expect(chrome("open")).rejects.toThrow("new Chrome snapshot");
     expect(await chrome("tabs")).toBe("tabs");
     expect(await chrome("snapshot")).toBe("snapshot");
     expect(await chrome("open")).toBe("open");
+  });
+
+  it("refuses a Take Over naming a stale offer, and a frame whose page changed during capture", async () => {
+    const { handoff, bridge, cua, state } = rig();
+    void handoff.offer("chat", "call-new", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
+    expect(() => handoff.start("chat", "call-old", "phone")).toThrow("not offering");
+    const moving = await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, async png => {
+      state.url = "https://elsewhere.example/";
+      return encode(png);
+    });
+    await expect(moving.frame(new AbortController().signal)).rejects.toThrow("changed during the capture");
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {

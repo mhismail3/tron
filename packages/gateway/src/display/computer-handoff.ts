@@ -21,10 +21,14 @@ export class ComputerHandoff {
   private control: Control | undefined;
   private readonly offers = new Map<string, Offer>();
 
-  constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer) {}
+  constructor(private readonly execution: Pick<ComputerExecution, "reserve" | "halt">, private readonly lease: LeaseTimer = leaseTimer) {}
 
-  async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<string> {
+  async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal, abort: () => void): Promise<string> {
     const ending = await this.offer(sessionId, offerId, target, signal);
+    if (ending !== "handBack") {
+      this.execution.halt(sessionId);
+      abort();
+    }
     if (ending !== "handBack") throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.`);
     return "The user handed the task back. Take a new snapshot before any action.";
   }

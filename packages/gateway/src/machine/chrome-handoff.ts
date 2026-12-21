@@ -12,7 +12,7 @@ export interface HandoffTarget {
   frame(signal: AbortSignal): Promise<ComputerHandoffFrame>;
   input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome>;
 }
-export type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
+type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
 
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bridge = { request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> };
@@ -52,7 +52,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
 
   async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
     this.shown = undefined;
-    await this.continuous(signal);
+    const before = await this.continuous(signal);
     const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, max_elements: 1, include_screenshot: true }, signal);
     const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
@@ -61,6 +61,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
     }
     const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
     const url = await this.showing(signal);
+    if (url !== before) throw new Error("The page changed during the capture; take another frame");
     this.shown = { capture: output.capture_id, url, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height };
     return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height };
   }
@@ -93,11 +94,12 @@ export class ChromeHandoffTarget implements HandoffTarget {
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 
-  private async continuous(signal: AbortSignal, url?: string): Promise<void> {
+  private async continuous(signal: AbortSignal, url?: string): Promise<string> {
     const current = await this.showing(signal);
     if (url !== undefined && current !== url) throw new Error("The page changed since that frame; nothing was sent");
     const { pid, window } = await chromeWindowAt(this.cua, this.bound.bounds, signal);
     if (pid !== this.bound.pid || window !== this.bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
+    return current;
   }
 
   private async showing(signal: AbortSignal): Promise<string> {

@@ -10,7 +10,11 @@ type Review = (ask: () => Promise<boolean>) => Promise<boolean>;
 
 export class ComputerExecution {
   private latest: Call | undefined;
-  private handedBack = false;
+  private handedBack: string | undefined;
+  private readonly halted = new Set<string>();
+
+  halt(sessionId: string): void { this.halted.add(sessionId); }
+  resume(sessionId: string): void { this.halted.delete(sessionId); }
 
   constructor(private readonly begin: BeginComputerWork) {}
 
@@ -22,7 +26,7 @@ export class ComputerExecution {
     return () => {
       if (this.latest === owner) {
         this.latest = undefined;
-        this.handedBack = true;
+        this.handedBack = sessionId;
       }
       handle.settle();
     };
@@ -37,11 +41,12 @@ export class ComputerExecution {
     if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
     const continuing = this.latest?.source === source;
     const call: Call = { busy: true };
-    if (this.handedBack && chrome && !["snapshot", "tabs", "read", "wait", "screenshot"].includes(chrome.action)) {
+    if (this.halted.has(session.sessionId())) throw new Error("iPhone control ended without Hand Back. Nothing was sent; wait for the user's next message.");
+    const handed = this.handedBack === session.sessionId();
+    if (handed && chrome && !["snapshot", "tabs", "read", "wait", "screenshot"].includes(chrome.action)) {
       throw new Error("The Mac was just under iPhone control. Take a new Chrome snapshot before acting.");
     }
     if (chrome) {
-      if (chrome.action === "snapshot") this.handedBack = false;
       if (continuing && this.latest?.snapshot?.disconnected === chrome.disconnected) call.snapshot = this.latest.snapshot;
       if ((chrome.action === "click" || chrome.action === "type") && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
         throw new Error("Take a new Chrome snapshot of this tab before using a ref.");
@@ -63,6 +68,7 @@ export class ComputerExecution {
       });
       signal.throwIfAborted();
       call.source = source;
+      if (handed && chrome?.action === "snapshot" && this.handedBack === session.sessionId()) this.handedBack = undefined;
       return result;
     } catch (error) {
       if (signal.aborted) throw new Error("Computer operation interrupted; it may have completed. Observe again; do not replay it.");
