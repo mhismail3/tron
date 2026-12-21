@@ -19,6 +19,7 @@ export interface PushAlert {
   body: string;
   sessionId: string;
   machineId: string;
+  decisions?: { id?: string };
 }
 
 export const x25519PrivateKey = (raw: Buffer): KeyObject =>
@@ -97,6 +98,8 @@ export function sealPushAlert(recipientPublicKey: Buffer, alert: PushAlert,
     field(Buffer.from(alert.sessionId), 160),
     field(Buffer.from(alert.machineId), 256),
     u64(alert.expiresAtMs),
+    Buffer.of(alert.decisions ? 1 : 0),
+    field(Buffer.from(alert.decisions?.id ?? ""), 64),
   ]).copy(plaintext);
   return hpkeSeal(recipientPublicKey, ephemeralPrivateKey, INFO, pushAlertAad(alert), plaintext);
 }

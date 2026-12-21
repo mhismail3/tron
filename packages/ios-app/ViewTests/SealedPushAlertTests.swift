@@ -8,8 +8,10 @@ import XCTest
 final class SealedPushAlertTests: XCTestCase {
     private struct Fixture: Decodable {
         struct Alert: Decodable {
+            struct Decisions: Decodable { let id: String }
             let kid, requestId, notificationKind, interruptionLevel, title, body, sessionId, machineId: String
             let expiresAtMs: Double
+            let decisions: Decisions
         }
         let recipientPrivateKey: String
         let alert: Alert
@@ -53,6 +55,7 @@ final class SealedPushAlertTests: XCTestCase {
         XCTAssertEqual((content.userInfo["tron"] as? [AnyHashable: Any])?["fallback"] as? String, reason, message)
         XCTAssertEqual([content.title, content.body], ["Tron", "Input needed"], message)
         XCTAssertNil(PushNotificationTap.admit(content.userInfo).route, message)
+        XCTAssertNil(PushNotificationTap.admit(content.userInfo).decisions, message)
         XCTAssertEqual(content.threadIdentifier, "", message)
     }
 
@@ -65,6 +68,7 @@ final class SealedPushAlertTests: XCTestCase {
         XCTAssertEqual(tap.route?.sessionID, fixture.alert.sessionId, "tap routing reads the opened session")
         XCTAssertEqual(tap.route?.machineID, fixture.alert.machineId, "tap routing reads the opened machine")
         XCTAssertEqual(tap.requestID, fixture.alert.requestId)
+        XCTAssertEqual(tap.decisions, PushNotificationTap.Decisions(id: fixture.alert.decisions.id), "a decision push taps into its Decision Center card")
         XCTAssertNil((content.userInfo["tron"] as? [AnyHashable: Any])?["fallback"])
     }
 

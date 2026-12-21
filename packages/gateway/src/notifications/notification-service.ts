@@ -31,7 +31,7 @@ const INPUT_MESSAGE = "Tron needs your input. Open Tron to respond.";
 const RETRY_DELAYS_MS = [5_000, 20_000, 60_000, 180_000] as const;
 const ACTIVE_OUTCOMES = new Set(["pending", "retryable"]);
 const SESSION_ROUTE_ID = /^[A-Za-z0-9_:-]{1,160}$/u;
-const DECISION_ID = /^[A-Za-z0-9_-]{1,160}$/u;
+const DECISION_ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const INBOX_CHANGED_DEBOUNCE_MS = 250;
 const INBOX_CURSOR = /^(-?\d{1,16})\.([A-Za-z0-9_-]{8,160})$/u;
 
@@ -708,6 +708,7 @@ export class NotificationService {
             ...(input.interruptionLevel ? { interruptionLevel: input.interruptionLevel } : {}),
             expiresAtMs: Date.parse(expiresAt), title: targetTitle ?? "Tron", body: targetMessage,
             sessionId: route?.sessionId ?? "", machineId: route?.machineId ?? "",
+            ...(input.decisions ? { decisions: input.decisions } : {}),
           }).toString("base64url"),
           expiresAt,
         });

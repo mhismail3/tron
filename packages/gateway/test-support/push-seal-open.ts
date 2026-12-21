@@ -13,7 +13,7 @@ export function openPushAlert(recipientPrivateKey: Buffer, aad: Buffer, sealed: 
   return Buffer.concat([decipher.update(sealed.subarray(32, sealed.length - 16)), decipher.final()]);
 }
 
-export function readPushAlert(plaintext: Buffer): Pick<PushAlert, "title" | "body" | "sessionId" | "machineId" | "expiresAtMs"> {
+export function readPushAlert(plaintext: Buffer): Pick<PushAlert, "title" | "body" | "sessionId" | "machineId" | "expiresAtMs" | "decisions"> {
   expect(plaintext.length).toBe(1_280);
   expect(plaintext[0]).toBe(1);
   let offset = 1;
@@ -25,8 +25,13 @@ export function readPushAlert(plaintext: Buffer): Pick<PushAlert, "title" | "bod
   };
   const [title, body, sessionId, machineId] = [text(), text(), text(), text()];
   const expiresAtMs = Number(plaintext.readBigUInt64BE(offset));
-  expect(plaintext.subarray(offset + 8).every((byte) => byte === 0)).toBe(true);
-  return { title, body, sessionId, machineId, expiresAtMs };
+  offset += 8;
+  const target = plaintext[offset++];
+  expect([0, 1]).toContain(target);
+  const id = text();
+  expect(target === 1 || id === "", "a decision id travels only with the Decision Center target").toBe(true);
+  expect(plaintext.subarray(offset).every((byte) => byte === 0)).toBe(true);
+  return { title, body, sessionId, machineId, expiresAtMs, ...(target === 1 ? { decisions: id ? { id } : {} } : {}) };
 }
 
 const recipients = new Map<string, Buffer>();
@@ -53,5 +58,6 @@ export function openRelayBody(raw: unknown): Record<string, unknown> {
   const alert = readPushAlert(openPushAlert(privateKey, aad, Buffer.from(body.sealed, "base64url")));
   expect(alert.expiresAtMs).toBe(expiresAtMs);
   return { version: 2, notificationKind: body.notificationKind, ...(body.interruptionLevel ? { interruptionLevel: body.interruptionLevel } : {}),
-    requestId: body.requestId, expiresAt: body.expiresAt, title: alert.title, message: alert.body, sessionId: alert.sessionId, machineId: alert.machineId };
+    requestId: body.requestId, expiresAt: body.expiresAt, title: alert.title, message: alert.body, sessionId: alert.sessionId, machineId: alert.machineId,
+    ...(alert.decisions ? { decisions: alert.decisions } : {}) };
 }
