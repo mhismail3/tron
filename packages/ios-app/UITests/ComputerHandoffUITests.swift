@@ -118,6 +118,33 @@ final class ComputerHandoffUITests: XCTestCase {
     }
 
     @MainActor
+    func testLeavingTheAppForASecondFactorSendsNoStopAndTakeOverResumesExplicitly() {
+        continueAfterFailure = false
+        let app = launch()
+        defer { app.terminate() }
+        let takeOver = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(takeOver.waitForExistence(timeout: 30), app.debugDescription)
+        takeOver.tap()
+        XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 10) || app.wait(for: .runningBackground, timeout: 5))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(log.label.contains("computer.handoff.end"), log.label)
+        keep(app, "computer-handoff-after-app-switch")
+        if !app.images["Mac window"].exists {
+            XCTAssertTrue(takeOver.waitForExistence(timeout: 10), app.debugDescription)
+            takeOver.tap()
+            XCTAssertTrue(app.images["Mac window"].waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertEqual(log.label.components(separatedBy: "computer.handoff.start").count - 1, 2, log.label)
+        }
+        app.buttons["Hand Back"].tap()
+        XCTAssertTrue(waitFor(log, containing: "computer.handoff.end(reason=handBack)", timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
     private func launch(unknown: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-tron-computer-handoff-fixture"] + (unknown ? ["-computer-handoff-unknown"] : []) + extra

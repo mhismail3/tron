@@ -143,8 +143,10 @@ The iPhone pins the private host identity at enrollment
   labels or values) and
   refuses unless the tab is active in a focused window with a focused, visible document; it is
   read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
-  unresolved. A private `prepare {tab}` op, run once after an iPhone takes over, activates that
-  owned tab and focuses its window under a dispatch claim. Clicks and typing are never synthetic
+  unresolved. A private `prepare {tab}` op, run once after an iPhone takes over, requires that
+  owned tab to be already active, asks Chrome to focus its window once if the window itself is not
+  focused (Chrome's last-focused window can still be behind another app), then re-reads the binding
+  for up to 2 s; it never activates a tab, and fails if the tab leaves its window or group. Clicks and typing are never synthetic
   DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener

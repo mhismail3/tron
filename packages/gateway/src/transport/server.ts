@@ -1006,7 +1006,7 @@ export class GatewayServer {
     for (const client of this.clients.values()) {
       if (client.isLocal || client.identity !== deviceId) continue;
       client.revoked = true;
-      client.lifetime.abort();
+      client.lifetime.abort("device_revoked");
       for (const synchronization of client.synchronizations.values()) {
         clearTimeout(synchronization.timeout);
         synchronization.barrier.abort(synchronization.requestId);

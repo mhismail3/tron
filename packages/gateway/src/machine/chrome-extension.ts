@@ -211,7 +211,20 @@ function serviceWorker(pageFunction: typeof page): void {
       return { hit };
     },
     focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "focus", args) as object) }; },
-    prepare: async (args) => placement(await owned(args.tab), true),
+    prepare: async ({ tab: id }) => {
+      const tab = await owned(id);
+      if (tab.id !== id || tab.active !== true) throw new Error("The Tron tab is not active; nothing was focused");
+      if ((await chrome.windows.get(tab.windowId)).focused !== true) await chrome.windows.update(tab.windowId, { focused: true });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const bound = await binding(id).catch(() => undefined);
+        if (bound) {
+          if (bound.windowId !== tab.windowId || bound.groupId !== tab.groupId) throw new Error("The Tron tab moved while it was being focused");
+          return bound;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error("The Tron window did not become focused; nothing was sent");
+    },
     active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);

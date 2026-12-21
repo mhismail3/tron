@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
+import { BROWSERS, identifyProcess, type Identify } from "./app-identity.js";
 import { ConsoleUnavailableError } from "./console-probe.js";
-import { encodeJpeg, type HandoffFrameRef, type HandoffOutcome, type HandoffTarget } from "./chrome-handoff.js";
+import { encodeJpeg, type HandoffDispatch, type HandoffFrameRef, type HandoffTarget } from "./chrome-handoff.js";
 
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Encode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
@@ -10,30 +9,6 @@ type Bounds = { x: number; y: number; width: number; height: number };
 type Window = { app_name?: unknown; title?: unknown; pid?: unknown; window_id?: unknown; is_on_screen?: unknown; bounds?: Bounds; z_index?: unknown; layer?: unknown };
 type Bound = { pid: number; window: number; app: string; bounds: Bounds };
 type Shown = { capture: string; scaleX: number; scaleY: number };
-
-export type Identify = (pid: number, signal: AbortSignal) => Promise<{ identifier: string; schemes: string[] }>;
-
-const BROWSERS = /^(com\.google\.chrome|org\.chromium|com\.apple\.safari|com\.apple\.safaritechnologypreview|org\.mozilla|com\.microsoft\.edge|com\.brave|company\.thebrowser|com\.operasoftware|com\.vivaldi|com\.kagi|com\.duckduckgo|org\.torproject|app\.zen-browser|com\.openai\.atlas)/iu;
-const run = promisify(execFile);
-
-export const identifyProcess: Identify = async (pid, signal) => {
-  const options = { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } };
-  const { stderr } = await run("/usr/bin/codesign", ["-dv", "--verbose=2", String(pid)], options);
-  await run("/usr/bin/codesign", ["--verify", "-R=anchor apple generic", String(pid)], options);
-  const field = (name: string) => new RegExp(`^${name}=(.+)$`, "mu").exec(stderr)?.[1];
-  const executable = field("Executable"), identifier = field("Identifier");
-  const bundle = executable && /^(.+?\.app)\/Contents\/MacOS\/[^/]+$/u.exec(executable)?.[1];
-  if (!bundle || !identifier) throw new Error("That window's app has no verifiable bundle identity; nothing was offered");
-  const { stdout } = await run("/usr/bin/plutil", ["-convert", "json", "-o", "-", `${bundle}/Contents/Info.plist`], options);
-  const info = JSON.parse(stdout) as { CFBundleIdentifier?: unknown; CFBundleURLTypes?: Array<{ CFBundleURLSchemes?: unknown }> };
-  const schemes = (Array.isArray(info.CFBundleURLTypes) ? info.CFBundleURLTypes : []).flatMap(type => Array.isArray(type.CFBundleURLSchemes) ? type.CFBundleURLSchemes : [])
-    .filter((scheme): scheme is string => typeof scheme === "string").map(scheme => scheme.toLowerCase());
-  if (schemes.includes("http") || schemes.includes("https") || BROWSERS.test(identifier)) return { identifier, schemes };
-  if (info.CFBundleIdentifier !== identifier) {
-    throw new Error("That window's app has no verifiable bundle identity; nothing was offered");
-  }
-  return { identifier, schemes };
-};
 
 export class NativeWindowHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
@@ -70,7 +45,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true };
   }
 
-  async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {
+  async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch> {
     const shown = this.shown;
     this.shown = undefined;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
@@ -88,7 +63,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
-    catch { return "outcomeUnknown"; }
+    catch (error) { return error instanceof ConsoleUnavailableError ? "relocked" : "outcomeUnknown"; }
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 

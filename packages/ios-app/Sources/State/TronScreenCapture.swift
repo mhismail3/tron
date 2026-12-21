@@ -1,3 +1,4 @@
+import CoreMedia
 import TronMobileCore
 import UIKit
 
@@ -5,11 +6,13 @@ import UIKit
 enum TronScreenCapture {
     static let maximumBytes = 600 * 1_024
     private(set) static var privateControls = 0
+    static let privacy = Bundle.main.bundleIdentifier == "com.tron.mobile.testhost"
+        ? ScreenBroadcastPassStore(accessGroup: "MYGKXH6TY4.com.tron.mobile.testhost") : ScreenBroadcastPassStore.shared
 
     static func holdPrivate() -> Bool {
         privateControls += 1
         guard privateControls == 1 else { return true }
-        do { try ScreenBroadcastPassStore.shared.presentPrivate() } catch {
+        do { try privacy.presentPrivate() } catch {
             privateControls -= 1
             return false
         }
@@ -17,12 +20,12 @@ enum TronScreenCapture {
     }
 
     static func clearStalePrivate() {
-        if privateControls == 0 { try? ScreenBroadcastPassStore.shared.endPrivate() }
+        if privateControls == 0 { try? privacy.endPrivate(at: CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))) }
     }
 
     static func releasePrivate() {
         privateControls -= 1
-        if privateControls == 0 { try? ScreenBroadcastPassStore.shared.endPrivate() }
+        if privateControls == 0 { try? privacy.endPrivate(at: CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))) }
     }
 
     static func capture() -> (mimeType: String, data: Data)? {

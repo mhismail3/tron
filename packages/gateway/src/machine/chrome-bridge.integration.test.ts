@@ -500,6 +500,39 @@ describe("Chrome extension and module", () => {
     }
   });
 
+  it("prepares a takeover by focusing the pinned window once even when Chrome calls it last focused, then waits read-only for focus", async () => {
+    const setup = (focusAfterGets: number | undefined) => {
+      const { chrome, send, posted } = worker(["purple"]);
+      const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
+      const window = { id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600, focused: false };
+      let requested = 0, gets = 0;
+      chrome.tabs.get = async () => ({ ...tab });
+      chrome.tabs.update = async () => { throw new Error("unexpected activation"); };
+      chrome.windows.getLastFocused = async () => ({ id: 9 });
+      chrome.windows.get = async () => {
+        gets += 1;
+        if (requested && focusAfterGets !== undefined && gets >= focusAfterGets) window.focused = true;
+        return { ...window };
+      };
+      chrome.windows.update = async () => { requested += 1; };
+      Object.assign(chrome, { scripting: { executeScript: async () => [{ documentId: "doc", frameId: 0,
+        result: window.focused ? { url: tab.url, innerWidth: 780, innerHeight: 500 } : null }] } });
+      const prepare = () => { send({ id: "prepare", op: "prepare", args: { tab: 5 } }); return waitFor(() => posted.shift(), "prepare"); };
+      return { prepare, tab, requests: () => requested };
+    };
+    const delayed = setup(6);
+    expect(await delayed.prepare()).toMatchObject({ ok: true, result: { tab: 5, windowId: 9, documentId: "doc" } });
+    expect(delayed.requests()).toBe(1);
+    const never = setup(undefined);
+    expect(await never.prepare()).toMatchObject({ ok: false, error: expect.stringContaining("did not become focused") });
+    expect(never.requests()).toBe(1);
+    const moved = setup(4);
+    const moving = moved.prepare();
+    moved.tab.windowId = 10;
+    expect(await moving).toMatchObject({ ok: false });
+    expect(moved.requests()).toBe(1);
+  });
+
   it("binds only a stable focused top document without activating a tab or disclosing field contents", async () => {
     const { chrome, send, posted } = worker(["purple"]);
     const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Private", url: "https://example.com/" };
@@ -573,7 +606,7 @@ describe("Chrome extension and module", () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
-    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); });
+    const module = () => createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")), () => { throw new Error("unexpected execution"); }, () => () => {});
     const failed = module();
     await (await failed.start(host(join(root, "h".repeat(100))))).stop?.();
     expect(failed.tools).toEqual(["computer"]);

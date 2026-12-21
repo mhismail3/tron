@@ -4,14 +4,16 @@ import { ConsoleUnavailableError } from "../machine/console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
 
-type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired" | "locked" | "timeLimit";
+type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit";
 
-type Offer = { id: string; target: HandoffTarget; settle: (end: HandoffEnd) => void };
-type Control = { id: string; offer: Offer; deviceId: string; release: () => void; unhold: () => void; forget?: () => void; cap?: () => void; stop: AbortController;
-  frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; lease?: () => void; ending?: HandoffEnd };
-type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap") => () => void;
+type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
+type Offer = { id: string; target: HandoffTarget; held?: Held | undefined; settle: (end: HandoffEnd) => void };
+type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
+  frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
+type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
+const DURATIONS = { lease: 15_000, offer: 300_000, cap: 600_000, pause: 120_000 };
 const leaseTimer: LeaseTimer = (expire, kind) => {
-  const timer = setTimeout(expire, kind === "lease" ? 15_000 : kind === "offer" ? 300_000 : 600_000);
+  const timer = setTimeout(expire, DURATIONS[kind]);
   timer.unref();
   return () => clearTimeout(timer);
 };
@@ -55,12 +57,15 @@ export class ComputerHandoff {
       const offer: Offer = { id: offerId, target, settle: end => {
         if (this.offers.get(sessionId) !== offer) return;
         this.offers.delete(sessionId);
+        const held = offer.held;
+        offer.held = undefined;
+        if (held) { held.paused?.(); held.cap(); held.release(); held.unhold(); }
         signal.removeEventListener("abort", cancel);
         expiry();
         resolve(end);
       } };
-      const cancel = () => this.control?.offer === offer ? this.finish(this.control, "cancelled") : offer.settle("cancelled");
-      const expiry = this.lease(() => { if (this.control?.offer !== offer) offer.settle("expired"); }, "offer");
+      const cancel = () => this.close(offer, "cancelled");
+      const expiry = this.lease(() => { if (!offer.held) offer.settle("expired"); }, "offer");
       this.offers.set(sessionId, offer);
       signal.addEventListener("abort", cancel, { once: true });
     });
@@ -71,17 +76,19 @@ export class ComputerHandoff {
     if (this.control) throw new Error("Another iPhone already has control of the Mac");
     const offer = this.offers.get(sessionId);
     if (!offer || offer.id !== offerId) throw new Error("This chat is not offering the Mac to the iPhone");
-    const holder: { control?: Control } = {};
-    const release = this.execution.reserve(sessionId, offer.target.tab, () => { if (holder.control) this.finish(holder.control, "cancelled"); });
-    let unhold: () => void;
-    try { unhold = this.holdPrivate(); }
-    catch (error) { release(); throw error; }
-    const control: Control = { id: randomUUID(), offer, deviceId, release, unhold, stop: new AbortController(), frame: undefined, busy: false };
-    holder.control = control;
+    if (offer.held && (offer.held.deviceId !== deviceId || !offer.held.paused)) throw new Error("Only the iPhone that took over can resume this hand-off");
+    if (offer.held) { offer.held.paused!(); offer.held.paused = undefined; }
+    else {
+      const release = this.execution.reserve(sessionId, offer.target.tab, () => this.close(offer, "cancelled"));
+      let unhold: () => void;
+      try { unhold = this.holdPrivate(); }
+      catch (error) { release(); throw error; }
+      offer.held = { deviceId, release, unhold, cap: this.lease(() => this.close(offer, "timeLimit"), "cap") };
+    }
+    const control: Control = { id: randomUUID(), offer, deviceId, stop: new AbortController(), frame: undefined, busy: false };
     this.control = control;
     this.renew(control);
-    control.cap = this.lease(() => this.finish(control, "timeLimit"), "cap");
-    const lost = () => this.finish(control, "disconnected");
+    const lost = () => this.finish(control, connection?.reason === "device_revoked" ? "revoked" : "disconnected");
     connection?.addEventListener("abort", lost, { once: true });
     control.forget = () => connection?.removeEventListener("abort", lost);
     return { controlId: control.id };
@@ -110,7 +117,10 @@ export class ComputerHandoff {
       if (input.kind === "scroll" && !(Number.isInteger(input.dx) && Number.isInteger(input.dy) && Math.abs(input.dx) <= 50 && Math.abs(input.dy) <= 50 && !input.dx !== !input.dy)) {
         throw new Error("Scroll must move 1 to 50 lines along one axis; nothing was sent");
       }
-      return control.offer.target.input(input, frame, control.stop.signal);
+      const outcome = await control.offer.target.input(input, frame, control.stop.signal);
+      if (outcome !== "relocked") return outcome;
+      this.finish(control, "locked");
+      return "outcomeUnknown";
     });
   }
 
@@ -156,15 +166,19 @@ export class ComputerHandoff {
     control.lease?.();
     control.stop.abort();
     control.frame = undefined;
-    if (control.busy) control.ending = reason;
+    if (control.busy) { control.ending = reason; control.uncertain = control.inputting; }
     else this.complete(control, reason);
   }
 
   private complete(control: Control, reason: HandoffEnd): void {
     control.forget?.();
-    control.cap?.();
-    control.release();
-    control.unhold();
-    control.offer.settle(reason);
+    const held = control.offer.held;
+    if (reason === "disconnected" && !control.uncertain && held) held.paused = this.lease(() => control.offer.settle("disconnected"), "pause");
+    else control.offer.settle(reason);
+  }
+
+  private close(offer: Offer, reason: HandoffEnd): void {
+    if (this.control?.offer === offer) this.finish(this.control, reason);
+    else offer.settle(reason);
   }
 }

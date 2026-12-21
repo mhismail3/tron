@@ -60,8 +60,9 @@ the tab that is active in the Tron group without touching Chrome (`machine/chrom
 only after the iPhone takes over does the first frame re-check that same tab, wake Locked use
 through Cua, focus it with the bridge's `prepare {tab}` and pin it with the private, read-only
 `binding {tab}` (unique purple group, active tab, focused window and document, top document id,
-URL and geometry, sampled twice) plus Cua's pid and window id. Preparation runs once: a different
-active tab or any failure refuses, never retargets, and later frames refuse too. `computer` tool
+URL and geometry, sampled twice) plus Cua's pid and window id, whose process must be Google Chrome
+signed by Google's team (`machine/app-identity.ts`). Preparation runs once: a different active tab,
+another owner of the window or any failure refuses, never retargets, and later frames refuse too. `computer` tool
 `handoff` binds the native window this load's latest `get_window_state` observed
 (`machine/native-handoff.ts`) and clears that observation, so another offer or action needs a
 new one: pid, window id, app name and frame from `list_windows`, on screen, layer 0, with a
@@ -71,8 +72,12 @@ certificates; never ad hoc or self-signed), with its bundle id matching `Info.pl
 or by declaring an `http`/`https` URL scheme are refused (they go through `chrome`), and any
 unverifiable identity is refused. Each offer is under its tool call id (`computer-handoff.ts`)
 and the call waits; an offer no iPhone takes within 5 minutes ends as `expired`. Only Hand Back
-returns success; every other ending (Stop, a lapsed 15 s lease,
-cancellation, expiry) aborts the agent's turn (only while that turn is still current) and refuses
+returns success. A lost iPhone connection or a lapsed 15 s lease (the app went to the background,
+for example to read a second factor) ends input at once and pauses the offer for 2 minutes: the agent
+stays excluded, nothing is replayed and Locked use is not woken again; only the same iPhone's explicit
+Take Over resumes it, and every input then needs a frame taken after the resume, revalidating the same
+target. A device revocation, Stop, an input in flight at the loss, the cap or the pause running out
+end it. Every other ending (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
 that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
 next Chrome action must be a successful new snapshot of the handed tab (observations excepted),
 unless a new tab list from that chat shows the tab gone;
@@ -83,7 +88,10 @@ after a native one the Cua observation is already stale. A paired iPhone that ta
 after; once any private control has happened `iphone_screen_capture` asks the ReplayKit broadcast
 for a fresh frame (presented and delivered after the request on the host clock, within 2 s) or is
 refused. Stop, drain, the iPhone connection closing or its device being revoked end control at
-once. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
+once. While anyone holds control, and for 3 s after, every live viewer (`browser_live` and
+`native_live`, including viewers opened earlier and other devices) gets no frames and its last
+frame is dropped, so the next frame it sees was produced after control ended; unrelated views pause
+too. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
 pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
 frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
 process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is
@@ -98,14 +106,20 @@ refused). A frame without one is sent with `interactive: false`: the iPhone show
 refuses taps, while Stop and Hand Back still work. The native target re-checks the same pid, window
 id, app name and frame, on screen
 and not covered: any on-screen window with unreadable bounds, or intersecting it at the same or a
-higher z_index, an unknown z_index or a positive or unknown layer, refuses. A tab switch or
+higher z_index, an unknown z_index or a positive or unknown layer, refuses. Coverage is only what
+the pinned Cua `list_windows` reports (layer 0 windows and selected panels); other overlays are not
+seen, and Cua sends clicks and scrolls to the window's pid and window id, not a screen point, so
+nothing here proves what was on top at dispatch. A tab switch or
 window change seen after an input, or a driver failure after dispatch, reports the effect as
 unknown. Click and scroll delivery are not proven live either; the window rechecks are not atomic
 with dispatch. The 15 s lease pauses during an input; the fence is released only after an in-flight
 input settles; Hand Back waits only for an input, and a frame still in flight is dropped. Phone
 control uses the agent turn's Locked use lease: Cua may wake the Mac while
 binding the offer and once more for the takeover's first call, never from later polling. A Mac
-that locks again ends control as `locked`, and control ends as `timeLimit` 10 minutes after
+that locks again ends control as `locked`, also when the lock is seen just after an input was sent
+(reported as "may have been sent" and never retried); a later unlock does not revive it. Locked use
+has no lease identity the hand-off can observe, so a lock and unlock between two polls is not
+detected. Control ends as `timeLimit` 10 minutes after
 takeover however actively the iPhone polls; either needs a new offer and takeover.
 `computer-handoff-rpc.ts` serves
 paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):

@@ -3,16 +3,18 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { identifyProcess, type Identify } from "./app-identity.js";
 import { chromeWindowAt } from "./chrome-operator.js";
 import { ConsoleUnavailableError } from "./console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 
 export type HandoffOutcome = "completed" | "outcomeUnknown";
+export type HandoffDispatch = HandoffOutcome | "relocked";
 export type HandoffFrameRef = { capture: string; width: number; height: number };
 export interface HandoffTarget {
   readonly tab?: number;
   frame(signal: AbortSignal): Promise<ComputerHandoffFrame>;
-  input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome>;
+  input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch>;
 }
 type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
 
@@ -25,6 +27,8 @@ type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; p
 type Shown = { capture: string; binding: Binding; scaleX: number; scaleY: number; web: Rect | undefined };
 
 const FIELDS = "AXWebArea";
+const CHROME = /^com\.google\.Chrome(\.(beta|dev|canary))?$/u;
+const GOOGLE = "EQHXZ8M8AV";
 const LIMIT = 200;
 const run = promisify(execFile);
 export const encodeJpeg: HandoffEncode = async (png, signal) => {
@@ -46,11 +50,11 @@ export class ChromeHandoffTarget implements HandoffTarget {
   private bound: Bound | undefined;
   private prepared = false;
 
-  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, readonly tab: number) {}
+  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly identify: Identify, readonly tab: number) {}
 
-  static async bind(bridge: Bridge, cua: Cua, tab: number, signal: AbortSignal, encode: HandoffEncode = encodeJpeg): Promise<ChromeHandoffTarget> {
+  static async bind(bridge: Bridge, cua: Cua, tab: number, signal: AbortSignal, encode: HandoffEncode = encodeJpeg, identify: Identify = identifyProcess): Promise<ChromeHandoffTarget> {
     await activeTab(bridge, tab, signal);
-    return new ChromeHandoffTarget(bridge, cua, encode, tab);
+    return new ChromeHandoffTarget(bridge, cua, encode, identify, tab);
   }
 
   private async prepare(signal: AbortSignal): Promise<Bound> {
@@ -63,6 +67,8 @@ export class ChromeHandoffTarget implements HandoffTarget {
     const binding = await this.bridge.request("binding", { tab: this.tab }, signal) as Binding;
     if (binding.tab !== this.tab) throw new Error("The authorized Tron tab changed; nothing was sent");
     const { pid, window } = await chromeWindowAt(this.cua, binding.window, signal);
+    const app = await this.identify(pid, signal).catch(() => undefined);
+    if (!app || !CHROME.test(app.identifier) || app.team !== GOOGLE) throw new Error("The Tron window does not belong to a verified Google Chrome; nothing was sent");
     this.bound = { tab: this.tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window };
     return this.bound;
   }
@@ -90,7 +96,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
     return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: web !== undefined };
   }
 
-  async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {
+  async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch> {
     const shown = this.shown;
     this.shown = undefined;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
@@ -110,7 +116,7 @@ export class ChromeHandoffTarget implements HandoffTarget {
     }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
-    catch { return "outcomeUnknown"; }
+    catch (error) { return error instanceof ConsoleUnavailableError ? "relocked" : "outcomeUnknown"; }
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 

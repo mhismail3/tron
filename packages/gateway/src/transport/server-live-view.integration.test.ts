@@ -138,6 +138,44 @@ describe("authenticated disposable live-view HTTP", () => {
     expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(leaseId)).result).status).toBe(404);
   });
 
+  it("shields existing and new viewers from every frame while the iPhone controls the Mac and until a fresh frame after hand back", async () => {
+    const f = await fixture();
+    const opened = await send(f.port, f.device.token, "POST").result;
+    const { leaseId } = JSON.parse(opened.data.toString());
+    const socket = f.sockets[0]!; socket.open();
+    await waitFor(() => socket.commands.some((command) => command.method === "Page.startScreencast"), "the screencast start command");
+    const acquire = () => {
+      const delivery = f.views.acquireFrame(registration.sessionId, registration.viewId, registration.generation, leaseId, f.device.deviceId, () => {});
+      delivery.release();
+      return delivery.frame;
+    };
+    let acks = 0;
+    const acked = async () => {
+      await waitFor(() => socket.commands.filter((command) => command.method === "Page.screencastFrameAck").length > acks, "the frame's acknowledgement");
+      acks = socket.commands.filter((command) => command.method === "Page.screencastFrameAck").length;
+    };
+    socket.frame(7);
+    await acked();
+    expect("data" in acquire()).toBe(true);
+    const release = f.views.shield();
+    expect(acquire()).toEqual({ status: "waiting" });
+    socket.frame(8);
+    await acked();
+    expect(acquire()).toEqual({ status: "waiting" });
+    const second = await send(f.port, f.device.token, "POST").result;
+    expect(second.status).toBe(200);
+    expect((await send(f.port, f.device.token, "GET", `${route}/frame`, headers(JSON.parse(second.data.toString()).leaseId)).result).status).toBe(204);
+    const now = performance.now();
+    release();
+    socket.frame(9);
+    await acked();
+    expect(acquire()).toEqual({ status: "waiting" });
+    vi.spyOn(performance, "now").mockReturnValue(now + 3_001);
+    expect(acquire()).toEqual({ status: "waiting" });
+    socket.frame(10);
+    await waitFor(() => "data" in acquire(), "a fresh frame after hand back");
+  });
+
   it("bounds outstanding frame writes per viewer and aborts them on revocation", async () => {
     const f = await fixture();
     const opened = await send(f.port, f.device.token, "POST").result;

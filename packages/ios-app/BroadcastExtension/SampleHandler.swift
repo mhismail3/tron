@@ -118,7 +118,8 @@ enum ScreenBroadcastSession {
                     picture: { jpeg(frames.snapshot()) },
                     freshPicture: { jpeg(await frames.snapshot(after: $0)) },
                     shown: { ScreenBroadcastNotice.show() },
-                    privateShown: { ScreenBroadcastPassStore.shared.presentsPrivate() }
+                    privateShown: { ScreenBroadcastPassStore.shared.presentsPrivate() },
+                    privateClearedAt: { ScreenBroadcastPassStore.shared.privateClearedAt() }
                 )
                 _ = try? await client.requestValue("device.manifest", JSONValue.object([
                     "commandId": .string(UUID().uuidString.lowercased()),

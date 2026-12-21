@@ -138,7 +138,7 @@ struct HandoffControlView: View {
                 mask()
                 if privateHeld { TronScreenCapture.releasePrivate() }
                 privateHeld = false
-                guard !ended, let controlID else { return }
+                guard !ended, foreground, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
         }

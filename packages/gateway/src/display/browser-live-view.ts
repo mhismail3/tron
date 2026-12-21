@@ -73,6 +73,8 @@ function bounded(value: unknown, maximum: number): value is string {
 
 export class BrowserLiveViewRegistry {
   private readonly views = new Map<string, View>();
+  private shields = 0;
+  private shieldedUntil = 0;
   private readonly nativeFailures = new Map<string, { generation: string; reason: NativeLiveFailure; expiresAt: number }>();
   private readonly leases = new Map<string, View>();
   private readonly observedGenerations = new Map<string, BrowserLiveViewDescriptor>();
@@ -237,6 +239,18 @@ export class BrowserLiveViewRegistry {
     }
     return { leaseId, descriptor: this.descriptor(view.registration) };
   }
+  shield(): () => void {
+    this.shields += 1;
+    for (const view of this.views.values()) view.latest = undefined;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.shields -= 1;
+      this.shieldedUntil = performance.now() + 3_000;
+    };
+  }
+  private shielded(): boolean { return this.shields > 0 || performance.now() < this.shieldedUntil; }
   acquireFrame(sessionId: string, viewId: string, generation: string, leaseId: string, viewerId: string, cancel: () => void, after = 0): { frame: BrowserLiveViewFrameResult; release: () => void } {
     if (!Number.isSafeInteger(after) || after < 0) throw new GatewayError("invalid_request", "Frame sequence is invalid");
     const view = this.requireView(sessionId, viewId, generation);
@@ -257,7 +271,7 @@ export class BrowserLiveViewRegistry {
     const delivery = { cancel };
     viewer.delivery = delivery;
     return {
-      frame: !view.latest ? { status: "waiting" } : view.latest.sequence <= after ? { status: "unchanged" } : view.latest,
+      frame: !view.latest || this.shielded() ? { status: "waiting" } : view.latest.sequence <= after ? { status: "unchanged" } : view.latest,
       release: () => { if (viewer.delivery === delivery) delete viewer.delivery; },
     };
   }
@@ -355,7 +369,7 @@ export class BrowserLiveViewRegistry {
       const done = registration.native.client.then(async (client) => {
         if (!current()) return;
         nativeObserver = observeNativeWindow(client, registration.handle,
-          (frame) => { if (current()) { view.latest = { ...frame, sequence: ++view.sequence }; delete view.firstFrameDeadline; } }, registration.region);
+          (frame) => { if (current() && !this.shielded()) { view.latest = { ...frame, sequence: ++view.sequence }; delete view.firstFrameDeadline; } }, registration.region);
         await nativeObserver.done;
       });
       view.observer = { done, stop: () => nativeObserver?.stop() };
@@ -367,7 +381,7 @@ export class BrowserLiveViewRegistry {
     }
     const observer = observeBrowserCDP({
       endpoint: view.registration.cdpUrl, connect: this.connect,
-      onFrame: (frame) => { if (current()) view.latest = { ...frame, sequence: ++view.sequence }; },
+      onFrame: (frame) => { if (current() && !this.shielded()) view.latest = { ...frame, sequence: ++view.sequence }; },
       onReset: () => { if (current()) view.latest = undefined; },
     });
     view.observer = observer;

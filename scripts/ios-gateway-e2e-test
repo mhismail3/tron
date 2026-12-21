@@ -52,6 +52,7 @@ ui_owned_journeys=(
   "TronMobileUITests/RealGatewayPairAndChatUITests/testMacReplacementRowAndProgressFollowTheJournal"
   "TronMobileUITests/RealGatewayPairAndChatUITests/testGatewayRestartWaitsForLiveWorkThenRestartsIdleAndReconnects"
   "TronMobileUITests/RealGatewayPairAndChatUITests/testProjectSettingsTrustRowTrustsABlockedProject"
+  "TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayComputerHandoffRoundTrip"
 )
 
 ui_journey_is_owned() {
@@ -59,7 +60,7 @@ ui_journey_is_owned() {
   for owned in "${ui_owned_journeys[@]}"; do
     [[ "$candidate" == "$owned" ]] && return 0
   done
-  return 1
+  [[ "${TRON_E2E_HANDOFF_TEST_ONLY:-0}" == 1 && "$candidate" == "TronMobileUITests/RealGatewayHandoffUITests/testRealGatewayComputerHandoffRoundTrip" ]]
 }
 
 ui_journey_connections() {
@@ -349,7 +350,8 @@ gateway_running() {
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
-  [[ "$command" == *"node $gateway_dir/dist/index.js"* ]]
+  [[ "$command" == *"node $gateway_dir/dist/index.js"* ]] && return 0
+  [[ "${TRON_E2E_HANDOFF_TEST_ONLY:-0}" == 1 && "$command" == *"node --import $gateway_dir/test-support/handoff-e2e/preload.mjs $gateway_dir/dist/index.js"* ]]
 }
 
 stop_gateway() {
@@ -461,12 +463,17 @@ PY
 )"
 
   local spawned_pid
+  local -a test_node_args=()
+  if [[ "${TRON_E2E_HANDOFF_TEST_ONLY:-0}" == 1 ]]; then
+    test_node_args=(--import "$gateway_dir/test-support/handoff-e2e/preload.mjs")
+    fixture_environment+=("TRON_E2E_HANDOFF_TEST_ONLY=1")
+  fi
   detach nohup /usr/bin/env -i "${fixture_environment[@]}" \
     "HOME=$gateway_home" "TRON_DATA_DIR=$tron_home" "PI_CODING_AGENT_DIR=$agent_dir" \
     "TRON_MACHINE_GROUP_ID=tron-ios-e2e" \
     "TRON_GATEWAY_HOST=127.0.0.1" "TRON_GATEWAY_PORT=$port" \
     "TRON_GATEWAY_LAN_ENDPOINT=$e2e_lan_endpoint" "$@" \
-    "$NODE_BIN" "$gateway_dir/dist/index.js" >"$log_file" 2>&1 </dev/null
+    "$NODE_BIN" ${test_node_args[@]+"${test_node_args[@]}"} "$gateway_dir/dist/index.js" >"$log_file" 2>&1 </dev/null
   spawned_pid="$!"
   echo "$spawned_pid" >"$pid_file"
 
