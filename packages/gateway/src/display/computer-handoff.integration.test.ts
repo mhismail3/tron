@@ -210,7 +210,8 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
     const { handoff, bridge, cua, execution } = rig();
-    const rpc = handoffRpc(handoff);
+    const logs: Array<Record<string, unknown> | undefined> = [];
+    const rpc = handoffRpc(handoff, { log: (_level, _message, metadata) => logs.push(metadata) });
     const phone = { client: "c", identity: "phone", isLocal: false };
     await expect(rpc["computer.handoff.start"]!.handle({ commandId: "command-1", sessionId: "chat" }, { ...phone, isLocal: true })).rejects.toThrow("paired iPhone");
     await expect(rpc["computer.handoff.start"]!.handle({ commandId: "command-1", sessionId: "chat" }, phone)).rejects.toThrow("not offering");
@@ -225,5 +226,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(await rpc["computer.handoff.end"]!.handle({ commandId: "command-6", controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
     expect(await ended).toBe("handBack");
     expect(await agent(execution)).toBe(false);
+    expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "end:refused", "end:completed"]);
+    expect(JSON.stringify(logs)).not.toContain(frame.capture);
   });
 });

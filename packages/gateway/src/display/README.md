@@ -74,7 +74,8 @@ new snapshot. Phone inputs use the agent turn's Locked use lease. `computer-hand
 serves paired iPhones only (`computer-handoff.v1`, offered while the Chrome bridge runs):
 `computer.handoff.start` `{sessionId}`, `computer.handoff.frame` `{controlId}` (a read, so
 frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
-`computer.handoff.end` `{controlId, reason}`. The iPhone sheet controls and generated wire
+`computer.handoff.end` `{controlId, reason}`. Each call logs `computer.handoff` with `<op>:<outcome>` and its duration in ms, never
+frames, captures or text. The iPhone sheet controls and generated wire
 types are not built yet.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
