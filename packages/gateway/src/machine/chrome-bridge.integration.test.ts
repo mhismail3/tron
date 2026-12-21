@@ -521,9 +521,11 @@ describe("Chrome extension and module", () => {
       return waitFor(() => posted.shift(), "Chrome binding");
     };
     expect(await probe()).toEqual({ id: "check", ok: true, result: { tab: 5, windowId: 9, groupId: 1, documentId, url: tab.url,
-      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1, editable: true } });
+      window: { left: 0, top: 0, width: 800, height: 600 }, innerWidth: 780, innerHeight: 500, zoom: 1, editable: true, secure: true } });
+    doc.activeElement = { tagName: "INPUT", type: "text", isConnected: true, matches: () => true, get value(): string { throw new Error("private"); } };
+    expect(await probe()).toMatchObject({ ok: true, result: { editable: true, secure: false } });
     doc.activeElement = { tagName: "IFRAME", isConnected: true, matches: () => true };
-    expect(await probe()).toMatchObject({ ok: true, result: { editable: false } });
+    expect(await probe()).toMatchObject({ ok: true, result: { editable: false, secure: false } });
     doc.activeElement = field;
     doc.hasFocus = () => false;
     expect(await probe()).toMatchObject({ ok: false });

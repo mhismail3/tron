@@ -17,7 +17,7 @@ function phoneOnly(handle: (owners: IphoneOwners, params: Record<string, unknown
   } };
 }
 
-export function createIphoneModule(owners: () => IphoneOwners | undefined, observable: () => void): ModuleDescriptor {
+export function createIphoneModule(owners: () => IphoneOwners | undefined, observable: () => () => void): ModuleDescriptor {
   return {
     name: "tron-iphone",
     purpose: "Runs Apple Shortcuts on the iPhone (device.v1) or the Mac, captures the Tron app screen on the iPhone, and receives iPhone events for Home.",

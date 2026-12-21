@@ -46,6 +46,8 @@ async function consoleCause(): Promise<ConsoleCause | undefined> {
 export class ConsoleGate {
   private episode = false;
   private privateControl = 0;
+  private privateEpoch = 0;
+  private privateEnded = Number.NEGATIVE_INFINITY;
   private readonly notify: (sessionId: string, cause: ConsoleCause) => Promise<unknown>;
   private readonly lockedUse: LockedUse;
 
@@ -71,12 +73,26 @@ export class ConsoleGate {
 
   holdPrivate(): () => void {
     this.privateControl += 1;
+    this.privateEpoch += 1;
     let held = true;
-    return () => { if (held) { held = false; this.privateControl -= 1; } };
+    return () => {
+      if (!held) return;
+      held = false;
+      this.privateControl -= 1;
+      this.privateEpoch += 1;
+      this.privateEnded = performance.now();
+    };
   }
 
-  observable(): void {
-    if (this.privateControl) throw new Error("The user is controlling the Mac privately from their iPhone; capture is paused until they hand back.");
+  observable(): () => void {
+    const epoch = this.privateEpoch;
+    const check = () => {
+      if (this.privateControl || this.privateEpoch !== epoch || performance.now() - this.privateEnded < 3_000) {
+        throw new Error("The user is controlling the Mac privately from their iPhone; capture is paused until shortly after they hand back.");
+      }
+    };
+    check();
+    return check;
   }
 
   async busy<T>(work: () => Promise<T>): Promise<T> {

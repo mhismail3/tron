@@ -138,7 +138,8 @@ The iPhone pins the private host identity at enrollment
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone sheet): open, read, snapshot (refs `e0…`), wait, screenshot
   (`captureVisibleTab`), close. A private `binding` op, used only by the iPhone hand-off, samples the
-  tab, window, group, top document id, URL and geometry twice without activating anything and
+  tab, window, group, top document id, URL, geometry and whether the focused field is editable or a
+  password input twice without activating anything (never labels or values) and
   refuses unless the tab is active in a focused window with a focused, visible document; it is
   read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
   unresolved. Clicks and typing are never synthetic DOM events: the extension

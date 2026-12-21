@@ -64,7 +64,8 @@ its next turn. After Hand Back the chat's next Chrome action must be a successfu
 of the handed tab (observations excepted), tracked per chat. A paired iPhone that takes the
 offer (naming that tool call) reserves the shared fence as registered Gateway work, so every
 agent `computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
-`iphone_screen_capture` refuse (checked again after their asynchronous work), and
+`iphone_screen_capture` refuse, both during control, for any capture that overlapped it, and for
+3 s after it ends (so a frame the broadcast retained from control is not returned), and
 Stop, drain, the iPhone connection closing or its device being revoked end control at once.
 Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`) with Cua's AX
 elements for the web area and text fields; the binding must be identical before and after
@@ -75,8 +76,10 @@ window, group, document, URL and geometry, and exactly one on-screen Chrome wind
 same pid, window id and frame. Taps and scrolls must fall inside the single AX web area (so the
 toolbar, tab strip, side panels and DevTools are refused, as is any frame without one). Text
 and keys name a point that must hit exactly one AX text field (text field, secure field, text
-area, search field or combo box) and the binding must report a focused editable field; private
-text goes only into a secure (password) field. The keystrokes target that frame's AX element token,
+area, search field or combo box) at the same place as the field the user last tapped (or typed
+into) in this document, and the binding must report a focused editable field; a key, a scroll, a
+refused or uncertain input, or a new document clears that selection. Private text goes only into
+an AX secure field while the binding reports the focused field as a password input. The keystrokes target that frame's AX element token,
 so a replaced or removed element is refused by Cua. Focus is not atomic: page script could move
 focus between Cua focusing that element and its keystrokes. Cua's AX output can carry values of
 non-secure fields inside the Gateway process; it is never returned or stored. Native live views

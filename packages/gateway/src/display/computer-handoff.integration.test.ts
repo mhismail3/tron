@@ -21,13 +21,13 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   function rig() {
     const sent: string[] = [];
     const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], keys: [] as string[], clicks: [] as Array<Record<string, unknown>>, editable: true,
-      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false };
+      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true };
     const bridge = { request: async (op: string) => {
       sent.push(op);
       if (op !== "binding") throw new Error(`unexpected ${op}`);
       if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
       return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
-        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable };
+        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure };
     } };
     let captures = 0;
     const labels = new Map<string, string>();
@@ -65,7 +65,11 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, cancel.signal, encode), cancel.signal);
       return { ended, cancel, ...handoff.start("chat", "call-1", "phone") };
     };
-    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers };
+    const select = async (controlId: string) => {
+      const frame = await handoff.frame(controlId, "phone");
+      expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 210 })).toBe("completed");
+    };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, select };
   }
   const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 1000, height: 800 });
   const agent = (execution: ComputerExecution, source = Symbol()) =>
@@ -103,7 +107,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("binds every input to the latest frame and needs a new frame after each input", async () => {
-    const { sent, state, handoff, offer } = rig();
+    const { sent, state, handoff, offer, select } = rig();
     const { controlId } = await offer();
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: "c0", x: 10, y: 150 })).rejects.toThrow("no longer current");
     const first = await handoff.frame(controlId, "phone");
@@ -113,12 +117,13 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: third.capture, x: 2000, y: 1 })).rejects.toThrow("outside the frame");
     const fourth = await handoff.frame(controlId, "phone");
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: fourth.capture, x: 150, y: 210, text: "secret\n" })).rejects.toThrow("printable");
+    await select(controlId);
     const fifth = await handoff.frame(controlId, "phone");
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, x: 150, y: 210, text: "hunter2" })).toBe("completed");
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, x: 150, y: 210, text: "hunter2" })).rejects.toThrow("no longer current");
     expect(state.typed).toEqual(["hunter2"]);
     expect(second.capture).not.toBe(first.capture);
-    expect(sent.filter(entry => entry === "cua:click")).toEqual([]);
+    expect(sent.filter(entry => entry === "cua:click")).toHaveLength(1);
   });
 
   it("refuses input after a tab switch or window change and reports a switch after input as uncertain", async () => {
@@ -223,22 +228,37 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(await agent(execution)).toBe(false);
   });
 
-  it("types only into the single password field under the point, bound to its element, and refuses a field swap", async () => {
-    const { handoff, offer, state, sent } = rig();
+  it("types only into the password field the user tapped on this page, bound to its element, refusing swaps and focus changes", async () => {
+    const { handoff, offer, state, sent, select } = rig();
     const { controlId } = await offer();
     const next = async () => (await handoff.frame(controlId, "phone")).capture;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 50 })).rejects.toThrow("not in the page");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 600, y: 210, text: "CANARY-1" })).rejects.toThrow("No single editable field");
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-0" })).rejects.toThrow("No single field you tapped");
+    await select(controlId);
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 600, y: 210, text: "CANARY-1" })).rejects.toThrow("No single field you tapped");
+    await select(controlId);
     state.editable = false;
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-2" })).rejects.toThrow("No single editable field");
-    state.editable = true; state.fieldRole = "AXTextField";
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-2" })).rejects.toThrow("No single field you tapped");
+    state.editable = true;
+    await select(controlId);
+    state.secure = false;
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-3" })).rejects.toThrow("only into password fields");
+    state.secure = true; state.fieldRole = "AXTextField";
+    await select(controlId);
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-3b" })).rejects.toThrow("only into password fields");
+    await select(controlId);
     expect(await handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "tab" })).toBe("completed");
+    await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "tab" })).rejects.toThrow("No single field you tapped");
     state.fieldRole = "AXSecureTextField";
+    await select(controlId);
     const swapped = await next();
     state.fieldLabel = "Card number";
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: swapped, x: 150, y: 210, text: "CANARY-4" })).rejects.toThrow("Mac input refused");
-    state.fieldLabel = "Password"; state.webArea = false;
+    state.fieldLabel = "Password";
+    await select(controlId);
+    state.documentId = "doc-2";
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4b" })).rejects.toThrow("No single field you tapped");
+    state.webArea = false;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
     state.webArea = true;
     await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "a\u202Eb" })).rejects.toThrow("printable");
@@ -246,6 +266,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "cmd+w" })).rejects.toThrow("Unsupported key");
     await expect(handoff.input(controlId, "phone", { kind: "drag", capture: await next() } as never)).rejects.toThrow("Unsupported input");
     expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 0, dy: -3 })).toBe("completed");
+    await select(controlId);
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-5" })).toBe("completed");
     expect(state.keys).toEqual(["tab"]);
     state.truncated = true;
@@ -255,10 +276,11 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("locates the page only when Cua's web area matches the binding's viewport in screen points, wherever the window is", async () => {
-    const { handoff, offer, state } = rig();
+    const { handoff, offer, state, select } = rig();
     state.origin = { x: 200, y: 100 };
     const { controlId } = await offer();
     const next = async () => (await handoff.frame(controlId, "phone")).capture;
+    await select(controlId);
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-6" })).toBe("completed");
     state.axRelative = true;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
@@ -267,13 +289,14 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("reports a driver failure after dispatch as an unknown effect, never as an error to retry", async () => {
-    const { handoff, bridge, cua } = rig();
+    const { handoff, bridge, cua, select } = rig();
     const failing = await ChromeHandoffTarget.bind(bridge, async (tool, args) => {
       if (tool === "type_text") throw new Error("driver went away");
       return cua(tool, args);
     }, 7, new AbortController().signal, encode);
     void handoff.offer("chat", "call-1", failing, new AbortController().signal);
     const { controlId } = handoff.start("chat", "call-1", "phone");
+    await select(controlId);
     const frame = await handoff.frame(controlId, "phone");
     expect(await handoff.input(controlId, "phone", { kind: "text", capture: frame.capture, x: 150, y: 210, text: "hunter2" })).toBe("outcomeUnknown");
   });
@@ -346,7 +369,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
-    const { handoff, bridge, cua, execution, state } = rig();
+    const { handoff, bridge, cua, execution, state, select } = rig();
     const logs: Array<Record<string, unknown> | undefined> = [];
     const rpc = handoffRpc(handoff, { log: (_level, _message, metadata) => logs.push(metadata) });
     const phone = { client: "c", identity: "phone", isLocal: false };
@@ -357,8 +380,10 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(rpc["computer.handoff.frame"]!.kind).toBe("read");
     const frame = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow("z");
+    await select(controlId);
     const next = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "key", capture: next.capture, x: 150, y: 210, key: "tab" } }, phone)).toEqual({ outcome: "completed" });
+    await select(controlId);
     const spaced = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-7", controlId, input: { kind: "text", capture: spaced.capture, x: 150, y: 210, text: " pa ss " } }, phone)).toEqual({ outcome: "completed" });
     expect(state.typed).toEqual([" pa ss "]);
@@ -370,17 +395,18 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(JSON.stringify(logs)).not.toContain(frame.capture);
   });
 
-  it("pauses agent capture through the shared console gate for exactly the time an iPhone holds control", async () => {
+  it("pauses agent capture through the shared console gate while an iPhone holds control, for any capture that overlapped it and briefly after", async () => {
     const { bridge, cua } = rig();
     const gate = new ConsoleGate(async () => {}, new LockedUse("/nonexistent"));
     const handoff = new ComputerHandoff(new ComputerExecution(() => ({ settle() {} })), undefined, () => gate.holdPrivate());
-    gate.observable();
+    const before = gate.observable();
     const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode), new AbortController().signal);
     const { controlId } = handoff.start("chat", "call-1", "phone");
     expect(() => gate.observable()).toThrow("capture is paused");
     handoff.end(controlId, "phone", "handBack");
     expect(await ended).toBe("handBack");
-    gate.observable();
+    expect(() => before()).toThrow("capture is paused");
+    expect(() => gate.observable()).toThrow("shortly after");
   });
 
   it("ends control at once when the iPhone's connection closes or its device is revoked", async () => {

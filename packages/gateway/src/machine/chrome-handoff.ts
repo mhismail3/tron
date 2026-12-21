@@ -18,7 +18,7 @@ type HandoffEncode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffe
 type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
 type Bridge = { request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> };
 type Bounds = { left: number; top: number; width: number; height: number };
-type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean };
+type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number; editable: boolean; secure: boolean };
 type Rect = { x: number; y: number; width: number; height: number };
 type Field = { token: string; rect: Rect; secure: boolean };
 type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; pid: number; window: number };
@@ -44,6 +44,7 @@ export const encodeJpeg: HandoffEncode = async (png, signal) => {
 
 export class ChromeHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
+  private selected: { documentId: string; rect: Rect } | undefined;
   get tab(): number { return this.bound.tab; }
 
   private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly bound: Bound) {}
@@ -85,9 +86,15 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (input.kind === "text" || input.kind === "key") {
       const hits = shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y));
       field = hits.length === 1 ? hits[0] : undefined;
-      if (!field || !current.editable) throw new Error("No single editable field is under that point; nothing was typed. Tap the field, then try again");
-      if (input.kind === "text" && !field.secure) throw new Error("Private text goes only into password fields; nothing was typed");
+      const chosen = this.selected;
+      if (!field || !current.editable || !chosen || chosen.documentId !== current.documentId || !sameRect(chosen.rect, field.rect)) {
+        throw new Error("No single field you tapped on this page is under that point; nothing was typed. Tap the field, then try again");
+      }
+      if (input.kind === "text" && (!field.secure || !current.secure)) throw new Error("Private text goes only into password fields; nothing was typed");
     }
+    this.selected = undefined;
+    const tapped = input.kind === "tap" ? shown.fields.filter(candidate => contains(candidate.rect, input.x, input.y)) : [];
+    const next = input.kind === "key" ? undefined : field ?? (tapped.length === 1 ? tapped[0] : undefined);
     const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
     let result: { status: string };
     try {
@@ -100,7 +107,9 @@ export class ChromeHandoffTarget implements HandoffTarget {
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
     catch { return "outcomeUnknown"; }
-    return result.status === "completed" ? "completed" : "outcomeUnknown";
+    if (result.status !== "completed") return "outcomeUnknown";
+    if (next) this.selected = { documentId: current.documentId, rect: next.rect };
+    return "completed";
   }
 
   private locate(elements: unknown, width: number, height: number, binding: Binding): { web: Rect | undefined; fields: Field[] } {
@@ -138,6 +147,10 @@ export class ChromeHandoffTarget implements HandoffTarget {
 function sameDocument(a: Binding, b: Binding): boolean {
   return a.documentId === b.documentId && a.url === b.url && same(a.window, b.window) && a.innerWidth === b.innerWidth
     && a.innerHeight === b.innerHeight && a.zoom === b.zoom;
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
 }
 
 function same(a: Bounds, b: Bounds): boolean {
