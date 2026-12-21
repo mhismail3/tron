@@ -88,7 +88,7 @@ def file(event: str, text: str) -> str:
 
 TRON = Path.home() / ".tron"
 SKILL_NAME = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
-TOOL_NAME = re.compile(r'\bname:\s*"([a-z][a-z0-9_]*)",?\s*(?:\.\.\.[^\n]*\n\s*)?(?:label|description|annotations|parameters|exposure)\b')
+TOOL = re.compile(r'\b(?:registerTool\(|return\s+)\s*\{\s*name:\s*"([a-z][a-z0-9_]*)",([^;]*?)\bdescription:')
 DAY = timedelta(days=1)
 
 
@@ -100,16 +100,13 @@ def called(observed: list[dict]) -> set[str]:
     return {name for day in observed for kind in day["kinds"].values() for name in kind.get("calls", {})}
 
 
-def tool_sources() -> list[Path]:
+def tools() -> set[tuple[str, str]]:
     packages = [path for base in (TRON / "agent/npm/node_modules", TRON / "agent/git") for path in base.glob("**/package.json")
                 if "node_modules" not in path.relative_to(base).parts[:-2]]
-    return [ROOT / "packages/gateway/src", *(path.parent / "src" for path in packages)]
-
-
-def tools() -> set[str]:
-    return {name for base in tool_sources() if base.is_dir() for path in base.rglob("*.[tj]s")
+    sources = [ROOT / "packages/gateway/src", *(path.parent / "src" for path in packages)]
+    return {tool for base in sources for path in base.rglob("*.[tj]s")
             if path.is_file() and ".test." not in path.name and "node_modules" not in path.relative_to(base).parts
-            for name in TOOL_NAME.findall(path.read_text(errors="replace"))}
+            for tool in TOOL.findall(path.read_text(errors="replace"))}
 
 
 def skills() -> set[str]:
@@ -131,9 +128,9 @@ def automation_texts() -> dict[str, str]:
     return found
 
 
-def dangling(now: datetime) -> list[dict]:
+def dangling(now: datetime, names: set[str]) -> list[dict]:
     texts = {**automation_texts(), "global AGENTS.md": (TRON / "agent/AGENTS.md").read_text()}
-    known, current = skills(), tools() | called(days(now - DAY))
+    known, current = skills(), names | called(days(now - DAY))
     retired = called(days(datetime(1970, 1, 1, tzinfo=timezone.utc))) - current
     found = [finding("dangling-skill", where, name, f"{where} names the {name} skill, which is not installed")
              for where, text in texts.items() for name in sorted(set(SKILL_NAME.findall(text)) - known)]
@@ -141,13 +138,13 @@ def dangling(now: datetime) -> list[dict]:
                     for where, text in texts.items() for name in sorted(retired & set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text)))]
 
 
-def idle_tools(now: datetime) -> list[dict]:
+def idle_tools(now: datetime, names: set[str]) -> list[dict]:
     observed = days(now - 30 * DAY)
     if not observed or observed[0]["day"] > (now - 29 * DAY).strftime("%Y-%m-%d"):
         print(f"idle tools: observations start {observed[0]['day'] if observed else 'nowhere'}; 30 days are needed", file=sys.stderr)
         return []
     return [finding("idle-tool", name, name, f"{name} has 0 calls in 30 days of observations; defer it or delete it")
-            for name in sorted(tools() - called(observed))]
+            for name in sorted(names - called(observed))]
 
 
 def duplicates() -> list[dict]:
@@ -219,20 +216,22 @@ def reload_failures(now: datetime) -> list[dict]:
             for cause, count in sorted(failed.items())]
 
 
-def rule_candidates(decisions: list[dict], now: datetime) -> list[dict]:
-    metrics = Path("/Applications/Tron.app/Contents/Resources/Gateway/app/dist/modules/decisions/decision-metrics.js")
-    script = f"import({json.dumps(str(metrics))}).then(m => process.stdout.write(JSON.stringify(m.ruleCandidates(JSON.parse(require('fs').readFileSync(0, 'utf8')), {int(now.timestamp() * 1000)}))))"
-    candidates = json.loads(subprocess.run([str(ROOT / "scripts/tron-node"), "exec", "node", "-e", script], input=json.dumps(decisions), capture_output=True, text=True, check=True).stdout)
-    return [finding("rule-candidate", item["pattern"], item["pattern"], f"pattern {item['pattern']}: {item['answers']} answers in 30 days, "
-                    f"{item['recommendedAcceptRate']:.0%} took the recommendation ({item['recommended']})") for item in candidates]
-
-
 def context_health() -> int:
     now = datetime.now(timezone.utc)
-    decisions = [json.loads(path.read_text())["decision"] for path in (TRON / "state/decisions").glob("*.json")]
+    store = TRON / "state/decisions"
+    decisions = [json.loads(path.read_text())["decision"] for path in store.glob("*.json")]
+    misses = [json.loads(path.read_text()) for path in (store / "misses").glob("*.json")]
+    metrics = "/Applications/Tron.app/Contents/Resources/Gateway/app/dist/modules/decisions/decision-metrics.js"
+    script = f"import('{metrics}').then(m => console.log(JSON.stringify(m.ruleCandidates(...JSON.parse(require('fs').readFileSync(0))))))"
+    args = json.dumps([decisions, misses, int(now.timestamp() * 1000)])
+    candidates = json.loads(subprocess.check_output([ROOT / "scripts/tron-node", "exec", "node", "-e", script], input=args, text=True))
     settled = {item["key"]: item["state"] for item in decisions if item["state"] == "open"
                or item["state"] == "answered" and moment(item["answer"]["at"]) >= now - 90 * DAY}
-    found = [*dangling(now), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now), *rule_candidates(decisions, now)]
+    inventory = tools()
+    active = {name for name, header in inventory if not re.search(r'\bexposure\s*(?:,|:\s*"deferred")', header)}
+    found = [*dangling(now, {name for name, _ in inventory}), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now, active)]
+    found.extend(finding("rule-candidate", item["pattern"], item["pattern"], f"pattern {item['pattern']}: {item['answers']} answers in 30 days, "
+                         f"{item['recommendedAcceptRate']:.0%} took the recommendation ({item['recommended']})") for item in candidates)
     for item in found:
         item["skip"] = settled.get(item["key"])
         print(f"{'skip ' + item['skip'] if item['skip'] else 'card'}\t{item['key']}\t{item['kind']}\t{item['measure']}", file=sys.stderr)
