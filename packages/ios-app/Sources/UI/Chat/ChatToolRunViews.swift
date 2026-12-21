@@ -262,12 +262,16 @@ struct ToolRunView: View {
            model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
             VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
                 runContent
-                Button("Open Computer", systemImage: "display", action: {
+                ChatCompactPillSurface(tone: run.tone, material: .glass, interactive: true) {
+                    ChatCompactPillLabel(icon: "display", title: "Open Computer", tone: run.tone,
+                                         iconSize: ChatCompactPillLayoutPolicy.toolIconSize)
+                }
+                .contentShape(TronPillShape())
+                .fixedSize(horizontal: false, vertical: true)
+                .chatCompactPillInteraction(accessibilityLabel: "Open Computer", action: {
                     guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
                     presentHandoff?(sessionID, profileID, tool.id, offer)
                 })
-                .buttonStyle(.bordered)
-                .disabled(sessionID == nil || model.selectedGatewayProfileID() == nil)
                 .accessibilityIdentifier("computer-handoff.open")
             }
         } else {

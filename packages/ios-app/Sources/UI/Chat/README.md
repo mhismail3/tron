@@ -215,10 +215,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. An executing Chrome or computer `handoff` call adds **Open Computer** beside its run only when the
+  load-failure fallback. An executing Chrome or computer `handoff` call adds an **Open Computer** chip (the tool-run pill) beside its run only when the
   connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
   `offer`. It opens the one Computer viewer (`ComputerSheet` → `ComputerHandoffControl.swift`): read-only
-  `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar; Take Over turns the
+  `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar. A refused view says why
+  instead of waiting: a `mac_locked` refusal says Take Over unlocks the Mac (only Take Over wakes it), `display_asleep`
+  asks to wake the display, and any other refusal shows the Gateway's message. Take Over turns the
   same sheet into control with Stop and Hand Back, and Hand Back or Stop leaves it in place with Done. In
   control it polls frames (paused for 2 s after a touch and while the app is not
   active), binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
