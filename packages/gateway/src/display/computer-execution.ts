@@ -18,7 +18,7 @@ export class ComputerExecution {
 
   constructor(private readonly begin: BeginComputerWork) {}
 
-  reserve(sessionId: string, tab: number, cancel: () => void): () => void {
+  reserve(sessionId: string, tab: number | undefined, cancel: () => void): () => void {
     if (this.latest?.busy) throw new Error("Computer is busy with another operation. Nothing was queued; observe again before acting.");
     const owner: Call = { busy: true, human: true };
     const handle = this.begin(sessionId, cancel);
@@ -26,7 +26,7 @@ export class ComputerExecution {
     return () => {
       if (this.latest === owner) {
         this.latest = undefined;
-        this.handedBack.set(sessionId, tab);
+        if (tab !== undefined) this.handedBack.set(sessionId, tab);
       }
       handle.settle();
     };

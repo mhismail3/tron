@@ -1,0 +1,88 @@
+import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
+import { encodeJpeg, type HandoffFrameRef, type HandoffOutcome, type HandoffTarget } from "./chrome-handoff.js";
+
+type Cua = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown; image?: { data: string; mimeType: string } }>;
+type Encode = (png: Buffer, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string; width: number; height: number }>;
+type Bounds = { x: number; y: number; width: number; height: number };
+type Window = { app_name?: unknown; title?: unknown; pid?: unknown; window_id?: unknown; is_on_screen?: unknown; bounds?: Bounds; z_index?: unknown; layer?: unknown };
+type Bound = { pid: number; window: number; app: string; bounds: Bounds };
+type Shown = { capture: string; scaleX: number; scaleY: number };
+
+const BROWSERS = /chrome|chromium|safari|firefox|edge|brave|arc|opera|vivaldi|orion|duckduckgo|tor browser|webkit/iu;
+
+export class NativeWindowHandoffTarget implements HandoffTarget {
+  private shown: Shown | undefined;
+
+  private constructor(private readonly cua: Cua, private readonly encode: Encode, private readonly bound: Bound) {}
+
+  static async bind(cua: Cua, observed: { pid: number; window: number } | undefined, requested: { pid: unknown; window: unknown }, signal: AbortSignal,
+    encode: Encode = encodeJpeg): Promise<NativeWindowHandoffTarget> {
+    if (!observed || observed.pid !== requested.pid || observed.window !== requested.window) {
+      throw new Error("Hand off only the window your latest get_window_state observed; pass its pid and window_id. Nothing was offered");
+    }
+    const found = await windowOf(cua, observed.pid, observed.window, signal);
+    if (BROWSERS.test(found.app)) throw new Error("Browser windows are handed off only through the chrome tool; nothing was offered");
+    return new NativeWindowHandoffTarget(cua, encode, found);
+  }
+
+  async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
+    this.shown = undefined;
+    await this.continuous(signal);
+    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, max_elements: 1 }, signal);
+    const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
+    if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
+      || typeof output.screenshot_width !== "number" || typeof output.screenshot_height !== "number") {
+      throw new Error("The authorized window could not be captured");
+    }
+    const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
+    await this.continuous(signal);
+    this.shown = { capture: output.capture_id, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height };
+    return { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height };
+  }
+
+  async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffOutcome> {
+    const shown = this.shown;
+    this.shown = undefined;
+    if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
+    await this.continuous(signal);
+    const { pid, window } = this.bound;
+    const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
+    let result: { status: string };
+    try {
+      result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
+        : await this.cua("scroll", { pid, window_id: window, ...at,
+          direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal);
+    } catch { return "outcomeUnknown"; }
+    if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
+    try { await this.continuous(signal); }
+    catch { return "outcomeUnknown"; }
+    return result.status === "completed" ? "completed" : "outcomeUnknown";
+  }
+
+  private async continuous(signal: AbortSignal): Promise<void> {
+    const found = await windowOf(this.cua, this.bound.pid, this.bound.window, signal);
+    if (found.app !== this.bound.app || !same(found.bounds, this.bound.bounds)) throw new Error("The authorized window changed; nothing was sent");
+  }
+}
+
+async function windowOf(cua: Cua, pid: number, window: number, signal: AbortSignal): Promise<Bound> {
+  const { status, output } = await cua("list_windows", {}, signal);
+  const windows = status === "completed" ? (output as { windows?: Window[] }).windows ?? [] : [];
+  const matches = windows.filter(entry => entry.pid === pid && entry.window_id === window);
+  const target = matches[0];
+  if (matches.length !== 1 || !target || target.is_on_screen !== true || typeof target.app_name !== "string" || !target.bounds
+    || typeof target.z_index !== "number" || target.layer !== 0) throw new Error("The authorized window is not uniquely visible; nothing was sent");
+  const covered = windows.some(entry => entry !== target && entry.is_on_screen === true && entry.bounds && intersects(entry.bounds, target.bounds!)
+    && (typeof entry.z_index !== "number" || entry.z_index > (target.z_index as number)));
+  if (covered) throw new Error("Another window covers the authorized window; nothing was sent");
+  return { pid, window, app: target.app_name, bounds: target.bounds };
+}
+
+
+function intersects(a: Bounds, b: Bounds): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function same(a: Bounds, b: Bounds): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}

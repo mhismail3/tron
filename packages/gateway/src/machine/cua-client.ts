@@ -114,6 +114,10 @@ export class CuaComputerClient {
     await this.activity.release();
   }
 
+  observedWindow(): { pid: number; window: number } | undefined {
+    return this.windowReferences && { pid: this.windowReferences.pid, window: this.windowReferences.window };
+  }
+
   invalidateObservation(): void {
     this.observed = false; this.desktopObserved = false; this.pixelObserved = false; this.windowReferences = undefined; this.clickCapture = undefined;
   }

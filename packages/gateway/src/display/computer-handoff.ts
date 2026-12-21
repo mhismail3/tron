@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { ComputerExecution } from "./computer-execution.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
-import { CHROME_KEYS } from "../machine/chrome-operator.js";
 
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "cancelled" | "expired";
 
@@ -80,7 +79,7 @@ export class ComputerHandoff {
   }
 
   async input(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
-    if (!["tap", "scroll", "text", "key"].includes(input.kind)) throw new Error("Unsupported input; nothing was sent");
+    if (input.kind !== "tap" && input.kind !== "scroll") throw new Error("Only taps and scrolls are supported; nothing was sent");
     return this.exclusive(controlId, deviceId, async control => {
       const frame = control.frame;
       control.frame = undefined;
@@ -91,10 +90,6 @@ export class ComputerHandoff {
       if (input.kind === "scroll" && !(Number.isInteger(input.dx) && Number.isInteger(input.dy) && Math.abs(input.dx) <= 50 && Math.abs(input.dy) <= 50 && !input.dx !== !input.dy)) {
         throw new Error("Scroll must move 1 to 50 lines along one axis; nothing was sent");
       }
-      if (input.kind === "text" && !(input.text.length > 0 && input.text.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(input.text))) {
-        throw new Error("Text must be 1 to 200 printable characters; nothing was sent");
-      }
-      if (input.kind === "key" && !CHROME_KEYS.test(input.key)) throw new Error("Unsupported key; nothing was sent");
       return control.offer.target.input(input, frame, control.stop.signal);
     });
   }

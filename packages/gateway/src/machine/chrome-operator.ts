@@ -21,7 +21,7 @@ function needsTap(target: Target): boolean {
   return target.role !== "tab";
 }
 
-export const CHROME_KEYS = /^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u;
+const CHROME_KEYS = /^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u;
 type CuaWindow = { app_name: string; pid: number; window_id: number; is_on_screen: boolean; bounds: { x: number; y: number; width: number; height: number } };
 
 export async function chromeWindowAt(cua: CuaInvoke, bounds: Placement["window"], signal?: AbortSignal): Promise<{ pid: number; window: number }> {

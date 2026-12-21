@@ -215,12 +215,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. An executing Chrome `handoff` call adds **Take Over** beside its run only when the
+  load-failure fallback. An executing Chrome or computer `handoff` call adds **Take Over** beside its run only when the
   connected Gateway advertises `computer-handoff.v1`; the sheet (`ComputerHandoffControl.swift`) polls
-  frames, binds each tap or scroll to the frame under the finger at touch-down, clears typed text on
-  send (text and keys go to the field last tapped), says "may have been sent" for anything but a Gateway-answered `invalid_request` refusal,
-  never resends, keeps every call on the connection that started control, and stops control when
-  it closes without Hand Back. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  frames, binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
+  input, says "may have been sent" for anything but a Gateway-answered `invalid_request` refusal,
+  never resends, keeps every call on the connection that started control, and stops control when it
+  closes without Hand Back. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the

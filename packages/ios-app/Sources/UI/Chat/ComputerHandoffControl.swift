@@ -23,7 +23,6 @@ struct HandoffControlView: View {
     @State private var capture: String?
     @State private var frameImage: UIImage?
     @State private var frameSize = CGSize.zero
-    @State private var typedText = ""
     @State private var message: String?
     @State private var ended = false
     @State private var ending = false
@@ -31,7 +30,6 @@ struct HandoffControlView: View {
     @State private var isFetching = false
     @State private var frameFailures = 0
     @State private var touchCapture: String?
-    @State private var fieldPoint: (x: Double, y: Double)?
     @State private var zoom: CGFloat = 1
     @State private var pan = CGSize.zero
 
@@ -84,12 +82,9 @@ struct HandoffControlView: View {
                                         let dx = horizontal ? min(50, max(-50, Int(-value.translation.width / 40))) : 0
                                         let dy = horizontal ? 0 : min(50, max(-50, Int(-value.translation.height / 40)))
                                         guard dx != 0 || dy != 0 else { return }
-                                        fieldPoint = nil
                                         send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }))
                                     } else {
-                                        let tapped = (x: Double(Int(px)), y: Double(Int(py)))
-                                        fieldPoint = nil
-                                        send(.object(point.merging(["kind": .string("tap")]) { $1 })) { fieldPoint = tapped }
+                                        send(.object(point.merging(["kind": .string("tap")]) { $1 }))
                                     }
                                 })
                             .simultaneousGesture(MagnificationGesture()
@@ -103,18 +98,6 @@ struct HandoffControlView: View {
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 HStack {
-                    SecureField("Text", text: $typedText)
-                        .textContentType(.none)
-                        .autocorrectionDisabled()
-                        .onSubmit { sendText() }
-                    Button("Send") { sendText() }
-                        .disabled(typedText.isEmpty || busy)
-                }
-                HStack {
-                    Button("Return") { sendKey("return") }
-                        .disabled(busy)
-                    Button("Tab") { sendKey("tab") }
-                        .disabled(busy)
                     Spacer()
                     Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
                 }
@@ -142,8 +125,7 @@ struct HandoffControlView: View {
             }
             .onDisappear {
                 TronScreenCapture.privateControls -= 1
-                typedText = ""
-                guard !ended, let controlID else { return }
+                        guard !ended, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
         }
@@ -187,7 +169,7 @@ struct HandoffControlView: View {
         }
     }
 
-    private func send(_ input: JSONValue, completed: @escaping () -> Void = {}) {
+    private func send(_ input: JSONValue) {
         guard let controlID, let connectionID, current, !ended else { return }
         guard !isSending, !isFetching else {
             message = "Busy. Try again."
@@ -201,10 +183,8 @@ struct HandoffControlView: View {
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
                 let result = try value.decodeWire(ComputerHandoffInputResult.decode)
                 message = result.outcome == .completed ? nil : Self.uncertain
-                if result.outcome == .completed { completed() } else { fieldPoint = nil }
             } catch {
                 message = Self.notSent(error) ? "Not sent. Check the screen and try again." : Self.uncertain
-                fieldPoint = nil
             }
             isSending = false
             await fetchFrame()
@@ -220,31 +200,10 @@ struct HandoffControlView: View {
             && failure.details?.objectValue?["outcomeUnknown"]?.boolValue != true
     }
 
-    private func sendText() {
-        guard !typedText.isEmpty, let capture, !busy else { return }
-        guard let fieldPoint else {
-            message = "Tap the password field first."
-            return
-        }
-        let text = typedText
-        typedText = ""
-        send(.object(["kind": .string("text"), "capture": .string(capture), "x": .number(fieldPoint.x), "y": .number(fieldPoint.y), "text": .string(text)]))
-    }
-
-    private func sendKey(_ key: String) {
-        guard let capture else { return }
-        guard let fieldPoint else {
-            message = "Tap the field first."
-            return
-        }
-        send(.object(["kind": .string("key"), "capture": .string(capture), "x": .number(fieldPoint.x), "y": .number(fieldPoint.y), "key": .string(key)]))
-    }
-
     private func finish(handBack: Bool) async {
         guard !ending else { return }
         ending = true
         defer { ending = false }
-        typedText = ""
         if let controlID, let connectionID, !ended {
             do {
                 let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
@@ -271,7 +230,6 @@ struct HandoffControlView: View {
         guard !ended else { return }
         ended = true
         frameImage = nil
-        typedText = ""
         message = "Control ended"
         if let controlID { Task { await endBestEffort(controlID) } }
     }

@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ChromeHandoffTarget, encodeJpeg } from "../machine/chrome-handoff.js";
+import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { ComputerExecution } from "./computer-execution.js";
 import { ComputerHandoff } from "./computer-handoff.js";
 import { handoffRpc } from "./computer-handoff-rpc.js";
@@ -20,33 +21,26 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   const session = { sessionId: () => "chat", taskStopSignal: () => undefined, requestChange: undefined } as never;
   function rig() {
     const sent: string[] = [];
-    const state = { activeTab: 7, windows: [shown] as Window[], typed: [] as string[], keys: [] as string[], clicks: [] as Array<Record<string, unknown>>, editable: true,
-      url: "https://example.com/", documentId: "doc-1", fieldRole: "AXSecureTextField", fieldLabel: "Password", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false, secure: true, fieldId: "field-a", fieldRect: { x: 100, y: 100, width: 300, height: 40 } };
+    const state = { activeTab: 7, windows: [shown] as Window[], clicks: [] as Array<Record<string, unknown>>,
+      url: "https://example.com/", documentId: "doc-1", webArea: true, origin: { x: 0, y: 0 }, axRelative: false, truncated: false };
     const bridge = { request: async (op: string) => {
       sent.push(op);
       if (op !== "binding") throw new Error(`unexpected ${op}`);
       if (state.activeTab !== 7) throw new Error("The Tron tab is not the active, focused tab");
       return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, url: state.url, window: { left: state.origin.x, top: state.origin.y, width: 1000, height: 800 },
-        innerWidth: 1000, innerHeight: 700, zoom: 1, editable: state.editable, secure: state.editable && state.secure, fieldId: state.editable ? state.fieldId : null, fieldRect: state.editable ? state.fieldRect : null };
+        innerWidth: 1000, innerHeight: 700, zoom: 1 };
     } };
     let captures = 0;
-    const labels = new Map<string, string>();
     const cua = async (tool: string, args: Record<string, unknown>) => {
       sent.push(`cua:${tool}`);
       if (tool === "list_windows") return { status: "completed", output: { windows: state.windows.map(entry => ({ ...entry, bounds: { ...entry.bounds, x: entry.bounds.x + state.origin.x, y: entry.bounds.y + state.origin.y } })) } };
       if (tool === "get_window_state") {
         const snapshot = ++captures;
-        labels.set(`s${snapshot}:1`, state.fieldLabel);
         const at = state.axRelative ? { x: 0, y: 0 } : state.origin;
-        const elements = [...(state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, w: 1000, h: 700 } }] : []),
-          { role: "AXGroup", element_token: `s${snapshot}:0`, frame: { x: at.x + 100, y: at.y + 200, w: 300, h: 40 } },
-          { role: state.fieldRole, label: state.fieldLabel, element_token: `s${snapshot}:1`, frame: { x: at.x + 100, y: at.y + 200, w: 300, h: 40 } }];
+        const elements = state.webArea ? [{ role: "AXWebArea", frame: { x: at.x, y: at.y + 100, w: 1000, h: 700 } }] : [];
         return { status: "completed", output: { capture_id: `c${snapshot}`, screenshot_width: 2000, screenshot_height: 1600, elements, truncated: state.truncated },
           ...(args.include_screenshot === false ? {} : { image: { data: "AAAA", mimeType: "image/png" } }) };
       }
-      if ((tool === "type_text" || tool === "press_key") && labels.get(String(args.element_token)) !== state.fieldLabel) return { status: "refused", output: { error: "stale_element_token" } };
-      if (tool === "type_text") { expect(args.element_token).toBe(`s${captures}:1`); state.typed.push(String(args.text)); }
-      if (tool === "press_key") { expect(args.element_token).toBe(`s${captures}:1`); state.keys.push(String(args.key)); }
       if (tool === "click") state.clicks.push(args);
       return { status: "completed", output: {} };
     };
@@ -65,11 +59,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       const ended = handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(bridge, cua, 7, cancel.signal, encode), cancel.signal);
       return { ended, cancel, ...handoff.start("chat", "call-1", "phone") };
     };
-    const select = async (controlId: string) => {
-      const frame = await handoff.frame(controlId, "phone");
-      expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 210 })).toBe("completed");
-    };
-    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers, select };
+    return { sent, state, bridge, cua, execution, handoff, offer, work, expire, leases, expireOffers };
   }
   const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 1000, height: 800 });
   const agent = (execution: ComputerExecution, source = Symbol()) =>
@@ -107,7 +97,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("binds every input to the latest frame and needs a new frame after each input", async () => {
-    const { sent, state, handoff, offer, select } = rig();
+    const { sent, handoff, offer } = rig();
     const { controlId } = await offer();
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: "c0", x: 10, y: 150 })).rejects.toThrow("no longer current");
     const first = await handoff.frame(controlId, "phone");
@@ -116,16 +106,11 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const third = await handoff.frame(controlId, "phone");
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: third.capture, x: 2000, y: 1 })).rejects.toThrow("outside the frame");
     const fourth = await handoff.frame(controlId, "phone");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: fourth.capture, x: 150, y: 210, text: "secret\n" })).rejects.toThrow("printable");
-    await select(controlId);
-    const fifth = await handoff.frame(controlId, "phone");
-    expect(await handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, x: 150, y: 210, text: "hunter2" })).toBe("completed");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: fifth.capture, x: 150, y: 210, text: "hunter2" })).rejects.toThrow("no longer current");
-    expect(state.typed).toEqual(["hunter2"]);
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: fourth.capture, x: 10, y: 150 })).toBe("completed");
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: fourth.capture, x: 10, y: 150 })).rejects.toThrow("no longer current");
     expect(second.capture).not.toBe(first.capture);
     expect(sent.filter(entry => entry === "cua:click")).toHaveLength(1);
   });
-
   it("refuses input after a tab switch or window change and reports a switch after input as uncertain", async () => {
     const { bridge, cua, sent, state, handoff, offer } = rig();
     const { controlId, ended } = await offer();
@@ -228,94 +213,47 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(await agent(execution)).toBe(false);
   });
 
-  it("types only into the password field the user tapped on this page, bound to its element, refusing swaps and focus changes", async () => {
-    const { handoff, offer, state, sent, select } = rig();
+  it("refuses keyboard input and taps outside the page before any dispatch, including forged requests", async () => {
+    const { handoff, offer, state, sent } = rig();
+    const rpc = handoffRpc(handoff, { log: () => {} });
     const { controlId } = await offer();
     const next = async () => (await handoff.frame(controlId, "phone")).capture;
+    for (const forged of [{ kind: "text", x: 150, y: 210, text: "CANARY-forged" }, { kind: "key", x: 150, y: 210, key: "return" }]) {
+      await expect(rpc["computer.handoff.input"]!.handle({ commandId: `forged-${forged.kind}`, controlId, input: { ...forged, capture: await next() } },
+        { client: "c", identity: "phone", isLocal: false })).rejects.toThrow();
+      await expect(handoff.input(controlId, "phone", { ...forged, capture: await next() } as never)).rejects.toThrow("Only taps and scrolls");
+    }
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 50 })).rejects.toThrow("not in the page");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-0" })).rejects.toThrow("No single field you tapped");
-    await select(controlId);
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 600, y: 210, text: "CANARY-1" })).rejects.toThrow("No single field you tapped");
-    await select(controlId);
-    state.editable = false;
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-2" })).rejects.toThrow("No single field you tapped");
-    state.editable = true;
-    await select(controlId);
-    state.secure = false;
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-3" })).rejects.toThrow("only into password fields");
-    state.secure = true; state.fieldRole = "AXTextField";
-    await select(controlId);
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-3b" })).rejects.toThrow("only into password fields");
-    await select(controlId);
-    expect(await handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "tab" })).toBe("completed");
-    await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "tab" })).rejects.toThrow("No single field you tapped");
-    state.fieldRole = "AXSecureTextField";
-    await select(controlId);
-    const swapped = await next();
-    state.fieldLabel = "Card number";
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: swapped, x: 150, y: 210, text: "CANARY-4" })).rejects.toThrow("Mac input refused");
-    state.fieldLabel = "Password";
-    await select(controlId);
-    const replaced = await next();
-    state.fieldId = "field-b";
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: replaced, x: 150, y: 210, text: "CANARY-4a" })).rejects.toThrow("No single field you tapped");
-    await select(controlId);
-    state.fieldRect = { x: -500, y: 100, width: 300, height: 40 };
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4d" })).rejects.toThrow("focused field is not the one under that point");
-    state.fieldRect = { x: 100, y: 100, width: 300, height: 40 };
-    await select(controlId);
-    expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4c" })).toBe("completed");
-    state.documentId = "doc-2";
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-4b" })).rejects.toThrow("No single field you tapped");
     state.webArea = false;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
-    state.webArea = true;
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "a\u202Eb" })).rejects.toThrow("printable");
-    await expect(handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 1, dy: 1 })).rejects.toThrow("one axis");
-    await expect(handoff.input(controlId, "phone", { kind: "key", capture: await next(), x: 150, y: 210, key: "cmd+w" })).rejects.toThrow("Unsupported key");
-    await expect(handoff.input(controlId, "phone", { kind: "drag", capture: await next() } as never)).rejects.toThrow("Unsupported input");
-    expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 0, dy: -3 })).toBe("completed");
-    await select(controlId);
-    expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-5" })).toBe("completed");
-    expect(state.keys).toEqual(["tab"]);
-    state.truncated = true;
+    state.webArea = true; state.truncated = true;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
-    expect(state.typed).toEqual(["CANARY-4c", "CANARY-5"]);
-    expect(sent.filter(op => op === "binding").length).toBeGreaterThan(10);
+    state.truncated = false;
+    await expect(handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 1, dy: 1 })).rejects.toThrow("one axis");
+    expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: await next(), x: 10, y: 150, dx: 0, dy: -3 })).toBe("completed");
+    expect(sent.filter(op => op === "cua:type_text" || op === "cua:press_key")).toEqual([]);
+    expect(JSON.stringify(sent)).not.toContain("CANARY");
   });
-
-  it("forgets the tapped field when any later input is refused before dispatch", async () => {
-    const { handoff, offer, select } = rig();
-    const { controlId } = await offer();
-    await select(controlId);
-    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: (await handoff.frame(controlId, "phone")).capture, x: 10, y: 50 })).rejects.toThrow("not in the page");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: (await handoff.frame(controlId, "phone")).capture, x: 150, y: 210, text: "CANARY-8" })).rejects.toThrow("No single field you tapped");
-  });
-
   it("locates the page only when Cua's web area matches the binding's viewport in screen points, wherever the window is", async () => {
-    const { handoff, offer, state, select } = rig();
+    const { handoff, offer, state } = rig();
     state.origin = { x: 200, y: 100 };
     const { controlId } = await offer();
     const next = async () => (await handoff.frame(controlId, "phone")).capture;
-    await select(controlId);
-    expect(await handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-6" })).toBe("completed");
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 150, y: 210 })).toBe("completed");
+    expect(state.clicks.at(-1)).toMatchObject({ x: 300, y: 420 });
     state.axRelative = true;
-    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 10, y: 150 })).rejects.toThrow("not in the page");
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: await next(), x: 150, y: 210, text: "CANARY-7" })).rejects.toThrow("not in the page");
-    expect(state.typed).toEqual(["CANARY-6"]);
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: await next(), x: 150, y: 210 })).rejects.toThrow("not in the page");
   });
-
   it("reports a driver failure after dispatch as an unknown effect, never as an error to retry", async () => {
-    const { handoff, bridge, cua, select } = rig();
+    const { handoff, bridge, cua } = rig();
     const failing = await ChromeHandoffTarget.bind(bridge, async (tool, args) => {
-      if (tool === "type_text") throw new Error("driver went away");
+      if (tool === "click") throw new Error("driver went away");
       return cua(tool, args);
     }, 7, new AbortController().signal, encode);
     void handoff.offer("chat", "call-1", failing, new AbortController().signal);
     const { controlId } = handoff.start("chat", "call-1", "phone");
-    await select(controlId);
     const frame = await handoff.frame(controlId, "phone");
-    expect(await handoff.input(controlId, "phone", { kind: "text", capture: frame.capture, x: 150, y: 210, text: "hunter2" })).toBe("outcomeUnknown");
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 210 })).toBe("outcomeUnknown");
   });
 
   it("refuses input after a same-tab navigation, and never publishes a frame captured as control ended", async () => {
@@ -323,8 +261,8 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const { controlId } = await offer();
     const frame = await handoff.frame(controlId, "phone");
     state.url = "https://elsewhere.example/login";
-    await expect(handoff.input(controlId, "phone", { kind: "text", capture: frame.capture, x: 150, y: 210, text: "hunter2" })).rejects.toThrow("page changed");
-    expect(state.typed).toEqual([]);
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 210 })).rejects.toThrow("page changed");
+    expect(state.clicks).toEqual([]);
     handoff.end(controlId, "phone", "stop");
     let release!: () => void, asked!: () => void;
     const asking = new Promise<void>(resolve => { asked = resolve; });
@@ -386,7 +324,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {
-    const { handoff, bridge, cua, execution, state, select } = rig();
+    const { handoff, bridge, cua, execution } = rig();
     const logs: Array<Record<string, unknown> | undefined> = [];
     const rpc = handoffRpc(handoff, { log: (_level, _message, metadata) => logs.push(metadata) });
     const phone = { client: "c", identity: "phone", isLocal: false };
@@ -397,18 +335,13 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     expect(rpc["computer.handoff.frame"]!.kind).toBe("read");
     const frame = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
     await expect(rpc["computer.handoff.input"]!.handle({ commandId: "command-3", controlId, input: { kind: "tap", capture: frame.capture, x: 1, y: 1, z: 1 } }, phone)).rejects.toThrow("z");
-    await select(controlId);
     const next = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
-    expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "key", capture: next.capture, x: 150, y: 210, key: "tab" } }, phone)).toEqual({ outcome: "completed" });
-    await select(controlId);
-    const spaced = await rpc["computer.handoff.frame"]!.handle({ controlId }, phone) as { capture: string };
-    expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-7", controlId, input: { kind: "text", capture: spaced.capture, x: 150, y: 210, text: " pa ss " } }, phone)).toEqual({ outcome: "completed" });
-    expect(state.typed).toEqual([" pa ss "]);
+    expect(await rpc["computer.handoff.input"]!.handle({ commandId: "command-4", controlId, input: { kind: "tap", capture: next.capture, x: 150, y: 210 } }, phone)).toEqual({ outcome: "completed" });
     await expect(rpc["computer.handoff.end"]!.handle({ commandId: "command-5", controlId, reason: "handBack" }, { ...phone, identity: "other" })).rejects.toThrow("does not have control");
     expect(await rpc["computer.handoff.end"]!.handle({ commandId: "command-6", controlId, reason: "handBack" }, phone)).toEqual({ ended: true });
     expect(await ended).toBe("handBack");
     expect(await agent(execution)).toBe(false);
-    expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "frame:completed", "input:completed", "end:refused", "end:completed"]);
+    expect(logs.map(entry => entry?.code)).toEqual(["start:refused", "start:completed", "frame:completed", "input:refused", "frame:completed", "input:completed", "end:refused", "end:completed"]);
     expect(JSON.stringify(logs)).not.toContain(frame.capture);
   });
 
@@ -480,13 +413,16 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       const frameHandler = handlers["computer.handoff.frame"];
       const frame = await frameHandler.handle({ controlId, commandId: "frame-command-1" }, context) as ComputerHandoffFrame;
       const commandId = "input-command-1";
-      const params = { controlId, commandId, input: { kind: "text", capture: frame.capture, x: 2, y: 3, text: canary } };
+      const params = { controlId, commandId, input: { kind: "tap", capture: frame.capture, x: 2, y: 3 } };
       const dispatch = () => inputHandler.handle(params, context) as Promise<{ outcome: string }>;
       const first = await receipts.execute(identity, "computer.handoff.input", commandId, dispatch);
       const replay = await receipts.execute(identity, "computer.handoff.input", commandId, dispatch);
       expect(first).toEqual({ outcome: "completed" });
       expect(replay).toEqual(first);
       expect(inputs).toEqual([params.input]);
+    const refusedText = () => inputHandler.handle({ controlId, commandId: "input-command-2", input: { kind: "text", capture: frame.capture, x: 2, y: 3, text: canary } }, context);
+    await expect(receipts.execute(identity, "computer.handoff.input", "input-command-2", refusedText)).rejects.toThrow("kind");
+    expect(inputs).toHaveLength(1);
       expect(await receipts.status(identity, "computer.handoff.input", commandId)).toEqual({ status: "completed", result: first });
       expect(await receipts.status(identity, "computer.handoff.frame", "frame-command-1")).toEqual({ status: "missing" });
       expect(frame.data).toBe("aW1hZ2U=");
@@ -505,5 +441,88 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       await receipts.dispose();
       await rm(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("iPhone hand-off of a native Mac window", () => {
+  type Window = { app_name: string; title: string; pid: number; window_id: number; is_on_screen: boolean; bounds: { x: number; y: number; width: number; height: number }; z_index: number | null; layer: number };
+  const notes: Window = { app_name: "Fixture Notes", title: "Untitled", pid: 41, window_id: 7, is_on_screen: true, bounds: { x: 100, y: 100, width: 800, height: 600 }, z_index: 5, layer: 0 };
+  const encode = async (png: Buffer) => ({ data: png, mimeType: "image/jpeg", width: 800, height: 600 });
+  function rig() {
+    const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    const state = { windows: [notes] as Window[] };
+    let snapshots = 0;
+    const cua = async (tool: string, args: Record<string, unknown>) => {
+      calls.push({ tool, args });
+      if (tool === "list_windows") return { status: "completed", output: { windows: state.windows } };
+      if (tool === "get_window_state") {
+        const snapshot = ++snapshots;
+        return { status: "completed", image: { data: "AAAA", mimeType: "image/png" }, output: { capture_id: `n${snapshot}`, screenshot_width: 1600, screenshot_height: 1200 } };
+      }
+      return { status: "completed", output: {} };
+    };
+    const execution = new ComputerExecution(() => ({ settle() {} }));
+    const handoff = new ComputerHandoff(execution, () => () => {});
+    return { calls, state, cua, execution, handoff };
+  }
+
+  it("lets the iPhone tap and scroll in the exact observed window, refuses keys before dispatch, then hands the task back once", async () => {
+    const { calls, cua, handoff } = rig();
+    const target = await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode);
+    const back = handoff.run("chat", "call-n", target, new AbortController().signal, () => {});
+    const started = handoff.start("chat", "call-n", "phone");
+    const { controlId } = started;
+    let frame = await handoff.frame(controlId, "phone");
+    expect(frame).toMatchObject({ width: 800, height: 600, mimeType: "image/jpeg" });
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 215 })).toBe("completed");
+    frame = await handoff.frame(controlId, "phone");
+    await expect(handoff.input(controlId, "phone", { kind: "key", capture: frame.capture, x: 150, y: 215, key: "tab" } as never)).rejects.toThrow("Only taps and scrolls");
+    expect(await handoff.input(controlId, "phone", { kind: "scroll", capture: frame.capture, x: 400, y: 400, dx: 0, dy: 3 })).toBe("completed");
+    handoff.end(controlId, "phone", "handBack");
+    expect(await back).toContain("handed the task back");
+    expect(calls.find(call => call.tool === "click")?.args).toEqual({ pid: 41, window_id: 7, capture_id: "n1", x: 300, y: 430 });
+    expect(calls.some(call => call.tool === "press_key" || call.tool === "type_text")).toBe(false);
+    expect(calls.find(call => call.tool === "scroll")?.args).toMatchObject({ pid: 41, window_id: 7, x: 800, y: 800, direction: "down", amount: 3 });
+    expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(2);
+  });
+
+  it("refuses browsers, substituted, moved, hidden or covered windows", async () => {
+    const { cua, state, handoff } = rig();
+    await expect(NativeWindowHandoffTarget.bind(cua, undefined, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("latest get_window_state");
+    await expect(NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 8 }, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("latest get_window_state");
+    state.windows = [{ ...notes, app_name: "Safari" }];
+    await expect(NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode)).rejects.toThrow("chrome tool");
+    state.windows = [notes];
+    const target = await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode);
+    void handoff.offer("chat", "call-n", target, new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-n", "phone");
+    const tap = async () => handoff.input(controlId, "phone", { kind: "tap", capture: (await handoff.frame(controlId, "phone")).capture, x: 10, y: 10 });
+    const attempt = async (windows: Window[], message: string) => {
+      const frame = await handoff.frame(controlId, "phone");
+      state.windows = windows;
+      await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 10 })).rejects.toThrow(message);
+      state.windows = [notes];
+    };
+    await attempt([{ ...notes, app_name: "Other App" }], "window changed");
+    await attempt([{ ...notes, bounds: { ...notes.bounds, x: 101 } }], "window changed");
+    await attempt([], "not uniquely visible");
+    await attempt([{ ...notes, is_on_screen: false }], "not uniquely visible");
+    await attempt([{ ...notes, z_index: null }], "not uniquely visible");
+    await attempt([notes, { ...notes, app_name: "Overlay", pid: 99, window_id: 9, z_index: 6 }], "covers");
+    await attempt([notes, { ...notes, app_name: "Panel", pid: 99, window_id: 9, z_index: null, layer: 3 }], "covers");
+    expect(await tap()).toBe("completed");
+  });
+
+  it("refuses any keyboard input before dispatch, even into a secure field", async () => {
+    const { calls, cua, handoff } = rig();
+    void handoff.offer("chat", "call-n", await NativeWindowHandoffTarget.bind(cua, { pid: 41, window: 7 }, { pid: 41, window: 7 }, new AbortController().signal, encode), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-n", "phone");
+    const rpc = handoffRpc(handoff, { log: () => {} });
+    const frame = await handoff.frame(controlId, "phone");
+    await expect(rpc["computer.handoff.input"]!.handle({ commandId: "forged-native", controlId, input: { kind: "text", capture: frame.capture, x: 150, y: 215, text: "CANARY-native" } },
+      { client: "c", identity: "phone", isLocal: false })).rejects.toThrow();
+    await expect(handoff.input(controlId, "phone", { kind: "text", capture: frame.capture, x: 150, y: 215, text: "CANARY-native" } as never)).rejects.toThrow("Only taps and scrolls");
+    expect(calls.some(call => call.tool === "type_text" || call.tool === "press_key")).toBe(false);
+    expect(JSON.stringify(calls)).not.toContain("CANARY");
   });
 });

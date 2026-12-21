@@ -3972,8 +3972,8 @@ export function encodeComputerHandoffFrame(v: ComputerHandoffFrame): string {
   return "{" + (',"capture":' + JSON.stringify(v.capture) + ',"data":' + JSON.stringify(v.data) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"width":' + encNum(v.width) + ',"height":' + encNum(v.height)).slice(1) + "}";
 }
 /**
- * One iPhone input on the latest frame, in its pixels. Text and keys name the field at `x`,`y`;
- * `text` is typed exactly as given.
+ * One iPhone pointer input on the latest frame, in its pixels. There is no keyboard input: the
+ * pinned driver can fall back to process-wide key events, so delivery to exactly one field is not proven.
  */
 export type ComputerHandoffInput =
   | { kind: "tap"; capture: string; x: number; y: number }
@@ -3984,28 +3984,12 @@ export type ComputerHandoffInput =
     y: number;
     dx: number;
     dy: number;
-  }
-  | {
-    kind: "text";
-    capture: string;
-    x: number;
-    y: number;
-    text: string;
-  }
-  | {
-    kind: "key";
-    capture: string;
-    x: number;
-    y: number;
-    key: string;
   };
 export function decodeComputerHandoffInput(v: unknown, p = "$"): ComputerHandoffInput {
   const o = obj(v, p);
   switch (own(o, "kind")) {
     case "tap": only(o, p, ["kind","capture","x","y"]); return { kind: "tap", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y") };
     case "scroll": only(o, p, ["kind","capture","x","y","dx","dy"]); return { kind: "scroll", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y"), dx: int(own(o, "dx"), p + ".dx"), dy: int(own(o, "dy"), p + ".dy") };
-    case "text": only(o, p, ["kind","capture","x","y","text"]); return { kind: "text", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y"), text: str(own(o, "text"), p + ".text") };
-    case "key": only(o, p, ["kind","capture","x","y","key"]); return { kind: "key", capture: str(own(o, "capture"), p + ".capture"), x: int(own(o, "x"), p + ".x"), y: int(own(o, "y"), p + ".y"), key: str(own(o, "key"), p + ".key") };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
   }
 }
@@ -4013,8 +3997,6 @@ export function encodeComputerHandoffInput(v: ComputerHandoffInput): string {
   switch (v.kind) {
     case "tap": return "{\"kind\":\"tap\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + "}";
     case "scroll": return "{\"kind\":\"scroll\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + ',"dx":' + encNum(v.dx) + ',"dy":' + encNum(v.dy) + "}";
-    case "text": return "{\"kind\":\"text\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + ',"text":' + JSON.stringify(v.text) + "}";
-    case "key": return "{\"kind\":\"key\"" + ',"capture":' + JSON.stringify(v.capture) + ',"x":' + encNum(v.x) + ',"y":' + encNum(v.y) + ',"key":' + JSON.stringify(v.key) + "}";
   }
 }
 /** `computer.handoff.input`: `outcomeUnknown` means the input may have landed; never resend it. */

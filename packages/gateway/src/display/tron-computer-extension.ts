@@ -10,7 +10,8 @@ import { CHROME_APP, type ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
 import type { ComputerHandoff } from "./computer-handoff.js";
-import { ChromeHandoffTarget } from "../machine/chrome-handoff.js";
+import { ChromeHandoffTarget, type HandoffTarget } from "../machine/chrome-handoff.js";
+import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
 import { changeReview } from "../kernel/settings/settings-types.js";
 import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
@@ -58,8 +59,28 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       execution.resume(session.sessionId());
     });
     pi.on("agent_end", async () => { ended.abort(); try { await computer.endTurn(); } finally { await gate.endTurn(turn); } });
-    pi.registerTool(computerTool((params, cancellation) => {
+    const offer = async (toolCallId: string, cancellation: AbortSignal | undefined, context: { signal: AbortSignal | undefined; abort(): void },
+      bind: (cua: Parameters<typeof ChromeHandoffTarget.bind>[1], signal: AbortSignal) => Promise<HandoffTarget>, chrome?: { action: string; tab: number; disconnected: AbortSignal }) => {
+      const handoff = input.handoff!;
+      const phone = cua(), origin = context.signal;
+      try {
+        const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, signal =>
+          bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal), chrome);
+        return await handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, currentToolCallSignal(),
+          cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), () => {
+          if (!origin || context.signal !== origin || origin.aborted) return;
+          execution.halt(session.sessionId());
+          context.abort();
+        });
+      } finally { await phone.close(); }
+    };
+    pi.registerTool(computerTool(async (params, cancellation, toolCallId, context) => {
       if (params.tool === "help") return runComputer(gate, computer, params, cancellation);
+      if (params.tool === "handoff" && input.handoff) {
+        const seen = computer.observedWindow(), { pid, window_id: window } = params.arguments;
+        const text = await offer(toolCallId, cancellation, context, (call, signal) => NativeWindowHandoffTarget.bind(call, seen, { pid, window }, signal));
+        return { content: [{ type: "text" as const, text }], details: { status: "handoff" } };
+      }
       return execution.run(session, nativeSource, ended.signal, cancellation, (signal, continuing) => {
         if (!continuing) computer.invalidateObservation();
         return runComputer(gate, computer, params, signal);
@@ -76,23 +97,11 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       executionMode: "sequential",
       execute: async (toolCallId, params, cancellation, _update, context) => {
         if (params.action === "handoff") {
-          const handoff = input.handoff;
-          if (!handoff || params.tab === undefined) throw new Error("Needs tab");
           const tab = params.tab;
-          const phone = cua(), origin = context.signal;
-          try {
-            const target = await execution.run(session, chromeSource, ended.signal, cancellation, signal =>
-              ChromeHandoffTarget.bind({ request: (op, args, call) => bridge.request(op, args, call ?? signal) },
-                (tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), tab, signal),
-              { action: "handoff", tab, disconnected: bridge.disconnected });
-            const text = await handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([ended.signal, bridge.disconnected, currentToolCallSignal(),
-              cancellation, session.taskStopSignal()].filter(signal => signal !== undefined)), () => {
-              if (!origin || context.signal !== origin || origin.aborted) return;
-              execution.halt(session.sessionId());
-              context.abort();
-            });
-            return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
-          } finally { await phone.close(); }
+          if (!input.handoff || tab === undefined) throw new Error("Needs tab");
+          const text = await offer(toolCallId, cancellation, context, (call, signal) =>
+            ChromeHandoffTarget.bind({ request: (op, args, own) => bridge.request(op, args, own ?? signal) }, call, tab, signal), { action: "handoff", tab, disconnected: bridge.disconnected });
+          return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
         }
         return execution.run(session, chromeSource, ended.signal, cancellation, async (signal, _continuing, review) => {
           const native = nativeChangeConfirmer(context, session.requestChange, signal);

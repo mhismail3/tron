@@ -53,56 +53,47 @@ or the Cua daemon idle. A [durable dispatch claim](../machine/README.md#computer
 keeps conflicting input blocked across Gateway restart. Neither fence covers
 managed browsers, capture or other processes, or grants controller authority.
 
-**iPhone hand-off.** `chrome` action `handoff` binds one Tron tab through the bridge's private,
-read-only `binding {tab}` (unique purple group, active tab, focused window and document, top
-document id, URL and geometry, sampled twice; never activates) plus Cua's pid and window id
-(`machine/chrome-handoff.ts`). It offers that target under its tool call id
-(`computer-handoff.ts`) and the call waits; an offer no iPhone takes within 5 minutes ends as
-`expired`. Only Hand Back returns success; every other ending aborts the agent's turn (only
-while that turn is still current) and refuses that chat's `computer` and `chrome` calls until
-its next turn. After Hand Back the chat's next Chrome action must be a successful new snapshot
-of the handed tab (observations excepted), tracked per chat. A paired iPhone that takes the
-offer (naming that tool call) reserves the shared fence as registered Gateway work, so every
-agent `computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
-`iphone_screen_capture` refuse, both during control, for any capture that overlapped it, and for
-3 s after it ends; once any private control has happened, `iphone_screen_capture` asks the
-ReplayKit broadcast for a fresh frame (presented and delivered after the request on the host
-clock, within 2 s) and is refused rather than given the retained one, and
-Stop, drain, the iPhone connection closing or its device being revoked end control at once.
-Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`) with Cua's AX
-elements for the web area and text fields; the binding must be identical before and after
-capture. A truncated or capped AX result, or a web area whose size and bottom-right edge do not
-match the binding's viewport in screen points, leaves the frame without a page area. Each input
-names and consumes the latest frame's capture and must find the same tab,
-window, group, document, URL and geometry, and exactly one on-screen Chrome window with the
-same pid, window id and frame. Taps and scrolls must fall inside the single AX web area (so the
-toolbar, tab strip, side panels and DevTools are refused, as is any frame without one). Text
-and keys name a point that must hit exactly one AX text field (text field, secure field, text
-area, search field or combo box), and the binding's focused field must be the element the user's
-last completed tap (or typing) focused in this document: the extension's isolated world gives each
-focused field an opaque per-document id (a WeakMap, never a DOM attribute or value). A key, a
-scroll, a refused or uncertain input, or a new document clears that selection. The focused field's box must
-also be the AX field under the point. A replacement that takes focus gets a new id and is refused;
-a field inside a frame is refused because the binding then sees no focused top-document field.
-Within one document the page itself remains the trust boundary: script can still choose which of
-its fields gets focus after a tap, or move focus between Cua's focus check and the keystrokes. Private text goes only into
-an AX secure field while the binding reports the focused field as a password input. The keystrokes target that frame's AX element token,
-so a replaced or removed element is refused by Cua. Focus is not atomic: page script could move
-focus between Cua focusing that element and its keystrokes. Cua's AX output can carry values of
-non-secure fields inside the Gateway process; it is never returned or stored. Native live views
-already open keep streaming to their paired viewers (never to the agent) during control. AX frame
-coordinates are taken as global screen points; that is checked against the binding, not proven
-live. Text is 1 to 200
-printable characters, never logged, persisted, returned or put on a command line. A tab switch
-seen after an input, or a driver failure after dispatch, reports the effect as unknown. The 15 s
-lease pauses during an input; the fence is released only after an in-flight input settles. Phone
-inputs use the agent turn's Locked use lease. `computer-handoff-rpc.ts` serves paired iPhones
-only (`computer-handoff.v1`, offered while the Chrome bridge runs): `computer.handoff.start`
-`{sessionId, toolCallId}`, `computer.handoff.frame` `{controlId}` (a read, so frames never enter
-command receipts), `computer.handoff.input` `{controlId, input}` and `computer.handoff.end`
-`{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire types; a repeated
-command id returns the stored outcome without dispatching. Each call logs `computer.handoff`
-with `<op>:<outcome>` and its duration in ms, never frames, captures or text.
+**iPhone hand-off.** Two targets share one offer, sheet and fence. `chrome` action `handoff`
+binds one Tron tab through the bridge's private, read-only `binding {tab}` (unique purple group,
+active tab, focused window and document, top document id, URL and geometry, sampled twice; never
+activates) plus Cua's pid and window id (`machine/chrome-handoff.ts`). `computer` tool `handoff`
+binds the native window this load's latest `get_window_state` observed (`machine/native-handoff.ts`):
+pid, window id, app name and frame from `list_windows`, on screen, layer 0, with a known stacking
+order; browser windows are refused (they go through `chrome`). Each offer is under its tool call
+id (`computer-handoff.ts`) and the call waits; an offer no iPhone takes within 5 minutes ends as
+`expired`. Only Hand Back returns success; every other ending (Stop, a lapsed 15 s lease,
+cancellation, expiry) aborts the agent's turn (only while that turn is still current) and refuses
+that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
+next Chrome action must be a successful new snapshot of the handed tab (observations excepted);
+after a native one the Cua observation is already stale. A paired iPhone that takes the offer
+(naming that tool call) reserves the shared fence as registered Gateway work, so every agent
+`computer`/`chrome` call in every load refuses, `native_capture` catalog/view and
+`iphone_screen_capture` refuse during control, for any capture that overlapped it and for 3 s
+after; once any private control has happened `iphone_screen_capture` asks the ReplayKit broadcast
+for a fresh frame (presented and delivered after the request on the host clock, within 2 s) or is
+refused. Stop, drain, the iPhone connection closing or its device being revoked end control at
+once. Each frame is the bound window as a JPEG (at most 1440 px, under 600 KiB, `sips`). Input is
+pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
+frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
+process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is
+not proven; text and keys are not part of the wire contract and are refused before dispatch.
+Before every frame and input the Chrome target re-pins tab, window, group, document, URL and
+geometry, requires exactly one on-screen Chrome window with the same pid, window id and frame,
+and accepts taps only inside the single AX web area whose size and bottom-right edge match the
+binding's viewport in screen points (truncated AX results, side panels, DevTools and toolbars
+are refused). The native target re-checks the same pid, window id, app name and frame, on screen
+and not covered by any intersecting window above it or of unknown stacking. A tab switch or
+window change seen after an input, or a driver failure after dispatch, reports the effect as
+unknown. The 15 s lease pauses during an input; the fence is released only after an in-flight
+input settles. Phone inputs use the agent turn's Locked use lease. `computer-handoff-rpc.ts` serves
+paired iPhones only (`computer-handoff.v1`, offered while the Chrome bridge runs):
+`computer.handoff.start` `{sessionId, toolCallId}`, `computer.handoff.frame` `{controlId}` (a read,
+so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
+`computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire
+types; a repeated command id returns the stored outcome without dispatching. Each call logs
+`computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures.
+AX frame coordinates and z-order semantics are taken from the pinned driver's source, not proven
+live.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
