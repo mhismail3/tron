@@ -2,16 +2,17 @@
 
 This is opt-in test support for `RealGatewayHandoffUITests`. The default
 `ios-gateway-e2e-test` launch path is unchanged. Set
-`TRON_E2E_HANDOFF_TEST_ONLY=1` to admit the one selector and start the isolated
-Gateway with `preload.mjs`, which also refuses to run outside the `tron-ios-e2e` machine group; without the flag the selector is refused and the Gateway starts as before.
+`TRON_E2E_HANDOFF_TEST_ONLY=1` to admit the four `testRealGateway*Handoff*` selectors and start the isolated
+Gateway with `preload.mjs`, which also refuses to run outside the `tron-ios-e2e` machine group; without the flag those selectors are refused and the Gateway starts as before.
 
-The preload enables `+computer` in the isolated fixture's `settings.json`,
+The preload enables `+computer` and `+chrome` in the isolated fixture's `settings.json`,
 modifies only its `tron-e2e.ts` extension and installs a Node loader for
 `native-capture-transport.js`. The loader supplies
 protocol-shaped, in-process native-host replies; it never loads the installed
 native-capture addon. The driver shim intercepts only the hard-coded CUA driver
 and the osascript console probe. It reports one synthetic window (window 3012)
-owned by Finder so the normal live `codesign`/`plutil` identity path still runs.
+owned by Finder so the normal live `codesign`/`plutil` identity path still runs, and one synthetic
+Google Chrome window (pid 424242, window 9) with a single page area for the Chrome journey.
 No CUA command reaches Finder or another real window. A synthetic click writes a
 marker under the isolated fixture's HOME, changing the next PNG. Codesign,
 plutil and all other child commands remain real. The driver records its
