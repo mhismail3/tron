@@ -27,8 +27,11 @@ const MESSAGES: Record<ConsoleCause, string> = {
 };
 
 export class ConsoleUnavailableError extends Error {
-  constructor(code: ConsoleCause, lockedUse?: string) {
-    super(`${code}: ${MESSAGES[code]}${lockedUse ? ` and Locked use could not unlock it (${lockedUse})` : ""}. Desktop observation, capture and input are refused until the user unlocks or wakes it; nothing was captured or sent. Browser work over CDP is unaffected.`);
+  readonly console: ConsoleCause;
+
+  constructor(console: ConsoleCause, lockedUse?: string) {
+    super(`${console}: ${MESSAGES[console]}${lockedUse ? ` and Locked use could not unlock it (${lockedUse})` : ""}. Desktop observation, capture and input are refused until the user unlocks or wakes it; nothing was captured or sent. Browser work over CDP is unaffected.`);
+    this.console = console;
   }
 }
 

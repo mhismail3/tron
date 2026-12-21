@@ -1,5 +1,6 @@
 import { GatewayError } from "../errors.js";
 import type { ModuleLog, RpcHandler } from "../kernel/host/module-host.js";
+import { ConsoleUnavailableError } from "../machine/console-probe.js";
 import type { JsonValue } from "../protocol/types.js";
 import { decodeComputerHandoffEnd, decodeComputerHandoffFrameRequest, decodeComputerHandoffInputRequest, decodeComputerHandoffStart, decodeComputerHandoffView, WireError } from "../protocol/types.js";
 import type { ComputerHandoff } from "./computer-handoff.js";
@@ -17,11 +18,12 @@ function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (pa
       code = typeof result === "object" && result !== null && "outcome" in result ? String(result.outcome) : "completed";
       return result;
     } catch (error) {
+      if (error instanceof ConsoleUnavailableError) code = error.console;
       if (error instanceof GatewayError) throw error;
       if (error instanceof WireError) throw new GatewayError("invalid_request", error.message);
       throw new GatewayError("invalid_request", error instanceof Error ? error.message : "Hand-off refused");
     } finally {
-      log.log(op === "frame" || op === "view" ? "debug" : "info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
+      log.log((op === "frame" || op === "view") && code === "completed" ? "debug" : "info", "Computer hand-off", { event: "computer.handoff", source: "computer", code: `${op}:${code}`, counts: { ms: Math.round(performance.now() - started) } });
     }
   } };
 }
