@@ -336,11 +336,12 @@ struct HandoffControlView: View {
                 sent = false
             } catch {}
             isSending = false
-            guard current, !ended, self.controlID == controlID else { return }
+            let handBack = deferredHandBack
+            deferredHandBack = false
+            guard current, !ended, !ending, self.controlID == controlID else { return }
             if !sent { pendingPoint = nil }
             message = notice
-            if deferredHandBack {
-                deferredHandBack = false
+            if handBack {
                 await finish(handBack: true)
                 return
             }
@@ -371,9 +372,9 @@ struct HandoffControlView: View {
             message = handBack ? "Handing back…" : "Stopping…"
             return
         }
+        heldTap = nil
         if handBack && isSending {
             deferredHandBack = true
-            heldTap = nil
             message = "Handing back after the last tap…"
             return
         }

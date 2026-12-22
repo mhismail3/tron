@@ -181,7 +181,9 @@ final class ComputerHandoffUITests: XCTestCase {
         app.buttons["Hand Back"].tap()
         frame.tap()
         XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
-        let log = app.staticTexts["fixture.computer-handoff.rpc-log"].label
+        let rpcLog = app.staticTexts["fixture.computer-handoff.rpc-log"]
+        XCTAssertTrue(waitFor(rpcLog, containing: "computer.handoff.end(reason=handBack)", timeout: 5), rpcLog.label)
+        let log = rpcLog.label
         XCTAssertEqual(log.components(separatedBy: "computer.handoff.input(").count - 1, 1, log)
         XCTAssertEqual(log.components(separatedBy: "computer.handoff.end(").count - 1, 1, log)
         XCTAssertLessThan(log.range(of: "computer.handoff.input(")!.lowerBound, log.range(of: "computer.handoff.end(reason=handBack)")!.lowerBound, log)
