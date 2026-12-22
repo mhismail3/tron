@@ -123,7 +123,10 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: third.capture, x: 2000, y: 1 })).rejects.toThrow("outside the frame");
     const fourth = await handoff.frame(controlId, "phone");
     expect(await handoff.input(controlId, "phone", { kind: "tap", capture: fourth.capture, x: 10, y: 150 })).toBe("completed");
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: fourth.capture, x: 10, y: 150 })).rejects.toThrow("nothing was queued");
+    const fifth = await handoff.frame(controlId, "phone");
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: fourth.capture, x: 10, y: 150 })).rejects.toThrow("no longer current");
+    expect(fifth.capture).not.toBe(fourth.capture);
     expect(second.capture).not.toBe(first.capture);
     expect(sent.filter(entry => entry === "cua:click")).toHaveLength(1);
   });
@@ -859,6 +862,7 @@ describe("iPhone hand-off of a native Mac window", () => {
     await expect(viewing).rejects.toThrow("private control");
     expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 10 })).toBe("completed");
     expect(calls.filter(call => call.tool === "click")).toHaveLength(1);
+    await handoff.frame(controlId, "phone");
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: "n1", x: 10, y: 10 })).rejects.toThrow("no longer current");
     handoff.end(controlId, "phone", "stop");
   });
@@ -899,7 +903,37 @@ describe("iPhone hand-off of a native Mac window", () => {
     expect(calls.find(call => call.tool === "click")?.args).toEqual({ pid: 41, window_id: 7, capture_id: "n1", x: 300, y: 430 });
     expect(calls.some(call => call.tool === "press_key" || call.tool === "type_text")).toBe(false);
     expect(calls.find(call => call.tool === "scroll")?.args).toMatchObject({ pid: 41, window_id: 7, x: 800, y: 800, direction: "down", amount: 3 });
-    expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(2);
+    expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(3);
+  });
+
+  it("answers an input before its frame, serves that frame to the next request without another capture, and lets Hand Back or Stop cut it short", async () => {
+    for (const reason of ["handBack", "stop"] as const) {
+      const { calls, cua, handoff } = rig();
+      let hold = false, reached!: () => void, release!: () => void;
+      const reaching = new Promise<void>(resolve => { reached = resolve; });
+      const slow: typeof cua = async (tool, args, signal) => {
+        if (tool === "get_window_state" && hold) {
+          reached();
+          await new Promise<void>((resolve, reject) => { release = resolve; signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+        }
+        return cua(tool, args, signal);
+      };
+      const back = handoff.run("chat", "call-n", await bindNative(slow), new AbortController().signal, () => {});
+      back.catch(() => {});
+      const { controlId } = handoff.start("chat", "call-n", offerOf(handoff, "chat", "call-n"), "phone");
+      let frame = await handoff.frame(controlId, "phone");
+      expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 215 })).toBe("completed");
+      frame = await handoff.frame(controlId, "phone");
+      expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(2);
+      hold = true;
+      expect(await handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 150, y: 215 })).toBe("completed");
+      await reaching;
+      handoff.end(controlId, "phone", reason);
+      if (reason === "handBack") expect(await back).toContain("handed the task back");
+      else await expect(back).rejects.toThrow("without Hand Back (stop)");
+      await expect(handoff.frame(controlId, "phone")).rejects.toThrow("does not have control");
+      expect(calls.filter(call => call.tool === "click")).toHaveLength(2);
+    }
   });
 
   it("refuses browsers, substituted, moved, hidden or covered windows", async () => {

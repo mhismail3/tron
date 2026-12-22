@@ -11,8 +11,9 @@ type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled"
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
 type Offer = { id: string; generation: string; target: HandoffTarget; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
-  frame: HandoffFrameRef | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
+  frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
+const NEXT_FRAME_MS = 2_000;
 const DURATIONS = { lease: 15_000, offer: 300_000, cap: 600_000, pause: 120_000 };
 const leaseTimer: LeaseTimer = (expire, kind) => {
   const timer = setTimeout(expire, DURATIONS[kind]);
@@ -121,6 +122,14 @@ export class ComputerHandoff {
   }
 
   async frame(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
+    const control = this.current(controlId, deviceId), next = control.next;
+    control.next = undefined;
+    if (next && performance.now() - next.at < NEXT_FRAME_MS) return next.frame;
+    if (next) await next.frame.catch(() => {});
+    return this.capture(controlId, deviceId);
+  }
+
+  private capture(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
     return this.exclusive(controlId, deviceId, async control => {
       control.frame = undefined;
       const frame = await control.offer.target.frame(control.stop.signal);
@@ -132,6 +141,17 @@ export class ComputerHandoff {
 
   async input(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
     if (input.kind !== "tap" && input.kind !== "scroll") throw new Error("Only taps and scrolls are supported; nothing was sent");
+    const outcome = await this.dispatch(controlId, deviceId, input);
+    const control = this.control;
+    if (control?.id === controlId && !control.ending && !control.stop.signal.aborted) {
+      const frame = this.capture(controlId, deviceId);
+      frame.catch(() => {});
+      control.next = { frame, at: performance.now() };
+    }
+    return outcome;
+  }
+
+  private dispatch(controlId: string, deviceId: string, input: ComputerHandoffInput): Promise<HandoffOutcome> {
     return this.exclusive(controlId, deviceId, async control => {
       control.inputting = true;
       const frame = control.frame;

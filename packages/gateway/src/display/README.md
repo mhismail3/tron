@@ -139,7 +139,11 @@ paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):
 `{sessionId, toolCallId, offer}`, `computer.handoff.frame` `{controlId}` (a read,
 so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and
 `computer.handoff.end` `{controlId, reason}`, decoded by the generated `ComputerHandoff*` wire
-types; a repeated command id returns the stored outcome without dispatching. Each call logs
+types; a repeated command id returns the stored outcome without dispatching. An input returns its
+outcome as soon as it is known and then captures the next frame under the same exclusive control;
+the next `computer.handoff.frame` within 2 s takes that capture instead of starting another, so the
+frame never enters the input's receipt. Inputs during that capture are refused as not queued, while
+Hand Back and Stop end control at once and abort it. Each call logs
 `computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures; the
 outcome of a console refusal is its cause (`mac_locked`, `display_asleep`), and only completed
 views and frames log at debug. A view never wakes a locked Mac: after Locked use relocks idle under
