@@ -229,7 +229,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   and dims the frame until the Gateway answers ("Sending…", then "Sent. Updating the screen…" until a
   changed frame), ignores touches while one is pending, and never asks to tap again: a touch on a frame that
   changed underneath it says "Not sent". A touch during a frame refresh is held, never sent, until the
-  refresh returns and is sent once only if the new frame's bytes equal the touched one's. It has no keyboard
+  refresh returns and is sent once only if the new frame's bytes equal the touched one's. Nothing is sent once
+  Hand Back or Stop is pressed or control ended, and a late result never replaces the ending message. Hand Back
+  pressed while a tap is in flight waits for that tap's result and then hands back once ("Handing back after the
+  last tap…"); Stop supersedes it at once and says the last tap may have been sent. A Stop whose request failed
+  says it may not have reached the Mac. Masking also drops any held touch, the touch mark and the last frame's
+  bytes. It has no keyboard
   input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for
   anything but a
   Gateway-answered `invalid_request` refusal, never resends, keeps every call on the connection that started control,

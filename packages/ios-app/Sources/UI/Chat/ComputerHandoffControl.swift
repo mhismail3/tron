@@ -47,6 +47,7 @@ struct HandoffControlView: View {
     @State private var pendingPoint: CGPoint?
     @State private var heldTap: (input: JSONValue, point: CGPoint, data: String?)?
     @State private var tappedAt: Date?
+    @State private var deferredHandBack = false
 
     var body: some View {
         NavigationStack {
@@ -93,7 +94,7 @@ struct HandoffControlView: View {
                                         message = "View only: Tron can't find the page area here."
                                         return
                                     }
-                                    guard !isSending, heldTap == nil else { return }
+                                    guard !isSending, heldTap == nil, !ending, !deferredHandBack, requestedEnd == nil else { return }
                                     guard let aimed, !aimed.isEmpty, aimed == capture else {
                                         message = Self.changed
                                         return
@@ -140,7 +141,7 @@ struct HandoffControlView: View {
                     .accessibilityHidden((message ?? viewNotice) == nil)
                 if controlling && !ended {
                     HStack(spacing: TronSpacing.md) {
-                        TronPrimaryActionButton(title: "Hand Back", systemImage: "arrow.uturn.backward", isEnabled: requestedEnd == nil && !ending) {
+                        TronPrimaryActionButton(title: "Hand Back", systemImage: "arrow.uturn.backward", isEnabled: requestedEnd == nil && !ending && !deferredHandBack) {
                             Task { await finish(handBack: true) }
                         }
                         TronPrimaryActionButton(title: "Stop", systemImage: "stop.fill", isEnabled: requestedEnd != "stop" && !ending, role: .destructive) {
@@ -274,6 +275,7 @@ struct HandoffControlView: View {
             frameSize = CGSize(width: frame.width, height: frame.height)
             interactive = frame.interactive
             frameImage = image
+            shownData = frame.data
             frameFailures = 0
             if let held {
                 if held.data == frame.data, var rebound = held.input.objectValue {
@@ -292,17 +294,21 @@ struct HandoffControlView: View {
                 self.inputAt = nil
                 await model.appLog.recordCausal(name: "computer.handoff.tap-to-changed-frame", outcome: "applied", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
             }
-            shownData = frame.data
         } catch {
-            if heldTap != nil { heldTap = nil; clearPending("Not sent. Check the screen first.") }
+            if heldTap != nil {
+                heldTap = nil
+                if !ended { clearPending("Not sent. Check the screen first.") }
+            }
             mask()
             frameFailures += 1
             if frameFailures >= 5 || (error as? GatewayFailure)?.message.contains("does not have control") == true { stopControl() }
         }
     }
 
+    private var accepting: Bool { !ended && !ending && !deferredHandBack && requestedEnd == nil }
+
     private func send(_ input: JSONValue, at point: CGPoint) {
-        guard controlID != nil, current, !ended, !isSending, heldTap == nil else { return }
+        guard controlID != nil, current, accepting, !isSending, heldTap == nil else { return }
         pendingPoint = point
         tappedAt = Date()
         message = Self.sending
@@ -314,24 +320,30 @@ struct HandoffControlView: View {
     }
 
     private func dispatch(_ input: JSONValue) {
-        guard let controlID, let connectionID, current, !ended else { return clearPending(nil) }
+        guard let controlID, let connectionID, current, accepting else { return clearPending(ended ? message : nil) }
         guard input.objectValue?["capture"]?.stringValue == capture else { return clearPending(Self.changed) }
         isSending = true
         capture = nil
         inputAt = tappedAt
         Task {
+            var notice = Self.uncertain, sent = true
             do {
                 let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
-                let result = try value.decodeWire(ComputerHandoffInputResult.decode)
-                guard current, self.controlID == controlID else { return }
-                message = result.outcome == .completed ? Self.sent : Self.uncertain
-            } catch {
-                guard current, self.controlID == controlID else { return }
-                pendingPoint = nil
-                message = Self.notSent(error) ? "Not sent. Check the screen first." : Self.uncertain
-            }
+                if try value.decodeWire(ComputerHandoffInputResult.decode).outcome == .completed { notice = Self.sent }
+            } catch where Self.notSent(error) {
+                notice = "Not sent. Check the screen first."
+                sent = false
+            } catch {}
             isSending = false
+            guard current, !ended, self.controlID == controlID else { return }
+            if !sent { pendingPoint = nil }
+            message = notice
+            if deferredHandBack {
+                deferredHandBack = false
+                await finish(handBack: true)
+                return
+            }
             await fetchFrame()
         }
     }
@@ -359,10 +371,18 @@ struct HandoffControlView: View {
             message = handBack ? "Handing back…" : "Stopping…"
             return
         }
+        if handBack && isSending {
+            deferredHandBack = true
+            heldTap = nil
+            message = "Handing back after the last tap…"
+            return
+        }
+        deferredHandBack = false
         guard !ending else { return }
         ending = true
         defer { ending = false }
-        var lost = false
+        let inFlight = isSending
+        var lost = false, unconfirmed = false
         if let controlID, let connectionID, !ended {
             do {
                 let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
@@ -370,11 +390,17 @@ struct HandoffControlView: View {
             } catch where handBack && (error as? GatewayFailure)?.message.contains("does not have control") != true {
                 message = "Hand Back did not complete. Wait for the last input, then try again."
                 return
-            } catch { lost = handBack }
+            } catch {
+                if handBack || (error as? GatewayFailure)?.message.contains("does not have control") == true { lost = true } else { unconfirmed = true }
+            }
         }
         ended = true
-        frameImage = nil
-        message = lost ? "Control had already ended. Check the chat." : handBack ? "Handed back to Tron." : "Stopped. Tron will not continue this step."
+        mask()
+        message = lost ? "Control had already ended. Check the chat."
+            : handBack ? "Handed back to Tron."
+            : unconfirmed ? "Stop may not have reached the Mac. Control ends within 15 seconds."
+            : inFlight ? "Stopped. The last tap may have been sent."
+            : "Stopped. Tron will not continue this step."
     }
 
     private func endBestEffort(_ id: String) async {
@@ -388,6 +414,9 @@ struct HandoffControlView: View {
     private func mask() {
         frameImage = nil
         capture = nil
+        heldTap = nil
+        shownData = nil
+        pendingPoint = nil
     }
 
     private func stopControl() {

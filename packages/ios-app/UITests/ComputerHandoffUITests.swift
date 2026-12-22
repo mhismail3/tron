@@ -169,6 +169,46 @@ final class ComputerHandoffUITests: XCTestCase {
     }
 
     @MainActor
+    func testHandBackDuringATapWaitsForItsResultThenHandsBackOnce() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-slow-input"])
+        defer { app.terminate() }
+        openComputer(app).tap()
+        let frame = app.images["Mac window"]
+        XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
+        frame.tap()
+        XCTAssertTrue(app.staticTexts["Sending…"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Hand Back"].tap()
+        frame.tap()
+        XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"].label
+        XCTAssertEqual(log.components(separatedBy: "computer.handoff.input(").count - 1, 1, log)
+        XCTAssertEqual(log.components(separatedBy: "computer.handoff.end(").count - 1, 1, log)
+        XCTAssertLessThan(log.range(of: "computer.handoff.input(")!.lowerBound, log.range(of: "computer.handoff.end(reason=handBack)")!.lowerBound, log)
+    }
+
+    @MainActor
+    func testStopSupersedesAHandBackWaitingOnATap() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-computer-handoff-slow-input"])
+        defer { app.terminate() }
+        openComputer(app).tap()
+        let frame = app.images["Mac window"]
+        XCTAssertTrue(frame.waitForExistence(timeout: 15), app.debugDescription)
+        frame.tap()
+        XCTAssertTrue(app.staticTexts["Sending…"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Hand Back"].tap()
+        XCTAssertTrue(app.staticTexts["Handing back after the last tap…"].waitForExistence(timeout: 4), app.debugDescription)
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(app.staticTexts["Stopped. The last tap may have been sent."].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Sent. Updating the screen…"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Stopped. The last tap may have been sent."].exists, app.debugDescription)
+        let log = app.staticTexts["fixture.computer-handoff.rpc-log"].label
+        XCTAssertTrue(log.contains("computer.handoff.end(reason=stop)"), log)
+        XCTAssertFalse(log.contains("reason=handBack"), log)
+    }
+
+    @MainActor
     private func openComputer(_ app: XCUIApplication) -> XCUIElement {
         let open = app.buttons["computer-handoff.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 30), app.debugDescription)

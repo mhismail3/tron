@@ -92,6 +92,7 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
     private var sentHello = false
     private var closed = false
     private var methods: [String] = []
+    private var inputsInFlight = 0
     private var frameCount = 0
     private let frameData: Data
     private let snapshot: JSONValue
@@ -128,8 +129,18 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
                 "data": .string(frameData.base64EncodedString()), "mimeType": .string("image/jpeg"),
                 "width": .number(160), "height": .number(100), "interactive": .bool(!HostedLaunch.arguments.contains("-computer-handoff-view-only"))])
         case "computer.handoff.input":
+            if HostedLaunch.arguments.contains("-computer-handoff-slow-input") {
+                inputsInFlight += 1
+                try? await Task.sleep(for: .seconds(8))
+                inputsInFlight -= 1
+            }
             result = .object(["outcome": .string(HostedLaunch.arguments.contains("-computer-handoff-unknown") ? "outcomeUnknown" : "completed")])
         case "computer.handoff.end":
+            if inputsInFlight > 0 && params["reason"]?.stringValue == "handBack" {
+                deliver(try JSONEncoder.gateway.encode(JSONValue.object(["type": .string("response"), "id": .string(id), "ok": .bool(false),
+                    "error": .object(["code": .string("invalid_request"), "message": .string("An input is still in flight; wait for its result, then hand back"), "retryable": .bool(false)])])))
+                return
+            }
             if HostedLaunch.arguments.contains("-computer-handoff-end-lost") {
                 deliver(try JSONEncoder.gateway.encode(JSONValue.object(["type": .string("response"), "id": .string(id), "ok": .bool(false),
                     "error": .object(["code": .string("invalid_request"), "message": .string("This iPhone does not have control of the Mac"), "retryable": .bool(false)])])))

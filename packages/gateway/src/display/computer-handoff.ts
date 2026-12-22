@@ -190,6 +190,7 @@ export class ComputerHandoff {
     try { return await work(control); }
     catch (error) {
       control.frame = undefined;
+      control.next = undefined;
       if (error instanceof ConsoleUnavailableError) this.finish(control, "locked");
       throw error;
     }
