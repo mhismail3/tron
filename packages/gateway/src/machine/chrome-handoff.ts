@@ -13,7 +13,7 @@ export type HandoffDispatch = HandoffOutcome | "relocked";
 export type HandoffFrameRef = { capture: string; width: number; height: number };
 export interface HandoffTarget {
   readonly tab?: number;
-  frame(signal: AbortSignal): Promise<ComputerHandoffFrame>;
+  frame(signal: AbortSignal, afterInput?: boolean): Promise<ComputerHandoffFrame>;
   peek(signal: AbortSignal): Promise<ComputerHandoffFrame>;
   input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch>;
 }

@@ -129,10 +129,10 @@ export class ComputerHandoff {
     return this.capture(controlId, deviceId);
   }
 
-  private capture(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
+  private capture(controlId: string, deviceId: string, afterInput = false): Promise<ComputerHandoffFrame> {
     return this.exclusive(controlId, deviceId, async control => {
       control.frame = undefined;
-      const frame = await control.offer.target.frame(control.stop.signal);
+      const frame = await control.offer.target.frame(control.stop.signal, afterInput);
       if (this.control !== control || control.stop.signal.aborted) throw new Error("This iPhone does not have control of the Mac");
       control.frame = { capture: frame.capture, width: frame.width, height: frame.height };
       return frame;
@@ -144,7 +144,7 @@ export class ComputerHandoff {
     const outcome = await this.dispatch(controlId, deviceId, input);
     const control = this.control;
     if (control?.id === controlId && !control.ending && !control.stop.signal.aborted) {
-      const frame = this.capture(controlId, deviceId);
+      const frame = this.capture(controlId, deviceId, true);
       frame.catch(() => {});
       control.next = { frame, at: performance.now() };
     }

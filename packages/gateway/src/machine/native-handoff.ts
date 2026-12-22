@@ -14,6 +14,7 @@ const BROWSERS = /^(com\.google\.chrome|org\.chromium|com\.apple\.safari|com\.ap
 
 export class NativeWindowHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
+  private verified = false;
 
   private constructor(private readonly cua: Cua, private readonly encode: Encode, private readonly bound: Bound) {}
 
@@ -32,19 +33,22 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     return new NativeWindowHandoffTarget(cua, encode, found);
   }
 
-  async frame(signal: AbortSignal): Promise<ComputerHandoffFrame> {
+  async frame(signal: AbortSignal, afterInput = false): Promise<ComputerHandoffFrame> {
+    const verified = afterInput && this.verified;
+    this.verified = false;
     this.shown = undefined;
-    const { frame, shown } = await this.capture(signal);
+    const { frame, shown } = await this.capture(signal, verified);
     this.shown = shown;
     return frame;
   }
 
   async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
-    return { ...(await this.capture(signal)).frame, interactive: false };
+    this.verified = false;
+    return { ...(await this.capture(signal, false)).frame, interactive: false };
   }
 
-  private async capture(signal: AbortSignal): Promise<{ frame: ComputerHandoffFrame; shown: Shown }> {
-    await this.continuous(signal);
+  private async capture(signal: AbortSignal, verified: boolean): Promise<{ frame: ComputerHandoffFrame; shown: Shown }> {
+    if (!verified) await this.continuous(signal);
     const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, max_elements: 1 }, signal);
     const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
@@ -60,6 +64,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
   async input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch> {
     const shown = this.shown;
     this.shown = undefined;
+    this.verified = false;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
     await this.continuous(signal);
     const { pid, window } = this.bound;
@@ -76,6 +81,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
     try { await this.continuous(signal); }
     catch (error) { return error instanceof ConsoleUnavailableError ? "relocked" : "outcomeUnknown"; }
+    this.verified = true;
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 
