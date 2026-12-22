@@ -221,9 +221,15 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar. A refused view says why
   instead of waiting: a `mac_locked` refusal says Take Over unlocks the Mac (only Take Over wakes it), `display_asleep`
   asks to wake the display, and any other refusal shows the Gateway's message. Take Over turns the
-  same sheet into control with Stop and Hand Back, and Hand Back or Stop leaves it in place with Done. In
+  same sheet into control with Hand Back and Stop side by side under a fixed frame area and notice line
+  (shared sheet title, toolbar and action buttons), and Hand Back or Stop leaves it in place with Done. Stop
+  still supersedes a Hand Back pressed while starting. In
   control it polls frames (paused for 2 s after a touch and while the app is not
-  active), binds each tap or scroll to the frame under the finger at touch-down, has no keyboard
+  active), binds each tap or scroll to the frame under the finger at touch-down, marks the touch at once
+  and dims the frame until the Gateway answers ("Sending…", then "Sent. Updating the screen…" until a
+  changed frame), ignores touches while one is pending, and never asks to tap again: a touch on a frame that
+  changed underneath it says "Not sent". A touch during a frame refresh is held, never sent, until the
+  refresh returns and is sent once only if the new frame's bytes equal the touched one's. It has no keyboard
   input, shows a view-only frame (`interactive: false`) without sending taps, says "may have been sent" for
   anything but a
   Gateway-answered `invalid_request` refusal, never resends, keeps every call on the connection that started control,
@@ -235,8 +241,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   exists or cannot be read, and afterwards shares only frames presented after the latest clearance. A
   stale marker is cleared at launch. Leaving the app (for a second factor) drops the frame and sends no
   Stop; opening the viewer and Take Over again resumes the paused offer. A decision's `handoff` source opens the same viewer for its exact offer. Display and decision live views stay
-  read-only. In control it logs `computer.handoff.takeover-to-frame` and `computer.handoff.input-to-changed-frame`
-  (milliseconds from the tap to the first frame whose bytes differ) to the app log. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  read-only. In control it logs `computer.handoff.takeover-to-frame` and `computer.handoff.tap-to-changed-frame`
+  (milliseconds from the gesture's end to applying the first frame whose bytes differ, a proxy for
+  presentation, not a display-link measurement) to the app log. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown
   extension/MCP names are humanized without changing
   invocation identity.

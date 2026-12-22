@@ -44,10 +44,14 @@ struct HandoffControlView: View {
     @State private var inputAt: Date?
     @State private var shownData: String?
     @State private var viewNotice: String?
+    @State private var pendingPoint: CGPoint?
+    @State private var heldTap: (input: JSONValue, point: CGPoint, data: String?)?
+    @State private var tappedAt: Date?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
+            VStack(spacing: TronSpacing.md) {
+                ZStack {
                 if let frameImage {
                     GeometryReader { proxy in
                         let size = frameSize
@@ -58,6 +62,7 @@ struct HandoffControlView: View {
                             .frame(width: displayed.width, height: displayed.height)
                             .position(x: proxy.size.width / 2 + pan.width, y: proxy.size.height / 2 + pan.height)
                             .contentShape(Rectangle())
+                            .opacity(isSending || heldTap != nil ? 0.6 : 1)
                             .accessibilityLabel(controlling ? "Mac window" : "Mac window, view only")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -88,8 +93,9 @@ struct HandoffControlView: View {
                                         message = "View only: Tron can't find the page area here."
                                         return
                                     }
+                                    guard !isSending, heldTap == nil else { return }
                                     guard let aimed, !aimed.isEmpty, aimed == capture else {
-                                        message = "The screen changed. Tap again."
+                                        message = Self.changed
                                         return
                                     }
                                     let start = value.startLocation
@@ -102,48 +108,63 @@ struct HandoffControlView: View {
                                         let dx = horizontal ? min(50, max(-50, Int(-value.translation.width / 40))) : 0
                                         let dy = horizontal ? 0 : min(50, max(-50, Int(-value.translation.height / 40)))
                                         guard dx != 0 || dy != 0 else { return }
-                                        send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }))
+                                        send(.object(point.merging(["kind": .string("scroll"), "dx": .number(Double(dx)), "dy": .number(Double(dy))]) { $1 }), at: start)
                                     } else {
-                                        send(.object(point.merging(["kind": .string("tap")]) { $1 }))
+                                        send(.object(point.merging(["kind": .string("tap")]) { $1 }), at: start)
                                     }
                                 })
                             .simultaneousGesture(MagnificationGesture()
                                 .onChanged { didPinch = true; zoom = min(4, max(1, $0)) }
                                 .onEnded { _ in if zoom == 1 { pan = .zero } })
+                        if let pendingPoint {
+                            Circle()
+                                .stroke(Color.tronAccent, lineWidth: 3)
+                                .frame(width: 36, height: 36)
+                                .position(pendingPoint)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    .frame(minHeight: 260)
                     .clipped()
                 } else if !ended && message == nil && viewNotice == nil {
                     TronSheetLoadingState(label: "Connecting to the Mac…", accent: .tronAccent)
                 }
-                if let notice = message ?? viewNotice { Text(notice).font(.footnote).foregroundStyle(.secondary) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(message ?? viewNotice ?? " ")
+                    .font(TronTypography.sans(size: TronTypography.sizeBodySM))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden((message ?? viewNotice) == nil)
                 if controlling && !ended {
-                    HStack {
-                        Spacer()
-                        Button("Stop", role: .destructive) { Task { await finish(handBack: false) } }
-                            .disabled(requestedEnd != nil)
-                    }
-                    HStack {
-                        Button("Hand Back") { Task { await finish(handBack: true) } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(requestedEnd != nil)
-                        Spacer()
+                    HStack(spacing: TronSpacing.md) {
+                        TronPrimaryActionButton(title: "Hand Back", systemImage: "arrow.uturn.backward", isEnabled: requestedEnd == nil && !ending) {
+                            Task { await finish(handBack: true) }
+                        }
+                        TronPrimaryActionButton(title: "Stop", systemImage: "stop.fill", isEnabled: requestedEnd != "stop" && !ending, role: .destructive) {
+                            Task { await finish(handBack: false) }
+                        }
                     }
                 }
             }
             .padding()
-            .navigationTitle("Computer")
-            .navigationBarTitleDisplayMode(.inline)
+            .tronNavigationTitle("Computer", icon: "display")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     if ended {
-                        Button("Done") { dismiss() }
+                        TronSheetDoneButton(accent: .tronAccent) { dismiss() }
                             .accessibilityIdentifier("computer-handoff.done")
                     } else if !controlling {
-                        Button("Take Over", systemImage: "cursorarrow.motionlines") { Task { await start() } }
-                            .labelStyle(.titleAndIcon)
-                            .disabled(!privateHeld)
-                            .accessibilityIdentifier("computer-handoff.take-over")
+                        Button { Task { await start() } } label: {
+                            TronToolbarTextLabel("Take Over", systemImage: "cursorarrow.motionlines")
+                                .font(TronTypography.buttonSM)
+                                .tronToolbarAction(accent: .tronAccent)
+                        }
+                        .disabled(!privateHeld)
+                        .accessibilityLabel("Take Over")
+                        .accessibilityIdentifier("computer-handoff.take-over")
                     }
                 }
             }
@@ -247,55 +268,82 @@ struct HandoffControlView: View {
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
             guard current, !ended, self.controlID == controlID, foreground, frame.width > 0, frame.height > 0,
                   let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { throw GatewayClient.LiveError.ended }
+            let held = heldTap, unchanged = frame.data == shownData
+            heldTap = nil
             capture = frame.capture
             frameSize = CGSize(width: frame.width, height: frame.height)
             interactive = frame.interactive
             frameImage = image
             frameFailures = 0
+            if let held {
+                if held.data == frame.data, var rebound = held.input.objectValue {
+                    rebound["capture"] = .string(frame.capture)
+                    Task { dispatch(.object(rebound)) }
+                } else { clearPending(Self.changed) }
+            } else if !unchanged && !isSending {
+                pendingPoint = nil
+                if message == Self.sent { message = nil }
+            }
             if let takenAt {
                 self.takenAt = nil
                 await model.appLog.recordCausal(name: "computer.handoff.takeover-to-frame", outcome: "shown", durationMilliseconds: Int(Date().timeIntervalSince(takenAt) * 1000))
             }
-            if let inputAt, frame.data != shownData {
+            if let inputAt, !unchanged {
                 self.inputAt = nil
-                await model.appLog.recordCausal(name: "computer.handoff.input-to-changed-frame", outcome: "shown", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
+                await model.appLog.recordCausal(name: "computer.handoff.tap-to-changed-frame", outcome: "applied", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
             }
             shownData = frame.data
         } catch {
+            if heldTap != nil { heldTap = nil; clearPending("Not sent. Check the screen first.") }
             mask()
             frameFailures += 1
             if frameFailures >= 5 || (error as? GatewayFailure)?.message.contains("does not have control") == true { stopControl() }
         }
     }
 
-    private func send(_ input: JSONValue) {
-        guard let controlID, let connectionID, current, !ended else { return }
-        guard !isSending, !isFetching else {
-            message = "Busy. Try again."
+    private func send(_ input: JSONValue, at point: CGPoint) {
+        guard controlID != nil, current, !ended, !isSending, heldTap == nil else { return }
+        pendingPoint = point
+        tappedAt = Date()
+        message = Self.sending
+        if isFetching {
+            heldTap = (input, point, shownData)
             return
         }
+        dispatch(input)
+    }
+
+    private func dispatch(_ input: JSONValue) {
+        guard let controlID, let connectionID, current, !ended else { return clearPending(nil) }
+        guard input.objectValue?["capture"]?.stringValue == capture else { return clearPending(Self.changed) }
         isSending = true
+        capture = nil
+        inputAt = tappedAt
         Task {
-            guard input.objectValue?["capture"]?.stringValue == capture else {
-                isSending = false
-                message = "The screen changed. Tap again."
-                return
-            }
-            capture = nil
-            inputAt = Date()
             do {
                 let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
                 let result = try value.decodeWire(ComputerHandoffInputResult.decode)
-                message = result.outcome == .completed ? nil : Self.uncertain
+                guard current, self.controlID == controlID else { return }
+                message = result.outcome == .completed ? Self.sent : Self.uncertain
             } catch {
-                message = Self.notSent(error) ? "Not sent. Check the screen and try again." : Self.uncertain
+                guard current, self.controlID == controlID else { return }
+                pendingPoint = nil
+                message = Self.notSent(error) ? "Not sent. Check the screen first." : Self.uncertain
             }
             isSending = false
             await fetchFrame()
         }
     }
 
+    private func clearPending(_ notice: String?) {
+        pendingPoint = nil
+        message = notice
+    }
+
+    private static let sending = "Sending…"
+    private static let sent = "Sent. Updating the screen…"
+    private static let changed = "Not sent: the screen changed while you touched it."
     private static let uncertain = "May have been sent. Check the screen; do not resend."
 
     private static func notSent(_ error: Error) -> Bool {
