@@ -86,7 +86,7 @@ function jpegDimensions(jpeg: Buffer, width: number, height: number): void {
   throw new Error("Native capture JPEG header is incomplete");
 }
 
-class NativeCaptureClient {
+export class NativeCaptureClient {
   readonly binding: NativeCaptureBinding;
   #transport: NativeCaptureTransport;
   #identity: Identity | undefined;
@@ -229,7 +229,6 @@ class NativeCaptureClient {
       reply = await this.#exchange("automationEndpoint", "automationEndpoint", screenshot ? { screenshot } : {});
       if (this.#closing) throw new Error("Native automation endpoint retired before publication");
     } finally { this.#finishOrdinary(); }
-    await this.close();
     const generation = uuid(reply.generation), socket = reply.socket;
     if (typeof socket !== "string" || !isAbsolute(socket) || normalize(socket) !== socket || Buffer.byteLength(socket) >= 104
         || CONTROL_CHARACTER.test(socket) || basename(socket) !== "s" || basename(dirname(socket)) !== `tron-cua-${generation}`) {

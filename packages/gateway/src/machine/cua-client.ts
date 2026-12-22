@@ -6,7 +6,7 @@ import { mkdtemp, open as openFile, realpath, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ComputerSettlement } from "./computer-settlement.js";
-import { openNativeCaptureClient, type NativeAutomationEndpoint, type NativeCaptureBinding } from "./native-capture-client.js";
+import { openNativeCaptureClient, type NativeAutomationEndpoint, type NativeCaptureBinding, NativeCaptureHostFailure, type NativeCaptureClient } from "./native-capture-client.js";
 import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
 
 const execFileAsync = promisify(execFile);
@@ -107,8 +107,17 @@ function publicHelp(text: string, tool: string): string {
   return `${text.slice(0, marker)}\ninput_schema:\n${JSON.stringify(schema, null, 2)}\n`;
 }
 
+const NATIVE_ENDPOINTS = 60;
+const NATIVE_SPARE_AT = 40;
+const NATIVE_IDLE_MS = 5_000;
+
+type NativeLink = { client: Promise<NativeCaptureClient>; uses: number };
+
 export class CuaComputerClient {
   private endpoint: NativeAutomationEndpoint | undefined;
+  private link: NativeLink | undefined;
+  private spare: NativeLink | undefined;
+  private idle: ReturnType<typeof setTimeout> | undefined;
   private pending: Promise<CuaComputerResult> | undefined;
   private closing: Promise<void> | undefined;
   private closed = false;
@@ -123,7 +132,43 @@ export class CuaComputerClient {
 
   async endTurn(): Promise<void> {
     await this.pending?.catch(() => {});
+    await this.releaseNative();
     await this.activity.release();
+  }
+
+  private async nativeEndpoint(screenshot: boolean): Promise<NativeAutomationEndpoint> {
+    clearTimeout(this.idle);
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        if (!this.link || this.link.uses >= NATIVE_ENDPOINTS) {
+          const old = this.link;
+          this.link = this.spare ?? openLink(this.binding);
+          this.spare = undefined;
+          if (old) retire(old);
+        }
+        const link = this.link, reused = link.uses > 0;
+        link.uses += 1;
+        if (link.uses >= NATIVE_SPARE_AT && !this.spare) this.spare = openLink(this.binding);
+        try { return await (await link.client).automationEndpoint(screenshot); }
+        catch (error) {
+          if (this.link === link) this.link = undefined;
+          retire(link);
+          if (error instanceof NativeCaptureHostFailure && (error.status === "consoleLocked" || error.status === "displayAsleep")) {
+            throw new ConsoleUnavailableError(error.status === "consoleLocked" ? "mac_locked" : "display_asleep");
+          }
+          if (!reused || attempt > 0 || this.closed || error instanceof NativeCaptureHostFailure) throw error;
+        }
+      }
+    } finally {
+      if (!this.closed) { this.idle = setTimeout(() => void this.releaseNative(), NATIVE_IDLE_MS); this.idle.unref(); }
+    }
+  }
+
+  private async releaseNative(): Promise<void> {
+    clearTimeout(this.idle);
+    const links = [this.link, this.spare];
+    this.link = undefined; this.spare = undefined;
+    await Promise.all(links.map(link => link && link.client.then(client => client.close()).catch(() => {})));
   }
 
   observedWindow(): { pid: number; window: number } | undefined {
@@ -204,8 +249,7 @@ export class CuaComputerClient {
       await this.admit(true);
       this.activity.hold();
       const screenshot = IMAGES.has(tool) && arguments_.include_screenshot !== false;
-      const native = await openNativeCaptureClient(this.binding);
-      const endpoint = await native.automationEndpoint(screenshot);
+      const endpoint = await this.nativeEndpoint(screenshot);
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended during bootstrap");
       if (endpoint.generation !== this.endpoint?.generation || endpoint.socket !== this.endpoint.socket || endpoint.pid !== this.endpoint.pid) {
@@ -351,4 +395,14 @@ export class CuaComputerClient {
     })();
     return this.closing;
   }
+}
+
+function openLink(binding: NativeCaptureBinding): NativeLink {
+  const client = openNativeCaptureClient(binding);
+  client.catch(() => {});
+  return { client, uses: 0 };
+}
+
+function retire(link: NativeLink): void {
+  void link.client.then(client => client.close()).catch(() => {});
 }

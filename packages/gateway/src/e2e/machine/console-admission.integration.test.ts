@@ -15,23 +15,27 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "restart" | "ready")[], host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
 });
 vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureTransport: () => {
   const identity = { bootID: crypto.randomUUID(), connectionID: crypto.randomUUID(), sessionID: crypto.randomUUID() };
+  const link: string[] = [];
+  boundary.links.push(link);
   return {
     request: async (control: Buffer) => {
       const request = JSON.parse(control.toString());
       boundary.host.push(request.operation);
+      link.push(request.operation);
       const reply: Record<string, unknown> = { version: 1, status: request.operation, loadID: request.loadID, ...identity, commandID: request.commandID };
       if (request.operation === "hello") reply.status = "ready";
       if (request.operation === "automationEndpoint") {
         const status = boundary.states.shift();
+        if (status === "drop") throw new Error("native capture client failed or closed locally; remote retirement unconfirmed (transport lost)");
         if (status === "restart") boundary.generation = crypto.randomUUID();
-        if (status === "consoleUnknown" || (status === "permissionUnavailable" && request.screenshot === true)) {
+        if (status === "consoleUnknown" || status === "consoleLocked" || (status === "permissionUnavailable" && request.screenshot === true)) {
           return { control: Buffer.from(JSON.stringify({ version: 1, status })), jpeg: null };
         }
         const generation = boundary.generation;
@@ -67,7 +71,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function assertionHolders(owner: number): Promise<string[]> {
@@ -258,6 +262,13 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect((await f.lastCall()).tool).toBe("get_window_state");
     await f.turn([window("fresh"), click("stale", "s00000001:0")]);
     expect(JSON.stringify(f.result("stale").content)).toContain("endpoint changed");
+    expect((await f.lastCall()).tool).toBe("get_window_state");
+    boundary.states = ["ready", "consoleLocked"];
+    await f.turn([window("before-lock"), click("locked", "s00000001:0")]);
+    expect(f.result("before-lock").isError).not.toBe(true);
+    expect(JSON.stringify(f.result("locked").content)).toContain("mac_locked: the Mac screen is locked");
+    expect(JSON.stringify(f.result("locked").content)).toContain("nothing was captured or sent");
+    expect(JSON.stringify(f.result("locked").content)).not.toContain("uncertain");
     expect((await f.lastCall()).tool).toBe("get_window_state");
   });
 
@@ -544,6 +555,28 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(JSON.stringify(f.result("unobserved").content)).toContain("latest get_window_state");
     expect(f.result("stale").isError).toBe(true);
     expect(f.result("after").isError).not.toBe(true);
+  });
+
+  it("reuses one authenticated native connection per client, asks the host for every endpoint, rolls over before its receipt budget and stops every connection", async () => {
+    const f = await fixture();
+    const observations = Array.from({ length: 62 }, (_, index) => window(`seen-${index}`));
+    await f.turn(observations);
+    for (const [id] of observations) expect(f.result(id).isError).not.toBe(true);
+    expect(boundary.links).toHaveLength(2);
+    for (const link of boundary.links) {
+      expect(link[0]).toBe("hello");
+      expect(link.at(-1)).toBe("stop");
+      expect(link.filter(operation => operation === "hello")).toHaveLength(1);
+      expect(link.length).toBeLessThan(63);
+    }
+    expect(boundary.links.flat().filter(operation => operation === "automationEndpoint")).toHaveLength(62);
+    boundary.links = [];
+    boundary.states = ["ready", "drop"];
+    await f.turn([window("first"), window("lost"), window("after")]);
+    for (const id of ["first", "lost", "after"]) expect(f.result(id).isError).not.toBe(true);
+    expect(boundary.links).toHaveLength(2);
+    expect(boundary.links[0]).toEqual(["hello", "automationEndpoint", "automationEndpoint"]);
+    expect(boundary.links[1]).toEqual(["hello", "automationEndpoint", "automationEndpoint", "stop"]);
   });
 
   it("keeps a Mac that relocked idle under an offer locked for the read-only view and wakes it once for the Take Over frame", async () => {

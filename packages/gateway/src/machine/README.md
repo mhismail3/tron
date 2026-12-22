@@ -94,7 +94,14 @@ The iPhone pins the private host identity at enrollment
 - **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver (arguments go to the
   driver CLI on stdin, never in its argv), whose
   per-generation socket the Native Host owns; the Gateway gets only a read-only
-  `{socket, generation, pid}` before each non-help call. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
+  `{socket, generation, pid}` before each non-help call. Each Cua client keeps one authenticated
+  Native Host connection and asks it for every endpoint (the host revalidates the peer, console and,
+  for images, Screen Recording on each request); building that connection costs the host about 1.4 s,
+  so a client reopens it only after a failure (one fresh retry of the endpoint request for a lost
+  reused link, never for a host refusal), 5 s idle, turn end or close, and rolls over to a spare
+  opened at 40 endpoints before the host's 63-receipt budget. A host `consoleLocked` or
+  `displayAsleep` refusal of the endpoint is the typed `mac_locked`/`display_asleep` refusal:
+  nothing was sent. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
   or `outcomeUnknown`, never success or replay. Failed calls return only the operation
   and bounded diagnostics, never driver text, target identifiers or images. An Apple
