@@ -909,12 +909,12 @@ describe("iPhone hand-off of a native Mac window", () => {
   it("answers an input before its frame, serves that frame to the next request without another capture, and lets Hand Back or Stop cut it short", async () => {
     for (const reason of ["handBack", "stop"] as const) {
       const { calls, cua, handoff } = rig();
-      let hold = false, reached!: () => void, release!: () => void;
+      let hold = false, reached!: () => void;
       const reaching = new Promise<void>(resolve => { reached = resolve; });
       const slow: typeof cua = async (tool, args, signal) => {
         if (tool === "get_window_state" && hold) {
           reached();
-          await new Promise<void>((resolve, reject) => { release = resolve; signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+          await new Promise<void>((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
         }
         return cua(tool, args, signal);
       };
