@@ -907,6 +907,45 @@ describe("iPhone hand-off of a native Mac window", () => {
     expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(3);
   });
 
+  it("never delivers a post-input frame of a window covered or moved after the input's own check, and keeps checking before later frames", async () => {
+    const { cua, handoff, state } = rig();
+    const cover = { ...notes, app_name: "Other", title: "Cover", pid: 99, window_id: 9, z_index: 9 };
+    let onCapture: (() => void) | undefined, hold = false, held!: () => void;
+    const holding = new Promise<void>(resolve => { held = resolve; });
+    const racing: typeof cua = async (tool, args, signal?: AbortSignal) => {
+      if (tool === "get_window_state" && onCapture) { onCapture(); onCapture = undefined; }
+      if (tool === "get_window_state" && hold) {
+        hold = false; held();
+        await new Promise<void>((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+      }
+      return cua(tool, args);
+    };
+    const back = handoff.run("chat", "call-n", await bindNative(racing), new AbortController().signal, () => {});
+    back.catch(() => {});
+    const { controlId } = handoff.start("chat", "call-n", offerOf(handoff, "chat", "call-n"), "phone");
+    const tap = (capture: string) => handoff.input(controlId, "phone", { kind: "tap", capture, x: 150, y: 215 });
+    let frame = await handoff.frame(controlId, "phone");
+    onCapture = () => { state.windows = [notes, cover]; };
+    expect(await tap(frame.capture)).toBe("completed");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("covers the authorized window");
+    await expect(tap(frame.capture)).rejects.toThrow("no longer current");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("covers the authorized window");
+    state.windows = [notes];
+    frame = await handoff.frame(controlId, "phone");
+    onCapture = () => { state.windows = [{ ...notes, bounds: { ...notes.bounds, x: 300 } }]; };
+    expect(await tap(frame.capture)).toBe("completed");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("authorized window changed");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("authorized window changed");
+    state.windows = [notes];
+    frame = await handoff.frame(controlId, "phone");
+    hold = true;
+    expect(await tap(frame.capture)).toBe("completed");
+    await holding;
+    handoff.end(controlId, "phone", "stop");
+    await expect(back).rejects.toThrow("without Hand Back (stop)");
+    await expect(handoff.frame(controlId, "phone")).rejects.toThrow("does not have control");
+  });
+
   it("drops a finished post-input frame when a stale input is refused, so the next frame is fresh and bound", async () => {
     const { calls, cua, handoff } = rig();
     void handoff.offer("chat", "call-n", await bindNative(cua), new AbortController().signal);
@@ -914,7 +953,7 @@ describe("iPhone hand-off of a native Mac window", () => {
     const first = await handoff.frame(controlId, "phone");
     expect(await handoff.input(controlId, "phone", { kind: "tap", capture: first.capture, x: 150, y: 215 })).toBe("completed");
     let settled = 0;
-    await waitFor(() => calls.filter(call => call.tool === "list_windows").length === 7 && ++settled > 1, "the post-input capture");
+    await waitFor(() => calls.filter(call => call.tool === "list_windows").length === 6 && ++settled > 1, "the post-input capture");
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: first.capture, x: 150, y: 215 })).rejects.toThrow("no longer current");
     const fresh = await handoff.frame(controlId, "phone");
     expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(3);
