@@ -142,7 +142,7 @@ so frames never enter command receipts), `computer.handoff.input` `{controlId, i
 types; a repeated command id returns the stored outcome without dispatching. An input returns its
 outcome as soon as it is known and then captures the next frame under the same exclusive control;
 the next `computer.handoff.frame` within 2 s takes that capture instead of starting another, so the
-frame never enters the input's receipt. Inputs during that capture are refused as not queued, while
+frame never enters the input's receipt; any refusal of an admitted call drops that capture, so the next frame is fresh and bound. Inputs during that capture are refused as not queued, while
 Hand Back and Stop end control at once and abort it. Each call logs
 `computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures; the
 outcome of a console refusal is its cause (`mac_locked`, `display_asleep`), and only completed

@@ -15,6 +15,7 @@ import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { ComputerExecution } from "./computer-execution.js";
 import { ComputerHandoff } from "./computer-handoff.js";
 import { handoffRpc } from "./computer-handoff-rpc.js";
+import { waitFor } from "../../test-support/wait-for.js";
 
 const offerOf = (handoff: ComputerHandoff, sessionId: string, offerId: string) => handoff.offered(sessionId, offerId) ?? "no-offer";
 
@@ -904,6 +905,22 @@ describe("iPhone hand-off of a native Mac window", () => {
     expect(calls.some(call => call.tool === "press_key" || call.tool === "type_text")).toBe(false);
     expect(calls.find(call => call.tool === "scroll")?.args).toMatchObject({ pid: 41, window_id: 7, x: 800, y: 800, direction: "down", amount: 3 });
     expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(3);
+  });
+
+  it("drops a finished post-input frame when a stale input is refused, so the next frame is fresh and bound", async () => {
+    const { calls, cua, handoff } = rig();
+    void handoff.offer("chat", "call-n", await bindNative(cua), new AbortController().signal);
+    const { controlId } = handoff.start("chat", "call-n", offerOf(handoff, "chat", "call-n"), "phone");
+    const first = await handoff.frame(controlId, "phone");
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: first.capture, x: 150, y: 215 })).toBe("completed");
+    let settled = 0;
+    await waitFor(() => calls.filter(call => call.tool === "list_windows").length === 7 && ++settled > 1, "the post-input capture");
+    await expect(handoff.input(controlId, "phone", { kind: "tap", capture: first.capture, x: 150, y: 215 })).rejects.toThrow("no longer current");
+    const fresh = await handoff.frame(controlId, "phone");
+    expect(calls.filter(call => call.tool === "get_window_state")).toHaveLength(3);
+    expect(await handoff.input(controlId, "phone", { kind: "tap", capture: fresh.capture, x: 150, y: 215 })).toBe("completed");
+    expect(calls.filter(call => call.tool === "click")).toHaveLength(2);
+    handoff.end(controlId, "phone", "stop");
   });
 
   it("answers an input before its frame, serves that frame to the next request without another capture, and lets Hand Back or Stop cut it short", async () => {
