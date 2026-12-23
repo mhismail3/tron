@@ -50,22 +50,23 @@ class ConsoleProbe {
 
   read(): Promise<ConsoleState | undefined> {
     const deadline = performance.now() + 900;
-    const read = this.queue.then(() => this.ask(deadline));
-    this.queue = read.catch(() => {});
+    const read = this.queue.then(() => this.ask(deadline)).catch(() => undefined);
+    this.queue = read;
     return read;
   }
 
   private ask(deadline: number): Promise<ConsoleState | undefined> {
+    if (performance.now() >= deadline) return Promise.resolve(undefined);
+    const child = this.child ?? this.start();
     const remaining = deadline - performance.now();
     if (remaining <= 0) return Promise.resolve(undefined);
-    const child = this.child ?? this.start();
     return new Promise(resolve => {
       const timer = setTimeout(() => this.stop(child), remaining);
       this.waiter = line => {
         clearTimeout(timer); this.waiter = undefined;
         const state = parse(line);
         if (!state && this.child === child) this.stop(child);
-        resolve(state);
+        resolve(performance.now() <= deadline ? state : undefined);
       };
       child.stdin!.write("\n");
     });
@@ -83,8 +84,9 @@ class ConsoleProbe {
       if (this.child !== child) return;
       if (!this.waiter) return this.stop(child);
       this.buffer += chunk;
+      if (this.buffer.length > 4096) return this.stop(child);
       const index = this.buffer.indexOf("\n");
-      if (index < 0) { if (this.buffer.length > 4096) this.stop(child); return; }
+      if (index < 0) return;
       const line = this.buffer.slice(0, index);
       if (index !== this.buffer.length - 1) return this.stop(child);
       this.buffer = "";

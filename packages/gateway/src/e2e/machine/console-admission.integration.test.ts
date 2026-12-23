@@ -20,7 +20,7 @@ const boundary = vi.hoisted(() => {
   const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tron-console-probe-")), "state.json");
   const write = () => fs.writeFileSync(stateFile, JSON.stringify(shared));
   const tracked = (value: { locked: boolean; asleep: boolean }) => new Proxy({ ...value }, { set(target, key, next) { (target as Record<string | symbol, unknown>)[key] = next; write(); return true; } });
-  const shared = { console: tracked({ locked: false, asleep: false }), lockFile: "", probe: "state" as "state" | "stall" | "garbage" | "exit" | "surplus" };
+  const shared = { console: tracked({ locked: false, asleep: false }), lockFile: "", probe: "state" as "state" | "stall" | "garbage" | "exit" | "surplus" | "oversized" | "nospawn" };
   write();
   return { stateFile, probeSpawns: 0,
   get console() { return shared.console; }, set console(value: { locked: boolean; asleep: boolean }) { shared.console = tracked(value); write(); },
@@ -71,7 +71,7 @@ vi.mock("node:child_process", async original => {
   const { fileURLToPath } = await import("node:url");
   const fixture = fileURLToPath(new URL("../../../test-support/console-probe-fixture.mjs", import.meta.url));
   const spawn = (file: string, args: string[], options: any) => file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked"))
-    ? (boundary.probeSpawns++, actual.spawn(process.execPath, [fixture, boundary.stateFile], options))
+    ? (() => { if (boundary.probe === "nospawn") throw new Error("spawn failed"); boundary.probeSpawns++; return actual.spawn(process.execPath, [fixture, boundary.stateFile], options); })()
     : actual.spawn(file,
     file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
   return { ...actual, execFile, spawn };
@@ -311,7 +311,7 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
   it("fails closed as console_unknown when the console probe stalls, dies or answers garbage, and reads fresh state from a new probe after", async () => {
     const f = await fixture();
     await f.turn([desktop("warm")]);
-    for (const mode of ["stall", "garbage", "surplus", "exit"] as const) {
+    for (const mode of ["stall", "garbage", "surplus", "oversized", "exit"] as const) {
       const spawned = boundary.probeSpawns;
       boundary.probe = mode;
       await f.turn([desktop(mode)]);
@@ -327,6 +327,14 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       await f.turn([desktop(`${mode}-after`)]);
       expect(f.result(`${mode}-after`).isError).not.toBe(true);
     }
+    boundary.probe = "exit";
+    await f.turn([desktop("dead")]);
+    boundary.probe = "nospawn";
+    await f.turn([desktop("unstartable")]);
+    expect(JSON.stringify(f.result("unstartable").content)).toContain("console_unknown");
+    boundary.probe = "state";
+    await f.turn([desktop("restarted")]);
+    expect(f.result("restarted").isError).not.toBe(true);
   });
 
   it("unlocks a locked Mac for a turn with one fresh single-use grant per unlock and relocks at turn end", async () => {
