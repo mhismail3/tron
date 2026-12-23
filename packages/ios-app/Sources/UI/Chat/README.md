@@ -218,7 +218,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   load-failure fallback. An executing Chrome or computer `handoff` call adds an **Open Computer** chip (the tool-run pill) beside its run only when the
   connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
   `offer`. Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
-  decision review, context, activity, queue, attachment, Home or other display sheet), a
+  context, activity, queue, attachment, Home or other display sheet) and the chat was not opened for a decision
+  review (whose other prompts wait for an explicit tap), a
   waiting offer opens that viewer by itself, once per offer per chat opening (opening it from the chip counts), and
   never takes over. It opens the one Computer viewer (`ComputerSheet` → `ComputerHandoffControl.swift`): read-only
   `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar. A refused view says why

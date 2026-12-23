@@ -1496,7 +1496,7 @@ struct ChatView: View {
         guard sessionPresentation.permitsExtensionInteractionPresentation, scenePhase == .active,
               presentationActivity.allowsPresentationPublication,
               extensionForegroundPresentation == .none, sessionPresentation.displaySheet == nil,
-              decisionReview == nil || reviewClosed, homeSheet == nil, !confirmingClearQueue,
+              decisionReview == nil, homeSheet == nil, !confirmingClearQueue,
               !sessionPresentation.showContext, !sessionPresentation.showActivity,
               sessionPresentation.queuedMessageEditor == nil, sessionPresentation.attachmentDestination == nil,
               model.connectionState == .connected, model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true,
