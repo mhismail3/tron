@@ -130,9 +130,10 @@ The iPhone pins the private host identity at enrollment
   catalog/view, one bounded (<1 s) read of `CGSSessionScreenIsLocked` and main-display
   sleep refuses with `mac_locked` or `display_asleep`. Each read asks one long-lived JXA
   `osascript` child for fresh CoreGraphics state, one request at a time (about 0.3 ms instead
-  of a ~40 ms spawn); it exits at stdin EOF, so it never outlives the Gateway, and a stalled,
-  dead or malformed child is killed and refuses as `console_unknown`, the next read starting a
-  new one. An unreadable or inactive session
+  of a ~40 ms spawn), within 900 ms of the call including any wait behind another read; it
+  exits at stdin EOF, so it never outlives the Gateway. A stalled, dead, malformed or chatty
+  child (an answer that is not exactly one line per request) is killed and refuses as
+  `console_unknown`; the next read starts a new one. An unreadable or inactive session
   refuses as `console_unknown`, not as a lock that could trigger unlock. Native Host checks
   again before supplying the socket, catalog or stream, and checks Screen Recording only
   for image requests, not AX-only calls. Only `get_window_state` supports `include_screenshot: false`;

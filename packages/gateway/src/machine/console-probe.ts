@@ -40,23 +40,33 @@ export class ConsoleUnavailableError extends Error {
   }
 }
 
+type ConsoleState = { locked: boolean; asleep: boolean };
+
 class ConsoleProbe {
   private child: ChildProcess | undefined;
   private buffer = "";
   private waiter: ((line: string | undefined) => void) | undefined;
   private queue: Promise<unknown> = Promise.resolve();
 
-  read(): Promise<string | undefined> {
-    const read = this.queue.then(() => this.ask());
+  read(): Promise<ConsoleState | undefined> {
+    const deadline = performance.now() + 900;
+    const read = this.queue.then(() => this.ask(deadline));
     this.queue = read.catch(() => {});
     return read;
   }
 
-  private ask(): Promise<string | undefined> {
+  private ask(deadline: number): Promise<ConsoleState | undefined> {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return Promise.resolve(undefined);
     const child = this.child ?? this.start();
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.stop(child); resolve(undefined); }, 900);
-      this.waiter = line => { clearTimeout(timer); this.waiter = undefined; resolve(line); };
+      const timer = setTimeout(() => this.stop(child), remaining);
+      this.waiter = line => {
+        clearTimeout(timer); this.waiter = undefined;
+        const state = parse(line);
+        if (!state && this.child === child) this.stop(child);
+        resolve(state);
+      };
       child.stdin!.write("\n");
     });
   }
@@ -67,15 +77,18 @@ class ConsoleProbe {
     child.on("error", () => this.stop(child));
     child.once("exit", () => this.stop(child));
     child.stdin!.on("error", () => this.stop(child));
+    child.stdout!.on("error", () => this.stop(child));
     child.stdout!.setEncoding("utf8");
     child.stdout!.on("data", (chunk: string) => {
       if (this.child !== child) return;
+      if (!this.waiter) return this.stop(child);
       this.buffer += chunk;
-      if (this.buffer.length > 4096) return this.stop(child);
-      for (let index = this.buffer.indexOf("\n"); index >= 0; index = this.buffer.indexOf("\n")) {
-        const line = this.buffer.slice(0, index); this.buffer = this.buffer.slice(index + 1);
-        if (this.waiter) this.waiter(line); else this.stop(child);
-      }
+      const index = this.buffer.indexOf("\n");
+      if (index < 0) { if (this.buffer.length > 4096) this.stop(child); return; }
+      const line = this.buffer.slice(0, index);
+      if (index !== this.buffer.length - 1) return this.stop(child);
+      this.buffer = "";
+      this.waiter(line);
     });
     child.unref();
     for (const stream of [child.stdin, child.stdout] as const) (stream as unknown as { unref?: () => void } | null)?.unref?.();
@@ -90,17 +103,20 @@ class ConsoleProbe {
   }
 }
 
+function parse(line: string | undefined): ConsoleState | undefined {
+  try {
+    const state = JSON.parse(line ?? "") as { locked?: unknown; asleep?: unknown };
+    if (typeof state.locked === "boolean" && typeof state.asleep === "boolean") return { locked: state.locked, asleep: state.asleep };
+  } catch {}
+  return undefined;
+}
+
 const probe = new ConsoleProbe();
 
 async function consoleCause(): Promise<ConsoleCause | undefined> {
-  try {
-    const line = await probe.read();
-    const state = JSON.parse(line ?? "") as { locked?: unknown; asleep?: unknown };
-    if (typeof state.locked === "boolean" && typeof state.asleep === "boolean") {
-      return state.locked ? "mac_locked" : state.asleep ? "display_asleep" : undefined;
-    }
-  } catch {}
-  throw new Error("console_unknown: cannot verify the active Mac login and display. Check the console before retrying.");
+  const state = await probe.read();
+  if (!state) throw new Error("console_unknown: cannot verify the active Mac login and display. Check the console before retrying.");
+  return state.locked ? "mac_locked" : state.asleep ? "display_asleep" : undefined;
 }
 
 export class ConsoleGate {

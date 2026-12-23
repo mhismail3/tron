@@ -48,9 +48,15 @@ vi.mock("node:child_process", async original => {
       return file === DRIVER ? run(process.execPath, [desktop.driver, ...args], options) : run(file, args, options);
     },
   });
-  const { consoleProbeChild } = await import("../../../test-support/console-probe-child.js");
+  const { fileURLToPath } = await import("node:url");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const fixture = fileURLToPath(new URL("../../../test-support/console-probe-fixture.mjs", import.meta.url));
+  const state = join(mkdtempSync(join(tmpdir(), "tron-console-probe-")), "state.json");
+  writeFileSync(state, JSON.stringify({ console: { locked: false, asleep: false }, lockFile: "", probe: "state" }));
   const spawn = (file: string, args: string[], options: any) => file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked"))
-    ? consoleProbeChild(() => JSON.stringify({ locked: false, asleep: false }))
+    ? actual.spawn(process.execPath, [fixture, state], options)
     : actual.spawn(file, file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
   return { ...actual, execFile, spawn };
 });
