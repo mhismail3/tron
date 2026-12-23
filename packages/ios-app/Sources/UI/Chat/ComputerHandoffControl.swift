@@ -87,6 +87,7 @@ struct HandoffControlView: View {
                                         pan = CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height)
                                         return
                                     }
+                                    guard !ended else { return }
                                     guard controlling else {
                                         message = "Take Over to control the Mac."
                                         return
@@ -95,7 +96,7 @@ struct HandoffControlView: View {
                                         message = "View only: Tron can't find the page area here."
                                         return
                                     }
-                                    guard !ended, !isSending, heldTap == nil, !ending, !deferredHandBack, requestedEnd == nil else { return }
+                                    guard !isSending, heldTap == nil, !ending, !deferredHandBack, requestedEnd == nil else { return }
                                     guard let aimed, !aimed.isEmpty, aimed == capture else {
                                         message = Self.changed
                                         return
@@ -195,7 +196,7 @@ struct HandoffControlView: View {
                 while !Task.isCancelled && !ended {
                     try? await Task.sleep(for: .seconds(1))
                     let touching = touchCapture != nil && Date().timeIntervalSince(touchStarted) <= 3
-                    if !Task.isCancelled && !ended && !touching && foreground && Date().timeIntervalSince(interacted) >= 2 { await fetchFrame() }
+                    if !Task.isCancelled && !ended && !ending && !touching && foreground && Date().timeIntervalSince(interacted) >= 2 { await fetchFrame() }
                 }
             }
             .onDisappear {
@@ -273,7 +274,7 @@ struct HandoffControlView: View {
     }
 
     private func fetchFrame() async {
-        guard let controlID, let connectionID, !ended, !isFetching, !isSending, foreground else { return }
+        guard let controlID, let connectionID, !ended, !ending, !isFetching, !isSending, foreground else { return }
         isFetching = true
         defer { isFetching = false }
         do {
@@ -307,9 +308,10 @@ struct HandoffControlView: View {
                 await model.appLog.recordCausal(name: "computer.handoff.tap-to-changed-frame", outcome: "applied", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
             }
         } catch {
+            if ended || ending { return }
             if heldTap != nil {
                 heldTap = nil
-                if !ended { clearPending("Not sent. Check the screen first.") }
+                clearPending("Not sent. Check the screen first.")
             }
             mask()
             frameFailures += 1

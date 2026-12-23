@@ -62,7 +62,10 @@ final class RealGatewayHandoffUITests: XCTestCase {
         defer { app.terminate() }
         newChat(app)
         send(app, "COMPUTER-HANDOFF-E2E decision synthetic target only")
-        XCTAssertTrue(app.buttons["computer-handoff.open"].waitForExistence(timeout: 120), "No offer reached the chat: \(app.debugDescription)")
+        XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 120), "No offer opened its sheet: \(app.debugDescription)")
+        app.staticTexts["Computer"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForNonExistence(timeout: 10), app.debugDescription)
         tapWhenReady(app.buttons["chevron.left"], app)
         tapWhenReady(app.buttons["decision-dashboard-row"], app)
         tapWhenReady(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch, app)
