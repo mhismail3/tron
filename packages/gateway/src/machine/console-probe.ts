@@ -1,16 +1,21 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { promisify } from "node:util";
 import type { LockedUse } from "./locked-use.js";
 
-const run = promisify(execFile);
 const OSASCRIPT = "/usr/bin/osascript";
-const PROBE = `ObjC.import("CoreGraphics");
-const s = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
-const display = $.CGMainDisplayID();
-JSON.stringify(s && display && s.kCGSSessionOnConsoleKey === true && s.kCGSessionLoginDoneKey === true
-  ? { locked: s.CGSSessionScreenIsLocked === undefined ? false : s.CGSSessionScreenIsLocked, asleep: $.CGDisplayIsAsleep(display) !== 0 }
-  : {})`;
+const PROBE = `ObjC.import("CoreGraphics"); ObjC.import("Foundation");
+const input = $.NSFileHandle.fileHandleWithStandardInput, output = $.NSFileHandle.fileHandleWithStandardOutput;
+for (;;) {
+  const data = input.availableData;
+  if (Number(data.length) === 0) break;
+  for (let i = 0; i < Number(data.length); i++) {
+    const s = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
+    const display = $.CGMainDisplayID();
+    output.writeData($(JSON.stringify(s && display && s.kCGSSessionOnConsoleKey === true && s.kCGSessionLoginDoneKey === true
+      ? { locked: s.CGSSessionScreenIsLocked === undefined ? false : s.CGSSessionScreenIsLocked, asleep: $.CGDisplayIsAsleep(display) !== 0 }
+      : {}) + "\\n").dataUsingEncoding($.NSUTF8StringEncoding));
+  }
+}`;
 const HOLDER = `function run(argv) {
   ObjC.import("CoreGraphics"); ObjC.import("IOKit"); ObjC.import("Foundation");
   if (argv[0] === "PreventUserIdleDisplaySleep" && $.CGDisplayIsAsleep($.CGMainDisplayID()) !== 0) return;
@@ -35,10 +40,62 @@ export class ConsoleUnavailableError extends Error {
   }
 }
 
+class ConsoleProbe {
+  private child: ChildProcess | undefined;
+  private buffer = "";
+  private waiter: ((line: string | undefined) => void) | undefined;
+  private queue: Promise<unknown> = Promise.resolve();
+
+  read(): Promise<string | undefined> {
+    const read = this.queue.then(() => this.ask());
+    this.queue = read.catch(() => {});
+    return read;
+  }
+
+  private ask(): Promise<string | undefined> {
+    const child = this.child ?? this.start();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { this.stop(child); resolve(undefined); }, 900);
+      this.waiter = line => { clearTimeout(timer); this.waiter = undefined; resolve(line); };
+      child.stdin!.write("\n");
+    });
+  }
+
+  private start(): ChildProcess {
+    const child = spawn(OSASCRIPT, ["-l", "JavaScript", "-e", PROBE], { stdio: ["pipe", "pipe", "ignore"], env: {} });
+    this.child = child; this.buffer = "";
+    child.on("error", () => this.stop(child));
+    child.once("exit", () => this.stop(child));
+    child.stdin!.on("error", () => this.stop(child));
+    child.stdout!.setEncoding("utf8");
+    child.stdout!.on("data", (chunk: string) => {
+      if (this.child !== child) return;
+      this.buffer += chunk;
+      if (this.buffer.length > 4096) return this.stop(child);
+      for (let index = this.buffer.indexOf("\n"); index >= 0; index = this.buffer.indexOf("\n")) {
+        const line = this.buffer.slice(0, index); this.buffer = this.buffer.slice(index + 1);
+        if (this.waiter) this.waiter(line); else this.stop(child);
+      }
+    });
+    child.unref();
+    for (const stream of [child.stdin, child.stdout] as const) (stream as unknown as { unref?: () => void } | null)?.unref?.();
+    return child;
+  }
+
+  private stop(child: ChildProcess): void {
+    if (this.child !== child) return;
+    this.child = undefined; this.buffer = "";
+    child.kill("SIGKILL");
+    this.waiter?.(undefined);
+  }
+}
+
+const probe = new ConsoleProbe();
+
 async function consoleCause(): Promise<ConsoleCause | undefined> {
   try {
-    const { stdout } = await run(OSASCRIPT, ["-l", "JavaScript", "-e", PROBE], { encoding: "utf8", timeout: 900, maxBuffer: 4096, env: {} });
-    const state = JSON.parse(stdout) as { locked?: unknown; asleep?: unknown };
+    const line = await probe.read();
+    const state = JSON.parse(line ?? "") as { locked?: unknown; asleep?: unknown };
     if (typeof state.locked === "boolean" && typeof state.asleep === "boolean") {
       return state.locked ? "mac_locked" : state.asleep ? "display_asleep" : undefined;
     }

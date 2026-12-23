@@ -42,17 +42,16 @@ vi.mock("node:child_process", async original => {
   const run = promisify(actual.execFile);
   const execFile = Object.assign((...args: any[]) => (actual.execFile as any)(...args), {
     [promisify.custom]: (file: string, args: string[], options: any) => {
-      if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
-        return Promise.resolve({ stdout: JSON.stringify({ console: true, locked: false, asleep: false }), stderr: "" });
-      }
       if (file === "/usr/bin/codesign" && desktop.chromePid && args[2] === desktop.chromePid && args[1]?.startsWith('-R=anchor apple generic and (identifier "com.google.Chrome"')) {
         return Promise.resolve({ stdout: "", stderr: "" });
       }
       return file === DRIVER ? run(process.execPath, [desktop.driver, ...args], options) : run(file, args, options);
     },
   });
-  const spawn = (file: string, args: string[], options: any) => actual.spawn(file,
-    file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
+  const { consoleProbeChild } = await import("../../../test-support/console-probe-child.js");
+  const spawn = (file: string, args: string[], options: any) => file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked"))
+    ? consoleProbeChild(() => JSON.stringify({ locked: false, asleep: false }))
+    : actual.spawn(file, file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
   return { ...actual, execFile, spawn };
 });
 

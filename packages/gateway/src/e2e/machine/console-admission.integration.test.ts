@@ -15,7 +15,7 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), probe: "state" as "state" | "stall" | "garbage" | "exit", states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
@@ -54,15 +54,19 @@ vi.mock("node:child_process", async original => {
   const run = promisify(actual.execFile);
   const execFile = Object.assign((...args: any[]) => (actual.execFile as any)(...args), {
     [promisify.custom]: (file: string, args: string[], options: any) => {
-      if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
-        boundary.probes++;
-        const lockedByDriver = boundary.lockFile !== "" && (() => { try { readFileSync(boundary.lockFile); return true; } catch { return false; } })();
-        return Promise.resolve({ stdout: JSON.stringify({ ...boundary.console, locked: boundary.console.locked || lockedByDriver }), stderr: "" });
-      }
       return file === DRIVER ? run(process.execPath, [boundary.driver, ...args], { ...options, timeout: options.timeout && options.timeout / boundary.deadlineScale }) : run(file, args, options);
     },
   });
-  const spawn = (file: string, args: string[], options: any) => actual.spawn(file,
+  const { consoleProbeChild } = await import("../../../test-support/console-probe-child.js");
+  const spawn = (file: string, args: string[], options: any) => file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked"))
+    ? consoleProbeChild(() => {
+      boundary.probes++;
+      if (boundary.probe === "stall" || boundary.probe === "exit") return boundary.probe;
+      if (boundary.probe === "garbage") return "not json";
+      const lockedByDriver = boundary.lockFile !== "" && (() => { try { readFileSync(boundary.lockFile); return true; } catch { return false; } })();
+      return JSON.stringify({ ...boundary.console, locked: boundary.console.locked || lockedByDriver });
+    })
+    : actual.spawn(file,
     file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
   return { ...actual, execFile, spawn };
 });
@@ -71,7 +75,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function assertionHolders(owner: number): Promise<string[]> {
@@ -295,6 +299,24 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       const text = JSON.stringify(result.content);
       expect(text).toContain(detail);
       expect(text).not.toMatch(/PRIVATE_TARGET|image\/png|screenshot_|file_name_needs_rename/);
+    }
+  });
+
+  it("fails closed as console_unknown when the console probe stalls, dies or answers garbage, and reads fresh state from a new probe after", async () => {
+    const f = await fixture();
+    for (const mode of ["stall", "garbage", "exit"] as const) {
+      boundary.probe = mode;
+      await f.turn([desktop(mode)]);
+      expect(f.result(mode).isError).toBe(true);
+      expect(JSON.stringify(f.result(mode).content)).toContain("console_unknown");
+      expect(JSON.stringify(f.result(mode).content)).not.toContain("image/png");
+      boundary.probe = "state";
+      boundary.console = { locked: true, asleep: false };
+      await f.turn([desktop(`${mode}-locked`)]);
+      expect(JSON.stringify(f.result(`${mode}-locked`).content)).toContain("mac_locked");
+      boundary.console = { locked: false, asleep: false };
+      await f.turn([desktop(`${mode}-after`)]);
+      expect(f.result(`${mode}-after`).isError).not.toBe(true);
     }
   });
 
