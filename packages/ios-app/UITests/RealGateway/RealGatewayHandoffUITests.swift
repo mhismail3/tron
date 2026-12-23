@@ -95,9 +95,7 @@ final class RealGatewayHandoffUITests: XCTestCase {
     }
 
     private func handOffAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
-        let open = app.buttons["computer-handoff.open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 120), "No offer reached the chat: \(app.debugDescription)")
-        open.tap()
+        XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 120), "No offer opened its sheet: \(app.debugDescription)")
         controlAndReturn(app, name: name, appSwitch: appSwitch)
     }
 

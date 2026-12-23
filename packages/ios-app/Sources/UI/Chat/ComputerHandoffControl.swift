@@ -48,6 +48,7 @@ struct HandoffControlView: View {
     @State private var heldTap: (input: JSONValue, point: CGPoint, data: String?)?
     @State private var tappedAt: Date?
     @State private var deferredHandBack = false
+    @State private var lastView = false
 
     var body: some View {
         NavigationStack {
@@ -64,7 +65,7 @@ struct HandoffControlView: View {
                             .position(x: proxy.size.width / 2 + pan.width, y: proxy.size.height / 2 + pan.height)
                             .contentShape(Rectangle())
                             .opacity(isSending || heldTap != nil ? 0.6 : 1)
-                            .accessibilityLabel(controlling ? "Mac window" : "Mac window, view only")
+                            .accessibilityLabel(lastView ? "Mac window, last view" : controlling ? "Mac window" : "Mac window, view only")
                             .gesture(DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
                                     interacted = Date()
@@ -94,7 +95,7 @@ struct HandoffControlView: View {
                                         message = "View only: Tron can't find the page area here."
                                         return
                                     }
-                                    guard !isSending, heldTap == nil, !ending, !deferredHandBack, requestedEnd == nil else { return }
+                                    guard !ended, !isSending, heldTap == nil, !ending, !deferredHandBack, requestedEnd == nil else { return }
                                     guard let aimed, !aimed.isEmpty, aimed == capture else {
                                         message = Self.changed
                                         return
@@ -127,6 +128,17 @@ struct HandoffControlView: View {
                         }
                     }
                     .clipped()
+                    .overlay(alignment: .topLeading) {
+                        if lastView {
+                            Text("Last view · not live")
+                                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, TronSpacing.md)
+                                .padding(.vertical, TronSpacing.xs)
+                                .glassEffect(.regular, in: Capsule())
+                                .padding(TronSpacing.sm)
+                        }
+                    }
                 } else if !ended && message == nil && viewNotice == nil {
                     TronSheetLoadingState(label: "Connecting to the Mac…", accent: .tronAccent)
                 }
@@ -396,7 +408,13 @@ struct HandoffControlView: View {
             }
         }
         ended = true
-        mask()
+        if handBack && !lost {
+            capture = nil
+            pendingPoint = nil
+            lastView = frameImage != nil
+        } else {
+            mask()
+        }
         message = lost ? "Control had already ended. Check the chat."
             : handBack ? "Handed back to Tron."
             : unconfirmed ? "Stop may not have reached the Mac. Control ends within 15 seconds."
@@ -413,6 +431,7 @@ struct HandoffControlView: View {
     }
 
     private func mask() {
+        lastView = false
         frameImage = nil
         capture = nil
         heldTap = nil
