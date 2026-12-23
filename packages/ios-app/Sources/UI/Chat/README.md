@@ -217,12 +217,18 @@ Manage Session, Home's chat and sheets, New Session and session history.
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
   load-failure fallback. An executing Chrome or computer `handoff` call adds an **Open Computer** chip (the tool-run pill) beside its run only when the
   connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
-  `offer`. It opens the one Computer viewer (`ComputerSheet` → `ComputerHandoffControl.swift`): read-only
+  `offer`. Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
+  context, activity, queue, attachment, Home or other display sheet) and the chat was not opened for a decision
+  review (whose other prompts wait for an explicit tap), a
+  waiting offer opens that viewer by itself, once per offer per chat opening (opening it from the chip counts), and
+  never takes over. It opens the one Computer viewer (`ComputerSheet` → `ComputerHandoffControl.swift`): read-only
   `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar. A refused view says why
   instead of waiting: a `mac_locked` refusal says Take Over unlocks the Mac (only Take Over wakes it), `display_asleep`
   asks to wake the display, and any other refusal shows the Gateway's message. Take Over turns the
   same sheet into control with Hand Back and Stop side by side under a fixed frame area and notice line
-  (shared sheet title, toolbar and action buttons), and Hand Back or Stop leaves it in place with Done. Stop
+  (shared sheet title, toolbar and action buttons), and Hand Back or Stop leaves it in place with Done. After a
+  successful Hand Back it keeps the last frame, read-only and labelled "Last view · not live", only while the sheet
+  stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
   still supersedes a Hand Back pressed while starting. In
   control it polls frames (paused for 2 s after a touch and while the app is not
   active), binds each tap or scroll to the frame under the finger at touch-down, marks the touch at once

@@ -588,6 +588,16 @@ struct InstalledChatTranscript: Hashable, Sendable {
         ChatDisplayedTranscriptItems(timeline: timeline.items, runtime: runtimeItems)
     }
 
+    var waitingComputerOffer: (toolCallID: String, offer: String)? {
+        for item in displayedItems.reversed() {
+            guard case .toolRun(let run) = item,
+                  let tool = run.tools.last(where: { $0.isComputerHandoff && $0.isActivelyExecuting }),
+                  let offer = tool.handoffOffer else { continue }
+            return (tool.id, offer)
+        }
+        return nil
+    }
+
     func displayImageRun(containing identity: String) -> [ChatToolDescriptor] {
         var run: [ChatToolDescriptor] = []
         let contains = { run.contains { $0.display?.presentationIdentity == identity } }

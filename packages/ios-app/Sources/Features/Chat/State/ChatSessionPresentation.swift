@@ -84,6 +84,7 @@ final class ChatSessionPresentation {
     var showActivity = false
     var queuedMessageEditor: QueuedMessageEditorRoute?
     var displaySheet: DisplayDestination?
+    var presentedComputerOffers: Set<String> = []
     var suppressedInteractionScope: ExtensionInteractionScope?
     var requestedInteractionScope: ExtensionInteractionScope?
     var permitsExtensionInteractionPresentation = false

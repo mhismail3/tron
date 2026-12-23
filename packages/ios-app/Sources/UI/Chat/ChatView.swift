@@ -282,6 +282,7 @@ struct ChatView: View {
         }
         .environment(\.computerHandoffPresentationHandler) { sessionID, profileID, toolCallID, offer in
             guard sessionID == self.sessionID, model.selectedGatewayProfileID() == profileID else { return }
+            sessionPresentation.presentedComputerOffers.insert(offer)
             sessionPresentation.displaySheet = .computer(ComputerRoute(profileID: profileID, sessionID: sessionID, source: .handoff(toolCallID: toolCallID, offer: offer)))
         }
         .environment(\.chatProviders, providers)
@@ -340,6 +341,7 @@ struct ChatView: View {
         .onChange(of: transcriptPresentation.installed?.tag) { previousTag, _ in
             installedProjectionChanged(previousTag: previousTag)
         }
+        .onChange(of: waitingComputer, initial: true) { _, waiting in presentWaitingComputer(waiting) }
         .onReceive(NotificationCenter.default.publisher(
             for: UIApplication.didReceiveMemoryWarningNotification
         )) { _ in
@@ -1475,6 +1477,33 @@ struct ChatView: View {
             requested: sessionPresentation.requestedInteractionScope,
             suppressing: sessionPresentation.suppressedInteractionScope
         )
+    }
+
+    private struct WaitingComputer: Hashable {
+        let profileID: String
+        let toolCallID: String
+        let offer: String
+    }
+
+    private func presentWaitingComputer(_ waiting: WaitingComputer?) {
+        guard let waiting else { return }
+        sessionPresentation.presentedComputerOffers.insert(waiting.offer)
+        sessionPresentation.displaySheet = .computer(ComputerRoute(profileID: waiting.profileID, sessionID: sessionID,
+            source: .handoff(toolCallID: waiting.toolCallID, offer: waiting.offer)))
+    }
+
+    private var waitingComputer: WaitingComputer? {
+        guard sessionPresentation.permitsExtensionInteractionPresentation, scenePhase == .active,
+              presentationActivity.allowsPresentationPublication,
+              extensionForegroundPresentation == .none, sessionPresentation.displaySheet == nil,
+              decisionReview == nil, homeSheet == nil, !confirmingClearQueue,
+              !sessionPresentation.showContext, !sessionPresentation.showActivity,
+              sessionPresentation.queuedMessageEditor == nil, sessionPresentation.attachmentDestination == nil,
+              model.connectionState == .connected, model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true,
+              let profileID = model.selectedGatewayProfileID(),
+              let waiting = transcriptPresentation.installed?.waitingComputerOffer,
+              !sessionPresentation.presentedComputerOffers.contains(waiting.offer) else { return nil }
+        return WaitingComputer(profileID: profileID, toolCallID: waiting.toolCallID, offer: waiting.offer)
     }
 
     private var candidateEditorRequest: ComposerEditorRequest? {
