@@ -15,7 +15,19 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", daemon: process.pid, deadlineScale: 1, probes: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+const boundary = vi.hoisted(() => {
+  const fs = process.getBuiltinModule("node:fs"), path = process.getBuiltinModule("node:path"), os = process.getBuiltinModule("node:os");
+  const stateFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tron-console-probe-")), "state.json");
+  const write = () => fs.writeFileSync(stateFile, JSON.stringify(shared));
+  const tracked = (value: { locked: boolean; asleep: boolean }) => new Proxy({ ...value }, { set(target, key, next) { (target as Record<string | symbol, unknown>)[key] = next; write(); return true; } });
+  const shared = { console: tracked({ locked: false, asleep: false }), lockFile: "", probe: "state" as "state" | "stall" | "garbage" | "exit" | "surplus" | "oversized" | "nospawn" };
+  write();
+  return { stateFile, probeSpawns: 0,
+  get console() { return shared.console; }, set console(value: { locked: boolean; asleep: boolean }) { shared.console = tracked(value); write(); },
+  get lockFile() { return shared.lockFile; }, set lockFile(value: string) { shared.lockFile = value; write(); },
+  get probe() { return shared.probe; }, set probe(value: typeof shared.probe) { shared.probe = value; write(); },
+  driver: "", daemon: process.pid, deadlineScale: 1, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
+});
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
@@ -50,19 +62,17 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
 vi.mock("node:child_process", async original => {
   const actual = await original<typeof import("node:child_process")>();
   const { promisify } = await import("node:util");
-  const { readFileSync } = await import("node:fs");
   const run = promisify(actual.execFile);
   const execFile = Object.assign((...args: any[]) => (actual.execFile as any)(...args), {
     [promisify.custom]: (file: string, args: string[], options: any) => {
-      if (file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked") && arg.includes("JSON.stringify"))) {
-        boundary.probes++;
-        const lockedByDriver = boundary.lockFile !== "" && (() => { try { readFileSync(boundary.lockFile); return true; } catch { return false; } })();
-        return Promise.resolve({ stdout: JSON.stringify({ ...boundary.console, locked: boundary.console.locked || lockedByDriver }), stderr: "" });
-      }
       return file === DRIVER ? run(process.execPath, [boundary.driver, ...args], { ...options, timeout: options.timeout && options.timeout / boundary.deadlineScale }) : run(file, args, options);
     },
   });
-  const spawn = (file: string, args: string[], options: any) => actual.spawn(file,
+  const { fileURLToPath } = await import("node:url");
+  const fixture = fileURLToPath(new URL("../../../test-support/console-probe-fixture.mjs", import.meta.url));
+  const spawn = (file: string, args: string[], options: any) => file === "/usr/bin/osascript" && args.some(arg => arg.includes("CGSSessionScreenIsLocked"))
+    ? (() => { if (boundary.probe === "nospawn") throw new Error("spawn failed"); boundary.probeSpawns++; return actual.spawn(process.execPath, [fixture, boundary.stateFile], options); })()
+    : actual.spawn(file,
     file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
   return { ...actual, execFile, spawn };
 });
@@ -71,7 +81,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function assertionHolders(owner: number): Promise<string[]> {
@@ -296,6 +306,35 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       expect(text).toContain(detail);
       expect(text).not.toMatch(/PRIVATE_TARGET|image\/png|screenshot_|file_name_needs_rename/);
     }
+  });
+
+  it("fails closed as console_unknown when the console probe stalls, dies or answers garbage, and reads fresh state from a new probe after", async () => {
+    const f = await fixture();
+    await f.turn([desktop("warm")]);
+    for (const mode of ["stall", "garbage", "surplus", "oversized", "exit"] as const) {
+      const spawned = boundary.probeSpawns;
+      boundary.probe = mode;
+      await f.turn([desktop(mode)]);
+      expect(f.result(mode).isError).toBe(true);
+      expect(JSON.stringify(f.result(mode).content)).toContain("console_unknown");
+      expect(JSON.stringify(f.result(mode).content)).not.toContain("image/png");
+      boundary.probe = "state";
+      boundary.console = { locked: true, asleep: false };
+      await f.turn([desktop(`${mode}-locked`)]);
+      expect(JSON.stringify(f.result(`${mode}-locked`).content)).toContain("mac_locked");
+      expect(boundary.probeSpawns).toBe(spawned + 1);
+      boundary.console = { locked: false, asleep: false };
+      await f.turn([desktop(`${mode}-after`)]);
+      expect(f.result(`${mode}-after`).isError).not.toBe(true);
+    }
+    boundary.probe = "exit";
+    await f.turn([desktop("dead")]);
+    boundary.probe = "nospawn";
+    await f.turn([desktop("unstartable")]);
+    expect(JSON.stringify(f.result("unstartable").content)).toContain("console_unknown");
+    boundary.probe = "state";
+    await f.turn([desktop("restarted")]);
+    expect(f.result("restarted").isError).not.toBe(true);
   });
 
   it("unlocks a locked Mac for a turn with one fresh single-use grant per unlock and relocks at turn end", async () => {
