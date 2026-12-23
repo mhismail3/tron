@@ -40,11 +40,17 @@ function jpegSize(data: Buffer): { width: number; height: number } | undefined {
   return undefined;
 }
 
+function imageSize(data: Buffer): { width: number; height: number } | undefined {
+  if (data.length >= 24 && data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  return jpegSize(data);
+}
+
 export const encodeJpeg: HandoffEncode = async (png, signal) => {
   const directory = await mkdtemp(join(tmpdir(), "tron-handoff-"));
   try {
     await writeFile(join(directory, "f.png"), png, { mode: 0o600 });
-    await run("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "60", "-Z", "1440", join(directory, "f.png"), "--out", join(directory, "f.jpg")],
+    const size = imageSize(png), fits = !!size && size.width > 0 && size.height > 0 && Math.max(size.width, size.height) <= 1440;
+    await run("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "60", ...(fits ? [] : ["-Z", "1440"]), join(directory, "f.png"), "--out", join(directory, "f.jpg")],
       { signal, timeout: 10_000, env: { PATH: "/usr/bin:/bin" } });
     const data = await readFile(join(directory, "f.jpg"));
     const { width, height } = jpegSize(data) ?? { width: 0, height: 0 };
