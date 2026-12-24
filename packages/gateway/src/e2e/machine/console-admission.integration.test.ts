@@ -10,6 +10,8 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { waitFor } from "../../../test-support/wait-for.js";
+import { closeFakeCuaDaemons, runCliShapedDriver, serveFakeCuaDaemon } from "../../../test-support/fake-cua-daemon.mjs";
+import { CUA_DAEMON } from "../../machine/cua-daemon.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
@@ -26,7 +28,7 @@ const boundary = vi.hoisted(() => {
   get console() { return shared.console; }, set console(value: { locked: boolean; asleep: boolean }) { shared.console = tracked(value); write(); },
   get lockFile() { return shared.lockFile; }, set lockFile(value: string) { shared.lockFile = value; write(); },
   get probe() { return shared.probe; }, set probe(value: typeof shared.probe) { shared.probe = value; write(); },
-  driver: "", daemon: process.pid, deadlineScale: 1, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
+  driver: "", daemon: process.pid, deadlineScale: 1, serve: async (_socket: string) => {}, daemonState: { open: 0 }, metadata: {} as Record<string, unknown>, metadataAfter: 0, answer: "" as "" | "garbage" | "drop" | "oversized" | "badutf8" | "badfield" | "badexit" | "surplus", holdMetadataAfter: -1, heldMetadata: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
 });
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
@@ -52,6 +54,7 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
         }
         const generation = boundary.generation;
         Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation, pid: boundary.daemon });
+        await boundary.serve(`/tmp/tron-cua-${generation}/s`);
       }
       if (request.operation === "stop") reply.status = "joined";
       return { control: Buffer.from(JSON.stringify(reply)), jpeg: null };
@@ -59,6 +62,11 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
     closeLocal: async () => {},
   };
 } }));
+vi.mock("../../machine/cua-daemon.js", async original => {
+  const actual = await original<typeof import("../../machine/cua-daemon.js")>();
+  return { ...actual, cuaDaemonCall: (endpoint: { socket: string; pid: number }, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal) =>
+    actual.cuaDaemonCall(endpoint, tool, args, deadline / boundary.deadlineScale, signal) };
+});
 vi.mock("node:child_process", async original => {
   const actual = await original<typeof import("node:child_process")>();
   const { promisify } = await import("node:util");
@@ -79,9 +87,29 @@ vi.mock("node:child_process", async original => {
 
 const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
+const AFFIRMATIVE = { effect: "confirmed", status: "completed" };
+boundary.serve = async socket => {
+  const daemon = serveFakeCuaDaemon(socket, { metadata: () => boundary.metadataAfter-- > 0 ? CUA_DAEMON : { ...CUA_DAEMON, ...boundary.metadata }, pid: () => boundary.daemon,
+    run: (tool: string, input: string) => runCliShapedDriver(boundary.driver, tool, input),
+    deliver: (request: { method: string; name?: string }, connection: Socket) => {
+      if (request.method === "metadata" && boundary.holdMetadataAfter >= 0 && boundary.holdMetadataAfter-- === 0) { boundary.heldMetadata += 1; return true; }
+      if (request.method !== "call" || request.name !== "click" || !boundary.answer) return false;
+      const answer = boundary.answer;
+      if (answer === "drop") connection.destroy();
+      else if (answer === "garbage") connection.write("{not json\n");
+      else if (answer === "oversized") connection.write(`${JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "x".repeat(9 * 1024 * 1024) }], structuredContent: AFFIRMATIVE } })}\n`);
+      else if (answer === "badutf8") connection.write(Buffer.concat([Buffer.from(`{"ok":true,"result":{"structuredContent":{"effect":"confirmed","status":"completed","note":"`), Buffer.from([0xff]), Buffer.from(`"}}}\n`)]));
+      else if (answer === "badfield" || answer === "badexit") connection.write(`${JSON.stringify({ ok: true, exit_code: answer === "badfield" ? "zero" : 2147483648, result: { structuredContent: AFFIRMATIVE } })}\n`);
+      else connection.write(`${JSON.stringify({ ok: true, result: { structuredContent: AFFIRMATIVE } })}\n{}\n`);
+      return true;
+    } });
+  boundary.daemonState = daemon.state;
+  await daemon.ready;
+};
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
+  await closeFakeCuaDaemons();
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = ""; boundary.metadata = {}; boundary.metadataAfter = 0; boundary.answer = ""; boundary.holdMetadataAfter = -1; boundary.heldMetadata = 0;
 });
 
 async function assertionHolders(owner: number): Promise<string[]> {
@@ -452,7 +480,9 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await waitFor(async () => await heldAssertions() === 1, "the scoped OS assertion while the computer turn runs");
     if (stop) {
       await f.slot.abort("agent");
-      expect((await execute("/bin/ps", ["-axo", "command="])).stdout).not.toContain(f.root);
+      await waitFor(() => boundary.daemonState.open === 0, "Stop closed the driver connection");
+      await f.release();
+      await waitFor(async () => !(await execute("/bin/ps", ["-axo", "command="])).stdout.includes(f.root), "no driver process left");
     } else await f.release();
     await prompting;
     if (stop) {
@@ -481,6 +511,64 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(JSON.stringify(f.result("replay").content)).toContain("effect is unknown");
     expect(f.result("fresh").isError).not.toBe(true);
     expect((await f.lastCall()).tool).toBe("get_window_state");
+  });
+
+  it("sends a driver call only after the daemon proves its pid and pinned versions, and leaves a garbled, dropped or oversized answer unresolved", async () => {
+    const pin = JSON.parse(await readFile(new URL("../../../../mac-app/cua-driver-release.json", import.meta.url), "utf8")) as { version: string };
+    expect(CUA_DAEMON.driver_version).toBe(pin.version);
+    const f = await fixture();
+    let retire = backendProcess();
+    for (const metadata of [{ pid: 1 }, { embedded: false }, { driver_version: "0.76.8" }, { contract_version: "0.10.0" }, { tools_list_schema_version: "2" }, { capability_version: "2" }, { mcp_protocol_version: "2026-01-01" }]) {
+      boundary.metadata = metadata;
+      await f.turn([window(`refused-${Object.keys(metadata)[0]}`)]);
+      expect(JSON.stringify(f.result(`refused-${Object.keys(metadata)[0]}`).content)).toContain("nothing was sent");
+    }
+    expect(await f.calls()).toEqual([]);
+    boundary.metadata = { capability_version: "2" };
+    boundary.metadataAfter = 2;
+    await f.turn([window("observed"), click("input-refused", "s00000001:0")]);
+    expect(f.result("observed").isError).not.toBe(true);
+    expect(JSON.stringify(f.result("input-refused").content)).toContain("nothing was sent");
+    boundary.metadata = {};
+    await f.turn([window("released")]);
+    expect(f.result("released").isError).not.toBe(true);
+    expect((await f.calls()).map(call => call.tool).filter(tool => tool !== "start_session")).toEqual(["get_window_state", "get_window_state"]);
+    for (const answer of ["garbage", "drop", "oversized", "badutf8", "badfield", "badexit", "surplus"] as const) {
+      boundary.answer = answer;
+      const clicks = (await f.calls()).filter(call => call.tool === "click").length;
+      await f.turn([window(`before-${answer}`), click(`sent-${answer}`, "s00000001:0"), window(`after-${answer}`)]);
+      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : "cause and effect unknown");
+      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).not.toMatch(/tron-cua-|not json|0xff|zero/u);
+      expect(JSON.stringify(f.result(`after-${answer}`).content), answer).toContain("Cua execution is unresolved");
+      expect((await f.calls()).filter(call => call.tool === "click").length, answer).toBe(clicks + 1);
+      boundary.answer = "";
+      await retire();
+      boundary.daemon = process.pid;
+      boundary.states.push("restart");
+      await f.turn([window(`recovered-${answer}`)]);
+      expect(f.result(`recovered-${answer}`).isError, answer).not.toBe(true);
+      retire = backendProcess();
+    }
+  });
+
+  it("releases an input that was stopped or timed out before its call line and never sends it", async () => {
+    const f = await fixture();
+    const retire = backendProcess();
+    for (const ending of ["stop", "deadline"] as const) {
+      const clicks = (await f.calls()).filter(call => call.tool === "click").length;
+      boundary.holdMetadataAfter = 2;
+      if (ending === "deadline") boundary.deadlineScale = 20;
+      const turn = f.turn([window(`seen-${ending}`), click(`held-${ending}`, "s00000001:0")]);
+      await waitFor(() => boundary.heldMetadata === (ending === "stop" ? 1 : 2), "the input's metadata exchange is held");
+      if (ending === "stop") await f.slot.abort("agent");
+      await turn;
+      boundary.deadlineScale = 1;
+      expect(JSON.stringify(f.result(`held-${ending}`).content)).toContain(ending === "stop" ? "interrupted" : "gave no answer within 10 s; nothing was sent");
+      await f.turn([window(`after-${ending}`)]);
+      expect(f.result(`after-${ending}`).isError, ending).not.toBe(true);
+      expect((await f.calls()).filter(call => call.tool === "click").length).toBe(clicks);
+    }
+    await retire();
   });
 
   it("settles launch_app only on the pinned driver's launched or not-launched replies and keeps the fence on any other", async () => {
@@ -519,7 +607,9 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([desktop("desktop")]);
     expect(f.result("desktop").isError).toBe(true);
     expect(JSON.stringify(f.result("desktop").content)).toContain("gave no answer within 10 s");
-    expect((await execute("/bin/ps", ["-axo", "command="])).stdout).not.toContain(f.root);
+    await waitFor(() => boundary.daemonState.open === 0, "the Gateway closed its driver connection at the deadline");
+    await f.release();
+    await waitFor(async () => !(await execute("/bin/ps", ["-axo", "command="])).stdout.includes(f.root), "no driver process left");
     await waitFor(async () => await heldAssertions() === 0, "assertion release after the deadline");
   });
 

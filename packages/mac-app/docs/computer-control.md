@@ -33,16 +33,15 @@ Finder rename, Safari select and background document save check Apple Events con
 without asking before scripting. Granted targets can proceed. Unknown or missing consent
 refuses the scripting path, not a request to grant broader access. This switch does not
 suppress Accessibility, direct screen capture, or a target application's own dialogs. Cua's
-telemetry is disabled in both daemon and CLI environments. History, PiP, browser,
+telemetry is disabled in the daemon and the help CLI environments. History, PiP, browser,
 agent, installer and backend-configuration surfaces are not exposed by `computer`.
 The native helper owns a private 0700 directory and a fresh UUID-scoped socket for
 each child generation; the pathname stays below macOS's 104-byte `sockaddr_un` limit, otherwise
 automation is disabled. It exposes only a running, same-user UNIX socket. No
 endpoint is reused after restart. The host returns the PID of that exact child
-together with the socket and generation. The pinned CLI's explicit `--socket`
-never falls back to a default or a successor. Even a delayed CLI can only contact
-the old generation; the Gateway requires both processes to have exited for
-process-based retirement. Startup failure leaves permission/capture
+together with the socket and generation. The Gateway connects to exactly that socket for each call, never a default or a successor,
+and sends the call only after the daemon's `metadata` names that PID and the pinned versions; it
+requires that process to have exited for process-based retirement. Startup failure leaves permission/capture
 services available. Retirement seals startup, closes the pipe, and shares one
 retained wait for actual child exit across every caller; it does not equate a
 proxy's exit with native completion.
@@ -70,13 +69,13 @@ incompatible native assets fail the computer operation, not the whole Gateway.
 ## Gateway computer tool
 
 The first-party `computer({tool, arguments})` tool is a narrow adapter over Cua's
-public CLI. One extension load owns its endpoint binding, session identity, latest
+daemon socket protocol (the pinned CLI's `call` path, without its process). One extension load owns its endpoint binding, session identity, latest
 opaque references, and at most one accepted invocation. Pi remains the canonical
 session/operation owner. Its awaited `session_shutdown` event closes the bound Cua
 session before invalidating the load; no parallel session registry is introduced.
 
 Only explicit observation can establish or refresh an endpoint. Before that read,
-the adapter confirms Cua’s owner-bound `start_session`: an idle-expired CLI session
+the adapter confirms Cua’s owner-bound `start_session`: an idle-expired session
 may be revived, but its old observation proofs are discarded. Actions never revive
 an expired session, silently reconnect to a successor, or replay after refusal. Caller-supplied session, endpoint, environment,
 private protocol fields, screenshot paths and Cua's `locked_input` are refused: a locked console
@@ -104,8 +103,8 @@ coordinates are not misclassified as screenshot pixels. Cua can exit0 with a ref
 or an unverifiable result. An action object without an affirmative outcome marker
 is also `outcomeUnknown`, while marker-free observation payloads remain valid. The adapter parses these
 outcomes: refusal is not success, and `unverifiable`/partial results remain
-`outcomeUnknown`. It never retries a mutation. Stop aborts the CLI and prevents further dispatch; the original
-daemon call may still finish. CLI deadlines are 10 s (`type_text` 125 s).
+`outcomeUnknown`. It never retries a mutation. Stop closes the call's connection and prevents further dispatch; the original
+daemon call may still finish. Call deadlines are 10 s (`type_text` 125 s).
 [Gateway recovery](../../gateway/src/machine/README.md#computer-execution-recovery)
 distinguishes a retired dispatch from a verified effect. Host/transport loss
 leaves its effect uncertain, not safe to replay. Crash containment is not a claim

@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { waitFor } from "../../../test-support/wait-for.js";
+import { closeFakeCuaDaemons } from "../../../test-support/fake-cua-daemon.mjs";
 import { homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { estimateTokens, SessionManager } from "../../kernel/pi/coding-agent.js";
 import { PROFILE_SECTION_HEADING } from "../../modules/home/home-profile-hierarchy.js";
@@ -29,7 +30,13 @@ vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureT
       const request = JSON.parse(control.toString());
       const reply: Record<string, unknown> = { version: 1, status: request.operation, loadID: request.loadID, ...identity, commandID: request.commandID };
       if (request.operation === "hello") reply.status = "ready";
-      if (request.operation === "automationEndpoint") Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation, pid: process.pid });
+      if (request.operation === "automationEndpoint") {
+        Object.assign(reply, { socket: `/tmp/tron-cua-${generation}/s`, generation, pid: process.pid });
+        const { runCliShapedDriver, serveFakeCuaDaemon } = await import("../../../test-support/fake-cua-daemon.mjs");
+        const { CUA_DAEMON } = await import("../../machine/cua-daemon.js");
+        await serveFakeCuaDaemon(`/tmp/tron-cua-${generation}/s`, { metadata: CUA_DAEMON, pid: () => process.pid,
+          run: (tool: string, input: string) => runCliShapedDriver(desktop.driver, tool, input) }).ready;
+      }
       if (request.operation === "stop") reply.status = "joined";
       return { control: Buffer.from(JSON.stringify(reply)), jpeg: null };
     },
@@ -71,6 +78,7 @@ afterEach(async () => {
       traces: owned.map(gateway => gateway.record()) }, null, 2));
   } finally {
     desktop.chromePid = "";
+    await closeFakeCuaDaemons();
     try { for (const gateway of owned.splice(0).reverse()) await gateway.dispose(); }
     finally { for (const owner of notifications.splice(0)) owner.dispose(); vi.restoreAllMocks(); }
   }

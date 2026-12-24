@@ -88,7 +88,7 @@ export class ChromeBridge {
     signal.throwIfAborted();
     if (this.peer) throw new Error("Chrome is already connected. List tabs instead.");
     const token = randomUUID();
-    this.settlement.claim(token, null);
+    this.settlement.claim(token);
     try { await run("/usr/bin/open", ["-g", "-a", CHROME_APP], options); }
     catch {
       this.settlement.retireChrome(token);
@@ -111,7 +111,7 @@ export class ChromeBridge {
       const recovery = this.settlement.check(observing, passive, binding);
       const token = passive ? undefined : chromeReceipt(peer.worker, id);
       const data = framed({ id, op, args, ...(token ? { track: true } : {}) });
-      if (token) this.settlement.claim(token, null);
+      if (token) this.settlement.claim(token);
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Chrome gave no answer within ${REQUEST_DEADLINE_MS / 1000} s; the effect is unknown`)); }, REQUEST_DEADLINE_MS);
       this.pending.set(id, { resolve, reject, timer, token: token ?? recovery, signal });
       peer.socket.write(data);

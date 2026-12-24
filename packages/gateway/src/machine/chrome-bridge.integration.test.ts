@@ -1,4 +1,5 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -250,8 +251,7 @@ describe("Chrome bridge native host boundary", () => {
     const child = spawnSync(process.execPath, ["--experimental-transform-types", "--input-type=module", "-e", `
       import { ComputerSettlement } from ${JSON.stringify(source)};
       const owner = new ComputerSettlement(process.argv[1]);
-      const token = owner.beginInput(process.pid);
-      owner.launched(token, process.ppid);
+      const token = owner.beginInput(process.ppid);
       process.stdout.write(token, () => process.kill(process.pid, "SIGKILL"));
     `, root], { encoding: "utf8" });
     expect(child.signal, child.stderr).toBe("SIGKILL");
@@ -265,6 +265,15 @@ describe("Chrome bridge native host boundary", () => {
     expect(() => owner.check(true)).toThrow("Cua execution is unresolved");
     owner.finish(next);
     expect(owner.check(false)).toBeUndefined();
+    const legacy = new DatabaseSync(join(root, "dispatch.sqlite"));
+    cleanups.push(async () => legacy.close());
+    const boot = execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8" }).trim();
+    for (const [cli, unresolved] of [[process.pid, true], [null, true], [child.pid, false]] as const) {
+      legacy.prepare("INSERT INTO dispatch(slot, boot, token, daemon, cli) VALUES(1, ?, 'legacy', ?, ?)").run(boot, child.pid, cli);
+      if (unresolved) expect(() => owner.check(true), String(cli)).toThrow("Cua execution is unresolved");
+      else expect(owner.check(true)).toBe("legacy");
+      owner.finish("legacy");
+    }
   });
 
   it("expires silent handshakes without dropping an admitted peer or replaying a refused open", async () => {

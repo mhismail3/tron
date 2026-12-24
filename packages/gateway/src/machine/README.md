@@ -91,9 +91,13 @@ The iPhone pins the private host identity at enrollment
   Each native operation has an owner deadline; a silent host is an explicit uncertain
   failure, never a fabricated join. Frames are latest-only and never cached.
   Contract: [Mac computer control](../../../mac-app/docs/computer-control.md#direct-gateway-capture-client).
-- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver (arguments go to the
-  driver CLI on stdin, never in its argv), whose
-  per-generation socket the Native Host owns; the Gateway gets only a read-only
+- **`computer`** is a thin `{tool, arguments}` client of the pinned Cua Driver. `cua-daemon.ts` speaks
+  the daemon's line protocol per call on a fresh connection to the just-authorized endpoint socket:
+  `metadata` must report that endpoint's pid, embedded mode and every version in `CUA_DAEMON`
+  (driver release, contract, tools-list schema, capability, MCP protocol, all from the pinned
+  `cua-driver-contract`; update them with the pin), then one `call`, whose reply (bounded at 8 MiB) is
+  rendered as the CLI's `run_call` renders it. Only `describe` (help) runs the CLI. The Native Host
+  owns the per-generation socket; the Gateway gets only a read-only
   `{socket, generation, pid}` before each non-help call. Each Cua client keeps one authenticated
   Native Host connection and asks it for every endpoint (the host revalidates the peer, console and,
   for images, Screen Recording on each request); building that connection costs the host about 1.4 s,
@@ -111,10 +115,11 @@ The iPhone pins the private host identity at enrollment
   or `outcomeUnknown`, never success or replay. Failed calls return only the operation
   and bounded diagnostics, never driver text, target identifiers or images. An Apple
   Events denial differs from unconfirmed consent; driver authorization alone says
-  nothing about macOS access. The operation does not identify the OS requester. Every driver process has a deadline
+  nothing about macOS access. The operation does not identify the OS requester. Every driver call has a deadline
   (`cua-client.ts`; `type_text`'s exceeds the driver's own request bound); a call that never answers
-  is killed and reported as an uncertain effect; Stop kills an in-flight driver call at once
-  with the same uncertain result;
+  has its connection closed and is reported as an uncertain effect, and Stop closes it at once with
+  the same result (the daemon may still finish it); before the call line is written either one
+  reports that nothing was sent and releases the claim;
   `close()` gives up after 10 s. Help strips the reserved
   fields from the driver schema; driver and adapter staleness both say
   `stale_element_token`. An element token must name the snapshot of the latest window observation (`<snapshot_id>:<row>`, as the driver's default markdown tree prints it). Actions need fresh observations from the same load.
@@ -231,7 +236,10 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   worker UUID and request UUID counts. The Gateway never sends a recovery challenge
   containing that ID. The new port gets no old page data. A different worker, clock
   delay, reload or screenshot cannot establish retirement.
-- Cua: the pinned CLI renders the daemon's tool result (`cli.rs`, `run_call`).
+- Cua: the daemon's tool result is rendered as the pinned CLI renders it (`cli.rs`, `run_call`).
+  A failure before the `call` line is written (connection, identity or version mismatch, abort)
+  sent nothing and releases the claim; a missing, garbled, dropped or oversized answer after it
+  leaves the claim.
   A recognized terminal reply can still describe an indeterminate **effect**.
   `launch_app` is not a published action-result tool in the pinned driver, so its reply has no
   `effect`: a positive `pid` with `launch_state.requested` and `process_running` both true is a
@@ -243,9 +251,9 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   A missing or malformed reply or unknown execution state leaves the claim.
   `end_session` is not proof: in [0.76.7](https://github.com/trycua/cua/blob/7c2380af8973b8359ef0691e505696370fcb0272/libs/cua-driver/rust/crates/cua-driver-core/src/tool.rs#L2857-L2923)
   a worker can retain a lease after lifecycle dispatch ends. Without a terminal
-  reply, both the signed endpoint's daemon and the specific CLI must be gone
-  (signal zero returns ESRCH for both). A replacement endpoint, EPERM or PID
-  reuse is not enough. An unsuccessful spawn with no child did not dispatch.
+  reply, the signed endpoint's daemon must be gone (signal zero returns ESRCH; a claim records it in
+  both process columns, and a row a former CLI dispatch left keeps requiring that CLI too). A
+  replacement endpoint, EPERM or PID reuse is not enough.
 - While unresolved, all non-help Cua calls and all Chrome operations except
   passive `tabs`, `read`, `wait` and field readback are blocked for this Gateway
   home. Diagnostics do not prove retirement. Native capture and managed browser

@@ -1,10 +1,14 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { register } from "node:module";
 import { startSyntheticChrome } from "./synthetic-chrome.mjs";
+import { runCliShapedDriver, serveFakeCuaDaemon } from "../fake-cua-daemon.mjs";
+import { CUA_DAEMON } from "../../src/machine/cua-daemon.ts";
 
 if (process.env.TRON_E2E_HANDOFF_TEST_ONLY !== "1" || process.env.TRON_MACHINE_GROUP_ID !== "tron-ios-e2e") {
   throw new Error("handoff E2E preload runs only in the isolated iOS E2E Gateway with its explicit test-only flag");
@@ -14,6 +18,10 @@ const childProcess = require("node:child_process");
 const originalExecFile = childProcess.execFile;
 const originalSpawn = childProcess.spawn;
 const root = dirname(fileURLToPath(import.meta.url));
+const cuaParent = mkdtempSync("/tmp/tron-e2e-");
+process.once("exit", () => rmSync(cuaParent, { recursive: true, force: true }));
+const cuaSocket = join(cuaParent, `tron-cua-${randomUUID()}`, "s");
+process.env.TRON_E2E_CUA_SOCKET = cuaSocket;
 register(join(root, "native-transport-loader.mjs"), import.meta.url);
 const driver = join(root, "synthetic-cua-driver.mjs");
 const agentDir = process.env.PI_CODING_AGENT_DIR;
@@ -76,4 +84,6 @@ childProcess.spawn = (file, args, options) => file === "/usr/bin/osascript"
   ? originalSpawn(process.execPath, ["-e", "process.stdin.resume()"], options)
   : originalSpawn(file, args, options);
 syncBuiltinESMExports();
+await serveFakeCuaDaemon(cuaSocket, { metadata: CUA_DAEMON, pid: () => process.pid,
+  run: (tool, input) => runCliShapedDriver(driver, tool, input) }).ready;
 startSyntheticChrome(join(process.env.TRON_DATA_DIR ?? "", "state", "chrome-bridge"), originalSpawn);

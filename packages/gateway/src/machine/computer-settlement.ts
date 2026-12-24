@@ -49,8 +49,8 @@ export class ComputerSettlement {
     return observation ? row.token : undefined;
   }
 
-  claim(token: string, daemon: number | null): void {
-    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon) VALUES(1, ?, ?, ?)").run(boot, token, daemon).changes) {
+  claim(token: string, daemon: number | null = null): void {
+    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon, cli) VALUES(1, ?, ?, ?, ?)").run(boot, token, daemon, daemon).changes) {
       throw new Error("Another Computer dispatch is outstanding. Nothing was queued.");
     }
   }
@@ -59,10 +59,6 @@ export class ComputerSettlement {
     const token = randomUUID();
     this.claim(token, daemon);
     return token;
-  }
-
-  launched(token: string, pid: number): void {
-    this.db.prepare("UPDATE dispatch SET cli=? WHERE token=?").run(pid, token);
   }
 
   retireChrome(token: string): void {
