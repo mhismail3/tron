@@ -49,17 +49,15 @@ export class ComputerSettlement {
     return observation ? row.token : undefined;
   }
 
-  claim(token: string, daemon: number | null): void {
-    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon) VALUES(1, ?, ?, ?)").run(boot, token, daemon).changes) {
+  claim(token: string, daemon: number | null = null): void {
+    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon, cli) VALUES(1, ?, ?, ?, ?)").run(boot, token, daemon, daemon).changes) {
       throw new Error("Another Computer dispatch is outstanding. Nothing was queued.");
     }
   }
 
   beginInput(daemon: number): string {
     const token = randomUUID();
-    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon, cli) VALUES(1, ?, ?, ?, ?)").run(boot, token, daemon, daemon).changes) {
-      throw new Error("Another Computer dispatch is outstanding. Nothing was queued.");
-    }
+    this.claim(token, daemon);
     return token;
   }
 

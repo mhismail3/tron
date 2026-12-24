@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ComputerSettlement } from "./computer-settlement.js";
 import { openNativeCaptureClient, type NativeAutomationEndpoint, type NativeCaptureBinding, NativeCaptureHostFailure, type NativeCaptureClient } from "./native-capture-client.js";
 import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
-import { cuaDaemonCall, CuaDeadlineError, CuaNotDispatchedError } from "./cua-daemon.js";
+import { CuaCallError, cuaDaemonCall } from "./cua-daemon.js";
 
 const execFileAsync = promisify(execFile);
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
@@ -284,12 +284,7 @@ export class CuaComputerClient {
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
       const token = observation ? undefined : this.settlement.beginInput(endpoint.pid);
-      let call: DriverReply;
-      try { call = await this.daemon(endpoint, tool, args, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal); }
-      catch (error) {
-        if (token && error instanceof CuaNotDispatchedError) this.settlement.finish(token);
-        throw error;
-      }
+      const call = await this.daemon(endpoint, tool, args, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token);
       const result = parseCuaOutput(call, endpoint.generation, tool);
       if (token && result.terminal) this.settlement.finish(token);
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
@@ -347,11 +342,20 @@ export class CuaComputerClient {
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async daemon(endpoint: NativeAutomationEndpoint, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal): Promise<DriverReply> {
+  private async daemon(endpoint: NativeAutomationEndpoint, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal, token?: string): Promise<DriverReply> {
     try { return await cuaDaemonCall(endpoint, tool, args, deadline, signal); }
     catch (error) {
-      if (error instanceof CuaDeadlineError) throw new Error(`Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`);
-      throw error;
+      if (!(error instanceof CuaCallError)) throw error;
+      if (!error.dispatched) {
+        if (token) this.settlement.finish(token);
+        throw new Error(error.failure === "aborted" ? "Computer operation interrupted; nothing was sent"
+          : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; nothing was sent`
+          : "Computer driver unavailable or incompatible; nothing was sent");
+      }
+      throw new Error(error.failure === "aborted" ? "Computer operation interrupted; it may have completed. Do not replay it"
+        : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`
+        : error.failure === "oversized" ? "Cua output exceeds bounds; cause and effect unknown. Do not replay input"
+        : "Computer driver failed; cause and effect unknown. Do not replay input");
     }
   }
 

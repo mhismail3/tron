@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { createServer, type Server, type Socket } from "node:net";
 import { promisify } from "node:util";
@@ -28,7 +28,7 @@ const boundary = vi.hoisted(() => {
   get console() { return shared.console; }, set console(value: { locked: boolean; asleep: boolean }) { shared.console = tracked(value); write(); },
   get lockFile() { return shared.lockFile; }, set lockFile(value: string) { shared.lockFile = value; write(); },
   get probe() { return shared.probe; }, set probe(value: typeof shared.probe) { shared.probe = value; write(); },
-  driver: "", daemon: process.pid, deadlineScale: 1, serve: async (_socket: string) => {}, daemonState: { open: 0, connections: 0 }, metadata: {} as Record<string, unknown>, metadataAfter: 0, answer: "" as "" | "garbage" | "drop" | "oversized", generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
+  driver: "", daemon: process.pid, deadlineScale: 1, serve: async (_socket: string) => {}, daemonState: { open: 0, connections: 0 }, metadata: {} as Record<string, unknown>, metadataAfter: 0, answer: "" as "" | "garbage" | "drop" | "oversized" | "badutf8" | "badfield" | "surplus", holdMetadataAfter: -1, heldMetadata: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
 });
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
@@ -87,15 +87,20 @@ vi.mock("node:child_process", async original => {
 
 const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
-const daemonDirectories = new Set<string>();
+const AFFIRMATIVE = { effect: "confirmed", status: "completed" };
 boundary.serve = async socket => {
-  daemonDirectories.add(dirname(socket));
   const daemon = serveFakeCuaDaemon(socket, { metadata: () => boundary.metadataAfter-- > 0 ? CUA_DAEMON : { ...CUA_DAEMON, ...boundary.metadata }, pid: () => boundary.daemon,
     run: (tool: string, input: string) => runCliShapedDriver(boundary.driver, tool, input),
     deliver: (request: { method: string; name?: string }, connection: Socket) => {
+      if (request.method === "metadata" && boundary.holdMetadataAfter >= 0 && boundary.holdMetadataAfter-- === 0) { boundary.heldMetadata += 1; return true; }
       if (request.method !== "call" || request.name !== "click" || !boundary.answer) return false;
-      if (boundary.answer === "drop") connection.destroy();
-      else connection.write(boundary.answer === "garbage" ? "{not json\n" : `${"x".repeat(9 * 1024 * 1024)}\n`);
+      const answer = boundary.answer;
+      if (answer === "drop") connection.destroy();
+      else if (answer === "garbage") connection.write("{not json\n");
+      else if (answer === "oversized") connection.write(`${JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "x".repeat(9 * 1024 * 1024) }], structuredContent: AFFIRMATIVE } })}\n`);
+      else if (answer === "badutf8") connection.write(Buffer.concat([Buffer.from(`{"ok":true,"result":{"structuredContent":{"effect":"confirmed","status":"completed","note":"`), Buffer.from([0xff]), Buffer.from(`"}}}\n`)]));
+      else if (answer === "badfield") connection.write(`${JSON.stringify({ ok: true, exit_code: "zero", result: { structuredContent: AFFIRMATIVE } })}\n`);
+      else connection.write(`${JSON.stringify({ ok: true, result: { structuredContent: AFFIRMATIVE } })}\n{}\n`);
       return true;
     } });
   boundary.daemonState = daemon.state;
@@ -104,9 +109,7 @@ boundary.serve = async socket => {
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await closeFakeCuaDaemons();
-  for (const directory of daemonDirectories) await rm(directory, { recursive: true, force: true });
-  daemonDirectories.clear();
-  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = ""; boundary.metadata = {}; boundary.metadataAfter = 0; boundary.answer = "";
+  boundary.daemon = process.pid; boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probe = "state"; boundary.host = []; boundary.links = []; boundary.states = []; boundary.lockFile = ""; boundary.lockedUseSocket = ""; boundary.metadata = {}; boundary.metadataAfter = 0; boundary.answer = ""; boundary.holdMetadataAfter = -1; boundary.heldMetadata = 0;
 });
 
 async function assertionHolders(owner: number): Promise<string[]> {
@@ -530,12 +533,14 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([window("released")]);
     expect(f.result("released").isError).not.toBe(true);
     expect((await f.calls()).map(call => call.tool).filter(tool => tool !== "start_session")).toEqual(["get_window_state", "get_window_state"]);
-    for (const answer of ["garbage", "drop", "oversized"] as const) {
+    for (const answer of ["garbage", "drop", "oversized", "badutf8", "badfield", "surplus"] as const) {
       boundary.answer = answer;
+      const clicks = (await f.calls()).filter(call => call.tool === "click").length;
       await f.turn([window(`before-${answer}`), click(`sent-${answer}`, "s00000001:0"), window(`after-${answer}`)]);
-      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).toMatch(/cause and effect unknown|exceeds bounds/u);
+      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : "cause and effect unknown");
+      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).not.toMatch(/tron-cua-|not json|0xff|zero/u);
       expect(JSON.stringify(f.result(`after-${answer}`).content), answer).toContain("Cua execution is unresolved");
-      expect((await f.calls()).at(-1)?.tool).toBe("click");
+      expect((await f.calls()).filter(call => call.tool === "click").length, answer).toBe(clicks + 1);
       boundary.answer = "";
       await retire();
       boundary.daemon = process.pid;
@@ -544,6 +549,26 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       expect(f.result(`recovered-${answer}`).isError, answer).not.toBe(true);
       retire = backendProcess();
     }
+  });
+
+  it("releases an input that was stopped or timed out before its call line and never sends it", async () => {
+    const f = await fixture();
+    const retire = backendProcess();
+    for (const ending of ["stop", "deadline"] as const) {
+      const clicks = (await f.calls()).filter(call => call.tool === "click").length;
+      boundary.holdMetadataAfter = 2;
+      if (ending === "deadline") boundary.deadlineScale = 20;
+      const turn = f.turn([window(`seen-${ending}`), click(`held-${ending}`, "s00000001:0")]);
+      await waitFor(() => boundary.heldMetadata === (ending === "stop" ? 1 : 2), "the input's metadata exchange is held");
+      if (ending === "stop") await f.slot.abort("agent");
+      await turn;
+      boundary.deadlineScale = 1;
+      expect(JSON.stringify(f.result(`held-${ending}`).content)).toContain(ending === "stop" ? "interrupted" : "gave no answer within 10 s; nothing was sent");
+      await f.turn([window(`after-${ending}`)]);
+      expect(f.result(`after-${ending}`).isError, ending).not.toBe(true);
+      expect((await f.calls()).filter(call => call.tool === "click").length).toBe(clicks);
+    }
+    await retire();
   });
 
   it("settles launch_app only on the pinned driver's launched or not-launched replies and keeps the fence on any other", async () => {

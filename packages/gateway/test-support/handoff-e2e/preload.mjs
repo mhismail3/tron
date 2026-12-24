@@ -1,4 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -16,6 +18,10 @@ const childProcess = require("node:child_process");
 const originalExecFile = childProcess.execFile;
 const originalSpawn = childProcess.spawn;
 const root = dirname(fileURLToPath(import.meta.url));
+const cuaParent = mkdtempSync("/tmp/tron-e2e-");
+process.once("exit", () => rmSync(cuaParent, { recursive: true, force: true }));
+const cuaSocket = join(cuaParent, `tron-cua-${randomUUID()}`, "s");
+process.env.TRON_E2E_CUA_SOCKET = cuaSocket;
 register(join(root, "native-transport-loader.mjs"), import.meta.url);
 const driver = join(root, "synthetic-cua-driver.mjs");
 const agentDir = process.env.PI_CODING_AGENT_DIR;
@@ -78,6 +84,6 @@ childProcess.spawn = (file, args, options) => file === "/usr/bin/osascript"
   ? originalSpawn(process.execPath, ["-e", "process.stdin.resume()"], options)
   : originalSpawn(file, args, options);
 syncBuiltinESMExports();
-await serveFakeCuaDaemon("/tmp/tron-cua-30120000-0000-4000-8000-000000000001/s", { metadata: CUA_DAEMON, pid: () => process.pid,
+await serveFakeCuaDaemon(cuaSocket, { metadata: CUA_DAEMON, pid: () => process.pid,
   run: (tool, input) => runCliShapedDriver(driver, tool, input) }).ready;
 startSyntheticChrome(join(process.env.TRON_DATA_DIR ?? "", "state", "chrome-bridge"), originalSpawn);

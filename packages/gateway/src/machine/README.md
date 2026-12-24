@@ -115,10 +115,11 @@ The iPhone pins the private host identity at enrollment
   or `outcomeUnknown`, never success or replay. Failed calls return only the operation
   and bounded diagnostics, never driver text, target identifiers or images. An Apple
   Events denial differs from unconfirmed consent; driver authorization alone says
-  nothing about macOS access. The operation does not identify the OS requester. Every driver process has a deadline
+  nothing about macOS access. The operation does not identify the OS requester. Every driver call has a deadline
   (`cua-client.ts`; `type_text`'s exceeds the driver's own request bound); a call that never answers
-  is killed and reported as an uncertain effect; Stop kills an in-flight driver call at once
-  with the same uncertain result;
+  has its connection closed and is reported as an uncertain effect, and Stop closes it at once with
+  the same result (the daemon may still finish it); before the call line is written either one
+  reports that nothing was sent and releases the claim;
   `close()` gives up after 10 s. Help strips the reserved
   fields from the driver schema; driver and adapter staleness both say
   `stale_element_token`. An element token must name the snapshot of the latest window observation (`<snapshot_id>:<row>`, as the driver's default markdown tree prints it). Actions need fresh observations from the same load.

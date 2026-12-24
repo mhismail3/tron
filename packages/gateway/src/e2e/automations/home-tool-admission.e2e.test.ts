@@ -79,7 +79,6 @@ afterEach(async () => {
   } finally {
     desktop.chromePid = "";
     await closeFakeCuaDaemons();
-    await rm(`/tmp/tron-cua-${desktop.generation}`, { recursive: true, force: true });
     try { for (const gateway of owned.splice(0).reverse()) await gateway.dispose(); }
     finally { for (const owner of notifications.splice(0)) owner.dispose(); vi.restoreAllMocks(); }
   }
