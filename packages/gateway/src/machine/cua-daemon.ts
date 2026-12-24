@@ -45,7 +45,7 @@ function parse(bytes: Buffer): Envelope | undefined {
   const envelope = value as Record<string, unknown>;
   if (Object.keys(envelope).some(key => !ENVELOPE.has(key)) || typeof envelope.ok !== "boolean"
     || (envelope.error != null && typeof envelope.error !== "string")
-    || (envelope.exit_code != null && !Number.isInteger(envelope.exit_code))
+    || (envelope.exit_code != null && !(Number.isInteger(envelope.exit_code) && (envelope.exit_code as number) >= -2147483648 && (envelope.exit_code as number) <= 2147483647))
     || (envelope.result != null && (typeof envelope.result !== "object" || Array.isArray(envelope.result)))) return undefined;
   const result = envelope.result as Record<string, unknown> | null | undefined;
   if (result && ((result.content !== undefined && (!Array.isArray(result.content) || result.content.some(item => !item || typeof item !== "object" || Array.isArray(item))))
