@@ -103,7 +103,7 @@ earlier viewers and other devices) and stops its observer, and new leases are re
 ends; a viewer opened afterwards starts a new observer, so every frame it sees was captured after
 control ended. Unrelated views close too. The shield and the revocation of a paused offer go through the
 Gateway's live-view registry, which every Mac Gateway has; without it a paused offer still ends when its
-pause runs out. Each frame is the bound window as a JPEG (at native size, scaled down only past 1440 px, under 600 KiB, `sips`). Input is
+pause runs out. Each frame is the bound window as a JPEG (at native size, scaled down only past 1440 px, under 600 KiB, `sips`), captured without an accessibility tree: the frame needs only the PNG and its `capture_id`, which a screenshot-only read still publishes, and it skips an AX walk that can take its full budget on a busy app. Input is
 pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
 frame's capture. There is no keyboard input: the pinned Cua driver's `type_text` can fall back to
 process-wide key events and `press_key` refocuses then posts, so delivery to exactly one field is

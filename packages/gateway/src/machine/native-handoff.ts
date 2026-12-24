@@ -49,7 +49,7 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
 
   private async capture(signal: AbortSignal, verified: boolean): Promise<{ frame: ComputerHandoffFrame; shown: Shown }> {
     if (!verified) await this.continuous(signal);
-    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, max_elements: 1 }, signal);
+    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, include_accessibility_tree: false }, signal);
     const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
       || typeof output.screenshot_width !== "number" || typeof output.screenshot_height !== "number") {
