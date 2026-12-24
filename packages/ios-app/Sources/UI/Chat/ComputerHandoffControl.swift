@@ -53,6 +53,15 @@ struct HandoffControlView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: TronSpacing.md) {
+                if lastView {
+                    Text("Last view · not live")
+                        .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, TronSpacing.md)
+                        .padding(.vertical, TronSpacing.xs)
+                        .glassEffect(.regular, in: Capsule())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 ZStack {
                 if let frameImage {
                     GeometryReader { proxy in
@@ -129,17 +138,6 @@ struct HandoffControlView: View {
                         }
                     }
                     .clipped()
-                    .overlay(alignment: .topLeading) {
-                        if lastView {
-                            Text("Last view · not live")
-                                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, TronSpacing.md)
-                                .padding(.vertical, TronSpacing.xs)
-                                .glassEffect(.regular, in: Capsule())
-                                .padding(TronSpacing.sm)
-                        }
-                    }
                 } else if !ended && message == nil && viewNotice == nil {
                     TronSheetLoadingState(label: "Connecting to the Mac…", accent: .tronAccent)
                 }

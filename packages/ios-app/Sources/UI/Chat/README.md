@@ -118,9 +118,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
   its left in the same capsule while running. The extension-activity button becomes a matching circle
   in the bottom-left corner; while the session has running child tasks (the snapshot's
-  `runningChildTasks`) a matching circle left of it shows `ProcessActivityOrb`, with a count badge above one, and opens Manage
-  Session › Tasks. The compact controls spring up once after both the navigation transition
-  and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
+  `runningChildTasks`) a matching circle left of it shows `ProcessActivityOrb` and opens Manage
+  Session › Tasks. Counts above one sit outside the interactive glass so the lift cannot crop them.
+  The compact controls spring up once after both the navigation transition and transcript opening finish (fade under Reduce Motion). Waiting for connection or a failed open
   still allows drafting.
   Without a keyboard the compact composer reserves 16 pt above the safe area. While the newest row
   is input-side (`isInputSide`: every row drawn trailing, such as a prompt, steer or queued card,
@@ -227,8 +227,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   asks to wake the display, and any other refusal shows the Gateway's message. Take Over turns the
   same sheet into control with Hand Back and Stop side by side under a fixed frame area and notice line
   (shared sheet title, toolbar and action buttons), and Hand Back or Stop leaves it in place with Done. After a
-  successful Hand Back it keeps the last frame, read-only and labelled "Last view · not live", only while the sheet
-  stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
+  successful Hand Back it keeps the last frame, read-only with "Last view · not live" above the viewport, only
+  while the sheet stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
   still supersedes a Hand Back pressed while starting. In
   control it polls frames (paused for 2 s after a touch and while the app is not
   active), binds each tap or scroll to the frame under the finger at touch-down, marks the touch at once

@@ -143,20 +143,7 @@ struct RunningChildTasksButton: View {
 
     var body: some View {
         ComposerCircleButton(side: side, glassID: "chat-running-child-tasks", glassNamespace: glassNamespace, onTap: onTap) {
-            ProcessActivityOrb()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .topTrailing) {
-                    if count > 1 {
-                        Text(count.formatted())
-                            .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(uiColor: .systemBackground))
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(Capsule().fill(Color.tronAccent))
-                            .accessibilityHidden(true)
-                    }
-                }
+            ProcessActivityOrb(size: side * 0.7)
         }
         .accessibilityLabel("Child tasks")
         .accessibilityValue("\(count) running")
