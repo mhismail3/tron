@@ -254,13 +254,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   Stop; opening the viewer and Take Over again resumes the paused offer. A decision's `handoff` source opens the same viewer for its exact offer. Display and decision live views stay
   read-only. In control it logs `computer.handoff.takeover-to-frame` and `computer.handoff.tap-to-changed-frame`
   (milliseconds from the gesture's end to applying the first frame whose bytes differ, a proxy for
-  presentation, not a display-link measurement) to the app log. As a temporary diagnostic (#3012, removed after
-  the attended measurement) each tap or scroll also logs `computer.handoff.input-reply`
-  (`replied`, `refused` or `failed`, ms from send until the request returns or fails); when the frame fetch right after
-  it is applied, it logs `computer.handoff.frame-reply` (request to reply) and `computer.handoff.frame-decode` (reply
-  to decoded image), also after a refused or failed input. Neither is logged when Hand Back pressed during the
-  send ends the sheet instead of fetching, when the sheet has ended before the frame applies, or when that fetch
-  fails or does not run. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  presentation, not a display-link measurement) to the app log. The test host uses its own Keychain group. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
   sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown
   extension/MCP names are humanized without changing
   invocation identity.

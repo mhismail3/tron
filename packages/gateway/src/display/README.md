@@ -149,10 +149,7 @@ still checks again after capturing. Every other frame, view and Chrome capture c
 Hand Back and Stop end control at once and abort it. Each call logs
 `computer.handoff` with `<op>:<outcome>` and its duration in ms, never frames or captures; the
 outcome of a console refusal is its cause (`mac_locked`, `display_asleep`), and only completed
-views and frames log at debug. As a temporary diagnostic (#3012, removed after the attended
-measurement), a native window adds stage durations to those counts: a tap or scroll's `check`,
-`action` and `recheck`, and the post-input frame's `capture`, `encode` and `postcheck` (`precheck`
-when unverified), logged at info only on the frame call that consumes that prefetch. A view never wakes a locked Mac: after Locked use relocks idle under
+views and frames log at debug. A view never wakes a locked Mac: after Locked use relocks idle under
 an offer, views are refused `mac_locked` until Take Over, whose first frame wakes it once.
 AX frame coordinates and z-order semantics are taken from the pinned driver's source, not proven
 live.

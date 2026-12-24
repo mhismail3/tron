@@ -49,7 +49,6 @@ struct HandoffControlView: View {
     @State private var tappedAt: Date?
     @State private var deferredHandBack = false
     @State private var lastView = false
-    @State private var timeNextFrame = false
 
     var body: some View {
         NavigationStack {
@@ -276,16 +275,11 @@ struct HandoffControlView: View {
         guard let controlID, let connectionID, !ended, !ending, !isFetching, !isSending, foreground else { return }
         isFetching = true
         defer { isFetching = false }
-        let timed = timeNextFrame
-        timeNextFrame = false
         do {
-            let requested = Date()
             let value: JSONValue = try await model.client.requestValue("computer.handoff.frame", HandoffFrameParams(controlId: controlID), expectedEpochID: connectionID)
-            let replied = Date()
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
             guard current, !ended, self.controlID == controlID, foreground, frame.width > 0, frame.height > 0,
                   let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { throw GatewayClient.LiveError.ended }
-            let decoded = Date()
             let held = heldTap, unchanged = frame.data == shownData
             heldTap = nil
             capture = frame.capture
@@ -310,13 +304,6 @@ struct HandoffControlView: View {
             if let inputAt, !unchanged {
                 self.inputAt = nil
                 await model.appLog.recordCausal(name: "computer.handoff.tap-to-changed-frame", outcome: "applied", durationMilliseconds: Int(Date().timeIntervalSince(inputAt) * 1000))
-            }
-            if timed {
-                let appLog = model.appLog, reply = Int(replied.timeIntervalSince(requested) * 1000), decode = Int(decoded.timeIntervalSince(replied) * 1000)
-                Task.detached {
-                    await appLog.recordCausal(name: "computer.handoff.frame-reply", outcome: "received", durationMilliseconds: reply)
-                    await appLog.recordCausal(name: "computer.handoff.frame-decode", outcome: "decoded", durationMilliseconds: decode)
-                }
             }
         } catch {
             if ended || ending { return }
@@ -352,24 +339,14 @@ struct HandoffControlView: View {
         inputAt = tappedAt
         Task {
             var notice = Self.uncertain, sent = true
-            let sentAt = Date()
-            var reply: (ms: Int, outcome: String)?
             do {
                 let value: JSONValue = try await model.client.requestValue("computer.handoff.input",
                     HandoffInputParams(commandId: UUID().uuidString, controlId: controlID, input: input), expectedEpochID: connectionID)
-                reply = (Int(Date().timeIntervalSince(sentAt) * 1000), "replied")
                 if try value.decodeWire(ComputerHandoffInputResult.decode).outcome == .completed { notice = Self.sent }
             } catch where Self.notSent(error) {
-                reply = (Int(Date().timeIntervalSince(sentAt) * 1000), "refused")
                 notice = "Not sent. Check the screen first."
                 sent = false
-            } catch {
-                reply = (Int(Date().timeIntervalSince(sentAt) * 1000), "failed")
-            }
-            if let reply {
-                let appLog = model.appLog
-                Task.detached { await appLog.recordCausal(name: "computer.handoff.input-reply", outcome: reply.outcome, durationMilliseconds: reply.ms) }
-            }
+            } catch {}
             isSending = false
             let handBack = deferredHandBack
             deferredHandBack = false
@@ -380,9 +357,7 @@ struct HandoffControlView: View {
                 await finish(handBack: true)
                 return
             }
-            timeNextFrame = true
             await fetchFrame()
-            timeNextFrame = false
         }
     }
 
