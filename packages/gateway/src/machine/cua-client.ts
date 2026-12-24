@@ -128,7 +128,8 @@ export class CuaComputerClient {
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
-  constructor(private readonly binding: NativeCaptureBinding, private readonly settlement: ComputerSettlement, private readonly admit: (unlock: boolean) => Promise<void>) {}
+  constructor(private readonly binding: NativeCaptureBinding, private readonly settlement: ComputerSettlement, private readonly admit: (unlock: boolean) => Promise<void>,
+    private readonly handoff = false) {}
 
   async endTurn(): Promise<void> {
     await this.pending?.catch(() => {});
@@ -257,7 +258,7 @@ export class CuaComputerClient {
         if (!observation) throw new Error("Computer endpoint changed; input refused. Observe the new session first");
         this.endpoint = endpoint;
       }
-      if (observation) {
+      if (observation && !(this.handoff && tool === "list_windows")) {
         const session = cuaCall("start_session", { session: this.binding.runtimeLoadID }, endpoint.socket);
         const started = await this.driver(session.argv, DEADLINE_MS, signal, undefined, session.input);
         const activation = parseCuaOutput(started, endpoint.generation, "start_session");

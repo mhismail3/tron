@@ -118,10 +118,22 @@ async function fixture() {
 (async () => {
   if (process.argv[2] === 'describe') return console.log('name: click\\n\\ninput_schema:\\n' + JSON.stringify({ properties: { session: {}, element_token: {}, capture_id: { type: 'string', description: 'Optional' } }, required: ['session'] }));
   const tool = process.argv[3], args = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-  if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: false }));
+  const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
+  const sessionsFile = ${JSON.stringify(join(root, "sessions.json"))};
+  const sessions = JSON.parse(await fs.readFile(sessionsFile, 'utf8').catch(() => '{}'));
+  const session = sessions[args.session] ??= { gen: 1, swept: false, context: false };
+  await fs.appendFile(${JSON.stringify(join(root, "calls.jsonl"))}, JSON.stringify({ tool, session: args.session }) + '\\n');
+  const modeled = mode.endsWith(':sessions');
+  const revived = session.swept;
+  session.swept = false;
+  if (tool === 'get_window_state' && args.screenshot_out_file) session.context = true;
+  await fs.writeFile(sessionsFile, JSON.stringify(sessions));
+  if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: modeled && revived }));
+  if (modeled && tool === 'click' && args.capture_id && !String(args.capture_id).startsWith('g' + session.gen + '-')) { console.log(JSON.stringify({ code: 'capture_not_found', effect: 'refused', hint: 'captures belong to one session' })); process.exit(1); }
+  if (modeled && tool === 'scroll' && !session.context) { console.log(JSON.stringify({ code: 'screenshot_context_missing', reason: 'window_never_read', pid: args.pid, window_id: args.window_id, hint: 'screenshots are session scoped' })); process.exit(1); }
+  if (modeled && (tool === 'click' || tool === 'scroll')) return console.log(JSON.stringify({ path: 'cgevent', verified: false, effect: 'unverifiable' }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
   await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args, argv: process.argv.slice(2) }));
-  const mode = await fs.readFile(${JSON.stringify(join(root, "mode"))}, 'utf8').catch(() => '');
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
   if (mode === 'lock') await fs.writeFile(${JSON.stringify(boundary.lockFile)}, 'locked');
   if (tool === 'launch_app' && mode.startsWith('launch:')) { console.log(mode.slice(8)); process.exit(Number(mode[7])); }
@@ -141,12 +153,12 @@ async function fixture() {
     process.exit(1);
   }
   if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify(args.capture_id ? { code: 'capture_target_mismatch', effect: 'refused' } : { status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
-  const app = mode.startsWith('app:') ? Number(mode.slice(4)) : 1;
+  const app = mode.startsWith('app:') ? Number(mode.split(':')[1]) : 1;
   if (tool === 'list_windows') return console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Fixture Notes', title: 'Untitled', pid: app, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 4, height: 4 }, z_index: 3, layer: 0 }] }));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNwaDgARwzEcQBoUhgBbi01fQAAAABJRU5ErkJggg==', 'base64');
   if (args.screenshot_out_file) await fs.writeFile(args.screenshot_out_file, png);
   const window = tool === 'get_window_state' ? { pid: app, window_id: 2, snapshot_id: 's00000001', tree_markdown: args.screenshot_out_file ? "a".repeat(50000) : '- [0] AXButton "Approve"' } : {};
-  console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 4, screenshot_height: 4, capture_id: tool === 'get_window_state' ? 'window-' + args.max_elements : 'desktop' } : {}) }));
+  console.log(JSON.stringify({ status: 'completed', ...window, ...(args.screenshot_out_file ? { screenshot_file_path: args.screenshot_out_file, screenshot_frame_valid: true, screenshot_width: 4, screenshot_height: 4, capture_id: tool === 'get_window_state' ? (modeled ? 'g' + session.gen + '-' : '') + 'window-' + args.max_elements : 'desktop' } : {}) }));
 })().catch(error => { console.error(error); process.exit(1); });
 `);
   const home = join(root, "home"), agentDir = join(home, "agent");
@@ -181,6 +193,12 @@ async function fixture() {
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
     lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown>; argv: string[] },
     release: () => writeFile(release, "released"),
+    calls: async () => (await readFile(join(root, "calls.jsonl"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as { tool: string; session: string }),
+    sweep: async () => {
+      const sessions = JSON.parse(await readFile(join(root, "sessions.json"), "utf8")) as Record<string, { gen: number; swept: boolean; context: boolean }>;
+      for (const session of Object.values(sessions)) Object.assign(session, { gen: session.gen + 1, swept: true, context: false });
+      await writeFile(join(root, "sessions.json"), JSON.stringify(sessions));
+    },
     turn: async (calls: Array<[string, string, Record<string, unknown>]>) => {
       faux.setResponses([
         fauxAssistantMessage(calls.map(([id, name, args]) => fauxToolCall(name, args, { id })), { stopReason: "toolUse" }),
@@ -616,6 +634,45 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(boundary.links).toHaveLength(2);
     expect(boundary.links[0]).toEqual(["hello", "automationEndpoint", "automationEndpoint"]);
     expect(boundary.links[1]).toEqual(["hello", "automationEndpoint", "automationEndpoint", "stop"]);
+  });
+
+  it("checks hand-off windows without session activation, refuses a stale tap or scroll after a session sweep as not sent, and recovers once with a fresh frame", async () => {
+    const f = await fixture();
+    const finder = await runningFinder();
+    expect(finder, "this test needs a logged-in GUI session: it hands off a window of the running Finder").toBeGreaterThan(1);
+    await (f.mode as (value: string) => Promise<void>)(`app:${finder}:sessions`);
+    const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
+    const phone = { client: "phone-connection", identity: "phone", isLocal: false };
+    const sessionId = f.slot.id;
+    const turn = f.turn([seenAt("seen", finder), handTo("hand", finder)]);
+    const offer = await waitFor(() => (f.slot.toolExecutions.get("hand")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, "the native offer");
+    const { controlId } = await rpc("computer.handoff.start").handle({ commandId: "sweep-start", sessionId, toolCallId: "hand", offer }, phone) as { controlId: string };
+    const notSent = { name: "GatewayError", code: "invalid_request", details: undefined, message: expect.stringContaining("nothing is known to have been sent") };
+    const frame = () => rpc("computer.handoff.frame").handle({ controlId }, phone) as Promise<{ capture: string }>;
+    const input = (commandId: string, value: Record<string, unknown>) => rpc("computer.handoff.input").handle({ commandId, controlId, input: value }, phone);
+    let shown = await frame();
+    expect(await input("tap-1", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
+    shown = await frame();
+    const agent = (await f.calls()).find(call => call.tool === "get_window_state")!.session;
+    const phoneCalls = (await f.calls()).filter(call => call.session !== agent);
+    expect(phoneCalls.filter(call => call.tool === "start_session")).toHaveLength(phoneCalls.filter(call => call.tool === "get_window_state").length);
+    expect(phoneCalls.filter(call => call.tool === "list_windows").length).toBeGreaterThan(0);
+    await f.sweep();
+    await expect(input("tap-stale", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toMatchObject(notSent);
+    shown = await frame();
+    expect(shown.capture.startsWith("g2-")).toBe(true);
+    expect(await input("tap-fresh", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
+    await expect(input("tap-again", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toThrow();
+    shown = await frame();
+    await f.sweep();
+    await expect(input("scroll-stale", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).rejects.toMatchObject(notSent);
+    shown = await frame();
+    expect(await input("scroll-fresh", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).toEqual({ outcome: "outcomeUnknown" });
+    const dispatched = (await f.calls()).filter(call => call.session !== agent && (call.tool === "click" || call.tool === "scroll")).map(call => call.tool);
+    expect(dispatched).toEqual(["click", "click", "click", "scroll", "scroll"]);
+    await rpc("computer.handoff.end").handle({ commandId: "sweep-end", controlId, reason: "stop" }, phone);
+    await turn;
+    expect(JSON.stringify(f.result("hand").content)).toContain("without Hand Back (stop)");
   });
 
   it("keeps a Mac that relocked idle under an offer locked for the read-only view and wakes it once for the Take Over frame", async () => {
