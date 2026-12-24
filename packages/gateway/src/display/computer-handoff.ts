@@ -11,7 +11,7 @@ type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled"
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
 type Offer = { id: string; generation: string; target: HandoffTarget; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
-  frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
+  frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number; stages?: Record<string, number> | undefined } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
 const NEXT_FRAME_MS = 2_000;
 const DURATIONS = { lease: 15_000, offer: 300_000, cap: 600_000, pause: 120_000 };
@@ -23,6 +23,15 @@ const leaseTimer: LeaseTimer = (expire, kind) => {
 
 
 export class ComputerHandoff {
+  private readonly stages: { input?: Record<string, number> | undefined; frame?: Record<string, number> | undefined } = {};
+
+  takeStages(op: string): Record<string, number> | undefined {
+    if (op !== "input" && op !== "frame") return undefined;
+    const stages = this.stages[op];
+    this.stages[op] = undefined;
+    return stages;
+  }
+
   private control: Control | undefined;
   private readonly offers = new Map<string, Offer>();
 
@@ -124,7 +133,11 @@ export class ComputerHandoff {
   async frame(controlId: string, deviceId: string): Promise<ComputerHandoffFrame> {
     const control = this.current(controlId, deviceId), next = control.next;
     control.next = undefined;
-    if (next && performance.now() - next.at < NEXT_FRAME_MS) return next.frame;
+    if (next && performance.now() - next.at < NEXT_FRAME_MS) {
+      const frame = await next.frame;
+      this.stages.frame = next.stages;
+      return frame;
+    }
     if (next) await next.frame.catch(() => {});
     return this.capture(controlId, deviceId);
   }
@@ -144,9 +157,9 @@ export class ComputerHandoff {
     const outcome = await this.dispatch(controlId, deviceId, input);
     const control = this.control;
     if (control?.id === controlId && !control.ending && !control.stop.signal.aborted) {
-      const frame = this.capture(controlId, deviceId, true);
-      frame.catch(() => {});
-      control.next = { frame, at: performance.now() };
+      const next: NonNullable<Control["next"]> = { frame: this.capture(controlId, deviceId, true), at: performance.now() };
+      next.frame.then(() => { const stages = control.offer.target.stages; next.stages = stages && Object.fromEntries(stages); }, () => {});
+      control.next = next;
     }
     return outcome;
   }
@@ -164,6 +177,8 @@ export class ComputerHandoff {
         throw new Error("Scroll must move 1 to 50 lines along one axis; nothing was sent");
       }
       const outcome = await control.offer.target.input(input, frame, control.stop.signal);
+      const stages = control.offer.target.stages;
+      this.stages.input = stages && Object.fromEntries(stages);
       if (outcome !== "relocked") return outcome;
       this.finish(control, "locked");
       return "outcomeUnknown";

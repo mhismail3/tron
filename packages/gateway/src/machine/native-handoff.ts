@@ -15,6 +15,7 @@ const BROWSERS = /^(com\.google\.chrome|org\.chromium|com\.apple\.safari|com\.ap
 export class NativeWindowHandoffTarget implements HandoffTarget {
   private shown: Shown | undefined;
   private verified = false;
+  readonly stages = new Map<string, number>();
 
   private constructor(private readonly cua: Cua, private readonly encode: Encode, private readonly bound: Bound) {}
 
@@ -47,16 +48,23 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     return { ...(await this.capture(signal, false)).frame, interactive: false };
   }
 
+  private async timed<T>(stage: string, work: () => Promise<T>): Promise<T> {
+    const started = performance.now();
+    try { return await work(); } finally { this.stages.set(stage, Math.round(performance.now() - started)); }
+  }
+
   private async capture(signal: AbortSignal, verified: boolean): Promise<{ frame: ComputerHandoffFrame; shown: Shown }> {
-    if (!verified) await this.continuous(signal);
-    const state = await this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, include_accessibility_tree: false }, signal);
+    this.stages.clear();
+    if (!verified) await this.timed("precheck", () => this.continuous(signal));
+    const state = await this.timed("capture", () => this.cua("get_window_state", { pid: this.bound.pid, window_id: this.bound.window, include_screenshot: true, include_accessibility_tree: false }, signal));
     const output = state.output as { capture_id?: unknown; screenshot_width?: unknown; screenshot_height?: unknown };
     if (state.status !== "completed" || !state.image || typeof output.capture_id !== "string" || !output.capture_id
       || typeof output.screenshot_width !== "number" || typeof output.screenshot_height !== "number") {
       throw new Error("The authorized window could not be captured");
     }
-    const encoded = await this.encode(Buffer.from(state.image.data, "base64"), signal);
-    await this.continuous(signal);
+    const png = Buffer.from(state.image.data, "base64");
+    const encoded = await this.timed("encode", () => this.encode(png, signal));
+    await this.timed("postcheck", () => this.continuous(signal));
     return { shown: { capture: output.capture_id, scaleX: output.screenshot_width / encoded.width, scaleY: output.screenshot_height / encoded.height },
       frame: { capture: output.capture_id, data: encoded.data.toString("base64"), mimeType: encoded.mimeType, width: encoded.width, height: encoded.height, interactive: true } };
   }
@@ -66,20 +74,21 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     this.shown = undefined;
     this.verified = false;
     if (!shown || shown.capture !== frame.capture) throw new Error("That frame is no longer current; nothing was sent");
-    await this.continuous(signal);
+    this.stages.clear();
+    await this.timed("check", () => this.continuous(signal));
     const { pid, window } = this.bound;
     const at = { x: Math.round(input.x * shown.scaleX), y: Math.round(input.y * shown.scaleY) };
     let result: { status: string };
     try {
-      result = input.kind === "tap" ? await this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
-        : await this.cua("scroll", { pid, window_id: window, ...at,
-          direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal);
+      result = await this.timed("action", () => input.kind === "tap" ? this.cua("click", { pid, window_id: window, capture_id: frame.capture, ...at }, signal)
+        : this.cua("scroll", { pid, window_id: window, ...at,
+          direction: input.dy ? (input.dy > 0 ? "down" : "up") : (input.dx > 0 ? "right" : "left"), amount: Math.abs(input.dy || input.dx) }, signal));
     } catch (error) {
       if (error instanceof ConsoleUnavailableError) throw error;
       return "outcomeUnknown";
     }
     if (result.status === "refused") throw new Error("Mac input refused; nothing is known to have been sent");
-    try { await this.continuous(signal); }
+    try { await this.timed("recheck", () => this.continuous(signal)); }
     catch (error) { return error instanceof ConsoleUnavailableError ? "relocked" : "outcomeUnknown"; }
     this.verified = true;
     return result.status === "completed" ? "completed" : "outcomeUnknown";
