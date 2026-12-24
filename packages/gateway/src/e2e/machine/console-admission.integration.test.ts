@@ -129,8 +129,9 @@ async function fixture() {
   if (tool === 'get_window_state' && args.screenshot_out_file) session.context = true;
   await fs.writeFile(sessionsFile, JSON.stringify(sessions));
   if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: modeled && revived }));
-  if (modeled && tool === 'click' && args.capture_id && !String(args.capture_id).startsWith('g' + session.gen + '-')) { console.log(JSON.stringify({ status: 'refused', refusal: { code: 'capture_generation_mismatch', message: 'capture belongs to another runtime or session generation' } })); process.exit(1); }
-  if (modeled && tool === 'scroll' && !session.context) { console.log(JSON.stringify({ status: 'refused', refusal: { code: 'screenshot_context_missing', message: 'no screenshot of this window in this session' } })); process.exit(1); }
+  if (modeled && tool === 'click' && args.capture_id && !String(args.capture_id).startsWith('g' + session.gen + '-')) { console.log(JSON.stringify({ code: 'capture_not_found', effect: 'refused', hint: 'captures belong to one session' })); process.exit(1); }
+  if (modeled && tool === 'scroll' && !session.context) { console.log(JSON.stringify({ code: 'screenshot_context_missing', reason: 'window_never_read', pid: args.pid, window_id: args.window_id, hint: 'screenshots are session scoped' })); process.exit(1); }
+  if (modeled && (tool === 'click' || tool === 'scroll')) return console.log(JSON.stringify({ path: 'cgevent', verified: false, effect: 'unverifiable' }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
   await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args, argv: process.argv.slice(2) }));
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
@@ -643,32 +644,35 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
     const phone = { client: "phone-connection", identity: "phone", isLocal: false };
     const sessionId = f.slot.id;
-    void f.turn([seenAt("seen", finder), handTo("hand", finder)]).catch(() => {});
+    const turn = f.turn([seenAt("seen", finder), handTo("hand", finder)]);
     const offer = await waitFor(() => (f.slot.toolExecutions.get("hand")?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, "the native offer");
     const { controlId } = await rpc("computer.handoff.start").handle({ commandId: "sweep-start", sessionId, toolCallId: "hand", offer }, phone) as { controlId: string };
+    const notSent = { name: "GatewayError", code: "invalid_request", details: undefined, message: expect.stringContaining("nothing is known to have been sent") };
     const frame = () => rpc("computer.handoff.frame").handle({ controlId }, phone) as Promise<{ capture: string }>;
     const input = (commandId: string, value: Record<string, unknown>) => rpc("computer.handoff.input").handle({ commandId, controlId, input: value }, phone);
     let shown = await frame();
-    expect(await input("tap-1", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toMatchObject({ outcome: expect.any(String) });
+    expect(await input("tap-1", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
     shown = await frame();
     const agent = (await f.calls()).find(call => call.tool === "get_window_state")!.session;
     const phoneCalls = (await f.calls()).filter(call => call.session !== agent);
     expect(phoneCalls.filter(call => call.tool === "start_session")).toHaveLength(phoneCalls.filter(call => call.tool === "get_window_state").length);
     expect(phoneCalls.filter(call => call.tool === "list_windows").length).toBeGreaterThan(0);
     await f.sweep();
-    await expect(input("tap-stale", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toThrow("nothing is known to have been sent");
+    await expect(input("tap-stale", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toMatchObject(notSent);
     shown = await frame();
     expect(shown.capture.startsWith("g2-")).toBe(true);
-    expect(await input("tap-fresh", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toMatchObject({ outcome: expect.any(String) });
+    expect(await input("tap-fresh", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
     await expect(input("tap-again", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toThrow();
     shown = await frame();
     await f.sweep();
-    await expect(input("scroll-stale", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).rejects.toThrow("nothing is known to have been sent");
+    await expect(input("scroll-stale", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).rejects.toMatchObject(notSent);
     shown = await frame();
-    expect(await input("scroll-fresh", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).toMatchObject({ outcome: expect.any(String) });
+    expect(await input("scroll-fresh", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).toEqual({ outcome: "outcomeUnknown" });
     const dispatched = (await f.calls()).filter(call => call.session !== agent && (call.tool === "click" || call.tool === "scroll")).map(call => call.tool);
     expect(dispatched).toEqual(["click", "click", "click", "scroll", "scroll"]);
     await rpc("computer.handoff.end").handle({ commandId: "sweep-end", controlId, reason: "stop" }, phone);
+    await turn;
+    expect(JSON.stringify(f.result("hand").content)).toContain("without Hand Back (stop)");
   });
 
   it("keeps a Mac that relocked idle under an offer locked for the read-only view and wakes it once for the Take Over frame", async () => {
