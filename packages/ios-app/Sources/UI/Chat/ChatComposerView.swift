@@ -75,6 +75,7 @@ struct ChatComposerView: View {
 
     var body: some View {
         let showsActivity = !extensionRetainedContent.isEmpty
+        let side = isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget
         ChatComposerStructuralHost(
             accessoryIdentity: ChatComposerAccessoryLayoutIdentity(
                 attachmentIDs: pendingAttachments.map(\.id),
@@ -99,7 +100,7 @@ struct ChatComposerView: View {
                         if runningChildTasks > 0 {
                             RunningChildTasksButton(
                                 count: runningChildTasks,
-                                side: isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget,
+                                side: side,
                                 glassNamespace: glassNamespace,
                                 onTap: onChildTasksTap
                             )
@@ -110,7 +111,7 @@ struct ChatComposerView: View {
                         if showsActivity {
                             UnifiedActivityButton(
                                 contentCount: extensionRetainedContent.entries.count,
-                                side: isCompact ? TronFloatingActionMetrics.chatSize : ComposerControlMetrics.hitTarget,
+                                side: side,
                                 glassNamespace: glassNamespace,
                                 onTap: onActivityTap
                             )
@@ -126,6 +127,23 @@ struct ChatComposerView: View {
                             .offset(y: entryOffset)
                             .opacity(entering && reduceMotion ? 0 : 1)
                         if showsCatchUp && !isCompact { catchUpButton }
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if runningChildTasks > 1 {
+                        Text(runningChildTasks.formatted())
+                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(Color(uiColor: .systemBackground))
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 21, minHeight: 21)
+                            .fixedSize()
+                            .background(Capsule().fill(Color.tronAccent))
+                            .frame(width: side, height: side, alignment: .topTrailing)
+                            .offset(x: 4, y: entryOffset - 3)
+                            .opacity(entering && reduceMotion ? 0 : 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .animation(ChatMotion.composerStructuralResize(reduceMotion: reduceMotion), value: showsCatchUp)
