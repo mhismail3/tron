@@ -47,8 +47,8 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
     let turn = lockedUseTurn(session.sessionId(), randomUUID());
     let ended = new AbortController();
     const nativeSource = Symbol(), chromeSource = Symbol();
-    const cua = (unlocks: (unlock: boolean) => boolean = unlock => unlock) => new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
-      (unlock) => gate.admit(session.sessionId(), unlocks(unlock) ? turn : undefined));
+    const cua = (unlocks: (unlock: boolean) => boolean = unlock => unlock, handoff = false) => new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
+      (unlock) => gate.admit(session.sessionId(), unlocks(unlock) ? turn : undefined), handoff);
     const computer = cua();
     pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
     pi.on("before_agent_start", async () => {
@@ -63,7 +63,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       bind: (cua: Parameters<typeof ChromeHandoffTarget.bind>[1], signal: AbortSignal) => Promise<HandoffTarget>, chrome?: { action: string; tab: number; disconnected: AbortSignal }) => {
       const handoff = input.handoff!;
       handoff.admit(toolCallId);
-      const phone = cua(handoff.wake(toolCallId)), origin = context.signal, withdrawn = new AbortController();
+      const phone = cua(handoff.wake(toolCallId), true), origin = context.signal, withdrawn = new AbortController();
       try {
         const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, signal =>
           bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal), chrome);

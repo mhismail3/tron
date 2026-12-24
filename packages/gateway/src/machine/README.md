@@ -101,7 +101,11 @@ The iPhone pins the private host identity at enrollment
   reused link, never for a host refusal), 5 s idle, turn end or close, and rolls over to a spare
   opened at 40 endpoints before the host's 63-receipt budget. A host `consoleLocked` or
   `displayAsleep` refusal of the endpoint is the typed `mac_locked`/`display_asleep` refusal:
-  nothing was sent. Input refuses a change in any of them; only observation can bind a successor. The Gateway accepts no endpoint, environment or session
+  nothing was sent. Input refuses a change in any of them; only observation can bind a successor. Every
+  observation first activates the client's driver session, except the iPhone hand-off client's `list_windows`
+  window checks: those read no session state, and a session the driver swept is still caught there because
+  the driver retires its captures and screenshot context, so a stale tap or scroll is refused before dispatch
+  ("not sent") and the next capture, which still activates, reports the revival. The Gateway accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
   or `outcomeUnknown`, never success or replay. Failed calls return only the operation
   and bounded diagnostics, never driver text, target identifiers or images. An Apple
