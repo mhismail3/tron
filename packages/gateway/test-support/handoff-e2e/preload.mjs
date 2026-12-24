@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { register } from "node:module";
 import { startSyntheticChrome } from "./synthetic-chrome.mjs";
+import { runCliShapedDriver, serveFakeCuaDaemon } from "../fake-cua-daemon.mjs";
+import { CUA_DAEMON } from "../../src/machine/cua-daemon.ts";
 
 if (process.env.TRON_E2E_HANDOFF_TEST_ONLY !== "1" || process.env.TRON_MACHINE_GROUP_ID !== "tron-ios-e2e") {
   throw new Error("handoff E2E preload runs only in the isolated iOS E2E Gateway with its explicit test-only flag");
@@ -76,4 +78,6 @@ childProcess.spawn = (file, args, options) => file === "/usr/bin/osascript"
   ? originalSpawn(process.execPath, ["-e", "process.stdin.resume()"], options)
   : originalSpawn(file, args, options);
 syncBuiltinESMExports();
+await serveFakeCuaDaemon("/tmp/tron-cua-30120000-0000-4000-8000-000000000001/s", { metadata: CUA_DAEMON, pid: () => process.pid,
+  run: (tool, input) => runCliShapedDriver(driver, tool, input) }).ready;
 startSyntheticChrome(join(process.env.TRON_DATA_DIR ?? "", "state", "chrome-bridge"), originalSpawn);

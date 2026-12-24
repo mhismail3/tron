@@ -8,13 +8,11 @@ import { join } from "node:path";
 import type { ComputerSettlement } from "./computer-settlement.js";
 import { openNativeCaptureClient, type NativeAutomationEndpoint, type NativeCaptureBinding, NativeCaptureHostFailure, type NativeCaptureClient } from "./native-capture-client.js";
 import { ConsoleUnavailableError, DisplayActivity } from "./console-probe.js";
+import { cuaDaemonCall, CuaDeadlineError, CuaNotDispatchedError } from "./cua-daemon.js";
 
 const execFileAsync = promisify(execFile);
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
 
-function cuaCall(tool: string, args: Record<string, unknown>, socket: string): { argv: string[]; input: string } {
-  return { argv: ["call", tool, "--socket", socket], input: JSON.stringify(args) };
-}
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const OBSERVATIONS = new Set(["help", "list_apps", "list_windows", "get_window_state", "get_desktop_state", "get_accessibility_tree", "get_cursor_position", "verify_state"]);
 const IMAGES = new Set(["get_window_state", "get_desktop_state"]);
@@ -259,8 +257,7 @@ export class CuaComputerClient {
         this.endpoint = endpoint;
       }
       if (observation && !(this.handoff && tool === "list_windows")) {
-        const session = cuaCall("start_session", { session: this.binding.runtimeLoadID }, endpoint.socket);
-        const started = await this.driver(session.argv, DEADLINE_MS, signal, undefined, session.input);
+        const started = await this.daemon(endpoint, "start_session", { session: this.binding.runtimeLoadID }, DEADLINE_MS, signal);
         const activation = parseCuaOutput(started, endpoint.generation, "start_session");
         const state = activation.output as Record<string, unknown>;
         if (activation.status !== "completed") throw new Error(`Cua session activation failed: ${JSON.stringify(state)}`);
@@ -287,8 +284,12 @@ export class CuaComputerClient {
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
       const token = observation ? undefined : this.settlement.beginInput(endpoint.pid);
-      const { argv, input } = cuaCall(tool, args, endpoint.socket);
-      const call = await this.driver(argv, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token, input);
+      let call: DriverReply;
+      try { call = await this.daemon(endpoint, tool, args, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal); }
+      catch (error) {
+        if (token && error instanceof CuaNotDispatchedError) this.settlement.finish(token);
+        throw error;
+      }
       const result = parseCuaOutput(call, endpoint.generation, tool);
       if (token && result.terminal) this.settlement.finish(token);
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
@@ -346,21 +347,19 @@ export class CuaComputerClient {
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal, token?: string, input?: string): Promise<DriverReply> {
-    let notStarted = false;
+  private async daemon(endpoint: NativeAutomationEndpoint, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal): Promise<DriverReply> {
+    try { return await cuaDaemonCall(endpoint, tool, args, deadline, signal); }
+    catch (error) {
+      if (error instanceof CuaDeadlineError) throw new Error(`Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`);
+      throw error;
+    }
+  }
+
+  private async driver(args: string[], deadline = DEADLINE_MS, signal?: AbortSignal): Promise<DriverReply> {
     try {
-      const reply = execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
-      notStarted = reply.child !== undefined && reply.child.pid === undefined;
-      reply.child?.stdin?.on("error", () => {});
-      reply.child?.stdin?.end(input ?? "");
-      if (token && reply.child?.pid) {
-        try { this.settlement.launched(token, reply.child.pid); }
-        catch { await reply.catch(() => {}); throw new Error("Computer dispatch identity unavailable"); }
-      }
-      const { stdout } = await reply;
+      const { stdout } = await execFileAsync(DRIVER, args, { env: this.environment(), maxBuffer: OUTPUT_LIMIT, encoding: "utf8", windowsHide: true, timeout: deadline, signal });
       return { stdout, failed: false };
     } catch (error) {
-      if (token && notStarted) this.settlement.finish(token);
       const failure = error as { killed?: unknown; code?: unknown; stdout?: unknown };
       if (signal?.aborted) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
       if (failure.killed === true) throw new Error(`Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`);
@@ -384,8 +383,7 @@ export class CuaComputerClient {
       const signal = AbortSignal.timeout(DEADLINE_MS);
       for (;;) {
         signal.throwIfAborted();
-        const session = cuaCall("end_session", { session: this.binding.runtimeLoadID }, endpoint.socket);
-        const ended = await this.driver(session.argv, DEADLINE_MS, undefined, undefined, session.input);
+        const ended = await this.daemon(endpoint, "end_session", { session: this.binding.runtimeLoadID }, DEADLINE_MS, signal);
         const result = driverObject(ended, "end_session");
         if (result.code === "session_cleanup_pending") {
           await delay(100, undefined, { signal }); continue;

@@ -14,6 +14,7 @@
     "test-support/catalog-metadata-crash-child.ts",
     "test-support/catalog-metadata-fixture.ts",
     "test-support/console-probe-fixture.mjs",
+    "test-support/fake-cua-daemon.mjs",
     "test-support/fixture-process-owner.mjs",
     "test-support/fs-events.ts",
     "test-support/gateway-lock-harness.ts",

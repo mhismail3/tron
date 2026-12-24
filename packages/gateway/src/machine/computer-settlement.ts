@@ -57,12 +57,10 @@ export class ComputerSettlement {
 
   beginInput(daemon: number): string {
     const token = randomUUID();
-    this.claim(token, daemon);
+    if (!this.db.prepare("INSERT OR IGNORE INTO dispatch(slot, boot, token, daemon, cli) VALUES(1, ?, ?, ?, ?)").run(boot, token, daemon, daemon).changes) {
+      throw new Error("Another Computer dispatch is outstanding. Nothing was queued.");
+    }
     return token;
-  }
-
-  launched(token: string, pid: number): void {
-    this.db.prepare("UPDATE dispatch SET cli=? WHERE token=?").run(pid, token);
   }
 
   retireChrome(token: string): void {
