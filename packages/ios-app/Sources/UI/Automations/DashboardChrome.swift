@@ -56,6 +56,7 @@ struct DashboardChrome<Content: View>: View {
     let onOpenArtifacts: @MainActor () -> Void
     let actions: DashboardMenuActions
     let home: DashboardHomeControl?
+    @Environment(\.tronVerticalToolbar) private var verticalToolbar
     private let content: Content
 
     init(
@@ -78,22 +79,11 @@ struct DashboardChrome<Content: View>: View {
         ZStack(alignment: .bottomTrailing) {
             content
             DashboardBackdrop(state: header)
-            DashboardModeMenuButton(
-                onOpenAutomations: onOpenAutomations,
-                onOpenArtifacts: onOpenArtifacts,
-                actions: actions,
-                home: home
-            )
-            .background {
-                DashboardIndicatorSwap(state: home?.state ?? .resting) { state in
-                    HomeButtonIndicator(state: state, accent: .tronAccent)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if !verticalToolbar {
+                menuButton
+                    .padding(.horizontal, TronFloatingActionMetrics.sideMargin)
+                    .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
             }
-            .tronDashboardFloatingCircle()
-            .padding(.horizontal, TronFloatingActionMetrics.sideMargin)
-            .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,6 +91,13 @@ struct DashboardChrome<Content: View>: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar {
+            if #available(iOS 27.1, *), verticalToolbar {
+                ToolbarItem(placement: .bottomBar) { menuButton }
+                    .axisBehavior(.verticalPreferred)
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             DashboardTitleRow(state: header)
         }
@@ -113,6 +110,23 @@ struct DashboardChrome<Content: View>: View {
         } action: { corner in
             header.update(windowControls: corner.controls, safeTop: corner.safeTop)
         }
+    }
+
+    private var menuButton: some View {
+        DashboardModeMenuButton(
+            onOpenAutomations: onOpenAutomations,
+            onOpenArtifacts: onOpenArtifacts,
+            actions: actions,
+            home: home
+        )
+        .background {
+            DashboardIndicatorSwap(state: home?.state ?? .resting) { state in
+                HomeButtonIndicator(state: state, accent: .tronAccent)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .tronDashboardFloatingCircle()
     }
 }
 

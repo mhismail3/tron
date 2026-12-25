@@ -80,6 +80,11 @@ private struct TronSettingsVisualThemeKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var tronVerticalToolbar: Bool {
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
+        return false
+    }
+
     var tronSettingsSecondaryTextSizeAdjustment: CGFloat {
         get { self[TronSettingsSecondaryTextSizeAdjustmentKey.self] }
         set { self[TronSettingsSecondaryTextSizeAdjustmentKey.self] = newValue }

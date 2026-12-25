@@ -54,6 +54,7 @@ struct ChatComposerView: View {
     let onCatchUp: () -> Void
     let onComposerHeight: (CGFloat) -> Void
     let onComposerHeightSettled: (CGFloat) -> Void
+    @Environment(\.tronVerticalToolbar) private var verticalToolbar
     @State private var revealsCaret = false
     @State private var appeared = false
     @State private var entered = false
@@ -64,6 +65,8 @@ struct ChatComposerView: View {
         default: !isCompact
         }
     }
+
+    private var sideWrite: Bool { verticalToolbar && isCompact && trailingMode == nil }
 
     private var entering: Bool { isCompact && !entered }
 
@@ -124,8 +127,9 @@ struct ChatComposerView: View {
                             if showsCatchUp { catchUpButton.frame(height: TronFloatingActionMetrics.chatSize) }
                         }
                         inputBar
+                            .frame(width: sideWrite ? 0 : nil)
                             .offset(y: entryOffset)
-                            .opacity(entering && reduceMotion ? 0 : 1)
+                            .opacity(sideWrite || entering && reduceMotion ? 0 : 1)
                         if showsCatchUp && !isCompact { catchUpButton }
                     }
                 }
@@ -180,6 +184,12 @@ struct ChatComposerView: View {
                     : nil,
                 value: resourcePicker?.kind
             )
+        }
+        .toolbar {
+            if #available(iOS 27.1, *), sideWrite && entered {
+                ToolbarItem(placement: .bottomBar) { chatButton }
+                    .axisBehavior(.verticalPreferred)
+            }
         }
         .background {
             if !appeared { ComposerAppearance(appeared: $appeared) }
@@ -307,7 +317,7 @@ struct ChatComposerView: View {
                 .padding(.vertical, 10)
                 .allowsHitTesting(!isCompact)
                 .accessibilityHidden(isCompact)
-                if isCompact { chatButton }
+                if isCompact && !sideWrite { chatButton }
             }
             .frame(
                 width: isCompact ? TronFloatingActionMetrics.chatSize : nil,
@@ -320,7 +330,7 @@ struct ChatComposerView: View {
         .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 40)
         .padding(.horizontal, isCompact ? 0 : 4)
         .glassEffect(
-            .regular.interactive(),
+            sideWrite ? .identity : .regular.interactive(),
             in: RoundedRectangle(
                 cornerRadius: isCompact ? TronFloatingActionMetrics.chatSize / 2 : 22,
                 style: .continuous

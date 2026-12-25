@@ -119,7 +119,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   (`TronFloatingActionMetrics`: 20 pt from the side, 4 pt above the safe area or 8 pt above a keyboard) with
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
-  its left in the same capsule while running. The extension-activity button becomes a matching circle
+  its left in the same capsule while running. With a vertical toolbar, the standalone bubble
+  moves to the bottom of that bar; the editor, Stop pair and draft actions stay inline. The extension-activity button becomes a matching circle
   in the bottom-left corner; while the session has running child tasks (the snapshot's
   `runningChildTasks`) a matching circle left of it shows `ProcessActivityOrb` and opens Manage
   Session › Tasks. Counts above one sit outside the interactive glass so the lift cannot crop them.
@@ -330,9 +331,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
 - **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, and the
   context ring, which opens the Home sheet in Home's chat and Manage Session elsewhere) as a
   top safe-area inset with at least 16 pt above the controls and 16 pt side insets plus the
-  leading `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
-  bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
-  edge gesture). UI tests find it as `chat.top-bar`.
+  leading `containerCornerInsets`. When the system provides a vertical toolbar, native Back and
+  the context ring move there, leaving the title in the inset. Otherwise the navigation bar stays
+  hidden and `InteractivePopGestureEnabler` keeps the edge gesture. UI tests find the inset as `chat.top-bar`.
 - **Back swipe with the keyboard up.** UIKit drops the keyboard's safe area when the interactive pop
   begins while the keyboard keeps sliding with the chat. `InteractivePopKeyboardHold` holds the bottom
   inset measured at the gesture's start for the whole swipe, so the transcript and composer stay where
