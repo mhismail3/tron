@@ -99,7 +99,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   managed presentation modifiers (`tronManagedSheet`, progressive links); `packages/ios-app/scripts/test-source-policy.sh`
   rejects raw native sheet calls. Their state rules are in
   [Presentation-scoped state](#presentation-scoped-state).
-- **Sheet presenter.** On iPhone every managed sheet is drawn by `TronSheetStage`
+- **Sheet presenter.** Regular-width windows and windows with side safe areas use native sheets
+  so the system can move controls between the top and side during resizing. On compact iPhone
+  windows without side insets, managed sheets use `TronSheetStage`
   (`Components/TronSheetPresentation.swift`): SwiftUI still presents and dismisses it (as its own
   transparent full-screen cover, so bindings, `onDismiss`, `@Environment(\.dismiss)` and
   `interactiveDismissDisabled` keep their SwiftUI owner), and the stage's transition animators put

@@ -204,7 +204,6 @@ struct ChatView: View {
         .onChange(of: reduceMotion, initial: true) { _, reduce in
             annotationPresenter.reduceMotion = reduce
         }
-        .toolbar(.hidden, for: .navigationBar)
         .tint(Color.tronAccent)
     }
 

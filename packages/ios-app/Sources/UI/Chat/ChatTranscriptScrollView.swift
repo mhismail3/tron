@@ -9,6 +9,7 @@ private struct ChatScrollGeometryObservation: Equatable {
 }
 
 enum ChatTranscriptLayoutConstants {
+    static let columnWidth: CGFloat = 672
     static let rowSpacing: CGFloat = 8
     static let tailAffordanceHeight: CGFloat = 12
     static let compactReservedHeight = TronFloatingActionMetrics.chatSize / 2 - rowSpacing
@@ -585,6 +586,8 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
                 terminalMaterializationID: terminalMaterializationID,
                     clearance: orientation.layoutClearance(for: safeAreaInsets)
             )
+            .frame(maxWidth: ChatTranscriptLayoutConstants.columnWidth)
+            .frame(maxWidth: .infinity)
             .environment(\.chatOwnsStatusBar, true)
             .scrollIndicators(.hidden)
             .chatTranscriptStatusBar(active: isReady && admitsNativeCallbacks) {

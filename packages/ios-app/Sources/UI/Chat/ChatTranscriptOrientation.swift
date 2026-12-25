@@ -239,12 +239,12 @@ extension View {
     func chatTranscriptScrollBehavior(
         _ orientation: ChatTranscriptOrientation,
         sizeChangesPinned: Bool,
-        position: Binding<ScrollPosition>,
-        underflowAt edge: Edge = .bottom
+        position: Binding<ScrollPosition>
     ) -> some View {
-        defaultScrollAnchor(orientation.newestEndAnchor, for: .initialOffset)
-            .defaultScrollAnchor(edge == .bottom ? orientation.newestEndAnchor : orientation.oldestEndAnchor, for: .alignment)
-            .defaultScrollAnchor(sizeChangesPinned ? orientation.newestEndAnchor : orientation.oldestEndAnchor, for: .sizeChanges)
+        let anchor = sizeChangesPinned ? orientation.newestEndAnchor : orientation.oldestEndAnchor
+        return defaultScrollAnchor(orientation.newestEndAnchor, for: .initialOffset)
+            .defaultScrollAnchor(anchor, for: .alignment)
+            .defaultScrollAnchor(anchor, for: .sizeChanges)
             .scrollPosition(position)
             .scrollEdgeEffectHidden(true, for: Edge.Set(orientation.newestEdge))
     }

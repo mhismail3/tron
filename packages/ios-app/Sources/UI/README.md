@@ -14,8 +14,8 @@ reusable components. Its binding rules are [presentation parity](../../docs/pres
   `TronSafariView`.
 - `Components/`: `TronDocumentSheet`, `TronList` (the list standard, and `TronTagPill`, the one standalone glass tag pill: sheet headers and the Instructions rows; dense list-row metadata keeps the flat `TronListTagPill`), `TronTextEntrySheet`, `StructuredJSONView`,
   `TechnicalDetailPresentation`, `TronNativeSheetCanvas` (surface-level native containment for
-  State-scoped `RetainedNativeSheetHost` graphs), `TronSheetPresentation` (`TronSheetStage`: the iPhone
-  managed-sheet card, deck stacking, sizing, keyboard lift and drag), `TronPadSheetPresentation` (`TronPadSheetMode`: iPad
+  State-scoped `RetainedNativeSheetHost` graphs), `TronSheetPresentation` (`TronSheetStage`: the compact iPhone
+  managed-sheet card without side insets, deck stacking, sizing, keyboard lift and drag), `TronPadSheetPresentation` (`TronPadSheetMode`: iPad
   side-column and centered sheet geometry), `InAppNoticePresentation` (`InAppNoticeHost`),
   `ProcessActivityOrb`, `ResourceTagLabel`, `ThinkingLevelPresentation`, `TronHaptics` (the app's one
   haptic seam; hosted journeys read `TronHapticsProbe`).

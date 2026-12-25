@@ -134,7 +134,12 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let deck = SheetDeck()
     private static var live: [TronSheetStage] = []
 
-    static var isEnabled: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    static var isEnabled: Bool {
+        guard let window = UIApplication.shared.tronKeyWindow else { return false }
+        return window.traitCollection.userInterfaceIdiom == .phone
+            && window.traitCollection.horizontalSizeClass == .compact
+            && window.safeAreaInsets.left == 0 && window.safeAreaInsets.right == 0
+    }
 
     var dismissAction: DismissAction?
     var animates = true

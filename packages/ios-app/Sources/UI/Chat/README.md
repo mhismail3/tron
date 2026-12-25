@@ -92,7 +92,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   thinking are prepared off-main under one LRU (4 MiB, 512 Markdown, 4,096 thinking segments).
 - **Viewport.** `ChatTranscriptOrientation` puts the newest row at the content origin.
   `ChatViewportMode` is `.pinned` (the native bottom size-change anchor owns growth, with zero app
-  writes) or `.anchored` (top retention, target-free). Only explicit intent changes mode.
+  writes) or `.anchored` (top retention, target-free). Underflow uses that same anchor so a resize
+  that briefly fits the whole transcript keeps the reading end. Only explicit intent changes mode.
   `ChatScrollCoordinator` owns the bounded commands: catch-up, semantic restore (within one point,
   one-second deadline) and prepend (eight-second deadline); every `ChatLayoutTransaction` ends
   settled or abandoned. Catch up from far back first jumps to a staged frame at the reveal (80–140
@@ -100,7 +101,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   obstruction never shrink it, then scrolls smoothly (#330). A detached reader keeps one frozen installed commit until it returns.
   UIKit owns keyboard motion and the composer's single first responder; the composer is the
   ScrollView's sole bottom safe-area inset. Exactly one scroll owns the status-bar gesture.
-- **Spatial roles.** User prompts right-anchored (≤ 364 points, clear glass), agent prose and
+- **Spatial roles.** Transcript and composer share a centered column up to 672 pt wide; the
+  scroll surface stays full width. The write button keeps its own accessibility target beside
+  Catch Up as the column resizes. User prompts right-anchored (≤ 364 points, clear glass), agent prose and
   tools left, system events centered. Entrances follow the role once per semantic identity;
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
   only fades and rises 20 points over 280 ms, keeping its physical row through canonical
@@ -116,7 +119,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   (`TronFloatingActionMetrics`: 20 pt from the side, 4 pt above the safe area or 8 pt above a keyboard) with
   its own smaller `chatSize` (48 pt): a chat bubble (`chat-composer-write`, "Write a message") whose tap focuses the input and
   whose 0.2 s hold opens the + menu (`TronHoldMenu`, shared with the dashboard button), with Stop to
-  its left in the same capsule while running. The extension-activity button becomes a matching circle
+  its left in the same capsule while running. With a vertical toolbar, the standalone bubble
+  moves to the bottom of that bar; the editor, Stop pair and draft actions stay inline. The extension-activity button becomes a matching circle
   in the bottom-left corner; while the session has running child tasks (the snapshot's
   `runningChildTasks`) a matching circle left of it shows `ProcessActivityOrb` and opens Manage
   Session › Tasks. Counts above one sit outside the interactive glass so the lift cannot crop them.
@@ -231,7 +235,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   while the sheet stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
   still supersedes a Hand Back pressed while starting. In
   control it polls frames (paused for 2 s after a touch and while the app is not
-  active), binds each tap or scroll to the frame under the finger at touch-down, marks the touch at once
+  active). Resizing the viewport cancels its gestures, clears the touch mark and refits the image
+  without ending control. The viewer binds each tap or scroll to the frame under the finger at touch-down, marks the touch at once
   and dims the frame until the Gateway answers ("Sending…", then "Sent. Updating the screen…" until a
   changed frame), ignores touches while one is pending, and never asks to tap again: a touch on a frame that
   changed underneath it says "Not sent". A touch during a frame refresh is held, never sent, until the
@@ -325,10 +330,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `HomeSheetDestination.title`) is also its row's label.
 - **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, and the
   context ring, which opens the Home sheet in Home's chat and Manage Session elsewhere) as a
-  top safe-area inset with fixed 16 pt side insets, shifted right only by the window controls'
-  `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
-  bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
-  edge gesture). UI tests find it as `chat.top-bar`.
+  top safe-area inset with at least 16 pt above the controls and 16 pt side insets plus the
+  leading `containerCornerInsets`. When the system provides a vertical toolbar, native Back and
+  the context ring move there, leaving the title in the inset. Otherwise the navigation bar stays
+  hidden and `InteractivePopGestureEnabler` keeps the edge gesture. UI tests find the inset as `chat.top-bar`.
 - **Back swipe with the keyboard up.** UIKit drops the keyboard's safe area when the interactive pop
   begins while the keyboard keeps sliding with the chat. `InteractivePopKeyboardHold` holds the bottom
   inset measured at the gesture's start for the whole swipe, so the transcript and composer stay where
