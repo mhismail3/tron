@@ -128,6 +128,13 @@ struct HandoffControlView: View {
                             .simultaneousGesture(MagnificationGesture()
                                 .onChanged { didPinch = true; zoom = min(4, max(1, $0)) }
                                 .onEnded { _ in if zoom == 1 { pan = .zero } })
+                            .id(proxy.size)
+                            .onChange(of: proxy.size) { _, _ in
+                                touchCapture = nil
+                                pendingPoint = nil
+                                pan = .zero
+                                zoom = 1
+                            }
                         if let pendingPoint {
                             Circle()
                                 .stroke(Color.tronAccent, lineWidth: 3)

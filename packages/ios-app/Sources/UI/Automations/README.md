@@ -23,7 +23,8 @@ The Tron menu and the Automations sheet (list, detail, run detail, create/edit) 
 - **Dashboard title.** `DashboardChrome` hides the navigation bar and draws the "Tron" title in
   the top safe-area inset. In iPadOS windowed mode the title row drops by the window's top-leading
   container corner inset (`containerCornerInsets`) so the system window controls never overlap it,
-  at rest or collapsed. Without window controls that inset is zero and the layout is unchanged.
+  at rest or collapsed. Rounded corners can also report a small inset; the title row reserves
+  at least 44 pt including the top safe area.
   The scroll inset is a constant `contentMargins`, never a translated scroll view, whose safe-area
   insets would change mid-gesture.
 - **Automations sheet.** Content-fit height (large when it overflows); every identity-qualified, connected Gateway

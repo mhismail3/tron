@@ -136,11 +136,12 @@ private struct DashboardTitleRow: View {
     var body: some View {
         if state.isInline {
             let controls = state.windowControls
+            let height = max(44, controls.height)
             Color.clear
-                .frame(height: max(controls.height - state.safeTop, 0))
+                .frame(height: max(height - state.safeTop, 0))
                 .overlay(alignment: .topLeading) {
                     DashboardTitle(state: state)
-                        .frame(height: controls.height, alignment: .leading)
+                        .frame(height: height, alignment: .leading)
                         .padding(.leading, controls.width + 8)
                         .offset(y: -state.safeTop)
                 }

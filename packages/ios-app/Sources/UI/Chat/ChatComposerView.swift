@@ -154,6 +154,8 @@ struct ChatComposerView: View {
                 .padding(.bottom, bottomMargin)
                 .animation(ChatMotion.composerMorph(reduceMotion: reduceMotion), value: isCompact)
             }
+            .frame(maxWidth: ChatTranscriptLayoutConstants.columnWidth)
+            .frame(maxWidth: .infinity)
             .animation(
                 submissionTransitionID == nil
                     ? ChatMotion.attachmentArrive(reduceMotion: reduceMotion)
@@ -358,6 +360,7 @@ struct ChatComposerView: View {
             )
         }
         .frame(width: TronFloatingActionMetrics.chatSize, height: TronFloatingActionMetrics.chatSize)
+        .accessibilityElement(children: .contain)
         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 
