@@ -542,15 +542,24 @@ describe("Chrome extension and module", () => {
 
   it("peeks at the Tron tab only while it alone shows in a normal window, without activating anything", async () => {
     const { chrome, send, posted } = worker(["purple"]);
-    const tab = { id: 5, active: true, groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
+    const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };
     const window = { id: 9, state: "normal" };
     let activeAfter = { id: 5, splitViewId: -1 };
     chrome.tabs.get = async () => ({ ...tab });
     chrome.windows.get = async () => ({ ...window });
     chrome.tabs.update = chrome.windows.update = async () => { throw new Error("unexpected activation"); };
     chrome.tabs.query = async () => [activeAfter];
-    chrome.tabs.captureVisibleTab = async () => "data:image/jpeg;base64,AAAA";
-    const peek = () => { send({ id: "peek", op: "peek", args: { tab: 5 } }); return waitFor(() => posted.shift(), "peek"); };
+    let documentId = "first", captured = 0, move = false;
+    Object.assign(chrome, { scripting: { executeScript: async () => [{ frameId: 0, documentId, result: tab.url }] } });
+    chrome.tabs.captureVisibleTab = async () => {
+      captured++;
+      if (move) documentId = "replacement";
+      return "data:image/jpeg;base64,AAAA";
+    };
+    const pin = { tab: 5, groupId: 1, windowId: 9, documentId, origin: "https://example.com" };
+    send({ id: "offer", op: "offer", args: { tab: 5 } });
+    expect(await waitFor(() => posted.shift(), "offer")).toEqual({ id: "offer", ok: true, result: pin });
+    const peek = () => { send({ id: "peek", op: "peek", args: pin }); return waitFor(() => posted.shift(), "peek"); };
     expect(await peek()).toMatchObject({ ok: true, result: { dataUrl: "data:image/jpeg;base64,AAAA" } });
     tab.active = false;
     expect(await peek()).toMatchObject({ ok: false });
@@ -562,6 +571,12 @@ describe("Chrome extension and module", () => {
     expect(await peek()).toMatchObject({ ok: false, error: expect.stringContaining("nothing is returned") });
     activeAfter = { id: 5, splitViewId: 2 };
     expect(await peek()).toMatchObject({ ok: false });
+    activeAfter = { id: 5, splitViewId: -1 };
+    move = true;
+    expect(await peek()).toMatchObject({ ok: false });
+    const count = captured;
+    expect(await peek()).toMatchObject({ ok: false });
+    expect(captured).toBe(count);
   });
 
   it("prepares a takeover by focusing the pinned window once even when Chrome calls it last focused, then waits read-only for focus", async () => {
@@ -580,8 +595,8 @@ describe("Chrome extension and module", () => {
       };
       chrome.windows.update = async () => { requested += 1; };
       Object.assign(chrome, { scripting: { executeScript: async () => [{ documentId: "doc", frameId: 0,
-        result: window.focused ? { url: tab.url, innerWidth: 780, innerHeight: 500 } : null }] } });
-      const prepare = () => { send({ id: "prepare", op: "prepare", args: { tab: 5 } }); return waitFor(() => posted.shift(), "prepare"); };
+        result: !requested ? tab.url : window.focused ? { url: tab.url, innerWidth: 780, innerHeight: 500 } : null }] } });
+      const prepare = () => { send({ id: "prepare", op: "prepare", args: { tab: 5, groupId: 1, windowId: 9, documentId: "doc", origin: "https://example.com" } }); return waitFor(() => posted.shift(), "prepare"); };
       return { prepare, tab, requests: () => requested };
     };
     const delayed = setup(6);

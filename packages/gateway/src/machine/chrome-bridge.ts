@@ -108,7 +108,7 @@ export class ChromeBridge {
     return new Promise((resolve, reject) => {
       signal?.throwIfAborted();
       const observing = op === "tabs" || op === "read";
-      const binding = op === "binding";
+      const binding = op === "binding" || op === "offer";
       const passive = observing || binding || op === "wait" || op === "value" || op === "peek";
       const recovery = this.settlement.check(observing, passive, binding);
       const token = passive ? undefined : chromeReceipt(peer.worker, id);

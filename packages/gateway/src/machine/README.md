@@ -160,16 +160,18 @@ The iPhone pins the private host identity at enrollment
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone
   sheet): open, read, snapshot (refs `e0…`), wait, screenshot
-  (`captureVisibleTab`), close. A private `binding` op, used only by the iPhone hand-off, samples the
+  (`captureVisibleTab`), close. The private `offer` op checks the active Tron tab against Chrome’s
+  isolated top frame and returns only tab, window, group, document ID and origin, without focusing
+  the window or reading form fields. Like `binding`, it refuses unresolved dispatch. `binding` samples the
   tab, window, group, top document id, URL and geometry twice without activating anything (never
   labels or values) and
   refuses unless the tab is active in a focused window with a focused, visible document; it is
   read-only, so it neither clears nor needs a retired dispatch claim, but refuses while one is
-  unresolved. A private `prepare {tab}` op, run once after an iPhone takes over, requires that
+  unresolved. A private `prepare` op with the offer pin, run once after an iPhone takes over, requires that
   owned tab to be already active, asks Chrome to focus its window once if the window itself is not
   focused (Chrome's last-focused window can still be behind another app), then re-reads the binding
-  for up to 2 s; it never activates a tab, and fails if the tab leaves its window or group. A private,
-  passive `peek {tab}` captures that owned tab only while it is already active in a non-minimized window
+  for up to 2 s; it never activates a tab, and checks the pin before and after focus. A private,
+  passive `peek` checks the pin on both sides of capturing the active tab in a non-minimized window
   (the hand-off viewer before takeover); it activates nothing. Clicks and typing are never synthetic
   DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
