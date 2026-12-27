@@ -24,7 +24,8 @@ type Bridge = { request(op: string, args: Record<string, unknown>, signal?: Abor
 type Bounds = { left: number; top: number; width: number; height: number };
 type Binding = { tab: number; windowId: number; groupId: number; documentId: string; url: string; window: Bounds; innerWidth: number; innerHeight: number; zoom: number };
 type Rect = { x: number; y: number; width: number; height: number };
-type Bound = { tab: number; windowId: number; groupId: number; bounds: Bounds; pid: number; window: number };
+type Pin = Pick<Binding, "tab" | "windowId" | "groupId" | "documentId"> & { origin: string };
+type Bound = { bounds: Bounds; pid: number; window: number };
 type Shown = { capture: string; binding: Binding; scaleX: number; scaleY: number; web: Rect | undefined };
 
 const FIELDS = "AXWebArea";
@@ -64,30 +65,37 @@ export class ChromeHandoffTarget implements HandoffTarget {
   private bound: Bound | undefined;
   private prepared = false;
 
-  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly verify: VerifyChrome, readonly tab: number) {}
+  private constructor(private readonly bridge: Bridge, private readonly cua: Cua, private readonly encode: HandoffEncode, private readonly verify: VerifyChrome, private readonly pin: Pin) {}
+
+  get tab(): number { return this.pin.tab; }
 
   static async bind(bridge: Bridge, cua: Cua, tab: number, signal: AbortSignal, encode: HandoffEncode = encodeJpeg, verify: VerifyChrome = verifyChrome): Promise<ChromeHandoffTarget> {
-    await activeTab(bridge, tab, signal);
-    return new ChromeHandoffTarget(bridge, cua, encode, verify, tab);
+    const pin = await bridge.request("offer", { tab }, signal) as Pin;
+    if (pin.tab !== tab || ![pin.windowId, pin.groupId].every(id => Number.isInteger(id) && id >= 0)
+      || typeof pin.documentId !== "string" || !pin.documentId || typeof pin.origin !== "string"
+      || !URL.canParse(pin.origin) || !/^https?:\/\//u.test(pin.origin) || new URL(pin.origin).origin !== pin.origin) {
+      throw new Error("The Tron page could not be identified; nothing was offered");
+    }
+    return new ChromeHandoffTarget(bridge, cua, encode, verify, pin);
   }
 
   private async prepare(signal: AbortSignal): Promise<Bound> {
     if (this.bound) return this.bound;
     if (this.prepared) throw new Error("The authorized Tron tab could not be prepared; nothing was sent. Stop and ask the agent to offer it again");
     this.prepared = true;
-    await activeTab(this.bridge, this.tab, signal);
+    this.checkPin(await this.bridge.request("offer", { tab: this.tab }, signal) as Pin);
     await this.cua("list_windows", {}, signal);
-    await this.bridge.request("prepare", { tab: this.tab }, signal);
+    await this.bridge.request("prepare", this.pin, signal);
     const binding = await this.bridge.request("binding", { tab: this.tab }, signal) as Binding;
-    if (binding.tab !== this.tab) throw new Error("The authorized Tron tab changed; nothing was sent");
+    this.checkPin(binding);
     const { pid, window } = await chromeWindowAt(this.cua, binding.window, signal);
     if (!await this.verify(pid, signal).then(() => true, () => false)) throw new Error("The Tron window does not belong to a verified Google Chrome; nothing was sent");
-    this.bound = { tab: this.tab, windowId: binding.windowId, groupId: binding.groupId, bounds: binding.window, pid, window };
+    this.bound = { bounds: binding.window, pid, window };
     return this.bound;
   }
 
   async peek(signal: AbortSignal): Promise<ComputerHandoffFrame> {
-    const { dataUrl } = await this.bridge.request("peek", { tab: this.tab }, signal) as { dataUrl?: unknown };
+    const { dataUrl } = await this.bridge.request("peek", this.pin, signal) as { dataUrl?: unknown };
     const match = typeof dataUrl === "string" ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/u.exec(dataUrl) : null;
     if (!match) throw new Error("Chrome returned no picture of the Tron tab");
     const encoded = await this.encode(Buffer.from(match[1]!, "base64"), signal);
@@ -161,13 +169,21 @@ export class ChromeHandoffTarget implements HandoffTarget {
       && near(candidate.x + candidate.width, width) && near(candidate.y + candidate.height, height) && candidate.x >= -1 && candidate.y >= -1 ? candidate : undefined;
   }
 
+  private checkPin(page: Pin | Binding): void {
+    if (page.tab !== this.tab || page.windowId !== this.pin.windowId || page.groupId !== this.pin.groupId
+      || page.documentId !== this.pin.documentId || ("url" in page ? new URL(page.url).origin : page.origin) !== this.pin.origin) {
+      throw new Error("The offered page changed; request a new hand-off");
+    }
+  }
+
   private async continuous(signal: AbortSignal): Promise<Binding> {
     const bound = this.bound;
     if (!bound) throw new Error("That frame is no longer current; nothing was sent");
     const { pid, window } = await chromeWindowAt(this.cua, bound.bounds, signal);
     if (pid !== bound.pid || window !== bound.window) throw new Error("The authorized Chrome window changed; nothing was sent");
-    const binding = await this.bridge.request("binding", { tab: bound.tab }, signal) as Binding;
-    if (binding.tab !== bound.tab || binding.windowId !== bound.windowId || binding.groupId !== bound.groupId || !same(binding.window, bound.bounds)) {
+    const binding = await this.bridge.request("binding", { tab: this.tab }, signal) as Binding;
+    this.checkPin(binding);
+    if (!same(binding.window, bound.bounds)) {
       throw new Error("The authorized Tron tab or window changed; nothing was sent");
     }
     return binding;
@@ -185,9 +201,4 @@ function same(a: Bounds, b: Bounds): boolean {
 
 function contains(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
-}
-
-async function activeTab(bridge: Bridge, tab: number, signal: AbortSignal): Promise<void> {
-  const tabs = await bridge.request("tabs", {}, signal) as Array<{ tab?: unknown; active?: unknown }>;
-  if (!Array.isArray(tabs) || !tabs.some(entry => entry.tab === tab && entry.active === true)) throw new Error("That tab is not the active Tron tab; nothing was sent");
 }

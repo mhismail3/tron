@@ -30,7 +30,10 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       webIn: "elements" as "elements" | "observations" | "both", observationsTruncated: false, malformedWeb: false };
     const bridge = { request: async (op: string) => {
       sent.push(op);
-      if (op === "tabs") return [{ tab: 7, active: state.activeTab === 7 }, { tab: 8, active: state.activeTab === 8 }];
+      if (op === "offer") {
+        if (state.activeTab !== 7) throw new Error("That tab is not the active Tron tab");
+        return { tab: 7, windowId: 100, groupId: 5, documentId: state.documentId, origin: new URL(state.url).origin };
+      }
       if (op === "peek") return { dataUrl: "data:image/jpeg;base64,cGVlaw==" };
       if (op === "prepare") { if (state.locked) throw new Error("locked"); state.focused = true; return {}; }
       if (op !== "binding") throw new Error(`unexpected ${op}`);
@@ -342,7 +345,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       state.documentId = "doc-2";
       return encode(png);
     }, chromeApp);
-    await expect(moving.frame(new AbortController().signal)).rejects.toThrow("changed during the capture");
+    await expect(moving.frame(new AbortController().signal)).rejects.toThrow("offered page changed");
   });
 
   it("offers a cold, unfocused Tron tab without touching Chrome, and prepares it only after takeover: wake, focus, then strict pinning", async () => {
@@ -352,12 +355,12 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     state.activeTab = 7; state.focused = false; state.locked = true;
     sent.length = 0;
     const target = await ChromeHandoffTarget.bind(bridge, cua, 7, new AbortController().signal, encode, chromeApp);
-    expect(sent).toEqual(["tabs"]);
+    expect(sent).toEqual(["offer"]);
     void handoff.offer("chat", "call-1", target, new AbortController().signal);
-    expect(sent).toEqual(["tabs"]);
+    expect(sent).toEqual(["offer"]);
     const { controlId } = handoff.start("chat", "call-1", offerOf(handoff, "chat", "call-1"), "phone");
     const frame = await handoff.frame(controlId, "phone");
-    expect(sent.slice(1, 5)).toEqual(["tabs", "cua:list_windows", "prepare", "binding"]);
+    expect(sent.slice(1, 5)).toEqual(["offer", "cua:list_windows", "prepare", "binding"]);
     state.locked = true; state.focused = false;
     await expect(handoff.input(controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 })).rejects.toThrow("not the active, focused tab");
     state.focused = true;
@@ -393,6 +396,29 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     state.activeTab = 7;
     await expect(handoff.frame(controlId, "phone")).rejects.toThrow("could not be prepared");
     expect(sent.filter(op => op === "prepare" || op === "cua:click")).toEqual([]);
+  });
+
+  it.each(["replacement document", "different origin"])("rejects a %s in the same active tab before the first capture and on resume", async change => {
+    for (const resume of [false, true]) {
+      const { bridge, cua, sent, state, handoff } = rig();
+      const connection = new AbortController();
+      const target = await ChromeHandoffTarget.bind(bridge, cua, 7, connection.signal, encode, chromeApp);
+      const ended = handoff.offer("chat", "call", target, new AbortController().signal);
+      const generation = offerOf(handoff, "chat", "call");
+      if (resume) {
+        const first = handoff.start("chat", "call", generation, "phone", connection.signal);
+        await handoff.frame(first.controlId, "phone");
+        connection.abort();
+      }
+      sent.length = 0;
+      if (change === "replacement document") state.documentId = "doc-2";
+      else state.url = "https://elsewhere.example/login";
+      const { controlId } = handoff.start("chat", "call", generation, "phone");
+      await expect(handoff.frame(controlId, "phone")).rejects.toThrow("page changed");
+      expect(sent).not.toContain("cua:get_window_state");
+      handoff.end(controlId, "phone", "stop");
+      expect(await ended).toBe("stop");
+    }
   });
 
   it("refuses a frame whose preparation finishes after control ended", async () => {
@@ -573,7 +599,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     const offer = offerOf(handoff, "chat", "call-1");
     const frame = await view({ sessionId: "chat", toolCallId: "call-1", offer }) as { capture: string; interactive: boolean; data: string };
     expect(frame).toMatchObject({ interactive: false, data: Buffer.from("peek").toString("base64") });
-    expect(sent.filter(op => op !== "peek" && op !== "tabs")).toEqual([]);
+    expect(sent.filter(op => op !== "peek" && op !== "offer")).toEqual([]);
     await expect(view({ sessionId: "chat", toolCallId: "call-1", offer }, { ...phone, isLocal: true })).rejects.toThrow("paired iPhone");
     for (const wrong of [{ sessionId: "other", toolCallId: "call-1", offer }, { sessionId: "chat", toolCallId: "call-0", offer }, { sessionId: "chat", toolCallId: "call-1", offer: "stale" }]) {
       await expect(view(wrong)).rejects.toThrow("read-only");

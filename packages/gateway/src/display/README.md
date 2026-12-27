@@ -57,7 +57,7 @@ managed browsers, capture or other processes, or grants controller authority.
 offers (a call made from codemode is refused before anything is offered), and the call emits a
 `details: {handoff: "ready", offer}` partial update once the offer exists; `offer` is a fresh
 generation for that tool call. Until someone takes over, `computer.handoff.view` serves paired iPhones
-read-only frames of the offered target (Chrome through the bridge's passive `peek {tab}`, a
+read-only frames of the offered target (Chrome through the bridge's passive `peek` with the offer pin, a
 `captureVisibleTab` of the already active tab; native through the window checks below, never waking
 Locked use); its captures accept no input, and any other session, tool call or generation, or an
 offer someone has taken over, is refused, so a stale or wrong viewer stays read-only. Home offers too (`computer`
@@ -66,9 +66,11 @@ offer from that chat, or from a maintainer decision posted with a `handoff` sour
 reply, with no handoff before it (`modules/decisions/README.md`). Agent `display` live views and Decision
 Center `native_live` windows are never bound to an offer: Native Host catalog handles are opaque and carry no pid or window id on the Gateway, and a
 managed browser is not the user's Chrome, so those viewers stay read-only. `chrome` action `handoff` offers
-the tab that is active in the Tron group without touching Chrome (`machine/chrome-handoff.ts`);
-only after the iPhone takes over does the first frame re-check that same tab, wake Locked use
-through Cua, focus it with the bridge's `prepare {tab}` and pin it with the private, read-only
+the active Tron tab without activating it (`machine/chrome-handoff.ts`). The offer pins its window,
+group, top document ID and HTTP(S) origin. Previews check that pin before and after capture. A
+new document, even at the same URL, cannot inherit the offer. This is a target check, not secret
+entry or post-return isolation. Only after Take Over does the first frame re-check the pin, wake Locked use
+through Cua, focus the window with the bridge's `prepare` and verify the private, read-only
 `binding {tab}` (unique purple group, active tab, focused window and document, top document id,
 URL and geometry, sampled twice) plus Cua's pid and window id, whose process must be Google Chrome
 signed by Google's team (`machine/app-identity.ts`). Preparation runs once: a different active tab,
