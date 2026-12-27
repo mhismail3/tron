@@ -205,12 +205,17 @@ The iPhone pins the private host identity at enrollment
   and the bridge refuses any other origin. The socket's user-only permissions are the
   authentication boundary; no TCP port exists. One peer at a time; a disconnect fails pending
   requests as effect unknown; each request has a 30 s deadline. A separate five-second deadline
-  covers origin and extension version together. A matching worker version and valid worker ID
-  replace older sockets; a version mismatch requests extension reload. Rejection or expiry
-  closes only the candidate, so an existing peer can continue and the extension's reconnect
-  alarm can open a fresh port after disconnect. No request is queued or replayed. Without
-  a peer, the error reports the latest connection attempt in this Gateway, not browser or
-  extension health. No host contact cannot distinguish a disabled extension from launch failure.
+  covers origin and extension version together. The Gateway writes the worker before the manifest.
+  `getManifest()` identifies the loaded manifest, not the executing code: admission requires both
+  its version and the full build digest embedded in the generated worker, plus the worker instance
+  UUID used for receipts. The digest detects stale code; it is not authentication. A version, build
+  or UUID mismatch rejects the candidate and, only without a peer, requests a Tron extension reload
+  at most once per bridge lifetime. The extension reconnects on startup, installation or its 30 s
+  alarm. Only a fresh valid handshake can replace a peer. No request is queued or replayed.
+  Disconnected errors identify the latest host attempt in this Gateway: an unchanged number does
+  not show a new failure. If a later attempt still fails after reload, check the unpacked Tron
+  extension and its source directory, not Chrome launch. No host contact cannot distinguish a
+  disabled extension from launch failure.
   `scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]` writes the
   host manifest with an absolute launcher path, even for a relative `--home`, into a Chrome
   user-data directory's `NativeMessagingHosts` (Chrome reads it from

@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { connect } from "node:net";
@@ -10,7 +11,7 @@ import { createTestRegistry } from "../../test-support/gateway-registry.js";
 import { TrustService } from "../kernel/resources/trust-service.js";
 import { ComputerSettlement } from "./computer-settlement.js";
 import { ChromeBridge } from "./chrome-bridge.js";
-import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
+import { CHROME_EXTENSION_ID, CHROME_WORKER_BUILD, chromeExtensionFiles } from "./chrome-extension.js";
 import { ChromeOperator } from "./chrome-operator.js";
 import { ConsoleGate } from "./console-probe.js";
 import { LockedUse } from "./locked-use.js";
@@ -63,7 +64,7 @@ const version = (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { versi
 
 async function extension(root: string, worker = crypto.randomUUID(), retired?: unknown) {
   const peer = await challenge(root);
-  peer.send({ id: "version", ok: true, worker, retired, result: version });
+  peer.send({ id: "version", ok: true, build: CHROME_WORKER_BUILD, worker, retired, result: version });
   return peer;
 }
 
@@ -322,7 +323,7 @@ describe("Chrome bridge native host boundary", () => {
     await expect(pending).rejects.toThrow("effect is unknown");
     const reconnect = await challenge(root);
     reconnect.send({ retired: opening.id });
-    reconnect.send({ id: "version", ok: true, worker, result: version });
+    reconnect.send({ id: "version", ok: true, build: CHROME_WORKER_BUILD, worker, result: version });
     await waitFor(() => connected() === 2);
     await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("Chrome execution is unresolved");
   });
@@ -481,7 +482,7 @@ describe("Chrome extension and module", () => {
     const posted: Array<Record<string, unknown>> = [], captured: number[] = [];
     const event = () => ({ addListener: () => {} });
     const chrome = {
-      runtime: { id: "tron", lastError: undefined, onMessage: event(), onStartup: event(), onInstalled: event(), getManifest: () => ({ version: "1" }), reload: () => {},
+      runtime: { id: "tron", lastError: undefined, onMessage: event(), onStartup: event(), onInstalled: event(), getManifest: () => ({ version }), reload: () => {},
         connectNative: () => ({ onMessage: { addListener: (handler: (message: unknown) => void) => { listener = handler; } }, onDisconnect: event(), postMessage: (message: Record<string, unknown>) => { posted.push(message); } }) },
       alarms: { create: () => {}, onAlarm: event() },
       tabGroups: { query: async () => colors.map((color, index) => ({ id: index + 1, color })) },
@@ -494,6 +495,36 @@ describe("Chrome extension and module", () => {
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
     return { send: listener!, posted, captured, chrome };
   }
+
+  it("reloads a legacy worker reporting the new manifest only once and never replays a refused open", async () => {
+    const { root, owner, connected, logs } = await bridge();
+    const legacy = await challenge(root);
+    legacy.send({ id: "version", ok: true, result: version });
+    await once(legacy.host, "close");
+    expect(legacy.received).toEqual([{ op: "reload" }]);
+    await expect(owner.request("open", { url: "https://example.com/" })).rejects.toThrow("reload requested");
+    const current = worker([]);
+    current.send({ id: "version", op: "version" });
+    const reply = current.posted[0]!;
+    for (const bad of [{ build: "PRIVATE_BUILD" }, { worker: "PRIVATE_ID" }, { result: "0.0" }]) {
+      const stale = await challenge(root);
+      stale.send({ ...reply, ...bad });
+      await once(stale.host, "close");
+      expect(stale.received).toEqual([]);
+      await expect(owner.request("tabs", {})).rejects.toThrow("reload already requested");
+    }
+    expect(connected()).toBe(0);
+    expect(logs.join(" ")).not.toContain("PRIVATE");
+    const fresh = await challenge(root);
+    fresh.send(reply);
+    await waitFor(() => connected() === 1);
+    const pending = owner.request("tabs", {});
+    const command = await waitFor(() => fresh.received[0]);
+    expect(command.op).toBe("tabs");
+    current.send(command);
+    fresh.send(await waitFor(() => current.posted[1]));
+    await expect(pending).resolves.toEqual([]);
+  });
 
   it("refuses ambiguous or non-purple Tron groups before listing, opening or capturing tabs", async () => {
     const empty = worker([]);

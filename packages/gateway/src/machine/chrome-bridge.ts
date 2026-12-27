@@ -5,7 +5,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { chromeReceipt, type ComputerSettlement } from "./computer-settlement.js";
-import { CHROME_EXTENSION_ID, CHROME_HOST_NAME, chromeExtensionFiles } from "./chrome-extension.js";
+import { CHROME_EXTENSION_ID, CHROME_HOST_NAME, CHROME_VERSION, CHROME_WORKER_BUILD, chromeExtensionFiles } from "./chrome-extension.js";
 
 export const CHROME_APP = "/Applications/Google Chrome.app";
 const run = promisify(execFile);
@@ -52,7 +52,8 @@ export function chromeHostManifest(root: string): string {
 export class ChromeBridge {
   private peer: { socket: Socket; worker: string } | undefined;
   private connection = new AbortController();
-  private latest = { reason: "no native host has contacted this Gateway" };
+  private latest = { number: 0, reason: "no native host has contacted this Gateway" };
+  private reloadRequested = false;
 
   get disconnected(): AbortSignal { return this.connection.signal; }
   private readonly sockets = new Set<Socket>();
@@ -63,7 +64,7 @@ export class ChromeBridge {
 
   private readonly server: Server;
 
-  private constructor(private readonly socketPath: string, private readonly settlement: ComputerSettlement, private readonly version: string, log: Log) {
+  private constructor(private readonly socketPath: string, private readonly settlement: ComputerSettlement, log: Log) {
     this.server = createServer((socket) => { this.admit(socket, log); });
   }
 
@@ -72,7 +73,7 @@ export class ChromeBridge {
     const socketPath = join(root, "s");
     if (Buffer.byteLength(socketPath) >= 104) throw new Error(`Chrome bridge socket path is too long for macOS: ${socketPath}`);
     await rm(socketPath, { force: true });
-    const bridge = new ChromeBridge(socketPath, settlement, (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version, log);
+    const bridge = new ChromeBridge(socketPath, settlement, log);
     await new Promise<void>((resolve, reject) => { bridge.server.once("error", reject); bridge.server.listen(socketPath, () => { bridge.server.off("error", reject); resolve(); }); });
     await chmod(socketPath, 0o600);
     return bridge;
@@ -100,7 +101,8 @@ export class ChromeBridge {
   request(op: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     const peer = this.peer;
     if (!peer?.socket.writable || peer.socket.destroyed) {
-      return Promise.reject(new Error(`Chrome is not connected: ${this.latest.reason}. This bridge request was not sent.`));
+      const { reason, number } = this.latest;
+      return Promise.reject(new Error(`Chrome is not connected: ${reason}${number ? ` (last host attempt #${number})` : ""}. This bridge request was not sent.`));
     }
     const id = randomUUID();
     return new Promise((resolve, reject) => {
@@ -126,14 +128,19 @@ export class ChromeBridge {
 
   private admit(socket: Socket, log: Log): void {
     this.sockets.add(socket);
-    const attempt = { reason: "awaiting native host origin" };
+    const attempt = { number: this.latest.number + 1, reason: "awaiting native host origin" };
     this.latest = attempt;
     let buffer = Buffer.alloc(0);
     let phase: "origin" | "version" | "connected" | "refused" = "origin";
-    const refuse = (reason: string, reload = false) => {
+    const refuse = (reason: string, stale = false) => {
       phase = "refused";
+      const reload = stale && !this.peer && !this.reloadRequested;
+      if (reload) {
+        this.reloadRequested = true;
+        reason += "; Tron extension reload requested";
+      } else if (stale && !this.peer) reason += "; reload already requested; check the Tron extension in Chrome";
       attempt.reason = reason;
-      log("warning", `Chrome bridge refused a host connection: ${reason}`);
+      log("warning", `Chrome bridge refused host attempt #${attempt.number}: ${reason}`);
       if (reload) socket.end(framed({ op: "reload" }));
       else socket.destroy();
     };
@@ -162,7 +169,7 @@ export class ChromeBridge {
         if (buffer.length < 4 + size) return;
         const frame = buffer.subarray(4, 4 + size);
         buffer = buffer.subarray(4 + size);
-        let reply: { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; worker?: unknown; retired?: unknown } | null;
+        let reply: { id?: unknown; ok?: unknown; result?: unknown; error?: unknown; build?: unknown; worker?: unknown; retired?: unknown } | null;
         try { reply = JSON.parse(frame.toString("utf8")) as typeof reply; } catch { reply = null; }
         if (typeof reply !== "object" || reply === null) {
           if (phase === "version") return refuse("invalid version reply");
@@ -173,8 +180,9 @@ export class ChromeBridge {
           if (reply.id !== "version" || reply.ok !== true || typeof reply.result !== "string" || !/^\d+(?:\.\d+){0,3}$/u.test(reply.result)) {
             return refuse("invalid version reply");
           }
-          if (reply.result !== this.version) return refuse("extension version mismatch; reload requested", true);
-          if (typeof reply.worker !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(reply.worker)) return refuse("invalid worker");
+          if (reply.result !== CHROME_VERSION) return refuse("extension version mismatch", true);
+          if (reply.build !== CHROME_WORKER_BUILD) return refuse("extension worker build mismatch", true);
+          if (typeof reply.worker !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(reply.worker)) return refuse("invalid worker", true);
           clearTimeout(deadline);
           phase = "connected";
           for (const older of this.sockets) {
