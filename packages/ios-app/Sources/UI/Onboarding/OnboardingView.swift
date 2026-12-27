@@ -296,6 +296,9 @@ struct OnboardingView: View {
 
     private var workspacePage: some View {
         OnboardingPage(subtitle: "Choose the workspace Tron uses for new sessions.") {
+            #if TRON_PRIVATE_COMPUTER
+            PrivateRehearsalButton()
+            #endif
             OnboardingCard {
                 OnboardingInfoRow(icon: "folder", title: "Default workspace", subtitle: selectedWorkspace.isEmpty ? "No workspace selected" : selectedWorkspace)
             }

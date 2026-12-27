@@ -33,7 +33,7 @@ for scheme in schemes[:-1]:
 expected = {
     "Development": ("com.tron.mobile.beta", "beta", "development", "development", "NO", "DEBUG TRON_DEVELOPMENT"),
     "Test": ("com.tron.mobile.testhost", "beta", "none", "none", "NO", "DEBUG HOSTED_TEST"),
-    "LocalDevice": ("com.tron.mobile", "production-sandbox", "development", "development", "YES", "TRON_PRIVATE_VARIABLE_BLUR"),
+    "LocalDevice": ("com.tron.mobile", "production-sandbox", "development", "development", "YES", "TRON_PRIVATE_VARIABLE_BLUR TRON_PRIVATE_COMPUTER"),
     "DevicePerformance": ("com.tron.mobile", "production-sandbox", "development", "development", "NO", "HOSTED_TEST"),
     "Release": ("com.tron.mobile", "production", "production", "production", "NO", None),
 }

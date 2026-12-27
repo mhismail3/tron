@@ -22,6 +22,9 @@ struct DecisionCenterSheet: View {
                             Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError)
                         }
                         stack
+                        #if TRON_PRIVATE_COMPUTER
+                        PrivateRehearsalButton()
+                        #endif
                     }
                     .tronSheetContentInsets(top: 2)
                 }
