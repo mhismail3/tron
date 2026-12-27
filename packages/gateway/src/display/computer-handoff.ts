@@ -63,14 +63,14 @@ export class ComputerHandoff {
   async view(sessionId: string, offerId: string, generation: string): Promise<ComputerHandoffFrame> {
     const offer = this.offers.get(sessionId);
     if (!offer || offer.id !== offerId || offer.generation !== generation) throw new Error("This view no longer matches the agent's offer; it stays read-only");
-    const open = () => this.offers.get(sessionId) === offer && !offer.held && !this.control;
+    const open = () => this.offers.get(sessionId) === offer && ![...this.offers.values()].some(candidate => candidate.held);
     if (!open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
     if (offer.viewing) throw new Error("A view frame is already being taken");
     const viewing = new AbortController();
     offer.viewing = viewing;
     try {
       const frame = await offer.target.peek(AbortSignal.any([viewing.signal, AbortSignal.timeout(15_000)]));
-      if (!open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
+      if (viewing.signal.aborted || !open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
       return { ...frame, capture: `view-${randomUUID()}`, interactive: false };
     } finally { if (offer.viewing === viewing) offer.viewing = undefined; }
   }
@@ -102,7 +102,6 @@ export class ComputerHandoff {
     const offer = this.offers.get(sessionId);
     if (!offer || offer.id !== offerId || offer.generation !== generation) throw new Error("This chat is not offering the Mac to the iPhone");
     if (offer.held && (offer.held.deviceId !== deviceId || !offer.held.paused)) throw new Error("Only the iPhone that took over can resume this hand-off");
-    offer.viewing?.abort();
     if (offer.held) { offer.held.paused!(); offer.held.paused = undefined; }
     else {
       const release = this.execution.reserve(sessionId, offer.target.tab, () => this.close(offer, "cancelled"));
@@ -110,6 +109,7 @@ export class ComputerHandoff {
       try { unhold = this.holdPrivate(); }
       catch (error) { release(); throw error; }
       offer.held = { deviceId, release, unhold, cap: this.lease(() => this.close(offer, "timeLimit"), "cap") };
+      for (const candidate of this.offers.values()) candidate.viewing?.abort();
     }
     const control: Control = { id: randomUUID(), offer, deviceId, stop: new AbortController(), frame: undefined, busy: false };
     this.control = control;

@@ -588,7 +588,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     await expect(view({ sessionId: "chat", toolCallId: "call-1", offer })).rejects.toThrow("read-only");
   });
 
-  it("discards and aborts a view capture that was still running when someone took over, and refuses a second concurrent view", async () => {
+  it.each(["chat", "other"])("discards and aborts a concurrent view across takeover by %s, including pause and return", async owner => {
     const { handoff, bridge, cua } = rig();
     let release!: () => void, reached!: () => void, aborted = false;
     const reaching = new Promise<void>(resolve => { reached = resolve; });
@@ -600,17 +600,30 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       }
       return bridge.request(op);
     } };
-    void handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(gated, cua, 7, new AbortController().signal, encode, chromeApp), new AbortController().signal);
+    const stop = new AbortController();
+    void handoff.offer("chat", "call-1", await ChromeHandoffTarget.bind(gated, cua, 7, stop.signal, encode, chromeApp), stop.signal);
     const offer = offerOf(handoff, "chat", "call-1");
     const first = handoff.view("chat", "call-1", offer);
     await reaching;
     await expect(handoff.view("chat", "call-1", offer)).rejects.toThrow("already being taken");
-    const { controlId } = handoff.start("chat", "call-1", offer, "phone");
-    expect(aborted).toBe(true);
+    void handoff.offer("other", "call-2", await ChromeHandoffTarget.bind(bridge, cua, 7, stop.signal, encode, chromeApp), stop.signal);
+    const other = offerOf(handoff, "other", "call-2");
+    const connection = new AbortController();
+    const call = owner === "chat" ? "call-1" : "call-2";
+    const generation = owner === "chat" ? offer : other;
+    handoff.start(owner, call, generation, "phone", connection.signal);
+    connection.abort();
+    await expect(handoff.view("other", "call-2", other)).rejects.toThrow("private control");
+    const { controlId } = handoff.start(owner, call, generation, "phone");
+    if (owner === "other") handoff.end(controlId, "phone", "handBack");
     release();
     await expect(first).rejects.toThrow("private control");
-    await expect(handoff.view("chat", "call-1", offer)).rejects.toThrow("private control");
-    handoff.end(controlId, "phone", "stop");
+    expect(aborted).toBe(true);
+    if (owner === "chat") {
+      await expect(handoff.view("chat", "call-1", offer)).rejects.toThrow("private control");
+      handoff.end(controlId, "phone", "stop");
+    }
+    stop.abort();
   });
 
   it("serves control only to a paired iPhone and keeps frames out of command receipts", async () => {

@@ -101,7 +101,8 @@ refused. Stop, drain, the iPhone connection closing or its device being revoked 
 once. Taking over closes every live viewer lease (`browser_live`, `native_live`, decision windows;
 earlier viewers and other devices) and stops its observer, and new leases are refused until control
 ends; a viewer opened afterwards starts a new observer, so every frame it sees was captured after
-control ended. Unrelated views close too. The shield and the revocation of a paused offer go through the
+control ended. Take Over also aborts all pending offer previews across chats. A preview that overlaps
+control is discarded even after Hand Back, and previews stay blocked through disconnect pauses. Unrelated views close too. The shield and the revocation of a paused offer go through the
 Gateway's live-view registry, which every Mac Gateway has; without it a paused offer still ends when its
 pause runs out. Each frame is the bound window as a JPEG (at native size, scaled down only past 1440 px, under 600 KiB, `sips`); a native window's frame is captured without an accessibility tree (Chrome's still needs one for its page area): the frame needs only the PNG and its `capture_id`, which a screenshot-only read still publishes, and it skips an AX walk that can take its full budget on a busy app. Input is
 pointer-only: taps and one-axis scrolls in frame pixels, each naming and consuming the latest
