@@ -92,7 +92,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
   catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
 }
 
-function serviceWorker(pageFunction: typeof page): void {
+function serviceWorker(pageFunction: typeof page, build: string): void {
   const GROUP = "Tron";
   const hits = new Map<number, { trusted: boolean; target: boolean }>();
   const loads = new Map<number, () => void>();
@@ -254,7 +254,7 @@ function serviceWorker(pageFunction: typeof page): void {
     if (message?.op === "reload") { chrome.runtime.reload(); return; }
     const id = message?.id;
     if (id === "version" && message.op === "version") {
-      origin.postMessage({ id, ok: true, result: chrome.runtime.getManifest().version, worker, retired });
+      origin.postMessage({ id, ok: true, result: chrome.runtime.getManifest().version, build, worker, retired });
       return;
     }
     if (typeof id !== "string") return;
@@ -289,16 +289,17 @@ function serviceWorker(pageFunction: typeof page): void {
   connect();
 }
 
+export const CHROME_WORKER_BUILD = createHash("sha256").update(serviceWorker.toString()).update(page.toString()).digest("hex");
+export const CHROME_VERSION = `1.${parseInt(CHROME_WORKER_BUILD.slice(0, 4), 16)}`;
+
 export function chromeExtensionFiles(): Record<string, string> {
-  const worker = `(${serviceWorker.toString()})(${page.toString()});\n`;
-  const version = `1.${parseInt(createHash("sha256").update(worker).digest("hex").slice(0, 8), 16) % 65536}`;
   return {
+    "service-worker.js": `(${serviceWorker.toString()})(${page.toString()}, "${CHROME_WORKER_BUILD}");\n`,
     "manifest.json": `${JSON.stringify({
-      manifest_version: 3, name: "Tron", version, key: CHROME_EXTENSION_KEY, minimum_chrome_version: "120",
+      manifest_version: 3, name: "Tron", version: CHROME_VERSION, key: CHROME_EXTENSION_KEY, minimum_chrome_version: "120",
       description: "Lets Tron read and operate only the tabs in its own Tron tab group, through the Tron app on this Mac.",
       permissions: ["nativeMessaging", "tabs", "tabGroups", "scripting", "alarms"], host_permissions: ["<all_urls>"],
       background: { service_worker: "service-worker.js" },
     }, null, 2)}\n`,
-    "service-worker.js": worker,
   };
 }
