@@ -80,6 +80,7 @@ import { GatewayScheduleToolOperations } from "./automations/automation-tool-ope
 import type { ScheduleToolOperations } from "./automations/tron-schedule-extension.js";
 import { DisplayArtifactStore } from "./display/display-artifact-store.js";
 import { DisplayOwner } from "./display/display-modules.js";
+import { browserLoadError } from "./kernel/host/managed-browser.js";
 import { BrowserLiveViewRegistry } from "./display/browser-live-view.js";
 
 import { HomeProfileItems } from "./modules/home/home-profile.js";
@@ -121,6 +122,10 @@ const observations = new ObservationCounts(tronHomePath(config.tronHome, "logs",
     { event: "gateway.started", source: "lifecycle", durationMs: performance.now() },
   );
 }
+
+if (browserLoadError) logger.log("error", "Managed browser unavailable", {
+  event: "browser.unavailable", source: "lifecycle", error: browserLoadError,
+});
 
 let startupCheckpointAt = 0;
 const startupSteps: StartupStepTiming[] = [];

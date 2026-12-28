@@ -2,8 +2,8 @@ import { join, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { readFileSync, accessSync, constants } from "node:fs";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
-import nativeBrowser from "pi-agent-browser-native";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type * as NativeBrowser from "pi-agent-browser-native";
 import type { ExtensionAPI, ExtensionFactory } from "../pi/coding-agent.js";
 import { currentToolCallSignal } from "./extension-execution-context.js";
 
@@ -33,14 +33,24 @@ function pinnedArtifact(gateway: string, name: string, lock: { packages: Record<
   return file;
 }
 
-export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork): ExtensionFactory {
+async function loadBrowser() {
   const gateway = fileURLToPath(new URL("../../..", import.meta.url));
   const lock = JSON.parse(readFileSync(join(gateway, "package-lock.json"), "utf8")) as {
     packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
   };
-  pinnedArtifact(gateway, "pi-agent-browser-native", lock);
+  const entry = pinnedArtifact(gateway, "pi-agent-browser-native", lock);
   const engineExecutable = pinnedArtifact(gateway, "agent-browser", lock, `bin/agent-browser-darwin-${process.arch}`);
   accessSync(engineExecutable, constants.X_OK);
+  const { default: nativeBrowser }: typeof NativeBrowser = await import(pathToFileURL(entry).href);
+  return { nativeBrowser, engineExecutable };
+}
+
+const browser = await loadBrowser().catch((error: unknown) => error instanceof Error ? error : new Error(String(error)));
+export const browserLoadError = browser instanceof Error ? browser : undefined;
+
+export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork): ExtensionFactory {
+  if (browser instanceof Error) throw browser;
+  const { nativeBrowser, engineExecutable } = browser;
   return (pi) => {
     const work = beginLoad?.();
     const registerTool: ExtensionAPI["registerTool"] = tool => {
