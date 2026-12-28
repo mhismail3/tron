@@ -7,7 +7,7 @@ import { HOME_TASK_REPORT } from "../../kernel/delegation/task-report.js";
 import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { Decision, DecisionContext, DecisionPatternAnswer, DecisionResolvedSource, DecisionSource, HomeTaskCheckin } from "../../protocol/types.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { DECISION_BUDGET, ONE_OFF } from "./decision-admission.js";
+import { DECISION_BUDGET, HANDOFF_ENDED, INVITATION, recurring } from "./decision-admission.js";
 import { took } from "./decision-metrics.js";
 
 const EXCERPT_BYTES = 600;
@@ -16,7 +16,7 @@ const run = promisify(execFile);
 
 export interface DecisionReaders {
   window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
-  handoff(sessionId: string, message: unknown): { toolCallId: string; offer: string | undefined } | undefined;
+  handoff(sessionId: string, entryId: string, message: unknown): { toolCallId: string; offer: string | undefined } | undefined;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -73,11 +73,11 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
     switch (source.kind) {
       case "entry": {
         const found = (await readers.entries(source.sessionId)).find(entry => entry.id === source.entryId);
-        const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, found.message) : undefined;
+        const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, source.entryId, found.message) : undefined;
         if (handoff) {
           return { kind: "handoff", label: "Take over the Mac", ...(handoff.offer
             ? { openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer)}` }
-            : { unavailable: "This hand-off has ended." }) };
+            : { unavailable: HANDOFF_ENDED }) };
         }
         const text = messageText(found);
         if (text === undefined) throw new Error("the entry is not a message on this session");
@@ -120,7 +120,7 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
 }
 
 export function patternAnswers(all: readonly Decision[], pattern: string, except: string, limit = 5): DecisionPatternAnswer[] {
-  return all.filter(item => item.pattern === pattern && pattern !== ONE_OFF && item.id !== except && item.state === "answered" && item.answer && (item.kind === "choice" || item.kind === "action"))
+  return all.filter(item => item.pattern === pattern && recurring(pattern) && item.id !== except && item.state === "answered" && item.answer && (item.kind === "choice" || item.kind === "action"))
     .sort((a, b) => b.answer!.at.localeCompare(a.answer!.at)).slice(0, limit).map(item => {
       const label = item.options.find(option => option.id === item.answer!.optionId)?.label;
       return { id: item.id, title: item.title, ...(label ? { optionLabel: label } : {}), tookRecommended: took(item),
@@ -133,7 +133,7 @@ export async function decisionContext(decision: Decision, all: readonly Decision
     id: decision.id, ...(decision.summary ? { summary: decision.summary } : {}), options: decision.options,
     sources: await Promise.all(decision.sources.map(async source => {
       const own = source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open" && decision.audience === "maintainer";
-      if (own && readers.window(source.sessionId, source.entryId)) return { kind: "native_live", label: "View Mac window" };
+      if (own && decision.pattern !== INVITATION && readers.window(source.sessionId, source.entryId)) return { kind: "native_live", label: "View Mac window" };
       return resolve(source, readers, decisions, own);
     })),
     history: patternAnswers(all, decision.pattern, decision.id),

@@ -62,6 +62,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   const registry = () => owners().registry;
   let decisions: DecisionDelivery | undefined;
   let liveHandoff: ComputerHandoff | undefined;
+  const currentReply = (sessionId: string) => registry().liveRuntime(sessionId)?.sessionManager.getBranch()
+    .findLast(item => item.type === "message" && item.message.role === "assistant");
   const home = createHomeModules(() => {
     const composition = owners().home;
     return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}),
@@ -103,11 +105,15 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
       window: (sessionId, target) => owners().display.window(sessionId, target),
-      handoffEntry: (sessionId, toolCallId) => registry().liveRuntime(sessionId)?.sessionManager.getBranch()
-        .findLast(entry => entry.type === "message" && handoffCall(entry.message, toolCallId) !== undefined && handoffCall(entry.message, toolCallId) === handoffCall(entry.message))?.id,
-      handoff: (sessionId, message) => {
+      handoffEntry: (sessionId, toolCallId) => {
+        const entry = currentReply(sessionId);
+        if (entry?.type !== "message") return undefined;
+        const call = handoffCall(entry.message, toolCallId);
+        return call && call === handoffCall(entry.message) ? { entryId: entry.id, toolCallId: call } : undefined;
+      },
+      handoff: (sessionId, entryId, message) => {
         const toolCallId = handoffCall(message);
-        return toolCallId ? { toolCallId, offer: liveHandoff?.offered(sessionId, toolCallId) } : undefined;
+        return toolCallId ? { toolCallId, offer: currentReply(sessionId)?.id === entryId ? liveHandoff?.offered(sessionId, toolCallId) : undefined } : undefined;
       },
       openWindow: (sessionId, source, client, viewer, current) => {
         const { display, hasReadyClient } = owners();

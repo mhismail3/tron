@@ -7,13 +7,13 @@ import { decisionContext, type DecisionReaders } from "./decision-context.js";
 import { DecisionDelivery, type DecisionDeliveryPorts } from "./decision-delivery.js";
 import { DecisionPush, type DecisionPushPorts } from "./decision-push.js";
 import { DecisionStore } from "./decision-store.js";
-import { CATEGORIES, decisionPatterns } from "./decision-admission.js";
+import { CATEGORIES, decisionPatterns, INVITATION } from "./decision-admission.js";
 import { decisionTool } from "./decision-tool.js";
 import { messageTool } from "./message-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
 
 export interface DecisionOwners extends DecisionReaders {
-  handoffEntry(sessionId: string, toolCallId: string): string | undefined;
+  handoffEntry(sessionId: string, toolCallId: string): { entryId: string; toolCallId: string } | undefined;
   openWindow(sessionId: string, source: { entryId: string; viewId: string; generation: string }, client: string, viewer: string, current: () => boolean): unknown;
   waiters(): Promise<ReadonlyMap<string, DecisionWaitingTask>>;
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
@@ -109,7 +109,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             const decision = store.get(id);
             const source = decision.sources[integer(params.index, "index", 0, decision.sources.length - 1)];
             const sessionId = decision.poster.sessionId;
-            const window = store.isOpen(id, revision) && source?.kind === "entry" && source.sessionId === sessionId
+            const window = decision.pattern !== INVITATION && store.isOpen(id, revision) && source?.kind === "entry" && source.sessionId === sessionId
               && sessionId === params.sessionId && source.entryId === params.entryId && owners().window(sessionId, source.entryId);
             if (!window) throw new GatewayError("not_found", "Decision window unavailable");
             context.signal?.throwIfAborted();
@@ -126,11 +126,23 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
         },
         extension: session => async pi => {
           const patterns = await decisionPatterns(host.tronHome);
+          const invitations = new Map<string, string>();
+          const retire = async (call?: string) => {
+            for (const [id, target] of invitations) {
+              if (call !== undefined && target !== call) continue;
+              await store.retireInvitation(id);
+              invitations.delete(id);
+            }
+          };
+          pi.on("message_end", async ({ message }) => {
+            if (message.role === "toolResult") await retire(message.toolCallId);
+          });
+          pi.on("agent_end", () => retire());
           pi.registerTool(decisionTool(() => store, sessionId => ports().workerTask(sessionId) !== undefined, toolCallId => ({
             sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
             ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
           }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")], patterns, (sessionId, source) => owners().window(sessionId, source)?.entryId,
-            (sessionId, toolCallId) => owners().handoffEntry(sessionId, toolCallId)));
+            (sessionId, toolCallId) => owners().handoffEntry(sessionId, toolCallId), invitations));
           const taskId = session.workerTaskId();
           if (taskId) pi.registerTool(messageTool(() => delivery, taskId));
         },

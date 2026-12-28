@@ -24,7 +24,7 @@ iPhone, and whose answers wake whoever waits.
   (`DecisionMiss`, one durable write each, the oldest pruned beyond `RETAINED`).
 - `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
   source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
-  2–4 options with a recommended one, a `pattern` from the closed vocabulary: `land` and `one-off` in code (`PATTERNS`) plus the patterns in
+  2–4 options with a recommended one, a `pattern` from the closed vocabulary: `land`, `one-off` and `handoff:invite` in code (`PATTERNS`) plus the patterns in
   `context/decisions/patterns.json` (`{ name: { category, meaning } }`, read once when a runtime registers the
   tool, and that one snapshot both renders its schema and admits its posts, so an edit applies from the next runtime; a malformed file is named in the refusal and only the code patterns apply; stored records load whatever
   their pattern) (each named
@@ -88,7 +88,16 @@ iPhone, and whose answers wake whoever waits.
   maintainer item from the same poster, any entry source holding a handoff call resolves to a `handoff` Details row whose `tron://handoff/<session>/<tool
   call>?offer=<generation>` link opens that exact live offer in the iPhone's Computer sheet, or to
   "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
-  the generation and private control.
+  the generation and private control. A reused tool ID in another reply cannot revive an old link.
+- Only pattern `handoff:invite` (category `hands-on`) ties the item's lifetime to the offer. Its
+  colon keeps it distinct from configurable patterns. A maintainer post or supersede must supply
+  exactly `sources: [{kind:"handoff"}]` afresh, without `expiresAt` or `proceeding`. The session
+  tracks the decision ID against the unique later call in this reply. The call stays pending through
+  control and a resumable disconnect. Its terminal tool result (including a failed bind) withdraws the
+  still-open invitation, as does agent end if the call never ran. Start withdraws orphan invitations
+  after supersede recovery. Withdrawal neither answers nor schedules delivery; an answer or replacement
+  that won the store lock stands. Invitations supply neither recent-answer advice nor rule candidates.
+  Ordinary decisions with the same source keep their independent lifetime.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
   `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,
