@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { HANDOFF_EXPIRED } from "../util/upstream-error.js";
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { computerTool, type ComputerParams, type ComputerToolResult, type ToolUpdate } from "./computer-contract.js";
@@ -50,6 +51,13 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
     const cua = (unlocks: (unlock: boolean) => boolean = unlock => unlock, handoff = false) => new CuaComputerClient({ canonicalSessionID: session.sessionId(), runtimeLoadID: randomUUID() }, input.settlement,
       (unlock) => gate.admit(session.sessionId(), unlocks(unlock) ? turn : undefined), handoff);
     const computer = cua();
+    let expired: AbortSignal | undefined;
+    pi.on("message_end", ({ message }, context) => {
+      if (expired && context.signal === expired && message.role === "assistant" && message.stopReason === "aborted") {
+        expired = undefined;
+        return { message: { ...message, errorMessage: HANDOFF_EXPIRED } };
+      }
+    });
     pi.on("session_shutdown", async () => { ended.abort(); try { await computer.close(); } finally { await gate.endTurn(turn); } });
     pi.on("before_agent_start", async () => {
       ended.abort();
@@ -68,8 +76,9 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
         const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, signal =>
           bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal), chrome);
         const running = handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([withdrawn.signal, ended.signal, currentToolCallSignal(),
-          cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), () => {
+          cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), ending => {
           if (!origin || context.signal !== origin || origin.aborted) return;
+          if (ending === "expired") expired = origin;
           execution.halt(session.sessionId());
           context.abort();
         });
