@@ -3,9 +3,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd -P)"
-# shellcheck disable=SC1091
-source "$REPO_ROOT/config/ci-toolchain.env"
-
 usage() {
     echo "Usage: package-dmg.sh --app PATH --output PATH --volume-name NAME --layout structural|release [--notary-profile NAME]"
 }
@@ -49,16 +46,16 @@ bundle="$(basename "$app")"
 [[ "$bundle" == *.app ]] || die "--app must name an .app bundle"
 helper="Contents/Library/LoginItems/Tron Agent.app/Contents/MacOS/tron"
 native_host="Contents/Library/Native/Tron Native Host.app/Contents/MacOS/TronNativeHost"
-native_host_bundle="Contents/Library/Native/Tron Native Host.app"
 gateway_root="Contents/Resources/Gateway"
 launch_agent="Contents/Library/LaunchAgents/com.tron.server.plist"
 
 verify_app_bundle() {
-    local root="$1"
+    local root
+    root="$(realpath "$1")" || die "cannot resolve app bundle: $1"
     local required_file
     local required_directory
     local manifest="$root/$gateway_root/manifest.json"
-    local expected_fingerprint actual_fingerprint runtime expected_arch actual_arch entitlements helper_archs node_version alias npm_alias pi_alias pi_cli
+    local runtime expected_arch actual_arch entitlements helper_archs node_version
     local required_files=(
         "$helper"
         "$native_host"
@@ -95,20 +92,7 @@ verify_app_bundle() {
             && [ "$(plutil -extract EnvironmentVariables.TRON_DISTRIBUTION raw -o - "$root/$launch_agent" 2>/dev/null || true)" = public ] \
             || die "release layout needs an app built with TRON_DISTRIBUTION=public"
     fi
-    python3 "$REPO_ROOT/scripts/verify-gateway-protocol-contract.py" --mac-app "$root" >/dev/null \
-        || die "app bundle and Gateway protocol contracts differ"
     [ -x "$root/$helper" ] || die "app bundle helper is not executable: $root/$helper"
-    [ -x "$root/$native_host" ] || die "Tron Native Host is not executable: $root/$native_host"
-    python3 "$REPO_ROOT/scripts/validate-native-host.py" --app "$root" >/dev/null \
-        || die "Tron native helper/service composition is invalid"
-    codesign --verify --deep --strict "$root" >/dev/null 2>&1 \
-        || die "app bundle deep strict signature is invalid: $root"
-    codesign --verify --deep --strict "$root/Contents/Library/LoginItems/Tron Agent.app" >/dev/null 2>&1 \
-        || die "Tron Agent helper signature is invalid"
-    codesign --verify --deep --strict "$root/$native_host_bundle" >/dev/null 2>&1 \
-        || die "Tron Native Host signature is invalid"
-    [ "$(codesign -dv --verbose=4 "$root/$native_host_bundle" 2>&1 | sed -n 's/^Identifier=//p' | head -n 1)" = "com.tron.mac.native-host" ] \
-        || die "Tron Native Host has an unexpected bundle identifier"
     helper_archs="$(lipo -archs "$root/$helper" 2>/dev/null || true)"
     [[ " $helper_archs " == *" arm64 "* && " $helper_archs " == *" x86_64 "* ]] \
         || die "Tron Agent helper is not universal arm64/x86_64"
@@ -116,46 +100,17 @@ verify_app_bundle() {
     [[ " $helper_archs " == *" arm64 "* && " $helper_archs " == *" x86_64 "* ]] \
         || die "Tron Native Host is not universal arm64/x86_64"
 
-    expected_fingerprint="$(plutil -extract payloadFingerprint raw -o - "$manifest" 2>/dev/null || true)"
-    [[ "$expected_fingerprint" =~ ^[0-9a-f]{64}$ ]] \
-        || die "Gateway manifest has an invalid payload fingerprint"
     [[ "$(plutil -extract kind raw -o - "$manifest" 2>/dev/null || true)" == "tron-gateway-payload" ]] \
         || die "Gateway manifest kind is invalid"
     [[ "$(plutil -extract channel raw -o - "$manifest" 2>/dev/null || true)" == "stable" ]] \
         || die "Gateway manifest channel is not stable"
-    node_version="$(cat "$(cd "$(dirname "$0")/../../.." && pwd -P)/.node-version" 2>/dev/null || true)"
+    node_version="$(cat "$REPO_ROOT/.node-version")"
     [[ "$(plutil -extract nodeVersion raw -o - "$manifest" 2>/dev/null || true)" == "$node_version" ]] \
         || die "Gateway manifest Node version is not canonical"
-    actual_fingerprint="$("$root/$helper" --fingerprint "$root/$gateway_root" 2>/dev/null || true)"
-    [[ "$actual_fingerprint" == "$expected_fingerprint" ]] \
-        || die "Gateway payload fingerprint does not match its authoritative manifest"
-
-    pi_cli="$root/$gateway_root/app/node_modules/.bin/pi"
-    pi_package="$root/$gateway_root/app/node_modules/@earendil-works/pi-coding-agent"
-    [[ -L "$pi_cli" && ! -L "$pi_package" ]] || die "Gateway payload npm Pi projection or package root is invalid"
-    pi_real="$(realpath "$pi_cli")"; pi_package_real="$(realpath "$pi_package")"; pi_node_modules_real="$(realpath "$root/$gateway_root/app/node_modules")"
-    [[ "$pi_package_real" == "$pi_node_modules_real"/* && "$pi_real" == "$pi_package_real"/* && -f "$pi_real" && -x "$pi_real" ]] || die "Gateway payload npm Pi projection or package root escapes app/node_modules"
     local xcodegen="$root/$gateway_root/runtime/xcodegen/bin/xcodegen"
-    local xcodegen_arches
-    [[ -f "$xcodegen" && ! -L "$xcodegen" && -x "$xcodegen" ]] || die "Gateway payload XcodeGen is invalid"
     codesign --verify --strict "$xcodegen" >/dev/null 2>&1 || die "Gateway payload XcodeGen signature is invalid"
-    xcodegen_arches="$(lipo -archs "$xcodegen" 2>/dev/null || true)"
-    [[ " $xcodegen_arches " == *" arm64 "* && " $xcodegen_arches " == *" x86_64 "* ]] \
-        || die "Gateway payload XcodeGen is not universal arm64/x86_64"
-    [[ "$("$xcodegen" --version 2>/dev/null || true)" == "Version: $TRON_CI_XCODEGEN_VERSION" ]] \
-        || die "Gateway payload XcodeGen version is not canonical"
     for expected_arch in arm64 x86_64; do
-        local runtime_arch
-        if [[ "$expected_arch" == arm64 ]]; then
-            runtime="$root/$gateway_root/runtime/node-arm64"
-            runtime_arch=arm64
-        else
-            runtime="$root/$gateway_root/runtime/node-x64"
-            runtime_arch=x64
-        fi
-        [ -x "$runtime" ] || die "Node $expected_arch runtime is not executable"
-        codesign --verify --strict "$runtime" >/dev/null 2>&1 \
-            || die "Node $expected_arch runtime signature is invalid"
+        runtime="$root/$gateway_root/runtime/node-${expected_arch/x86_64/x64}"
         entitlements="$(codesign -d --entitlements :- "$runtime" 2>/dev/null || true)"
         [[ "$(grep -c '<key>' <<<"$entitlements")" == 1 \
             && "$entitlements" == *'<key>com.apple.security.cs.allow-jit</key>'*'<true/>'* ]] \
@@ -163,20 +118,9 @@ verify_app_bundle() {
         actual_arch="$(lipo -archs "$runtime" 2>/dev/null || true)"
         [[ "$actual_arch" == "$expected_arch" ]] \
             || die "Node runtime architecture mismatch: expected $expected_arch, got $actual_arch"
-        alias="$root/$gateway_root/runtime/bin-$runtime_arch/node"
-        [[ -L "$alias" && "$(readlink "$alias")" == "../node-$runtime_arch" \
-            && "$(realpath "$alias")" == "$(realpath "$runtime")" && -x "$alias" ]] \
-            || die "Node $runtime_arch command alias is invalid"
-        npm_alias="$root/$gateway_root/runtime/bin-$runtime_arch/npm"
-        [[ -L "$npm_alias" && "$(readlink "$npm_alias")" == "../npm-$runtime_arch/bin/npm-cli.js" \
-            && "$(realpath "$npm_alias")" == "$(realpath "$root/$gateway_root/runtime/npm-$runtime_arch/bin/npm-cli.js")" \
-            && -x "$npm_alias" ]] || die "npm $runtime_arch command alias is invalid"
-        [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$root/$gateway_root/runtime/npm-$runtime_arch/package.json" 2>/dev/null)" == "$TRON_NODE_NPM_VERSION" ]] || die "npm $runtime_arch runtime version is not pinned"
-        pi_alias="$root/$gateway_root/runtime/bin-$runtime_arch/pi"
-        [[ -L "$pi_alias" && "$(readlink "$pi_alias")" == "../../app/node_modules/.bin/pi" \
-            && "$(realpath "$pi_alias")" == "$(realpath "$pi_cli")" && -x "$pi_alias" ]] \
-            || die "Pi $runtime_arch command alias is invalid"
     done
+    TRON_APP_PATH="$root" "$REPO_ROOT/scripts/verify-mac-install.sh" --artifact-only \
+        || die "signed Gateway artifact verification failed: $root"
 }
 
 notarize() {
