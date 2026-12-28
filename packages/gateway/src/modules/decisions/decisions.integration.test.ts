@@ -99,7 +99,7 @@ it("retiring an invitation respects an earlier answer or replacement and a resta
   await Promise.all([answer(accepted), store.retireInvitation(accepted)]);
   for (let i = 0; i < 4; i++) await answer(await invite(`taken-${i}`));
   expect(patternAnswers(store.all(), "handoff:invite", ended)).toEqual([]);
-  expect(ruleCandidates(store.all(), [], Date.now())).toEqual([]);
+  expect(ruleCandidates(store.all(), [], Date.parse(store.get(accepted).answer!.at))).toEqual([]);
   const old = await invite("old");
   const fresh = await store.supersede(poster, old, invitation("fresh"), [], CODE);
   await store.retireInvitation(old);
