@@ -6,7 +6,7 @@ import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "../../machine/chrome-
 import { execFile as execFileCallback, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
-import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentSystemPrompt, getCurrentTools, type TranscriptContext } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
@@ -566,19 +566,32 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
       title: "Sign in on the Mac", question: "Take over the Mac to finish signing in?", context: "The agent is waiting on a login.",
       options: [{ id: "take", label: "Take over", consequence: "You sign in, then hand back" }, { id: "later", label: "Later", consequence: "The agent keeps waiting" }],
       recommended: "take", why: "Only you can pass the login", blocks: { text: "The login" }, sources: [{ kind: "handoff" }], ...extra }, { id });
+    const decisionId = (context: TranscriptContext, call: string) => {
+      const posted = context.messages.find(message => message.role === "toolResult" && message.toolCallId === call);
+      return /dc-[0-9a-f-]{36}/u.exec(JSON.stringify(posted?.content ?? ""))?.[0] ?? "missing";
+    };
+    const invite = (key: string, extra: Record<string, unknown> = {}) => ask(key, { pattern: "handoff:invite", ...extra });
     const handoff = (id: string) => fauxToolCall("computer", { tool: "handoff", arguments: { pid: finder, window_id: 7 } }, { id });
     gateway.script([
+      () => fauxAssistantMessage([invite("unbound"), handoff("no-window")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe" }), { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("alone")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage([ask("for-home", { audience: "home" })], { stopReason: "toolUse" }),
-      () => fauxAssistantMessage([handoff("earlier"), ask("after-handoff"),
+      () => fauxAssistantMessage([ask("invite"), handoff("earlier"), ask("after-handoff"),
         fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-between" }), handoff("later")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe-again" }), { stopReason: "toolUse" }),
-      () => fauxAssistantMessage([ask("together"), handoff("offer")], { stopReason: "toolUse" }),
+      context => {
+        const id = decisionId(context, "invite");
+        const replace = { action: "supersede", id, pattern: "handoff:invite" };
+        return fauxAssistantMessage([ask("together"), invite("timer", { expiresAt: new Date(Date.now() + 60_000).toISOString() }),
+          invite("link", { sources: [{ kind: "entry", sessionId: slot.id, entryId: "link" }] }),
+          fauxToolCall("decision", replace, { id: "inherit" }),
+          fauxToolCall("decision", { ...replace, sources: [{ kind: "handoff" }] }, { id: "fresh-invitation" }),
+          handoff("offer")], { stopReason: "toolUse" });
+      },
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "fresh" }), { stopReason: "toolUse" }),
       context => {
-        const posted = JSON.stringify(context.messages.find(message => message.role === "toolResult" && message.toolCallId === "together")?.content ?? "");
-        const id = /dc-[0-9a-f-]{36}/u.exec(posted)?.[0] ?? "missing";
+        const id = decisionId(context, "together");
         return fauxAssistantMessage(fauxToolCall("decision", { action: "withdraw", id, reason: "The hand-off it asked for was handed back." }, { id: "withdraw" }), { stopReason: "toolUse" });
       },
       () => fauxAssistantMessage("Continued after Hand Back."),
@@ -598,6 +611,15 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
     expect(item.sources).toEqual([{ kind: "entry", sessionId: slot.id, entryId: expect.any(String), label: "Take over the Mac" }]);
     const context = async () => (await phone.request("decision.context", { id: item.id })).result.sources[0];
     const opened = await waitFor(async () => { const source = await context(); return source.openTarget ? source : undefined; }, "the live offer in the decision");
+    const invitation = (await phone.request("decision.list", { state: "open" })).result.items.find((entry: { key: string }) => entry.key === "invite");
+    expect(invitation).toMatchObject({ pattern: "handoff:invite", supersedes: expect.any(String) });
+    expect(toolResult(slot, "inherit").isError).toBe(true);
+    expect(toolResult(slot, "no-window").isError).toBe(true);
+    expect(toolResult(slot, "timer").isError).toBe(true);
+    expect(toolResult(slot, "link").isError).toBe(true);
+    const history = async (key: string) => (await phone.request("decision.list", { state: "history" })).result.items.find((entry: { key: string }) => entry.key === key);
+    expect(await history("unbound")).toMatchObject({ state: "withdrawn", reason: "This hand-off has ended." });
+    expect((await phone.request("decision.context", { id: invitation.id })).result.sources[0].openTarget).toBe(opened.openTarget);
     const target = new URL(opened.openTarget);
     expect([opened.kind, target.protocol, target.host, decodeURIComponent(target.pathname)]).toEqual(["handoff", "tron:", "handoff", `/${slot.id}/offer`]);
     const offer = target.searchParams.get("offer")!;
@@ -607,8 +629,30 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
     expect(JSON.stringify(toolResult(slot, "offer").content)).toContain("withdraw any decision you posted");
     expect(toolResult(slot, "fresh").isError).toBe(false);
     expect(toolResult(slot, "withdraw").isError).toBe(false);
+    expect((await phone.request("decision.get", { id: invitation.id })).result.state).toBe("withdrawn");
     expect((await phone.request("decision.list", { state: "open" })).result.items.map((entry: { key: string }) => entry.key)).not.toContain("together");
     expect((await phone.request("computer.handoff.view", { sessionId: slot.id, toolCallId: "offer", offer })).error?.message).toContain("read-only");
+    const sessionId = slot.id, toolCallId = "stop-offer";
+    gateway.script([
+      () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7 } }, { id: "stop-observe" }), { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([invite("stop-invite"), handoff(toolCallId)], { stopReason: "toolUse" }),
+    ]);
+    expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "Stop instead." })).ok).toBe(true);
+    const generation = await waitFor(() => (slot.toolExecutions.get(toolCallId)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, "the second offer");
+    const start = (client: Phone) => client.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId, offer: generation });
+    const lost = await gateway.connect("disconnect");
+    expect((await start(lost)).ok).toBe(true);
+    const active = async () => (await phone.request("decision.list", { state: "open" })).result.items.find((entry: { key: string }) => entry.key === "stop-invite");
+    const held = await active();
+    expect(held).toBeDefined();
+    await lost.close();
+    expect(await active()).toEqual(held);
+    const resumed = await start(phone);
+    expect(resumed.ok, JSON.stringify(resumed)).toBe(true);
+    expect((await phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId: resumed.result.controlId, reason: "stop" })).ok).toBe(true);
+    await gateway.settled(sessionId);
+    expect(await history("stop-invite")).toMatchObject({ id: held.id, state: "withdrawn" });
+    expect(toolResult(slot, toolCallId).isError).toBe(true);
     evidence.push({ case: "decision-handoff", timings });
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });

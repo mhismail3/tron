@@ -10,7 +10,7 @@ import { core, type Answerer, type Event } from "../../core/home/decisions/facad
 import { decodeDecisionMiss, type ChangeReview, type Decision, type DecisionAnswerReceipt, type DecisionCategory, type DecisionEvidence, type DecisionListPage, type DecisionMiss, type DecisionPoster, type DecisionSource } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, deletionTarget, ONE_OFF, patternProblem, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, deletionTarget, HANDOFF_ENDED, INVITATION, ONE_OFF, patternProblem, refuseProblems, type PatternSnapshot, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -134,6 +134,7 @@ export class DecisionStore {
         const old = decision.supersedes ? this.records.get(decision.supersedes)?.decision : undefined;
         if (old?.state === "open") await this.write([{ ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }]);
       }
+      for (const item of this.values()) await this.closeInvitation(item);
     });
     this.schedule();
   }
@@ -212,6 +213,19 @@ export class DecisionStore {
     const decision = this.compose(caller, prepared, old.id);
     const [written] = await this.write([decision, { ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }], prepared.digest);
     return written!;
+  }
+
+  private async closeInvitation(item: Decision): Promise<void> {
+    if (item.pattern !== INVITATION || item.state !== "open" || item.tap) return;
+    const state = this.decide(item, { $: "Withdraw", actor: "poster" });
+    await this.write([{ ...item, state, reason: HANDOFF_ENDED, closedAt: new Date().toISOString() }]);
+  }
+
+  retireInvitation(id: string): Promise<void> {
+    return this.locked(async () => {
+      const item = this.records.get(id)?.decision;
+      if (item) await this.closeInvitation(item);
+    });
   }
 
   async withdraw(caller: DecisionCaller, id: string, reason: string, posterWorking: (sessionId: string) => boolean): Promise<Decision> {

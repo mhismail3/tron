@@ -239,6 +239,7 @@ export function handoffCall(message: unknown, after?: string): string | undefine
   const { role, content } = (message ?? {}) as { role?: unknown; content?: unknown };
   if (role !== "assistant" || !Array.isArray(content)) return undefined;
   const calls = content.filter((part): part is { type: "toolCall"; id: string; name: string; arguments?: Record<string, unknown> } => part?.type === "toolCall");
+  if (after !== undefined && new Set(calls.map(call => call.id)).size !== calls.length) return undefined;
   const start = after === undefined ? 0 : calls.findIndex(call => call.id === after) + 1;
   if (start === 0 && after !== undefined) return undefined;
   return calls.slice(start).find(call => (call.name === "computer" && call.arguments?.tool === "handoff") || (call.name === "chrome" && call.arguments?.action === "handoff"))?.id;

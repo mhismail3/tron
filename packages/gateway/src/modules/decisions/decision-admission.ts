@@ -38,11 +38,15 @@ const chars = (value: string) => [...value].length;
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 export const ONE_OFF = "one-off";
+export const INVITATION = "handoff:invite";
+export const HANDOFF_ENDED = "This hand-off has ended.";
+export const recurring = (pattern: string) => pattern !== ONE_OFF && pattern !== INVITATION;
 export type DecisionPatterns = Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>>;
 export interface PatternSnapshot { patterns: DecisionPatterns; problem?: string }
 export const PATTERNS: DecisionPatterns = {
   land: { category: "land", meaning: "land a reviewed, green change that needs the maintainer's go-ahead" },
   [ONE_OFF]: { category: null, meaning: "a question that will not recur, in any category; it never earns a rule" },
+  [INVITATION]: { category: "hands-on", meaning: "maintainer invitation only; post/supersede with just a fresh handoff source, no expiresAt or proceeding. Withdraws unanswered when that call ends or fails. Never a rule" },
 };
 export const PATTERNS_FILE = "decisions/patterns.json";
 
@@ -58,7 +62,7 @@ export async function decisionPatterns(tronHome: string): Promise<PatternSnapsho
   const bad = entries ? entries.filter(([name, value]) => !ID.test(name) || Object.hasOwn(PATTERNS, name) || typeof value !== "object" || value === null
     || !(value.category === null || (CATEGORIES as readonly unknown[]).includes(value.category)) || typeof value.meaning !== "string" || !value.meaning.trim() || chars(value.meaning) > 200).map(([name]) => name) : [];
   if (!entries || bad.length) return { patterns: PATTERNS, problem: `${path} must map new lowercase pattern names to { category: one of the categories or null, meaning: 1–200 characters }${bad.length ? `; fix ${bad.join(", ")}` : ""}` };
-  return { patterns: { land: PATTERNS.land!, ...Object.fromEntries(entries) as DecisionPatterns, [ONE_OFF]: PATTERNS[ONE_OFF]! } };
+  return { patterns: { ...PATTERNS, ...Object.fromEntries(entries) as DecisionPatterns } };
 }
 
 export function patternProblem(pattern: string, category: string, { patterns, problem }: PatternSnapshot): string | undefined {
@@ -78,6 +82,8 @@ export function admitPost(input: DecisionPostInput, now: number, patterns: Patte
   if (!input.key || chars(input.key) > 200 || input.key.includes("\0")) problems.push("key is required (1–200 characters)");
   const pattern = input.pattern ? patternProblem(input.pattern, input.category, patterns) : "pattern is required";
   if (pattern) problems.push(pattern);
+  if (input.pattern === INVITATION && (input.audience !== "maintainer" || input.expiresAt !== undefined || input.proceeding
+    || input.sources.length !== 1 || input.sources[0]?.kind !== "entry")) problems.push("handoff:invite requires one maintainer handoff without expiresAt or proceeding");
   budget(input.title, "title", DECISION_BUDGET.title);
   budget(input.question, "question", DECISION_BUDGET.question);
   budget(input.context, "context", DECISION_BUDGET.context);

@@ -17,6 +17,7 @@ import { DecisionPush } from "./decision-push.js";
 import { DecisionDelivery } from "./decision-delivery.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
 import { decisionPatterns, PATTERNS, type DecisionPostInput } from "./decision-admission.js";
+import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 
 const CODE = { patterns: PATTERNS };
@@ -81,6 +82,43 @@ it("two answers racing on one revision: exactly one wins, the loser is refused a
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
   expect(reopened.get(decision.id)).toEqual(stored);
+});
+
+it("retiring an invitation respects an earlier answer or replacement and a restart withdraws only open invitations without delivery", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  const invitation = (key: string) => post(key, { category: "hands-on", pattern: "handoff:invite",
+    sources: [{ kind: "entry", sessionId: poster.sessionId, entryId: key, label: "Take over the Mac" }] });
+  const invite = async (key: string) => (await store.post(poster, invitation(key), [], CODE)).decision.id;
+  const answer = (id: string) => store.answer({ by: "maintainer", deviceId: "phone", commandId: id }, id, 1, "alone", undefined);
+  const ended = await invite("ended");
+  const [, late] = await Promise.allSettled([store.retireInvitation(ended), answer(ended)]);
+  expect(late.status).toBe("rejected");
+  const accepted = await invite("accepted");
+  await Promise.all([answer(accepted), store.retireInvitation(accepted)]);
+  for (let i = 0; i < 4; i++) await answer(await invite(`taken-${i}`));
+  expect(patternAnswers(store.all(), "handoff:invite", ended)).toEqual([]);
+  expect(ruleCandidates(store.all(), [], Date.now())).toEqual([]);
+  const old = await invite("old");
+  const fresh = await store.supersede(poster, old, invitation("fresh"), [], CODE);
+  await store.retireInvitation(old);
+  expect(store.get(fresh.id).state).toBe("open");
+  const other = (await store.post(poster, { ...invitation("other"), pattern: "one-off" }, [], CODE)).decision;
+  await store.retireInvitation(other.id);
+  store.dispose();
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  for (const id of [ended, fresh.id]) {
+    const item = reopened.get(id);
+    expect(item).toMatchObject({ state: "withdrawn", revision: 2, reason: "This hand-off has ended." });
+    expect(item.delivery).toBeUndefined();
+    expect(item.answer).toBeUndefined();
+  }
+  expect(reopened.get(old).state).toBe("superseded");
+  expect(reopened.get(accepted)).toMatchObject({ state: "answered", answer: { commandId: accepted }, delivery: { state: "pending" } });
+  expect(reopened.get(other.id)).toEqual(other);
 });
 
 it("an answer or expiry that reaches Home carries the typed decision event the app draws: question, chosen option and free text", async () => {

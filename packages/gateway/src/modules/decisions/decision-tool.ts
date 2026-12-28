@@ -2,7 +2,7 @@ import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
-import { CATEGORIES, DECISION_BUDGET as B, type DecisionEvidenceInput, type DecisionPatterns, type DecisionPostInput, type PatternSnapshot } from "./decision-admission.js";
+import { CATEGORIES, DECISION_BUDGET as B, INVITATION, type DecisionEvidenceInput, type DecisionPatterns, type DecisionPostInput, type PatternSnapshot } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import { visibleTo, type DecisionCaller, type DecisionStore } from "./decision-store.js";
@@ -119,7 +119,8 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
 
 export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[], patterns: PatternSnapshot,
   windowEntry: (sessionId: string, source: { viewId: string; generation: string }) => string | undefined,
-  handoffEntry: (sessionId: string, toolCallId: string) => string | undefined): ToolDefinition {
+  handoffEntry: (sessionId: string, toolCallId: string) => { entryId: string; toolCallId: string } | undefined,
+  invitations: Map<string, string>): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
@@ -130,15 +131,17 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
       const who = caller(toolCallId);
       const owner = store();
       const target = () => owner.resolveId(who, required(request, "id"));
+      let handoff: string | undefined;
       if (Array.isArray(request.sources)) request.sources = request.sources.map((source: DecisionSource | { kind: "native_live"; viewId: string; generation: string } | { kind: "handoff" }) => {
         if (source.kind !== "native_live" && source.kind !== "handoff") return source;
         if ((request.action !== "post" && request.action !== "supersede") || (request.audience ?? (request.action === "supersede" ? owner.get(target()).audience : "maintainer")) !== "maintainer") {
           throw new GatewayError("invalid_request", "A Mac window is only for a maintainer decision");
         }
         if (source.kind === "handoff") {
-          const entryId = handoffEntry(who.sessionId, toolCallId);
-          if (!entryId) throw new GatewayError("not_found", "Call computer or chrome handoff later in this same reply, with no handoff before this decision");
-          return { kind: "entry", sessionId: who.sessionId, entryId, label: "Take over the Mac" };
+          const bound = handoffEntry(who.sessionId, toolCallId);
+          if (!bound) throw new GatewayError("not_found", "Call computer or chrome handoff later in this same reply, with no handoff before this decision");
+          handoff = bound.toolCallId;
+          return { kind: "entry", sessionId: who.sessionId, entryId: bound.entryId, label: "Take over the Mac" };
         }
         const entryId = windowEntry(who.sessionId, source);
         if (!entryId) throw new GatewayError("not_found", "Display this exact Mac window once in this session first");
@@ -147,16 +150,17 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
       let result: unknown;
       let shown: object = {};
       switch (request.action) {
-        case "post": {
-          const { decision, existing, replaced } = await owner.post(who, postInput(request, who), roots(), patterns);
-          result = postReply(owner, decision, existing, who.home, replaced);
-          break;
-        }
+        case "post":
         case "supersede": {
-          const id = target();
-          const decision = await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots(), patterns);
-          result = postReply(owner, decision, false, who.home);
-          shown = { title: decision.title, question: decision.question };
+          const base = request.action === "supersede" ? owner.get(target()) : undefined;
+          const input = postInput(request, who, base);
+          if (input.pattern === INVITATION && !handoff) throw new GatewayError("invalid_request", "handoff:invite needs a fresh handoff source in this reply");
+          const { decision, existing, replaced } = base
+            ? { decision: await owner.supersede(who, base.id, input, roots(), patterns), existing: false, replaced: undefined }
+            : await owner.post(who, input, roots(), patterns);
+          if (decision.pattern === INVITATION && handoff) invitations.set(decision.id, handoff);
+          result = postReply(owner, decision, existing, who.home, replaced);
+          if (base) shown = { title: decision.title, question: decision.question };
           break;
         }
         case "withdraw":
