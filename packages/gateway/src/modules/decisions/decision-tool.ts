@@ -2,7 +2,7 @@ import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
-import { CATEGORIES, DECISION_BUDGET as B, INVITATION, type DecisionEvidenceInput, type DecisionPatterns, type DecisionPostInput, type PatternSnapshot } from "./decision-admission.js";
+import { CATEGORIES, DECISION_BUDGET as B, INVITATION, INVITATION_REQUIREMENTS, type DecisionEvidenceInput, type DecisionPatterns, type DecisionPostInput, type PatternSnapshot } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import { visibleTo, type DecisionCaller, type DecisionStore } from "./decision-store.js";
@@ -154,7 +154,7 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
         case "supersede": {
           const base = request.action === "supersede" ? owner.get(target()) : undefined;
           const input = postInput(request, who, base);
-          if (input.pattern === INVITATION && !handoff) throw new GatewayError("invalid_request", "handoff:invite needs a fresh handoff source in this reply");
+          if (input.pattern === INVITATION && !handoff) throw new GatewayError("invalid_request", INVITATION_REQUIREMENTS);
           const { decision, existing, replaced } = base
             ? { decision: await owner.supersede(who, base.id, input, roots(), patterns), existing: false, replaced: undefined }
             : await owner.post(who, input, roots(), patterns);

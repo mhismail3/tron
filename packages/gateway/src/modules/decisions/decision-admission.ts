@@ -39,6 +39,7 @@ const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 export const ONE_OFF = "one-off";
 export const INVITATION = "handoff:invite";
+export const INVITATION_REQUIREMENTS = "handoff:invite needs one fresh maintainer handoff source without expiresAt or proceeding";
 export const HANDOFF_ENDED = "This hand-off has ended.";
 export const recurring = (pattern: string) => pattern !== ONE_OFF && pattern !== INVITATION;
 export type DecisionPatterns = Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>>;
@@ -83,7 +84,7 @@ export function admitPost(input: DecisionPostInput, now: number, patterns: Patte
   const pattern = input.pattern ? patternProblem(input.pattern, input.category, patterns) : "pattern is required";
   if (pattern) problems.push(pattern);
   if (input.pattern === INVITATION && (input.audience !== "maintainer" || input.expiresAt !== undefined || input.proceeding
-    || input.sources.length !== 1 || input.sources[0]?.kind !== "entry")) problems.push("handoff:invite requires one maintainer handoff without expiresAt or proceeding");
+    || input.sources.length !== 1 || input.sources[0]?.kind !== "entry")) problems.push(INVITATION_REQUIREMENTS);
   budget(input.title, "title", DECISION_BUDGET.title);
   budget(input.question, "question", DECISION_BUDGET.question);
   budget(input.context, "context", DECISION_BUDGET.context);
