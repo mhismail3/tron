@@ -1,5 +1,7 @@
 import { redact, redactCredentials, redactCredentialField } from "./credential-redaction.js";
 
+export const HANDOFF_EXPIRED = "No one took over within 5 minutes. I stopped. Ask me to offer again.";
+
 export interface UpstreamErrorInfo {
   message: string;
   providerMessage: string;
@@ -93,6 +95,7 @@ export function upstreamErrorInfo(raw: string, provider: string): UpstreamErrorI
   else if (accountRefusal === "credential" || httpStatus === 401 || /authentication_error|invalid_api_key|unauthorized/iu.test(text)) { category = "authentication"; friendly = `Authentication failed for ${name}`; }
   else if (httpStatus === 403 || /permission_error|permission denied|forbidden/iu.test(text)) { category = "forbidden"; friendly = `Access denied by ${name}`; }
   else if (/overload|engine_overloaded/iu.test(text) || httpStatus === 529) { category = "overloaded"; friendly = `${name} is overloaded`; }
+  else if (raw === HANDOFF_EXPIRED) category = "aborted";
   else if (/abort|cancelled|canceled/iu.test(text)) { category = "aborted"; friendly = "Request cancelled"; }
   else if (/timeout|timed?\s*out|ETIMEDOUT/iu.test(text)) { category = "timeout"; friendly = `The connection to ${name} timed out`; }
   else if (/ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed|network|connection (?:reset|closed|failed)|socket hang up/iu.test(text)) { category = "network"; friendly = `Could not connect to ${name}`; }

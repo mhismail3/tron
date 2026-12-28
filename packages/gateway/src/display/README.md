@@ -90,7 +90,10 @@ stays excluded, nothing is replayed and Locked use is not woken again; only the 
 Take Over resumes it, and every input then needs a frame taken after the resume, revalidating the same
 target. A device revocation (also while paused), Stop, an input in flight at the loss, the cap or the
 pause running out end it. Every ending other than Hand Back (Stop, cancellation, expiry, a lapsed pause) aborts the agent's turn (only while that turn is still current) and refuses
-that chat's `computer` and `chrome` calls until its next turn. After a Chrome hand-back the chat's
+that chat's `computer` and `chrome` calls until its next turn. Only an unclaimed expiry marks the
+originating turn's abort signal. The SDK message-end hook gives that aborted assistant message the
+five-minute explanation before live delivery and persistence; it never starts another turn.
+After a Chrome hand-back the chat's
 next Chrome action must be a successful new snapshot of the handed tab (observations excepted),
 unless a new tab list from that chat shows the tab gone;
 after a native one the Cua observation is already stale. A paired iPhone that takes the offer
