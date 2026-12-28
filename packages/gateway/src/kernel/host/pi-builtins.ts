@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { browserExtension, type BrowserWork } from "./managed-browser.js";
+import { browserExtension, browserLoadError, type BrowserWork } from "./managed-browser.js";
 import {
   createCodemodeExtension,
   createMcpExtension,
@@ -11,7 +11,10 @@ import {
 import { mcpServersIndex } from "../resources/context-index.js";
 
 export function managedBrowserExtension(agentDir: string, beginLoad?: () => BrowserWork): { name: string; factory: ExtensionFactory; builtin: true; replaceable: false } {
-  return { name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir, beginLoad) };
+  const factory = browserLoadError
+    ? () => { throw new Error("Managed browser unavailable: its integrity check failed."); }
+    : browserExtension(agentDir, beginLoad);
+  return { name: "agent-browser", builtin: true, replaceable: false, factory };
 }
 
 export function toolSearchExtension(): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {
