@@ -31,15 +31,17 @@ A daily Home automation runs it; the state directory's README says how.
 ## Context health
 
 ```bash
-python3 tools/loops/sweep.py --context    # read-only; JSON of findings still owed a card on stdout, every finding on stderr
+python3 tools/loops/sweep.py --context --default-tools "${initial_direct_tools[@]}"
 ```
 
-Each finding carries `key` `context-health:<fingerprint>`, `kind`, `where`, `text` and `measure`
+Pass the caller's initial direct tool names as separate arguments, never names loaded by search.
+Missing or empty input skips only the idle check. Diagnostics and all findings go to stderr;
+stdout is the read-only JSON list of findings still owed a card. Each finding carries `key` `context-health:<fingerprint>`, `kind`, `where`, `text` and `measure`
 (`finding` in `sweep.py`). Checks: `dangling`
 (skills and tools an enabled automation prompt or global AGENTS.md names but nothing defines),
 `reload_failures`, `duplicates` (global AGENTS.md sentences a context-lint layer repeats), `prefixes`
 (prefix growth and churn per request kind; churn compares a session's consecutive tools and system hashes under
-one `hashKey`, and only their sizes across Gateway runs) and `idle_tools` (non-deferred registrations only).
+one `hashKey`, and only their sizes across Gateway runs) and `idle_tools` (registered defaults only).
 Open keys and keys answered within 90 days print as `skip` and stay out of JSON.
 The weekly scout posts up to 5 cards, one per remaining finding, with the measure and exact diff.
 

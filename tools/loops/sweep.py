@@ -138,11 +138,15 @@ def dangling(now: datetime, names: set[str]) -> list[dict]:
                     for where, text in texts.items() for name in sorted(retired & set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text)))]
 
 
-def idle_tools(now: datetime, names: set[str]) -> list[dict]:
+def idle_tools(now: datetime, inventory: set[tuple[str, str]], defaults: list[str]) -> list[dict]:
+    if not any(defaults):
+        print("idle tools: skipped; supply initial direct names with --default-tools", file=sys.stderr)
+        return []
     observed = days(now - 30 * DAY)
     if not observed or observed[0]["day"] > (now - 29 * DAY).strftime("%Y-%m-%d"):
         print(f"idle tools: observations start {observed[0]['day'] if observed else 'nowhere'}; 30 days are needed", file=sys.stderr)
         return []
+    names = {name for name, header in inventory if name in defaults and not re.search(r'\bexposure\s*(?:,|:(?!\s*"direct"))', header)}
     return [finding("idle-tool", name, name, f"{name} has 0 calls in 30 days of observations; defer it or delete it")
             for name in sorted(names - called(observed))]
 
@@ -216,14 +220,13 @@ def reload_failures(now: datetime) -> list[dict]:
             for cause, count in sorted(failed.items())]
 
 
-def context_health() -> int:
+def context_health(defaults: list[str]) -> int:
     now = datetime.now(timezone.utc)
     decisions = [json.loads(path.read_text())["decision"] for path in (TRON / "state/decisions").glob("*.json")]
     settled = {item["key"]: item["state"] for item in decisions if item["state"] == "open"
                or item["state"] == "answered" and moment(item["answer"]["at"]) >= now - 90 * DAY}
     inventory = tools()
-    active = {name for name, header in inventory if not re.search(r'\bexposure\s*(?:,|:\s*"deferred")', header)}
-    found = [*dangling(now, {name for name, _ in inventory}), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now, active)]
+    found = [*dangling(now, {name for name, _ in inventory}), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now, inventory, defaults)]
     for item in found:
         item["skip"] = settled.get(item["key"])
         print(f"{'skip ' + item['skip'] if item['skip'] else 'card'}\t{item['key']}\t{item['kind']}\t{item['measure']}", file=sys.stderr)
@@ -236,9 +239,12 @@ def main() -> int:
     parser.add_argument("--since", help="ISO time to start from instead of the cursor")
     parser.add_argument("--dry-run", action="store_true", help="print breaches; file nothing and keep the cursor")
     parser.add_argument("--context", action="store_true", help="print context-health findings still owed a card as JSON; read-only")
+    parser.add_argument("--default-tools", nargs="*", help="initial direct tool names before any search (--context only)")
     arguments = parser.parse_args()
     if arguments.context:
-        return context_health()
+        return context_health(arguments.default_tools or [])
+    if arguments.default_tools is not None:
+        parser.error("--default-tools requires --context")
     CURSOR.parent.mkdir(parents=True, exist_ok=True)
     lock = (CURSOR.parent / "sweep.lock").open("w")
     if not arguments.dry_run:
