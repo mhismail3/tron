@@ -51,9 +51,9 @@ queue ([iOS resource ownership](../../ios-app/docs/development.md#parallel-worke
 The build fails closed when staging cannot complete. The post-build phase signs nested Login
 Items and the Node runtimes with `TronNode.entitlements` (V8 needs `allow-jit`; native
 modules stay minimally entitled) before resealing the app. The pinned `agent-browser` engines keep
-their own Developer ID signature: sessions refuse an engine whose bytes differ from its pin.
-`scripts/verify-mac-install.sh` loads the packaged managed browser, so a replacement with a
-mismatched engine fails before the app swap. `TRON_CI_XCODE_VERSION` is the CI
+their own Developer ID signature. Before a full swap, `scripts/verify-mac-install.sh --artifact-only`
+checks both executable engines against the source pins, loads the host browser extension and
+creates and opens a disposable session. It never executes the foreign binary. `TRON_CI_XCODE_VERSION` is the CI
 reference, not an upper bound: a later Xcode is usable when generation, Release build,
 payload validation and installed verification all pass.
 
@@ -333,9 +333,10 @@ Replace, which this section never changes. Only the maintainer publishes the DMG
    spctl -a -vv -t open --context context:primary-signature packages/mac-app/build/Tron-<release>.dmg  # source=Notarized Developer ID
    ```
 
-   It verifies the bundle (signatures, payload fingerprint, Node runtimes and entitlements, native
-   host, protocol contract), notarizes and staples the app, images and signs the DMG, notarizes and
-   staples it, then re-verifies from the mounted image; a rejection prints the notary log. Release
+   It runs the same pre-swap artifact checks on the input app, staging copy and read-only mounted
+   image, plus DMG checks for distribution, universal helpers, exact Node slices and entitlements.
+   It notarizes and staples the app, images and signs the DMG, then notarizes and staples it
+   before mounting; a rejection prints the notary log. Release
    signatures carry a secure timestamp and no `get-task-allow`. Without `--notary-profile` the DMG
    is unsigned (local use only).
 

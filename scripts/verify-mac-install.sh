@@ -196,7 +196,24 @@ PY
 
 verify_payload() {
   local payload manifest expected actual selected_version
-  if [[ "$ARTIFACT_ONLY" == true ]]; then payload="$BUNDLED"; else
+  if [[ "$ARTIFACT_ONLY" == true ]]; then
+    payload="$BUNDLED"
+    local pin="$REPO_ROOT/packages/gateway/agent-browser-patch.json" engine digest
+    if ! cmp -s "$pin" "$payload/app/agent-browser-patch.json"; then
+      fail "packaged browser engine pins differ from source"
+      return
+    fi
+    for architecture in arm64 x64; do
+      engine="$payload/app/node_modules/agent-browser/bin/agent-browser-darwin-$architecture"
+      digest="$(plist_value "installedSha256.bin/agent-browser-darwin-$architecture" "$pin")"
+      if ! regular_file "$engine" || [[ ! -x "$engine" || ! "$digest" =~ ^[0-9a-f]{64}$ ]] \
+          || [[ "$(shasum -a 256 "$engine" | awk '{print $1}')" != "$digest" ]]; then
+        fail "packaged browser engine $architecture missing, non-executable or off pin"
+        return
+      fi
+      pass "packaged browser engine $architecture matches source pin"
+    done
+  else
     payload="$(payload_for)"
   fi
   if [[ "$REQUIRE_BUNDLED" == true && "$payload" != "$BUNDLED" ]]; then

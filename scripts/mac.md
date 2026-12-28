@@ -29,7 +29,8 @@ refuses before anything stops when that password is unreadable. An absent helper
 `mac verify` fails a stale helper; `--require-bundled` (the replacement's own verify) skips it.
 Replacement builds fetched main, pins the exact-app Quit request and retains rollback
 material. Before draining workers, full replacement runs `verify-mac-install.sh --artifact-only`.
-After the independent host browser pin check, the signed app's native Node loads its Gateway
+After checking both engine pins against source and loading the host browser extension,
+the signed app's native Node loads its Gateway
 entry point and uses its own protocol client to create and open the same session on loopback.
 The probe has a disposable home, offline Pi, no prompt and a 60-second deadline.
 Manual reinstall requires successful Quit and writer quiescence before
