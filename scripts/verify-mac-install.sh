@@ -160,6 +160,40 @@ payload_for() {
   printf '%s\n' "$BUNDLED"
 }
 
+verify_packaged_session() {
+  python3 - "$1" "$2" <<'PY' || { fail "packaged Gateway session.create/session.open"; exit 1; }
+import socket, subprocess, sys, tempfile
+from pathlib import Path
+
+payload = Path(sys.argv[1]).resolve()
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    host, port = listener.getsockname()
+with tempfile.TemporaryDirectory(prefix="tron-session-") as home:
+    node = payload / "runtime" / f"bin-{sys.argv[2]}" / "node"
+    env = dict(HOME=home, TMPDIR=home, TRON_DATA_DIR=f"{home}/.tron", PI_OFFLINE="1",
+               PATH=f"{node.parent}:/usr/bin:/bin:/usr/sbin:/sbin", TRON_GATEWAY_HOST=host, TRON_GATEWAY_PORT=str(port))
+    result = subprocess.run([node, "--input-type=module", "-"], cwd=payload / "app", env=env,
+                            timeout=60, text=True, stdout=subprocess.DEVNULL, input="""
+import { writeFileSync } from "node:fs";
+import { GatewayProtocolClient } from "./dist/client/gateway-client.js";
+import { readLocalCredential } from "./dist/client/local-credential.js";
+await import("./dist/index.js");
+const { HOME, TRON_DATA_DIR, TRON_GATEWAY_HOST, TRON_GATEWAY_PORT } = process.env;
+const client = new GatewayProtocolClient(`ws://${TRON_GATEWAY_HOST}:${TRON_GATEWAY_PORT}/v1/socket`, await readLocalCredential(TRON_DATA_DIR));
+await client.connect();
+const { sessionId } = await client.request("session.create", { cwd: HOME, commandId: crypto.randomUUID() });
+const { session } = await client.request("session.open", { sessionId });
+if (!sessionId || session.sessionId !== sessionId) throw new Error("Gateway opened the wrong session");
+writeFileSync(`${HOME}/opened`, sessionId);
+process.exit(0);
+""")
+    if result.returncode or not (Path(home) / "opened").is_file():
+        sys.exit("Packaged Gateway did not open its new session")
+PY
+  pass "packaged Gateway session.create/session.open"
+}
+
 verify_payload() {
   local payload manifest expected actual selected_version
   if [[ "$ARTIFACT_ONLY" == true ]]; then payload="$BUNDLED"; else
@@ -280,6 +314,9 @@ verify_payload() {
     pass "stable managed browser matches its artifact pins"
   else
     fail "stable managed browser does not load: $(grep -m 1 '^[A-Za-z]*Error' <<<"$browser_error")"
+  fi
+  if [[ "$ARTIFACT_ONLY" == true && "$failures" == 0 ]]; then
+    verify_packaged_session "$payload" "$native_arch"
   fi
   STABLE_FINGERPRINT="$expected"
   STABLE_REVISION="$(plist_value sourceRevision "$manifest")"
