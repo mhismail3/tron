@@ -44,7 +44,7 @@ export async function render() {
   const { homeSystemPrompt } = await jiti.import(resolve(root, "packages/gateway/src/modules/home/tron-home-extension.ts"));
   const seed = JSON.parse(await readFile(resolve(root, "packages/gateway/src/admin/context-seed.json"), "utf8"));
   const worker = seed["home/task.md"].trimEnd();
-  const home = await homeSystemPrompt("", () => undefined, "user", async () => seed["home/rules.md"].trimEnd());
+  const home = await homeSystemPrompt(() => undefined, "user", async () => seed["home/rules.md"].trimEnd());
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
   const files = { read: async file => seed[file].trimEnd() };
@@ -52,7 +52,7 @@ export async function render() {
   const core = `${common}\n\n${tronContext(workspace, "/project", ["computer", "child", "display", "ask_user"])}`;
   const layers = [];
   for (const role of ["chat", "worker", "home"]) {
-    layers.push({ role, name: "core", text: role === "home" ? `${common}\n\n${home.instructions}` : core, kind: "system", always: true });
+    layers.push({ role, name: "core", text: role === "home" ? `${common}\n\n${home.rules}` : core, kind: "system", always: true });
     if (["chat", "worker"].includes(role)) layers.push({ role, name: "project", text: project, kind: "rules", always: true });
     if (role === "worker") layers.push({ role, name: "worker-contract", text: worker, kind: "system", always: true });
   }
