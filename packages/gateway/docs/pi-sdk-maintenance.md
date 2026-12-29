@@ -213,15 +213,12 @@ checks listener PID, process birth, profile argv and issued launch nonce. Generi
 `owned-launch prepare|record|cleanup` gives those producers receipts without a second
 launcher. A persistent producer profile (the studio's signed-in Chrome) passes its absolute path to
 `prepare <path>` and `record <launchId> <pid> <path>`; it must be a private directory outside the
-owned profile and launch root holding an operator-placed `.tron-owned-profile` marker. Admission rests
+managed `<agent dir>/browser` tree holding an operator-placed `.tron-owned-profile` marker. Admission rests
 on that marker and the live launch checks (`prepare` stores no launch id); the receipt lapses when
 that browser exits, and `cleanup` never deletes it. Personal profiles, state imports and cookie/profile copying are unavailable, and `skills get electron`, `skills get --all`, `skills get core --full` and `skills get core --ref authentication` are refused because that engine guidance relaunches apps with a debug port or imports state;
-existing personal-Chrome logins do not transfer. New owned-profile logins persist across browser
-and Gateway restarts: the owned browser always launches under its profile-bound root session with
-native restore, saving cookie and storage state under the private browser HOME
-(`<agent dir>/browser/home/.agent-browser/sessions/`, below 0700 directories). Trade-off: session
-cookies now outlive browser close, so a session-only login lasts until the site expires it or the
-saved state is removed, rather than ending when the browser quits.
+existing personal-Chrome logins do not transfer. Native restore persists cookies and storage in
+`home/.agent-browser/sessions/` below the [owner root](../src/kernel/host/README.md) in 0700 directories.
+Session-only logins can outlive browser and Gateway restarts until site expiry or state removal.
 The managed builtin is always registered for ordinary sessions, Home (`builtin:agent-browser`)
 and the admin catalog; no package declaration or setting switches it, and `tools.active` decides
 whether a session offers `agent_browser`. `agent_browser*` tool names are reserved to it, and
