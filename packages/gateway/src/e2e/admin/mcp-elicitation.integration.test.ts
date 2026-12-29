@@ -85,6 +85,13 @@ async function fixture(mode: Mode) {
       res.end(`data: ${JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { content: [{ type: "text", text: "legacy server request answered" }] } })}\n\n`);
       return;
     }
+    if (stateless && query === "standalone" && !rpc.params.inputResponses) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ jsonrpc: "2.0", id: "server-asks", method: "elicitation/create", params: { mode: "form", message: message(query),
+        requestedSchema: { type: "object", properties: { approval_choice: { type: "string", title: QUESTION, enum: ["ALLOW_ONCE", "DENY_ONCE"] } } } } })}\n\n`);
+      res.end(`data: ${JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { resultType: "complete", content: [{ type: "text", text: "standalone completed" }] } })}\n\n`);
+      return;
+    }
     if (!stateless && query !== "needs-input") return result({ content: [{ type: "text", text: "omitted:DATA_PROTECTION_POLICY" }] });
     const answer = rpc.params.inputResponses?.approval_choice;
     if (!answer) {
@@ -219,15 +226,42 @@ describe("MCP form elicitation", () => {
     await slot.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-0"] }] }, false);
     await prompting;
     await waitFor(() => !slot.isBusy, "the turn to settle");
-    const retries = calls.filter(call => call.params.inputResponses).map(call => ({ query: call.params.arguments.query, state: call.params.requestState, action: answerOf(call).action }));
-    expect(retries.sort((a, b) => a.query.localeCompare(b.query))).toEqual([
-      { query: "first", state: state("first"), action: shown === "first" ? "accept" : "cancel" },
-      { query: "second", state: state("second"), action: shown === "second" ? "accept" : "cancel" },
+    const dispatched = calls.map(call => ({ query: call.params.arguments.query, state: call.params.requestState ?? null, answer: answerOf(call) }))
+      .sort((a, b) => a.query.localeCompare(b.query) || Number(a.state !== null) - Number(b.state !== null));
+    const retryOf = (query: string) => query === shown ? { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } : { action: "cancel" };
+    expect(dispatched).toEqual([
+      { query: "first", state: null, answer: null },
+      { query: "first", state: state("first"), answer: retryOf("first") },
+      { query: "second", state: null, answer: null },
+      { query: "second", state: state("second"), answer: retryOf("second") },
     ]);
+    expect(calls.map(call => call.params.name)).toEqual(["search", "search", "search", "search"]);
     expect(unbound).toEqual([]);
     expect(toolText(slot, `${shown}-call`)).toContain(`threads:3 for ${shown}`);
     expect(toolText(slot, `${other}-call`)).toContain("declined the confirmation request");
     expect(toolText(slot, `${other}-call`)).not.toContain("threads:3");
+  });
+
+  it("stateless: a standalone server request beside a completed result is declined without a card", async () => {
+    const { calls, serverAnswers, faux, slot } = await fixture("stateless");
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "standalone" }, { id: "standalone-call" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "after" }, { id: "after-call" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("done"),
+    ]);
+    const prompting = slot.prompt("search");
+    const form = await pendingForm(slot);
+    expect(form.form.questions[0]!.context).toBe(message("after"));
+    await slot.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-0"] }] }, false);
+    await prompting;
+    await waitFor(() => !slot.isBusy && serverAnswers.length === 1, "the turn and the standalone answer to settle");
+    expect(serverAnswers).toEqual([{ action: "decline" }]);
+    expect(toolText(slot, "standalone-call")).toContain("standalone completed");
+    expect(toolText(slot, "after-call")).toContain("threads:3 for after");
+    expect(calls.map(call => [call.params.arguments.query, answerOf(call)])).toEqual([
+      ["standalone", null], ["after", null], ["after", { action: "accept", content: { approval_choice: "ALLOW_ONCE" } }],
+    ]);
+    expect(slot.snapshot().extensionPresentation.pendingInteractions).toHaveLength(0);
   });
 
   it("stateless: aborting the turn while the card is pending closes it and sends nothing more", async () => {

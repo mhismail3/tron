@@ -82,10 +82,11 @@ Gateway `overrides` entry. The SDK cohort and conversation contracts remain unch
 
 The MCP extension's `elicitation` option carries MCP form elicitation through pi-mcp's own
 2026-07-28 client. When a host supplies it, every connection declares `elicitation.form` (and names
-the host as client) and answers `elicitation/create` of a stateless `input_required` result with
-the hook of the tool call still running, held per call in `AsyncLocalStorage` so one call's answer
-never reaches another. The hook ends when the call settles and the request's abort cancels its card;
-requests a legacy server sends on its streams, or after the call, are declined. A server that rejects
+the host as client) and answers `elicitation/create` only inside a running call's own
+`input_required` continuation: each call passes pi-mcp a signal of its own, which pi-mcp hands back
+to the handler only while it answers that call's result, and the hook (held per call in
+`AsyncLocalStorage`) ends when the call settles; the signal's abort cancels the card. Requests a
+server sends on its own, on any stream, and requests after the call are declined. A server that rejects
 `initialize` is connected statelessly by pi-mcp; an HTTP server that accepts `initialize` and whose
 `server/discover` lists `2026-07-28` is reconnected statelessly before its tools are listed. pi-mcp then answers each `input_required` and sends the identical call again with the
 server's `requestState` and `inputResponses`. An `input_required` from a server not on that revision
