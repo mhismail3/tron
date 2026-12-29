@@ -425,6 +425,7 @@ struct HandoffControlView: View {
             } catch {
                 lost = (error as? GatewayFailure)?.message.contains("does not have control") == true
                 unconfirmed = !lost
+                if handBack && !lost { await endBestEffort(controlID) }
             }
         }
         ended = true
@@ -436,7 +437,7 @@ struct HandoffControlView: View {
             mask()
         }
         message = lost ? "Control had already ended. Check the chat."
-            : handBack && unconfirmed ? "Hand Back wasn’t confirmed. Check the chat; don’t repeat the last step."
+            : handBack && unconfirmed ? "Return unconfirmed. Check the chat; don’t repeat the last step."
             : handBack ? "Handed back to Tron."
             : unconfirmed ? "Stop may not have reached the Mac. Control ends within 15 seconds."
             : inFlight ? "Stopped. The last tap may have been sent."

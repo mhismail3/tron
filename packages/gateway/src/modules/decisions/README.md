@@ -90,7 +90,8 @@ iPhone, and whose answers wake whoever waits.
   "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
   the generation and private control. A reused tool ID in another reply cannot revive an old link.
 - A ready top-level computer or Chrome handoff posts one `handoff:invite` (`hands-on`) for the
-  bound target, or reuses the explicit invitation for that reply’s first handoff. Automatic posts
+  bound target, or reuses the explicit invitation for that reply’s first handoff. The Gateway owns the
+  invitation’s question and scope warning in either case. A closed invitation cannot be revived. Automatic posts
   use the handoff’s tool call ID, so distinct targets in one reply never share a claim. An invitation
   is not an approval: the answer RPC refuses it. Its open revision fences control; withdrawing or
   replacing it cancels the offer. The tool retires the invitation without delivering an answer. Its

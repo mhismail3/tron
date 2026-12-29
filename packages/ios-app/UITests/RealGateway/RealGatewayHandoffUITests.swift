@@ -135,6 +135,17 @@ final class RealGatewayHandoffUITests: XCTestCase {
         let window = app.images["Mac window"]
         XCTAssertTrue(window.waitForExistence(timeout: 30), "No control frame: \(app.debugDescription)")
         XCTAssertFalse(app.buttons["computer-handoff.take-over"].exists)
+        if name == "decision" {
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.002))
+            top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.65)))
+            XCTAssertTrue(window.waitForNonExistence(timeout: 5), "An inactive control must not show its frame")
+            let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
+                .press(forDuration: 0.1, thenDragTo: system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            XCTAssertTrue(window.waitForExistence(timeout: 10), "Transient inactivity lost the active control: \(app.debugDescription)")
+            XCTAssertFalse(app.buttons["computer-handoff.take-over"].exists)
+            keep(app, "realgw-decision-active-again")
+        }
         for _ in 0..<10 {
             let original = window.screenshot().pngRepresentation
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -164,6 +175,7 @@ final class RealGatewayHandoffUITests: XCTestCase {
     }
 
     private func pairedApp() throws -> XCUIApplication {
+        continueAfterFailure = false
         let fixture = try RealGatewayUIFixture.fromEnvironment()
         let app = XCUIApplication()
         app.launchArguments = ["--tron-reset-ui-test-state", "-ApplePersistenceIgnoreState", "YES"]

@@ -99,6 +99,7 @@ private struct DecisionTakeOver: View {
     private struct Scope: Equatable {
         let id: String
         let revision: Int
+        let event: Int
         let profile: String
         let connection: Int
     }
@@ -118,19 +119,19 @@ private struct DecisionTakeOver: View {
     }
 
     private var scope: Scope? {
-        guard decision.sources.count == 1, scenePhase == .active, model.connectionState == .connected,
+        guard decision.sources.count == 1, model.connectionState == .connected,
               let profile = model.selectedGatewayProfileID(), let connection = model.gatewayConnectionID,
               model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true else { return nil }
-        return Scope(id: decision.id, revision: decision.revision, profile: profile, connection: connection)
+        return Scope(id: decision.id, revision: decision.revision, event: model.decisionRevision, profile: profile, connection: connection)
     }
 
     var body: some View {
         Group {
             if let scope, loaded != scope {
-                ProgressView("Checking the offer…")
+                TronLoadingState(label: "Checking the offer…")
             } else if let scope, let source {
                 TronPrimaryActionButton(title: "Take Over", systemImage: "cursorarrow.motionlines") {
-                    guard window == nil, self.scope == scope else { return }
+                    guard window == nil, scenePhase == .active, self.scope == scope else { return }
                     window = ComputerRoute(profileID: scope.profile, sessionID: decision.poster.sessionId,
                                            source: source, claimConnectionID: scope.connection)
                 }
@@ -150,7 +151,12 @@ private struct DecisionTakeOver: View {
             loaded = scope
         }
         .tronManagedSheet(item: $window, instance: decision.id, identity: { _ in "decision.handoff.\(decision.id)" }) { ComputerSheet(route: $0) }
-        .onChange(of: scope) { window = nil }
+        .onChange(of: model.gatewayConnectionID) {
+            guard window != nil else { return }
+            window = nil
+            model.postNotice("Connection changed. Take Over again to resume a paused offer.")
+        }
+        .onChange(of: model.selectedGatewayProfileID()) { window = nil }
     }
 }
 

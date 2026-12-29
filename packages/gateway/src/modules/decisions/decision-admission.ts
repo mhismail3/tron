@@ -39,6 +39,10 @@ const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 export const ONE_OFF = "one-off";
 export const INVITATION = "handoff:invite";
+export const invitationCopy = (target: string) => ({
+  title: "Take over on your iPhone", question: `Take over the ${target}?`,
+  context: "Tap or scroll, then hand back to Tron. No keyboard or private sign-in.",
+});
 export const INVITATION_REQUIREMENTS = "handoff:invite needs one fresh maintainer handoff source without expiresAt or proceeding";
 export const HANDOFF_ENDED = "This hand-off has ended.";
 export const recurring = (pattern: string) => pattern !== ONE_OFF && pattern !== INVITATION;
@@ -47,7 +51,7 @@ export interface PatternSnapshot { patterns: DecisionPatterns; problem?: string 
 export const PATTERNS: DecisionPatterns = {
   land: { category: "land", meaning: "land a reviewed, green change that needs the maintainer's go-ahead" },
   [ONE_OFF]: { category: null, meaning: "a question that will not recur, in any category; it never earns a rule" },
-  [INVITATION]: { category: "hands-on", meaning: "maintainer invitation only; post/supersede with just a fresh handoff source, no expiresAt or proceeding. Withdraws unanswered when that call ends or fails. Never a rule" },
+  [INVITATION]: { category: "hands-on", meaning: "computer and chrome handoff already post this. Only for a contextual invitation in the same reply with one fresh handoff source. No expiresAt or proceeding; never a rule" },
 };
 export const PATTERNS_FILE = "decisions/patterns.json";
 

@@ -66,23 +66,21 @@ const patchedExecFile = function (file, args, options, callback) {
     if (typeof callback === "function") { promise.then(value => callback(null, value.stdout, value.stderr), callback); return promise.child; }
     return promise;
   }
-  if (file === "/usr/bin/osascript" && args.some(value => String(value).includes("CGSessionCopyCurrentDictionary"))) {
-    const result = { stdout: JSON.stringify({ locked: false, asleep: false }), stderr: "" };
-    if (typeof callback === "function") { queueMicrotask(() => callback(null, result.stdout, result.stderr)); return undefined; }
-    return Object.assign(Promise.resolve(result), { child: undefined });
-  }
   return originalExecFile(file, args, options, callback);
 };
 patchedExecFile[promisify.custom] = (file, args, options) => {
   if (chromeRequirement(file, args)) return Promise.resolve({ stdout: "", stderr: "" });
   if (file === nativeDriver) return runSynthetic(args, options ?? {});
-  if (file === "/usr/bin/osascript" && args.some(value => String(value).includes("CGSessionCopyCurrentDictionary"))) return Promise.resolve({ stdout: JSON.stringify({ locked: false, asleep: false }), stderr: "" });
   return promisify(originalExecFile)(file, args, options);
 };
 childProcess.execFile = patchedExecFile;
-childProcess.spawn = (file, args, options) => file === "/usr/bin/osascript"
-  ? originalSpawn(process.execPath, ["-e", "process.stdin.resume()"], options)
-  : originalSpawn(file, args, options);
+const state = join(cuaParent, "console.json");
+await writeFile(state, JSON.stringify({ console: { locked: false, asleep: false }, lockFile: "", probe: "state" }));
+childProcess.spawn = (file, args, options) => {
+  if (file !== "/usr/bin/osascript") return originalSpawn(file, args, options);
+  const probe = args.some(arg => arg.includes("CGSSessionScreenIsLocked"));
+  return originalSpawn(process.execPath, probe ? [join(root, "../console-probe-fixture.mjs"), state] : ["-e", "process.stdin.resume()"], options);
+};
 syncBuiltinESMExports();
 await serveFakeCuaDaemon(cuaSocket, { metadata: CUA_DAEMON, pid: () => process.pid,
   run: (tool, input) => runCliShapedDriver(driver, tool, input) }).ready;

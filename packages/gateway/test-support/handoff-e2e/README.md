@@ -12,7 +12,8 @@ protocol-shaped, in-process native-host replies; it never loads the installed
 native-capture addon. The driver shim serves the endpoint's driver socket, in a private directory created for
 this run and handed to the loader, with `../fake-cua-daemon.mjs` (pinned metadata,
 `synthetic-cua-driver.mjs` per call) and intercepts only the
-hard-coded CUA driver's `describe` and the osascript console probe. It reports one synthetic window (window 3012)
+hard-coded CUA driver's `describe` and the osascript console probe (the same line-oriented
+`console-probe-fixture.mjs` used by the Gateway handoff tests). It reports one synthetic window (window 3012)
 owned by Finder so the normal live `codesign`/`plutil` identity path still runs, and one synthetic
 Google Chrome window (pid 424242, window 9) with a single page area for the Chrome journey.
 No CUA command reaches Finder or another real window. A synthetic click writes a
