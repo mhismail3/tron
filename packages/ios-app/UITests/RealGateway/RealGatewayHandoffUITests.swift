@@ -52,7 +52,12 @@ final class RealGatewayHandoffUITests: XCTestCase {
         defer { app.terminate() }
         newChat(app)
         send(app, "COMPUTER-HANDOFF-E2E chrome synthetic tab only")
-        handOffAndReturn(app, name: "chrome", appSwitch: false)
+        dismissPreview(app)
+        let claim = app.buttons["computer-handoff.claim"]
+        XCTAssertTrue(claim.waitForExistence(timeout: 30), app.debugDescription)
+        keep(app, "realgw-chrome-chat")
+        tapWhenReady(claim, app)
+        controlAndReturn(app, name: "chrome", appSwitch: false)
         XCTAssertTrue(shows(app, "Chrome hand-off returned").waitForExistence(timeout: 45), "The agent did not continue after hand back: \(app.debugDescription)")
     }
 
@@ -61,31 +66,51 @@ final class RealGatewayHandoffUITests: XCTestCase {
         let app = try pairedApp()
         defer { app.terminate() }
         newChat(app)
-        send(app, "COMPUTER-HANDOFF-E2E decision synthetic target only")
-        XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 120), "No offer opened its sheet: \(app.debugDescription)")
-        app.staticTexts["Computer"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForNonExistence(timeout: 10), app.debugDescription)
+        send(app, "COMPUTER-HANDOFF-E2E decision Let me take over the synthetic window, then continue when I hand back.")
+        dismissPreview(app)
         tapWhenReady(app.buttons["chevron.left"], app)
         tapWhenReady(app.buttons["decision-dashboard-row"], app)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch, app)
-        let source = app.buttons["decision-source-0"]
-        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(source.label.contains("Take over the Mac"), source.label)
-        keep(app, "realgw-decision-source")
-        source.tap()
+        let claim = app.buttons["decision-take-over"]
+        XCTAssertTrue(claim.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-option-'")).firstMatch.exists)
+        keep(app, "realgw-decision-request")
+        tapWhenReady(claim, app)
         controlAndReturn(app, name: "decision", appSwitch: false)
-        XCTAssertTrue(source.waitForExistence(timeout: 30), "Done did not return to the decision: \(app.debugDescription)")
-        keep(app, "realgw-decision-returned")
         let sessions = URL(fileURLWithPath: try XCTUnwrap(fixture.agentDirectory)).appendingPathComponent("sessions")
         XCTAssertTrue(waitUntil(60) {
             let files = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
             return files.contains { $0.pathExtension == "jsonl" && ((try? String(contentsOf: $0, encoding: .utf8))?.contains("Decision hand-off returned") ?? false) }
         }, "The agent did not continue after hand back")
-        if app.buttons["decision-details-done"].waitForExistence(timeout: 5) { app.buttons["decision-details-done"].tap() }
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-info-'")).firstMatch.waitForNonExistence(timeout: 60),
-            "The agent's withdrawal must close the card, so it never waits for a second answer: \(app.debugDescription)")
-        keep(app, "realgw-decision-withdrawn")
+            "The invitation must retire without a second answer: \(app.debugDescription)")
+        keep(app, "realgw-decision-returned")
+    }
+
+    func testRealGatewayApprovalWithoutHandoff() throws {
+        let app = try pairedApp()
+        defer { app.terminate() }
+        newChat(app)
+        send(app, "COMPUTER-HANDOFF-E2E approval Ask before access. No computer control.")
+        XCTAssertTrue(shows(app, "Workspace decision ready.").waitForExistence(timeout: 60), app.debugDescription)
+        XCTAssertFalse(app.buttons["computer-handoff.claim"].exists)
+        tapWhenReady(app.buttons["chevron.left"], app)
+        tapWhenReady(app.buttons["decision-dashboard-row"], app)
+        let option = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-option-' AND identifier ENDSWITH '-decline'")).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertFalse(app.buttons["decision-take-over"].exists)
+        XCTAssertFalse(app.buttons["computer-handoff.take-over"].exists)
+        keep(app, "realgw-approval-only")
+        tapWhenReady(option, app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'decision-submit-'")).firstMatch.waitForExistence(timeout: 10))
+    }
+
+    private func dismissPreview(_ app: XCUIApplication) {
+        let take = app.buttons["computer-handoff.take-over"]
+        XCTAssertTrue(take.waitForExistence(timeout: 120), app.debugDescription)
+        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), app.debugDescription)
+        app.staticTexts["Computer"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(take.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
     private func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
@@ -99,16 +124,17 @@ final class RealGatewayHandoffUITests: XCTestCase {
 
     private func handOffAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
         XCTAssertTrue(app.buttons["computer-handoff.take-over"].waitForExistence(timeout: 120), "No offer opened its sheet: \(app.debugDescription)")
+        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
+        keep(app, "realgw-\(name)-viewing")
+        takeOver(app)
         controlAndReturn(app, name: name, appSwitch: appSwitch)
     }
 
     private func controlAndReturn(_ app: XCUIApplication, name: String, appSwitch: Bool) {
         let open = app.buttons["computer-handoff.open"]
-        XCTAssertTrue(app.images["Mac window, view only"].waitForExistence(timeout: 30), "The viewer showed no read-only frame: \(app.debugDescription)")
-        keep(app, "realgw-\(name)-viewing")
-        takeOver(app)
         let window = app.images["Mac window"]
         XCTAssertTrue(window.waitForExistence(timeout: 30), "No control frame: \(app.debugDescription)")
+        XCTAssertFalse(app.buttons["computer-handoff.take-over"].exists)
         for _ in 0..<10 {
             let original = window.screenshot().pngRepresentation
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -130,7 +156,7 @@ final class RealGatewayHandoffUITests: XCTestCase {
         app.buttons["Hand Back"].tap()
         XCTAssertTrue(app.staticTexts["Handed back to Tron."].waitForExistence(timeout: 15), app.debugDescription)
         keep(app, "realgw-\(name)-handed-back")
-        app.buttons["computer-handoff.done"].tap()
+        if name != "decision" { app.buttons["computer-handoff.done"].tap() }
     }
 
     private func takeOver(_ app: XCUIApplication) {

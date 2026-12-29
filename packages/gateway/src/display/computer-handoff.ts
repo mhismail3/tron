@@ -6,12 +6,12 @@ import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/
 
 const DECISION = " Hand Back answers nothing: withdraw any decision you posted for this hand-off, since it no longer applies.";
 
-type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit";
+type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit" | "unverified";
 
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
-type Offer = { id: string; generation: string; target: HandoffTarget; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
+type Offer = { id: string; generation: string; target: HandoffTarget; settled: Promise<HandoffEnd>; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
-  frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd };
+  frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd; verifying?: AbortController };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
 const NEXT_FRAME_MS = 2_000;
 const DURATIONS = { lease: 15_000, offer: 300_000, cap: 600_000, pause: 120_000 };
@@ -80,22 +80,23 @@ export class ComputerHandoff {
   offer(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
     signal.throwIfAborted();
     if (this.offers.has(sessionId)) throw new Error("This chat already offers the Mac to the iPhone");
-    return new Promise<HandoffEnd>(resolve => {
-      const offer: Offer = { id: offerId, generation: randomUUID(), target, settle: end => {
-        if (this.offers.get(sessionId) !== offer) return;
-        this.offers.delete(sessionId);
-        const held = offer.held;
-        offer.held = undefined;
-        if (held) { held.paused?.(); held.cap(); held.release(); held.unhold(); }
-        signal.removeEventListener("abort", cancel);
-        expiry();
-        resolve(end);
-      } };
-      const cancel = () => this.close(offer, "cancelled");
-      const expiry = this.lease(() => { if (!offer.held) offer.settle("expired"); }, "offer");
-      this.offers.set(sessionId, offer);
-      signal.addEventListener("abort", cancel, { once: true });
-    });
+    let resolve!: (end: HandoffEnd) => void;
+    const promise = new Promise<HandoffEnd>(done => { resolve = done; });
+    const offer: Offer = { id: offerId, generation: randomUUID(), target, settled: promise, settle: end => {
+      if (this.offers.get(sessionId) !== offer) return;
+      this.offers.delete(sessionId);
+      const held = offer.held;
+      offer.held = undefined;
+      if (held) { held.paused?.(); held.cap(); held.release(); held.unhold(); }
+      signal.removeEventListener("abort", cancel);
+      expiry();
+      resolve(end);
+    } };
+    const cancel = () => this.close(offer, "cancelled");
+    const expiry = this.lease(() => { if (!offer.held) offer.settle("expired"); }, "offer");
+    this.offers.set(sessionId, offer);
+    signal.addEventListener("abort", cancel, { once: true });
+    return promise;
   }
 
   start(sessionId: string, offerId: string, generation: string, deviceId: string, connection?: AbortSignal): { controlId: string } {
@@ -117,7 +118,7 @@ export class ComputerHandoff {
     this.control = control;
     offer.control = control;
     this.renew(control);
-    const lost = () => this.finish(control, connection?.reason === "device_revoked" ? "revoked" : "disconnected");
+    const lost = () => this.close(offer, connection?.reason === "device_revoked" ? "revoked" : "disconnected");
     connection?.addEventListener("abort", lost, { once: true });
     control.forget = () => connection?.removeEventListener("abort", lost);
     return { controlId: control.id };
@@ -166,16 +167,20 @@ export class ComputerHandoff {
         throw new Error("Scroll must move 1 to 50 lines along one axis; nothing was sent");
       }
       const outcome = await control.offer.target.input(input, frame, control.stop.signal);
+      if (outcome === "outcomeUnknown") this.finish(control, "unverified");
       if (outcome !== "relocked") return outcome;
       this.finish(control, "locked");
       return "outcomeUnknown";
     });
   }
 
-  end(controlId: string, deviceId: string, reason: "handBack" | "stop"): void {
+  end(controlId: string, deviceId: string, reason: "handBack" | "stop"): Promise<void> | void {
     const control = this.current(controlId, deviceId);
     if (control.inputting && reason === "handBack") throw new Error("An input is still in flight; wait for its result, then hand back");
     this.finish(control, reason);
+    if (reason === "handBack") return control.offer.settled.then(ending => {
+      if (ending !== "handBack") throw new Error("Hand Back could not be verified. Control stopped; do not replay the last step.");
+    });
   }
 
   private current(controlId: string, deviceId: string): Control {
@@ -215,11 +220,23 @@ export class ComputerHandoff {
     control.lease?.();
     control.stop.abort();
     control.frame = undefined;
-    if (control.busy) { control.ending = reason; control.uncertain = control.inputting; }
+    control.ending = reason;
+    if (control.busy) control.uncertain = control.inputting;
     else this.complete(control, reason);
   }
 
   private complete(control: Control, reason: HandoffEnd): void {
+    if (reason === "handBack") {
+      const verifying = new AbortController();
+      control.verifying = verifying;
+      const signal = AbortSignal.any([verifying.signal, AbortSignal.timeout(10_000)]);
+      void control.offer.target.verifyReturn(signal).then(
+        () => this.release(control, signal.aborted ? "unverified" : "handBack"),
+        () => this.release(control, "unverified"));
+    } else this.release(control, reason);
+  }
+
+  private release(control: Control, reason: HandoffEnd): void {
     control.forget?.();
     if (control.offer.control === control) control.offer.control = undefined;
     const held = control.offer.held;
@@ -230,17 +247,18 @@ export class ComputerHandoff {
   private close(offer: Offer, reason: HandoffEnd): void {
     const control = offer.control;
     if (control && this.control === control) this.finish(control, reason);
-    else if (control?.ending) { control.ending = reason; control.uncertain = true; }
+    else if (control?.ending) { control.ending = reason; control.uncertain = true; control.verifying?.abort(); }
     else offer.settle(reason);
   }
 }
 
-export function handoffCall(message: unknown, after?: string): string | undefined {
+export function handoffCall(message: unknown, after?: string, preferred?: string): string | undefined {
   const { role, content } = (message ?? {}) as { role?: unknown; content?: unknown };
   if (role !== "assistant" || !Array.isArray(content)) return undefined;
   const calls = content.filter((part): part is { type: "toolCall"; id: string; name: string; arguments?: Record<string, unknown> } => part?.type === "toolCall");
-  if (after !== undefined && new Set(calls.map(call => call.id)).size !== calls.length) return undefined;
+  if (new Set(calls.map(call => call.id)).size !== calls.length) return undefined;
   const start = after === undefined ? 0 : calls.findIndex(call => call.id === after) + 1;
   if (start === 0 && after !== undefined) return undefined;
-  return calls.slice(start).find(call => (call.name === "computer" && call.arguments?.tool === "handoff") || (call.name === "chrome" && call.arguments?.action === "handoff"))?.id;
+  const targets = calls.slice(start).filter(call => (call.name === "computer" && call.arguments?.tool === "handoff") || (call.name === "chrome" && call.arguments?.action === "handoff"));
+  return targets.find(call => call.id === preferred)?.id ?? targets[0]?.id;
 }

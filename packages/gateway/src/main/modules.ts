@@ -97,7 +97,13 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
       const work = registry().administrativeWorkRegistry;
       if (work.isCancellationRequested) throw new Error("Gateway is stopping; nothing was sent.");
       return work.begin({ kind: "foreground-agent-operation", method: "computer", hostEpoch: work.runtimeEpoch, sessionId, cancellation });
-    }, () => owners().display.liveViews, handoff => { liveHandoff = handoff; }),
+    }, () => owners().display.liveViews, handoff => { liveHandoff = handoff; }, (sessionId, toolCallId, target, revoke) => {
+      const entry = currentReply(sessionId);
+      if (!decisions || entry?.type !== "message" || handoffCall(entry.message, undefined, toolCallId) !== toolCallId) {
+        throw new Error("The hand-off has no live request. Nothing was offered.");
+      }
+      return decisions.invite(sessionId, toolCallId, entry.id, handoffCall(entry.message) === toolCallId, target, revoke);
+    }),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
       automationName: automationId => owners().automationName?.(automationId) })),
@@ -111,8 +117,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         const call = handoffCall(entry.message, toolCallId);
         return call && call === handoffCall(entry.message) ? { entryId: entry.id, toolCallId: call } : undefined;
       },
-      handoff: (sessionId, entryId, message) => {
-        const toolCallId = handoffCall(message);
+      handoff: (sessionId, entryId, message, preferred) => {
+        const toolCallId = handoffCall(message, undefined, preferred);
         return toolCallId ? { toolCallId, offer: currentReply(sessionId)?.id === entryId ? liveHandoff?.offered(sessionId, toolCallId) : undefined } : undefined;
       },
       openWindow: (sessionId, source, client, viewer, current) => {

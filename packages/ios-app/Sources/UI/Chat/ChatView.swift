@@ -279,10 +279,11 @@ struct ChatView: View {
         .environment(\.displayPresentationHandler) { route in
             sessionPresentation.presentDisplay(withImageGallery(route), profileID: model.selectedGatewayProfileID())
         }
-        .environment(\.computerHandoffPresentationHandler) { sessionID, profileID, toolCallID, offer in
-            guard sessionID == self.sessionID, model.selectedGatewayProfileID() == profileID else { return }
+        .environment(\.computerHandoffPresentationHandler) { route in
+            guard route.sessionID == sessionID, model.selectedGatewayProfileID() == route.profileID,
+                  sessionPresentation.displaySheet == nil, case .handoff(_, let offer) = route.source else { return }
             sessionPresentation.presentedComputerOffers.insert(offer)
-            sessionPresentation.displaySheet = .computer(ComputerRoute(profileID: profileID, sessionID: sessionID, source: .handoff(toolCallID: toolCallID, offer: offer)))
+            sessionPresentation.displaySheet = .computer(route)
         }
         .environment(\.chatProviders, providers)
         .modifier(ChatLiveHapticsModifier(facts: liveHapticFacts) { selectedAuthoritativeSnapshot?.transcript ?? [] })

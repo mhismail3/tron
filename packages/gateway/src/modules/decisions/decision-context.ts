@@ -16,7 +16,7 @@ const run = promisify(execFile);
 
 export interface DecisionReaders {
   window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
-  handoff(sessionId: string, entryId: string, message: unknown): { toolCallId: string; offer: string | undefined } | undefined;
+  handoff(sessionId: string, entryId: string, message: unknown, preferred?: string): { toolCallId: string; offer: string | undefined } | undefined;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -67,13 +67,13 @@ function sessionTarget(sessionId: string | null): { openTarget?: string } {
   return sessionId ? { openTarget: `tron://session/${encodeURIComponent(sessionId)}` } : {};
 }
 
-async function resolve(source: DecisionSource, readers: DecisionReaders, decisions: (id: string) => Decision, own = false): Promise<DecisionResolvedSource> {
+async function resolve(source: DecisionSource, readers: DecisionReaders, decisions: (id: string) => Decision, own = false, preferred?: string): Promise<DecisionResolvedSource> {
   const base = { label: source.label, kind: source.kind };
   try {
     switch (source.kind) {
       case "entry": {
         const found = (await readers.entries(source.sessionId)).find(entry => entry.id === source.entryId);
-        const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, source.entryId, found.message) : undefined;
+        const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, source.entryId, found.message, preferred) : undefined;
         if (handoff) {
           return { kind: "handoff", label: "Take over the Mac", ...(handoff.offer
             ? { openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer)}` }
@@ -134,7 +134,7 @@ export async function decisionContext(decision: Decision, all: readonly Decision
     sources: await Promise.all(decision.sources.map(async source => {
       const own = source.kind === "entry" && source.sessionId === decision.poster.sessionId && decision.state === "open" && decision.audience === "maintainer";
       if (own && decision.pattern !== INVITATION && readers.window(source.sessionId, source.entryId)) return { kind: "native_live", label: "View Mac window" };
-      return resolve(source, readers, decisions, own);
+      return resolve(source, readers, decisions, own, decision.pattern === INVITATION ? decision.poster.toolCallId : undefined);
     })),
     history: patternAnswers(all, decision.pattern, decision.id),
     reversalSources: await Promise.all((decision.reversed?.sources ?? []).map(source => resolve(source, readers, decisions))),

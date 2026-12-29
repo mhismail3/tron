@@ -43,9 +43,9 @@ export function handoffRpc(handoff: ComputerHandoff, log: ModuleLog): Record<str
       const { controlId, input } = decodeComputerHandoffInputRequest(params);
       return { outcome: await handoff.input(controlId, device, input) };
     }),
-    "computer.handoff.end": phone(log, "end", "mutation", (params, device) => {
+    "computer.handoff.end": phone(log, "end", "mutation", async (params, device) => {
       const { controlId, reason } = decodeComputerHandoffEnd(params);
-      handoff.end(controlId, device, reason);
+      await handoff.end(controlId, device, reason);
       return { ended: true };
     }),
   };

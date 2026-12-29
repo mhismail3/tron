@@ -42,7 +42,9 @@ async function runComputer(gate: ConsoleGate, computer: CuaComputerClient, param
 }
 
 
-export function createTronComputerExtension(input: { session: ComputerSession; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined; handoff?: ComputerHandoff | undefined }): ExtensionFactory {
+export type Invite = (sessionId: string, toolCallId: string, target: string, revoke: () => void) => Promise<() => Promise<void>>;
+
+export function createTronComputerExtension(input: { session: ComputerSession; invite: Invite; gate: ConsoleGate; execution: ComputerExecution; settlement: ComputerSettlement; chrome?: ChromeBridge | undefined; handoff?: ComputerHandoff | undefined }): ExtensionFactory {
   return (pi) => {
     const { session, gate, execution, chrome: bridge } = input;
     let turn = lockedUseTurn(session.sessionId(), randomUUID());
@@ -83,9 +85,20 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
           context.abort();
         });
         const generation = handoff.offered(session.sessionId(), toolCallId);
-        try { if (generation) update?.({ content: [], details: { handoff: "ready", offer: generation } }); }
-        catch (error) { withdrawn.abort(); await running.catch(() => {}); throw error; }
-        return await running;
+        if (!generation) return await running;
+        running.catch(() => {});
+        let retire: (() => Promise<void>) | undefined;
+        try {
+          retire = await input.invite(session.sessionId(), toolCallId, chrome ? "Chrome tab" : "Mac window", () => withdrawn.abort());
+          if (handoff.offered(session.sessionId(), toolCallId) === generation) {
+            update?.({ content: [], details: { handoff: "ready", offer: generation } });
+          }
+          return await running;
+        } finally {
+          withdrawn.abort();
+          await running.catch(() => {});
+          await retire?.();
+        }
       } finally { await phone.close(); }
     };
     pi.registerTool(computerTool(async (params, cancellation, toolCallId, context, update) => {
@@ -106,7 +119,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; g
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff lends a tab to the iPhone till handed back. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
+      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff invites the iPhone directly for taps and scrolls, not secrets. Do not post a separate decision. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",

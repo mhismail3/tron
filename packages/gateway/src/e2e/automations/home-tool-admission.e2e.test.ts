@@ -469,6 +469,15 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   const slot = await gateway.registry.acquire(sessionId);
   const offer = known ?? await waitFor(() => (slot.toolExecutions.get(toolCallId)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, `the ${toolCallId} offer`);
   const timed = async <T>(work: () => Promise<T>): Promise<[T, number]> => { const started = performance.now(); const value = await work(); return [value, performance.now() - started]; };
+  const open = (await phone.request("decision.list", { state: "open" })).result.items as Array<{ id: string; revision: number; pattern: string; poster: { sessionId: string } }>;
+  const invites = open.filter(item => item.pattern === "handoff:invite" && item.poster.sessionId === sessionId);
+  expect(invites).toHaveLength(1);
+  const invite = invites[0]!;
+  const context = await phone.request("decision.context", { id: invite.id });
+  const target = new URL(context.result.sources[0].openTarget);
+  expect(decodeURIComponent(target.pathname)).toBe(`/${sessionId}/${toolCallId}`);
+  expect(target.searchParams.get("offer")).toBe(offer);
+  expect((await phone.request("decision.answer", { commandId: gateway.commandId(), id: invite.id, revision: invite.revision, text: "Done" })).ok).toBe(false);
   const [view, viewMs] = await timed(() => phone.request("computer.handoff.view", { sessionId, toolCallId, offer }));
   expect(view.ok, JSON.stringify(view)).toBe(true);
   expect(view.result.interactive).toBe(false);
@@ -496,6 +505,8 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   }
   const [ended, endMs] = await timed(() => phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" }));
   expect(ended.ok, JSON.stringify(ended)).toBe(true);
+  expect((await phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" })).ok).toBe(false);
+  await waitFor(async () => (await phone.request("decision.get", { id: invite.id })).result.state === "withdrawn", "invitation retirement");
   return { viewMs, startMs, firstFrameMs, changes, endMs };
 }
 

@@ -12,8 +12,8 @@ private struct HandoffInputParams: Encodable {
 }
 
 struct HandoffControlView: View {
-    let sessionID: String
-    let profileID: String
+    let route: ComputerRoute
+    private var sessionID: String { route.sessionID }
     let toolCallID: String
     let offer: String
     @Environment(AppModel.self) private var model
@@ -49,12 +49,13 @@ struct HandoffControlView: View {
     @State private var tappedAt: Date?
     @State private var deferredHandBack = false
     @State private var lastView = false
+    @State private var direct = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: TronSpacing.md) {
-                if lastView {
-                    Text("Last view · not live")
+                if lastView || (controlling && !ended) {
+                    Text(lastView ? "Last view · not live" : controlID == nil ? "Connecting…" : "You’re in control · Taps and scrolling only")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, TronSpacing.md)
@@ -173,10 +174,10 @@ struct HandoffControlView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if ended {
-                        TronSheetDoneButton(accent: .tronAccent) { dismiss() }
+                        Button("Close") { dismiss() }
                             .accessibilityIdentifier("computer-handoff.done")
                     } else if !controlling {
-                        Button { Task { await start() } } label: {
+                        Button { let connection = model.gatewayConnectionID; Task { await start(connection) } } label: {
                             TronToolbarTextLabel("Take Over", systemImage: "cursorarrow.motionlines")
                                 .font(TronTypography.buttonSM)
                                 .tronToolbarAction(accent: .tronAccent)
@@ -188,9 +189,19 @@ struct HandoffControlView: View {
                 }
             }
             .interactiveDismissDisabled(controlling && !ended)
-            .onAppear { if !privateHeld { privateHeld = TronScreenCapture.holdPrivate() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { mask() } }
             .task {
+                guard !Task.isCancelled, !ended else { return }
+                if !privateHeld { privateHeld = TronScreenCapture.holdPrivate() }
+                guard privateHeld else {
+                    ended = true
+                    message = "Couldn’t pause screen sharing. No control was requested."
+                    return
+                }
+                if let connection = route.consumeClaim() {
+                    direct = true
+                    await start(connection)
+                }
                 while !Task.isCancelled && !controlling && !ended {
                     if foreground { await fetchView() }
                     try? await Task.sleep(for: .seconds(1))
@@ -208,7 +219,7 @@ struct HandoffControlView: View {
                 mask()
                 if privateHeld { TronScreenCapture.releasePrivate() }
                 privateHeld = false
-                guard !ended, foreground, let controlID else { return }
+                guard !ended, !ending, foreground, let controlID else { return }
                 Task { await endBestEffort(controlID) }
             }
         }
@@ -216,7 +227,7 @@ struct HandoffControlView: View {
 
     private var foreground: Bool { UIApplication.shared.applicationState == .active }
 
-    private var current: Bool { model.selectedGatewayProfileID() == profileID }
+    private var current: Bool { model.selectedGatewayProfileID() == route.profileID }
 
     private func fetchView() async {
         guard privateHeld, current, !controlling, !ended, !isFetching else { return }
@@ -233,6 +244,7 @@ struct HandoffControlView: View {
             frameImage = image
             viewNotice = nil
         } catch {
+            guard !controlling, !ended else { return }
             mask()
             let text = (error as? GatewayFailure)?.message ?? ""
             if text.contains("read-only") {
@@ -252,21 +264,22 @@ struct HandoffControlView: View {
         }
     }
 
-    private func start() async {
-        guard !controlling else { return }
+    private func start(_ connection: Int?) async {
+        guard !controlling, !ended else { return }
         controlling = true
         viewNotice = nil
         mask()
         takenAt = Date()
         do {
-            guard privateHeld, current, let connection = await model.client.activeConnectionID() else { throw GatewayClient.LiveError.ended }
+            guard let connection, model.gatewayConnectionID == connection,
+                  current, foreground, scenePhase == .active, privateHeld, !Task.isCancelled else { throw GatewayClient.LiveError.ended }
             connectionID = connection
             let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
                 HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID, offer: offer), expectedEpochID: connection)
             let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
-            guard privateHeld else {
+            guard privateHeld, current, model.gatewayConnectionID == connection, foreground, !Task.isCancelled else {
                 await endBestEffort(id)
-                return
+                throw GatewayClient.LiveError.ended
             }
             controlID = id
             if let reason = requestedEnd {
@@ -275,7 +288,7 @@ struct HandoffControlView: View {
                 return
             }
             await fetchFrame()
-        } catch { stopControl() }
+        } catch { stopControl("Take Over wasn’t confirmed. Check the current offer before trying again.") }
     }
 
     private func fetchFrame() async {
@@ -358,6 +371,7 @@ struct HandoffControlView: View {
             let handBack = deferredHandBack
             deferredHandBack = false
             guard current, !ended, !ending, self.controlID == controlID else { return }
+            if notice == Self.uncertain { stopControl(notice); return }
             if !sent { pendingPoint = nil }
             message = notice
             if handBack {
@@ -403,19 +417,18 @@ struct HandoffControlView: View {
         defer { ending = false }
         let inFlight = isSending
         var lost = false, unconfirmed = false
+        if handBack { message = "Checking the target…" }
         if let controlID, let connectionID, !ended {
             do {
                 let _: JSONValue = try await model.client.requestValue("computer.handoff.end",
                     HandoffEndParams(commandId: UUID().uuidString, controlId: controlID, reason: handBack ? "handBack" : "stop"), expectedEpochID: connectionID)
-            } catch where handBack && (error as? GatewayFailure)?.message.contains("does not have control") != true {
-                message = "Hand Back did not complete. Wait for the last input, then try again."
-                return
             } catch {
-                if handBack || (error as? GatewayFailure)?.message.contains("does not have control") == true { lost = true } else { unconfirmed = true }
+                lost = (error as? GatewayFailure)?.message.contains("does not have control") == true
+                unconfirmed = !lost
             }
         }
         ended = true
-        if handBack && !lost {
+        if handBack && !lost && !unconfirmed {
             capture = nil
             pendingPoint = nil
             lastView = frameImage != nil
@@ -423,10 +436,12 @@ struct HandoffControlView: View {
             mask()
         }
         message = lost ? "Control had already ended. Check the chat."
+            : handBack && unconfirmed ? "Hand Back wasn’t confirmed. Check the chat; don’t repeat the last step."
             : handBack ? "Handed back to Tron."
             : unconfirmed ? "Stop may not have reached the Mac. Control ends within 15 seconds."
             : inFlight ? "Stopped. The last tap may have been sent."
             : "Stopped. Tron will not continue this step."
+        if direct, let message { model.postNotice(message) }
     }
 
     private func endBestEffort(_ id: String) async {
@@ -446,11 +461,12 @@ struct HandoffControlView: View {
         pendingPoint = nil
     }
 
-    private func stopControl() {
+    private func stopControl(_ notice: String = "Control ended. Check the chat.") {
         guard !ended else { return }
         ended = true
-        frameImage = nil
-        message = "Control ended"
+        mask()
+        message = notice
+        if direct { model.postNotice(notice) }
         if let controlID { Task { await endBestEffort(controlID) } }
     }
 }

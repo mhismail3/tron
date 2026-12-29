@@ -6,11 +6,11 @@ import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { type BeginComputerWork, ComputerExecution } from "./computer-execution.js";
 import { ComputerHandoff } from "./computer-handoff.js";
 import { HANDOFF_CAPABILITY, handoffRpc } from "./computer-handoff-rpc.js";
-import { createTronComputerExtension } from "./tron-computer-extension.js";
+import { createTronComputerExtension, type Invite } from "./tron-computer-extension.js";
 
 type Views = { shield(): () => void; onViewerRevoked(listener: (viewerId: string) => void): () => void };
 
-export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, views: () => Views | undefined, publish: (handoff: ComputerHandoff) => void): ModuleDescriptor {
+export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork, views: () => Views | undefined, publish: (handoff: ComputerHandoff) => void, invite: Invite): ModuleDescriptor {
   const module: ModuleDescriptor = {
     name: "tron-computer",
     purpose: "Lets the agent inspect and operate the Mac desktop and the user's own Chrome.",
@@ -36,7 +36,7 @@ export function createComputerModule(gate: ConsoleGate, begin: BeginComputerWork
         ...(process.platform === "darwin" ? { rpc: handoffRpc(handoff, host.log), capabilities: [HANDOFF_CAPABILITY] } : {}),
         extension: (session) => {
           if (process.platform !== "darwin") return undefined;
-          return createTronComputerExtension({ session, gate, execution, settlement, chrome, handoff });
+          return createTronComputerExtension({ session, gate, execution, settlement, chrome, handoff, invite });
         },
         stop: async () => { forget?.(); try { await chrome?.close(); } finally { settlement.close(); } },
       };

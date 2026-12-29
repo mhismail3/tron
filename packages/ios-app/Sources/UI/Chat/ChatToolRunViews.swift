@@ -258,25 +258,36 @@ struct ToolRunView: View {
     let resolveDetails: ([String], ChatTranscriptProjectionTag) -> [ChatToolPresentation]?
     var body: some View {
         if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }), let offer = tool.handoffOffer,
-           model.connectionState == .connected,
-           model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true {
+           model.connectionState == .connected, let connectionID = model.gatewayConnectionID,
+           model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true,
+           let sessionID, let profileID = model.selectedGatewayProfileID(), let presentHandoff {
             VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
                 runContent
-                ChatCompactPillSurface(tone: run.tone, material: .glass, interactive: true) {
-                    ChatCompactPillLabel(icon: "display", title: "Open Computer", tone: run.tone,
-                                         iconSize: ChatCompactPillLayoutPolicy.toolIconSize)
+                HStack {
+                    handoffButton("Take Over", icon: "cursorarrow.motionlines") {
+                        presentHandoff(ComputerRoute(profileID: profileID, sessionID: sessionID,
+                            source: .handoff(toolCallID: tool.id, offer: offer), claimConnectionID: connectionID))
+                    }
+                    .accessibilityIdentifier("computer-handoff.claim")
+                    handoffButton("View", icon: "display") {
+                        presentHandoff(ComputerRoute(profileID: profileID, sessionID: sessionID,
+                            source: .handoff(toolCallID: tool.id, offer: offer)))
+                    }
+                    .accessibilityIdentifier("computer-handoff.open")
                 }
-                .contentShape(TronPillShape())
-                .fixedSize(horizontal: false, vertical: true)
-                .chatCompactPillInteraction(accessibilityLabel: "Open Computer", action: {
-                    guard let sessionID, let profileID = model.selectedGatewayProfileID() else { return }
-                    presentHandoff?(sessionID, profileID, tool.id, offer)
-                })
-                .accessibilityIdentifier("computer-handoff.open")
             }
         } else {
             runContent
         }
+    }
+
+    private func handoffButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        ChatCompactPillSurface(tone: run.tone, material: .glass, interactive: true) {
+            ChatCompactPillLabel(icon: icon, title: title, tone: run.tone, iconSize: ChatCompactPillLayoutPolicy.toolIconSize)
+        }
+        .contentShape(TronPillShape())
+        .fixedSize(horizontal: false, vertical: true)
+        .chatCompactPillInteraction(accessibilityLabel: title, action: action)
     }
 
     @ViewBuilder

@@ -35,7 +35,21 @@ enum DecisionPresentation {
     }
 
     static func cardBacked(_ decision: Decision) -> Bool { decision.kind == .tap || decision.kind == .rule }
-    static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
+    static func invitation(_ decision: Decision) -> Bool {
+        decision.pattern == "handoff:invite" && decision.category == .handsOn && decision.audience == .maintainer && !cardBacked(decision)
+    }
+
+    static func handoff(_ source: DecisionResolvedSource, for decision: Decision) -> ComputerRoute.Source? {
+        guard source.kind == "handoff", source.unavailable == nil, decision.state == .open, decision.audience == .maintainer,
+              let target = source.openTarget, let url = URL(string: target), url.scheme == "tron", url.host == "handoff",
+              url.pathComponents.count == 3, url.pathComponents[1] == decision.poster.sessionId,
+              let toolCallID = url.pathComponents.last, !toolCallID.isEmpty,
+              let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, query.count == 1,
+              query[0].name == "offer", let offer = query[0].value, !offer.isEmpty else { return nil }
+        return .handoff(toolCallID: toolCallID, offer: offer)
+    }
+
+    static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && !invitation(decision) && decision.category != .taste }
     static func needsPick(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category == .taste }
 
     static func emphasis(_ optionID: String, in decision: Decision, selection: String?, swipe: Double) -> Double {
@@ -81,6 +95,65 @@ enum DecisionPresentation {
     }
 }
 
+private struct DecisionTakeOver: View {
+    private struct Scope: Equatable {
+        let id: String
+        let revision: Int
+        let profile: String
+        let connection: Int
+    }
+
+    let decision: Decision
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    @PresentationState private var window: ComputerRoute?
+    @PresentationState private var loaded: Scope?
+    @PresentationState private var source: ComputerRoute.Source?
+
+    init(decision: Decision) {
+        self.decision = decision
+        _window = PresentationState(wrappedValue: nil, key: decision.id)
+        _loaded = PresentationState(wrappedValue: nil, key: decision.id)
+        _source = PresentationState(wrappedValue: nil, key: decision.id)
+    }
+
+    private var scope: Scope? {
+        guard decision.sources.count == 1, scenePhase == .active, model.connectionState == .connected,
+              let profile = model.selectedGatewayProfileID(), let connection = model.gatewayConnectionID,
+              model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true else { return nil }
+        return Scope(id: decision.id, revision: decision.revision, profile: profile, connection: connection)
+    }
+
+    var body: some View {
+        Group {
+            if let scope, loaded != scope {
+                ProgressView("Checking the offer…")
+            } else if let scope, let source {
+                TronPrimaryActionButton(title: "Take Over", systemImage: "cursorarrow.motionlines") {
+                    guard window == nil, self.scope == scope else { return }
+                    window = ComputerRoute(profileID: scope.profile, sessionID: decision.poster.sessionId,
+                                           source: source, claimConnectionID: scope.connection)
+                }
+                .accessibilityIdentifier("decision-take-over")
+            } else {
+                Text("No live offer. Check the chat for the next step.")
+                    .font(TronTypography.sans(size: TronTypography.sizeBody3))
+                    .foregroundStyle(Color.tronTextMuted)
+            }
+        }
+        .task(id: scope) {
+            guard let scope else { loaded = nil; source = nil; return }
+            let context = try? await model.decisionContext(scope.id)
+            guard !Task.isCancelled, self.scope == scope else { return }
+            source = context?.id == scope.id && context?.sources.count == 1
+                ? context?.sources.first.flatMap { DecisionPresentation.handoff($0, for: decision) } : nil
+            loaded = scope
+        }
+        .tronManagedSheet(item: $window, instance: decision.id, identity: { _ in "decision.handoff.\(decision.id)" }) { ComputerSheet(route: $0) }
+        .onChange(of: scope) { window = nil }
+    }
+}
+
 struct DecisionCardFace: View {
     let decision: Decision
     let submitting: Bool
@@ -108,7 +181,9 @@ struct DecisionCardFace: View {
                     .font(TronTypography.sans(size: TronTypography.sizeBody3))
                     .foregroundStyle(Color.tronPrimary)
             }
-            if DecisionPresentation.cardBacked(decision) {
+            if DecisionPresentation.invitation(decision) {
+                if decision.state == .open { DecisionTakeOver(decision: decision) }
+            } else if DecisionPresentation.cardBacked(decision) {
                 Button(action: onOpenCard) {
                     Label("Review the exact card", systemImage: "checkmark.shield")
                         .font(TronTypography.buttonSM)

@@ -102,7 +102,10 @@ export class DecisionStore {
     for (const listener of this.listeners) listener(change);
   }
 
-  onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): void { this.listeners.add(listener); }
+  onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
 
   async initialize(): Promise<void> {
     await this.mutex.run(async () => {

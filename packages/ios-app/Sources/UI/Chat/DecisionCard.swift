@@ -110,7 +110,7 @@ struct DecisionCard: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { details = decision }
+        .onTapGesture { if !DecisionPresentation.invitation(decision) { details = decision } }
         .gesture(DragGesture(minimumDistance: 18, coordinateSpace: .global)
             .onChanged { value in
                 guard let swipe else { return }

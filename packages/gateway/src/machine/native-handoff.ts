@@ -85,6 +85,8 @@ export class NativeWindowHandoffTarget implements HandoffTarget {
     return result.status === "completed" ? "completed" : "outcomeUnknown";
   }
 
+  verifyReturn(signal: AbortSignal): Promise<void> { return this.continuous(signal); }
+
   private async continuous(signal: AbortSignal): Promise<void> {
     const found = await windowOf(this.cua, this.bound.pid, this.bound.window, signal);
     if (found.app !== this.bound.app || !same(found.bounds, this.bound.bounds)) throw new Error("The authorized window changed; nothing was sent");

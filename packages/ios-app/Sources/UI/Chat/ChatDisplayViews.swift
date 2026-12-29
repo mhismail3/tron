@@ -71,10 +71,18 @@ final class ComputerRoute: Identifiable {
     let sessionID: String
     var source: Source
 
-    init(profileID: String, sessionID: String, source: Source) {
+    @ObservationIgnored private var claimConnectionID: Int?
+
+    init(profileID: String, sessionID: String, source: Source, claimConnectionID: Int? = nil) {
+        self.claimConnectionID = claimConnectionID
         self.profileID = profileID
         self.sessionID = sessionID
         self.source = source
+    }
+
+    func consumeClaim() -> Int? {
+        defer { claimConnectionID = nil }
+        return claimConnectionID
     }
 }
 
@@ -93,7 +101,7 @@ enum ToolDisplayActivation {
 }
 
 typealias DisplayPresentationHandler = @MainActor @Sendable (DisplayRoute) -> Void
-typealias ComputerHandoffPresentationHandler = @MainActor @Sendable (String, String, String, String) -> Void
+typealias ComputerHandoffPresentationHandler = @MainActor @Sendable (ComputerRoute) -> Void
 
 private struct ComputerHandoffPresentationHandlerKey: EnvironmentKey {
     static let defaultValue: ComputerHandoffPresentationHandler? = nil
@@ -1315,7 +1323,7 @@ struct ComputerSheet: View {
 
     var body: some View {
         if case .handoff(let toolCallID, let offer) = route.source {
-            HandoffControlView(sessionID: route.sessionID, profileID: route.profileID, toolCallID: toolCallID, offer: offer)
+            HandoffControlView(route: route, toolCallID: toolCallID, offer: offer)
         } else {
             TronDocumentSheet(title: "Computer") {
                 LiveDisplayView(route: route, onWindowFailure: onWindowFailure)

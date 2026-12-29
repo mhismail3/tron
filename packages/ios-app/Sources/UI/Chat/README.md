@@ -219,7 +219,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. An executing Chrome or computer `handoff` call adds an **Open Computer** chip (the tool-run pill) beside its run only when the
+  load-failure fallback. An executing Chrome or computer `handoff` call shows **Take Over** and **View** beside its run only when the
   connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
   `offer`. Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
   context, activity, queue, attachment, Home or other display sheet) and the chat was not opened for a decision
@@ -229,8 +229,12 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `computer.handoff.view` frames of that exact offer, with **Take Over** in the toolbar. A refused view says why
   instead of waiting: a `mac_locked` refusal says Take Over unlocks the Mac (only Take Over wakes it), `display_asleep`
   asks to wake the display, and any other refusal shows the Gateway's message. Take Over turns the
-  same sheet into control with Hand Back and Stop side by side under a fixed frame area and notice line
-  (shared sheet title, toolbar and action buttons), and Hand Back or Stop leaves it in place with Done. After a
+  same sheet into control with Hand Back and Stop side by side. A tap on Take Over in chat or on the
+  invitation card takes the same path with a one-use claim bound to the tapped connection, without a
+  second prompt. The card resolves only the live offer, never accepts a swipe or answer and retires
+  when the tool finishes. Other decisions, approval cards and live viewers keep their own actions.
+  Hand Back waits for target verification. A failed or lost result never implies a successful return
+  or prompts a retry. Close dismisses the result; it does not authorize continuation. After a
   successful Hand Back it keeps the last frame, read-only with "Last view · not live" above the viewport, only
   while the sheet stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
   still supersedes a Hand Back pressed while starting. In
