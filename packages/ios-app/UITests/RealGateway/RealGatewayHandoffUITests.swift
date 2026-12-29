@@ -193,9 +193,13 @@ final class RealGatewayHandoffUITests: XCTestCase {
     }
 
     private func newChat(_ app: XCUIApplication) {
-        app.buttons["dashboard.menu"].press(forDuration: 0.4)
+        let menu = app.buttons["dashboard.menu"]
+        waitForReady(menu, app)
+        menu.press(forDuration: 1)
         tapWhenReady(app.buttons["New Session"], app)
         tapWhenReady(app.buttons["Create"], app)
+        let session = app.buttons.matching(NSPredicate(format: "identifier == 'session-context-button' AND label == 'Manage Session'")).firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 60), "Expected an ordinary chat, not Home: \(app.debugDescription)")
     }
 
     private func openHome(_ app: XCUIApplication) {
@@ -221,10 +225,14 @@ final class RealGatewayHandoffUITests: XCTestCase {
     }
 
     private func tapWhenReady(_ element: XCUIElement, _ app: XCUIApplication, timeout: TimeInterval = 60) {
+        waitForReady(element, app, timeout: timeout)
+        element.tap()
+    }
+
+    private func waitForReady(_ element: XCUIElement, _ app: XCUIApplication, timeout: TimeInterval = 60) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), app.debugDescription)
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true AND isHittable == true"), object: element)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: timeout), .completed, app.debugDescription)
-        element.tap()
     }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
