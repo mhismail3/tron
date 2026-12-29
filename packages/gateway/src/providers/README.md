@@ -126,7 +126,8 @@ and before worker controls, reading canonical fixed settings and the worker fact
   refuses the request, since unknown billing never authorizes spend. Pi routes a virtual model
   before the stream, so the guard always sees the physical provider.
 - **Background call ledger.** `ModelQueueOwner.complete` is the sole observation seam;
-  every `runtime.completeSimple` call settles to one row, including queue fallbacks,
+  cancellation is rechecked after ledger admission before each dispatch. Every
+  `runtime.completeSimple` call settles to one row, including queue fallbacks,
   returned errors/aborts and thrown failures. `model-usage-ledger.ts` alone stores these
   counters in `<tronHome>/state/model-usage.json` (version 1, 0600, included in backups).
   Missing initializes empty; malformed, oversized, non-regular or unreadable data refuses

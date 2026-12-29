@@ -46,6 +46,14 @@ the full task contract.
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume
   lineages and the read-only history page.
 - `task-transcript-projection.ts`: the untrusted worker transcript text.
+- `child(action: "review", intent: packet)` is a blocking text completion for a trusted, non-child
+  caller. Supply the whole packet (1–65,536 characters); paths are text. Unlike `start` with
+  `read-only` (a tool-name list, not a filesystem boundary), the model receives only a fixed
+  instruction and the packet. No worker, tools, history, discovery, wake, task ID or resume.
+  The parent's fixed subagent queue wins over global; empty uses its current model, subject to
+  the same queue checks. The model usage ledger attributes the call to the parent. Stop cancels
+  the request. Only complete text is returned; thinking is omitted and tool calls are rejected.
+  The packet and answer remain part of the calling conversation.
 - `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
   last assistant message (outcome `final`, reason `last-message`); children skip the task contract,
   `report` and `checkin` on purpose, and a child that needs an answer ends with the question and is

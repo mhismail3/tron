@@ -179,6 +179,7 @@ export class ModelQueueOwner {
         caller: "sessionId" in attribution.caller ? { sessionId: attribution.caller.sessionId } : { taskId: attribution.caller.taskId } };
       const { context, options } = request(model);
       await this.withUsageLedger(() => this.usageLedger.check(identity));
+      signal?.throwIfAborted();
       let message: AssistantMessage;
       try {
         message = await this.options.runtime.completeSimple(model, context, { ...options, ...(signal ? { signal } : {}) });

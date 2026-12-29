@@ -188,6 +188,11 @@ export async function startGatewayModules(platform: Omit<GatewayHost, "contract"
   let children: ChildTasks | undefined;
   const childTasks = () => children ??= new ChildTasks({ tronHome: owners().home.tronHome, workspace: modules.contract(workspaceModule),
     sessions: owners().registry, trust: owners().home.trust, hostMemory: owners().home.hostMemory ?? sampleHostMemory,
+    review: async (sessionId, queue, request, signal) => {
+      const models = owners().home.modelQueue;
+      if (!models) throw new GatewayError("unsupported", "Review requires the subagent queue");
+      return models.complete("subagent", request, { kind: "background", caller: { sessionId } }, signal, queue);
+    },
     subagentModel: async queue => {
       const first = (await owners().home.modelQueue?.availability("subagent", undefined, queue))?.models.find(entry => entry.available);
       return first ? splitModelRef(first.model) : undefined;

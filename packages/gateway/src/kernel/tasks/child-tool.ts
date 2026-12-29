@@ -6,19 +6,18 @@ import { splitModelRef } from "../settings/tool-contract.js";
 import { childEnded, type ChildTasks } from "./child-tasks.js";
 import type { SessionParent, TaskRecord } from "./task-store.js";
 
-const DESCRIPTION = "Run finite work in a child session and get its last message back. "
-  + "start blocks until the child ends and returns its result; with wake: true it returns at once and the result arrives later as a message (in a task, while you keep working or after your turn ends). "
-  + "Start several with wake: true, then wait with taskIds: \"all\" to collect them. "
-  + "A child cannot start children; at most 8 run at once; its folder must sit inside this project; it inherits this session's permissions and its spend is recorded under this session's children; stopping this session stops it. "
-  + "A child that needs an answer ends with its question: resume it with the answer. "
-  + "status, list, steer, stop and resume act only on this session's children.";
+const DESCRIPTION = "review: send only intent (all evidence as literal text) for a blocking critique without session context, files, tools or resume. "
+  + "start: run a child session for its last message. Even read-only can access outside files. "
+  + "start/resume block unless wake:true (result arrives by message); wait with taskIds:\"all\" to collect parallel runs. "
+  + "Up to 8 children at once, no grandchildren. Start inside this project. Children inherit permissions and stop with this session, which records their spend. "
+  + "Control only your children. Resume with the answer to a child's question.";
 
 const PARAMETERS = Type.Object({
-  action: StringEnum(["start", "wait", "status", "list", "steer", "stop", "resume"] as const),
+  action: StringEnum(["review", "start", "wait", "status", "list", "steer", "stop", "resume"] as const),
   taskId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "start: a new unique id. status, steer, stop, resume: the child's id; a resumed child continues as <taskId>.resume-<n>." })),
   taskIds: Type.Optional(Type.Union([Type.Literal("all"), Type.Array(Type.String({ minLength: 1, maxLength: 160 }), { minItems: 1, maxItems: 8 })],
     { description: "wait: the children to wait for, or \"all\": every running child and every unread result." })),
-  intent: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "start: the complete brief; the child sees nothing else from this conversation." })),
+  intent: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "review: the entire packet. start: the complete brief; the child sees nothing else from this conversation." })),
   tools: Type.Optional(StringEnum(["read-only", "inherit"] as const, { description: "start: read-only (read, grep, find, ls) or inherit (this session's tools, without child, checkin and report)." })),
   model: Type.Optional(Type.String({ minLength: 3, maxLength: 420, description: "start: provider/id. Omit to use the first available of the Subagent models." })),
   folder: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: "start: working folder inside this project; defaults to this session's folder." })),
@@ -27,7 +26,7 @@ const PARAMETERS = Type.Object({
   wake: Type.Optional(Type.Boolean({ description: "start, resume: return at once; the result arrives later as a message." })),
 }, { additionalProperties: false });
 
-type Request = { action: "start" | "wait" | "status" | "list" | "steer" | "stop" | "resume"; taskId?: string; taskIds?: "all" | string[]; intent?: string;
+type Request = { action: "review" | "start" | "wait" | "status" | "list" | "steer" | "stop" | "resume"; taskId?: string; taskIds?: "all" | string[]; intent?: string;
   tools?: "read-only" | "inherit"; model?: string; folder?: string; title?: string; text?: string; wake?: boolean };
 
 function required<K extends keyof Request>(request: Request, key: K): NonNullable<Request[K]> {
@@ -45,7 +44,7 @@ const row = (task: TaskRecord<SessionParent>) => ({ taskId: task.taskId, lifecyc
 export function childTool(children: () => ChildTasks, parentSessionId: () => string): ToolDefinition {
   return {
     name: "child", label: "Child", annotations: { openWorldHint: false }, description: DESCRIPTION,
-    promptSnippet: "Use child to hand finite work to a child session and get its last message back.",
+    promptSnippet: "Use child for packet reviews or finite child sessions.",
     parameters: PARAMETERS,
     execute: async (_id, raw, signal) => {
       const request = raw as Request;
@@ -61,6 +60,13 @@ export function childTool(children: () => ChildTasks, parentSessionId: () => str
       let text: string;
       let details: Record<string, unknown>;
       switch (request.action) {
+        case "review": {
+          if (Object.keys(request).some(key => key !== "action" && key !== "intent")) throw new GatewayError("invalid_request", "review takes only intent");
+          const result = await tasks.review(parent, required(request, "intent"), signal);
+          text = result.text;
+          details = { model: result.model };
+          break;
+        }
         case "start": {
           const model = request.model === undefined ? undefined : splitModelRef(request.model);
           if (request.model !== undefined && !model) throw new GatewayError("invalid_request", "model is provider/id");
