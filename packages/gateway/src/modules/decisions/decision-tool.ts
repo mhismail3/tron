@@ -157,7 +157,7 @@ export function decisionTool(store: () => DecisionStore, working: (sessionId: st
           if (input.pattern === INVITATION) {
             if (!handoff) throw new GatewayError("invalid_request", INVITATION_REQUIREMENTS);
             if ([...invitations].some(([id, call]) => call === handoff && id !== base?.id && owner.get(id).state === "open")) {
-              throw new GatewayError("conflict", "This hand-off already has an invitation");
+              throw new GatewayError("conflict", "Already invited.");
             }
             Object.assign(input, invitationCopy("Mac"));
           }

@@ -119,7 +119,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff invites the iPhone directly for taps and scrolls, not secrets. Do not post a separate decision. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
+      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff invites iPhone taps/scrolls. No secrets. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",

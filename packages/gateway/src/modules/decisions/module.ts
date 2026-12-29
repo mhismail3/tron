@@ -119,7 +119,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             rejectUnknownFields(params, ["commandId", "id", "revision", "optionId", "text"], "decision.answer");
             paired(context, "answer");
             if (store.get(string(params.id, "id", { max: 64 })).pattern === INVITATION) {
-              throw new GatewayError("conflict", "Use Take Over on the live offer. A decision answer cannot control the Mac.");
+              throw new GatewayError("conflict", "Use Take Over.");
             }
             if (params.text !== undefined && typeof params.text !== "string") throw new GatewayError("invalid_request", "text must be a string");
             return json(await store.answer({ by: "maintainer", deviceId: context.identity, commandId: string(params.commandId, "commandId", { min: 8, max: 160 }) },
