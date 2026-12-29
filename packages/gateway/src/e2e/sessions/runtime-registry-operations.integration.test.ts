@@ -2372,7 +2372,7 @@ export default function (pi) {
     expect(await prepare(second)).not.toBe(profile);
     const port = join(profile, "DevToolsActivePort");
     await writeFile(port, "untouched");
-    await expect(prepare(second, profile)).rejects.toThrow("Managed browser profiles are reserved");
+    await expect(prepare(second, profile)).rejects.toThrow("Reserved profile");
     expect(await readFile(port, "utf8")).toBe("untouched");
     await first.replaceRuntime();
     expect(await prepare(first)).toBe(profile);

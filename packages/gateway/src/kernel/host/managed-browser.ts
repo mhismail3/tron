@@ -63,8 +63,9 @@ export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork
       pi.registerTool({
         ...tool,
         async execute(id, params, cancellation, update, ctx) {
-          if (!work) throw new Error("Browser execution requires a live session");
-          if (worker !== undefined && ctx.sessionManager.getSessionId() !== worker) throw new Error("Browser worker changed; nothing was sent.");
+          if (!work || (worker !== undefined && ctx.sessionManager.getSessionId() !== worker)) {
+            throw new Error("Browser execution requires a live session");
+          }
           const stop = new AbortController();
           const signal = AbortSignal.any([stop.signal, work.turnSignal(), cancellation, currentToolCallSignal(), ctx.signal, work.taskStopSignal()]
             .filter(s => s !== undefined));
@@ -77,7 +78,7 @@ export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork
               if (typeof profile === "string") {
                 const path = await realpath(profile);
                 const managed = join(await realpath(agentDir), "browser");
-                if (path === managed || path.startsWith(`${managed}/`)) throw new Error("Managed browser profiles are reserved; nothing was sent.");
+                if (path === managed || path.startsWith(`${managed}/`)) throw new Error("Reserved profile");
               }
             }
             signal.throwIfAborted();
