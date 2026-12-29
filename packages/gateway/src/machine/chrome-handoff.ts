@@ -13,6 +13,7 @@ export type HandoffDispatch = HandoffOutcome | "relocked";
 export type HandoffFrameRef = { capture: string; width: number; height: number };
 export interface HandoffTarget {
   readonly tab?: number;
+  verifyReturn(signal: AbortSignal): Promise<void>;
   frame(signal: AbortSignal, afterInput?: boolean): Promise<ComputerHandoffFrame>;
   peek(signal: AbortSignal): Promise<ComputerHandoffFrame>;
   input(input: ComputerHandoffInput, frame: HandoffFrameRef, signal: AbortSignal): Promise<HandoffDispatch>;
@@ -167,6 +168,11 @@ export class ChromeHandoffTarget implements HandoffTarget {
     const near = (a: number, b: number) => Math.abs(a - b) <= 2 * Math.max(scaleX, scaleY);
     return near(candidate.width, binding.innerWidth * binding.zoom * scaleX) && near(candidate.height, binding.innerHeight * binding.zoom * scaleY)
       && near(candidate.x + candidate.width, width) && near(candidate.y + candidate.height, height) && candidate.x >= -1 && candidate.y >= -1 ? candidate : undefined;
+  }
+
+  async verifyReturn(signal: AbortSignal): Promise<void> {
+    if (this.bound) await this.continuous(signal);
+    else this.checkPin(await this.bridge.request("offer", { tab: this.tab }, signal) as Pin);
   }
 
   private checkPin(page: Pin | Binding): void {

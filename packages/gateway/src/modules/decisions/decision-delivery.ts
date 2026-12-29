@@ -4,6 +4,7 @@ import { estimateTokens, type FileEntry } from "../../kernel/pi/coding-agent.js"
 import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import type { Decision, InboundEvent } from "../../protocol/types.js";
 import type { DecisionStore } from "./decision-store.js";
+import { INVITATION, invitationCopy, PATTERNS } from "./decision-admission.js";
 import { randomUUID } from "node:crypto";
 import { GatewayError } from "../../errors.js";
 import { inboundSummary } from "../../protocol/inbound-envelope.js";
@@ -92,6 +93,27 @@ export class DecisionDelivery implements InputTriggerInbox {
   }
 
   start(): void { this.sweep(); }
+
+  async invite(sessionId: string, toolCallId: string, entryId: string, first: boolean, target: string, revoke: () => void): Promise<() => Promise<void>> {
+    const taskId = this.ports.workerTask(sessionId);
+    const posted = first ? this.store.all().filter(item => item.pattern === INVITATION && item.poster.sessionId === sessionId &&
+      item.sources[0]?.kind === "entry" && item.sources[0].entryId === entryId) : [];
+    const existing = posted.find(item => item.state === "open");
+    if (posted.length && !existing) throw new GatewayError("conflict", "This invitation has already ended.");
+    if (existing) this.store.announce(existing.id);
+    const item = existing ?? (await this.store.post({ sessionId, toolCallId, home: this.ports.isHome(sessionId), ...(taskId ? { taskId } : {}) }, {
+      key: `handoff:${randomUUID()}`, kind: "choice", category: "hands-on", pattern: INVITATION, audience: "maintainer",
+      ...invitationCopy(target),
+      options: [{ id: "take", label: "Take Over", consequence: "You control this target until you hand back or stop." },
+        { id: "later", label: "Later", consequence: "The offer expires if you don’t take over." }],
+      recommended: "take", why: "Tron is waiting for your input.", blocks: { text: "The current step" },
+      sources: [{ kind: "entry", sessionId, entryId, label: "Take over the Mac" }], evidence: [],
+    }, [], { patterns: PATTERNS })).decision;
+    const check = () => { if (!this.store.isOpen(item.id, item.revision)) revoke(); };
+    const unsubscribe = this.store.onChange(check);
+    check();
+    return async () => { unsubscribe(); await this.store.retireInvitation(item.id); };
+  }
 
   async messageHome(taskId: string, text: string): Promise<string> {
     const held = [...this.forHome.keys()].filter(key => key.startsWith("message:"));

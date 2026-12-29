@@ -160,6 +160,22 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
     frame = await handoff.frame(again.controlId, "phone");
     expect(await handoff.input(again.controlId, "phone", { kind: "tap", capture: frame.capture, x: 10, y: 150 })).toBe("outcomeUnknown");
     expect(sent.filter(entry => entry === "cua:click")).toHaveLength(1);
+    expect(() => handoff.end(again.controlId, "phone", "handBack")).toThrow("does not have control");
+  });
+
+  it("keeps the reservation until Hand Back rechecks the bound document, failing closed on drift or revocation", async () => {
+    for (const change of ["document", "revoke"] as const) {
+      const { handoff, offer, state, execution } = rig();
+      const { controlId, ended } = await offer();
+      await handoff.frame(controlId, "phone");
+      if (change === "document") state.documentId = "doc-2";
+      const returning = handoff.end(controlId, "phone", "handBack");
+      const blocked = agent(execution);
+      if (change === "revoke") handoff.revoke("phone");
+      await expect(blocked).rejects.toThrow("user has control");
+      await expect(returning).rejects.toThrow("could not be verified");
+      expect(await ended).toBe("unverified");
+    }
   });
 
   it("fails closed when the iPhone goes silent or the agent is stopped, never resuming as handed back", async () => {
@@ -807,6 +823,7 @@ describe("iPhone hand-off of the Tron Chrome window", () => {
       let frameNumber = 0;
       const inputs: ComputerHandoffInput[] = [];
       const target: HandoffTarget = {
+        async verifyReturn() { throw new Error("unexpected hand back"); },
         tab: 7,
         async frame(): Promise<ComputerHandoffFrame> {
           frameNumber += 1;

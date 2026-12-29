@@ -89,7 +89,12 @@ iPhone, and whose answers wake whoever waits.
   call>?offer=<generation>` link opens that exact live offer in the iPhone's Computer sheet, or to
   "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
   the generation and private control. A reused tool ID in another reply cannot revive an old link.
-- Only pattern `handoff:invite` (category `hands-on`) ties the item's lifetime to the offer. Its
+- A ready top-level computer or Chrome handoff posts one `handoff:invite` (`hands-on`) for the
+  bound target, or reuses the explicit invitation for that reply’s first handoff. The Gateway owns the
+  invitation’s question and scope warning in either case. A closed invitation cannot be revived. Automatic posts
+  use the handoff’s tool call ID, so distinct targets in one reply never share a claim. An invitation
+  is not an approval: the answer RPC refuses it. Its open revision fences control; withdrawing or
+  replacing it cancels the offer. The tool retires the invitation without delivering an answer. Its
   colon keeps it distinct from configurable patterns. A maintainer post or supersede must supply
   exactly `sources: [{kind:"handoff"}]` afresh, without `expiresAt` or `proceeding`. The session
   tracks the decision ID against the unique later call in this reply. The call stays pending through

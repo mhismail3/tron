@@ -469,6 +469,15 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   const slot = await gateway.registry.acquire(sessionId);
   const offer = known ?? await waitFor(() => (slot.toolExecutions.get(toolCallId)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, `the ${toolCallId} offer`);
   const timed = async <T>(work: () => Promise<T>): Promise<[T, number]> => { const started = performance.now(); const value = await work(); return [value, performance.now() - started]; };
+  const open = (await phone.request("decision.list", { state: "open" })).result.items as Array<{ id: string; revision: number; pattern: string; poster: { sessionId: string } }>;
+  const invites = open.filter(item => item.pattern === "handoff:invite" && item.poster.sessionId === sessionId);
+  expect(invites).toHaveLength(1);
+  const invite = invites[0]!;
+  const context = await phone.request("decision.context", { id: invite.id });
+  const target = new URL(context.result.sources[0].openTarget);
+  expect(decodeURIComponent(target.pathname)).toBe(`/${sessionId}/${toolCallId}`);
+  expect(target.searchParams.get("offer")).toBe(offer);
+  expect((await phone.request("decision.answer", { commandId: gateway.commandId(), id: invite.id, revision: invite.revision, text: "Done" })).ok).toBe(false);
   const [view, viewMs] = await timed(() => phone.request("computer.handoff.view", { sessionId, toolCallId, offer }));
   expect(view.ok, JSON.stringify(view)).toBe(true);
   expect(view.result.interactive).toBe(false);
@@ -496,6 +505,8 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   }
   const [ended, endMs] = await timed(() => phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" }));
   expect(ended.ok, JSON.stringify(ended)).toBe(true);
+  expect((await phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId, reason: "handBack" })).ok).toBe(false);
+  await waitFor(async () => (await phone.request("decision.get", { id: invite.id })).result.state === "withdrawn", "invitation retirement");
   return { viewMs, startMs, firstFrameMs, changes, endMs };
 }
 
@@ -612,7 +623,7 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
     const context = async () => (await phone.request("decision.context", { id: item.id })).result.sources[0];
     const opened = await waitFor(async () => { const source = await context(); return source.openTarget ? source : undefined; }, "the live offer in the decision");
     const invitation = (await phone.request("decision.list", { state: "open" })).result.items.find((entry: { key: string }) => entry.key === "invite");
-    expect(invitation).toMatchObject({ pattern: "handoff:invite", supersedes: expect.any(String) });
+    expect(invitation).toMatchObject({ pattern: "handoff:invite", supersedes: expect.any(String), context: expect.stringContaining("No keyboard or private sign-in") });
     expect(toolResult(slot, "inherit").isError).toBe(true);
     expect(toolResult(slot, "no-window").isError).toBe(true);
     expect(toolResult(slot, "timer").isError).toBe(true);
@@ -653,6 +664,32 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
     await gateway.settled(sessionId);
     expect(await history("stop-invite")).toMatchObject({ id: held.id, state: "withdrawn" });
     expect(toolResult(slot, toolCallId).isError).toBe(true);
+    const settings = JSON.parse(await readFile(join(gateway.agentDir, "settings.json"), "utf8"));
+    const home = await phone.request("home.designate", { commandId: gateway.commandId(),
+      model: { provider: settings.defaultProvider, id: settings.defaultModel } });
+    expect(home.ok).toBe(true);
+    const revoke = "revoke-offer";
+    gateway.script([
+      () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7 } }, { id: "revoke-observe" }), { stopReason: "toolUse" }),
+      () => fauxAssistantMessage(handoff(revoke), { stopReason: "toolUse" }),
+    ]);
+    expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "Offer again." })).ok).toBe(true);
+    const pending = await waitFor(() => (slot.toolExecutions.get(revoke)?.partialResult as { details?: { offer?: string } } | undefined)?.details?.offer, "the automatic invitation");
+    const automatic = (await phone.request("decision.list", { state: "open" })).result.items.find((item: { poster: { toolCallId: string } }) => item.poster.toolCallId === revoke);
+    expect(automatic.pattern).toBe("handoff:invite");
+    const claim = await phone.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId: revoke, offer: pending });
+    expect(claim.ok).toBe(true);
+    gateway.script([
+      () => fauxAssistantMessage(fauxToolCall("decision", { action: "withdraw", id: automatic.id, reason: "Cancel this hand-off." }, { id: "withdraw-active" }), { stopReason: "toolUse" }),
+      () => fauxAssistantMessage("Invitation withdrawn."),
+    ]);
+    expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Withdraw the active invitation." })).ok).toBe(true);
+    await gateway.settled(home.result.sessionId);
+    expect(toolResult(await gateway.registry.acquire(home.result.sessionId), "withdraw-active").isError).toBe(false);
+    await gateway.settled(sessionId);
+    expect(toolResult(slot, revoke).isError).toBe(true);
+    expect((await phone.request("computer.handoff.end", { commandId: gateway.commandId(), controlId: claim.result.controlId, reason: "handBack" })).ok).toBe(false);
+    expect((await phone.request("computer.handoff.start", { commandId: gateway.commandId(), sessionId, toolCallId: revoke, offer: pending })).ok).toBe(false);
     evidence.push({ case: "decision-handoff", timings });
   } finally { await rm(fixture, { recursive: true, force: true }); }
 });
