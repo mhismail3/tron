@@ -8,7 +8,7 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { abortableRead } from "../../util/abortable-read.js";
 import { injectedText } from "../host/injected-text.js";
-import type { ImageContent, ModelThinkingLevel } from "../pi/ai.js";
+import type { AssistantMessage, Context, ImageContent, ModelThinkingLevel } from "../pi/ai.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { HOME_TASK_MARKER } from "../delegation/task-report.js";
@@ -31,7 +31,6 @@ interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string; model
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
-interface Admission { stopped: boolean }
 interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string>; changed: () => void }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -44,10 +43,11 @@ export const childEnded = (task: Task, model: string | null) =>
 
 export class ChildTasks {
   private readonly owners = new Map<string, Owner>();
-  private readonly admitting = new Map<string, Set<Admission>>();
+  private readonly admitting = new Map<string, Set<AbortController>>();
 
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
+    review: (sessionId: string, queue: readonly string[], request: () => { context: Context }, signal: AbortSignal) => Promise<{ message: AssistantMessage; model: ModelRef }>;
     subagentModel: (queue: readonly string[]) => Promise<ModelRef | undefined>;
     admitModel: (model: ModelRef | undefined, signal?: AbortSignal) => Promise<void>;
   }) {}
@@ -58,17 +58,46 @@ export class ChildTasks {
     return this.admitted(parentSessionId, admission => this.startAdmitted(parentSessionId, request, admission, signal));
   }
 
-  private async startAdmitted(parentSessionId: string, request: ChildTaskRequest & { wake?: true }, admission: Admission,
-    signal: AbortSignal | undefined): Promise<ChildTaskResult | ChildTaskStarted> {
+  private async parentQueue(parentSessionId: string) {
     const parent = await this.options.sessions.acquire(parentSessionId);
     if (parent.ownedTurns.worker?.child || parent.canonicalTaskEvidence().some(entry => entry.type === "custom"
       && entry.customType === HOME_TASK_MARKER && (entry.data as { parentSessionId?: unknown } | null)?.parentSessionId !== undefined)) {
       throw new GatewayError("conflict", "A child task cannot start children");
     }
+    const selected = parent.settingsSessionLayer().fixed?.[SUBAGENT_QUEUE]?.value as readonly string[] | undefined;
+    return { parent, queue: [...selected ?? await this.options.sessions.modelQueueOf("subagent")] };
+  }
+
+  async review(parentSessionId: string, intent: string, signal?: AbortSignal) {
+    if (typeof intent !== "string" || !intent.trim() || intent.length > 65536) throw new GatewayError("invalid_request", "Invalid review packet");
+    return this.admitted(parentSessionId, async admission => {
+      const stop = signal ? AbortSignal.any([signal, admission]) : admission;
+      stop.throwIfAborted();
+      const { parent, queue } = await this.parentQueue(parentSessionId);
+      if ((await this.options.trust.inspect(parent.cwd)).effectiveDecision !== true) throw new GatewayError("trust_required", "Review needs a trusted project");
+      if (!queue.length) {
+        const model = parent.snapshot().model;
+        if (model) queue.push(`${model.provider}/${model.id}`);
+      }
+      stop.throwIfAborted();
+      const { message, model } = await this.options.review(parentSessionId, queue, () => ({ context: {
+        systemPrompt: "Review only the supplied material. Return findings as text.",
+        messages: [{ role: "user", content: intent, timestamp: 0 }],
+      } }), stop);
+      stop.throwIfAborted();
+      const text = message.content.filter(part => part.type === "text").map(part => part.text).join("\n");
+      if (message.stopReason !== "stop" || message.content.some(part => part.type !== "text" && part.type !== "thinking") || !text.trim()) {
+        throw new GatewayError("conflict", "Review did not return a complete text answer");
+      }
+      return { text, model: `${model.provider}/${model.id}` };
+    });
+  }
+
+  private async startAdmitted(parentSessionId: string, request: ChildTaskRequest & { wake?: true }, admission: AbortSignal,
+    signal: AbortSignal | undefined): Promise<ChildTaskResult | ChildTaskStarted> {
+    const { parent, queue } = await this.parentQueue(parentSessionId);
     const tools = request.tools === "read-only" ? READ_ONLY_TOOLS
       : parent.runtime.session.getActiveToolNames().filter(name => !PARENT_ONLY_TOOLS.has(name));
-    const selected = parent.settingsSessionLayer().fixed?.[SUBAGENT_QUEUE]?.value as readonly string[] | undefined;
-    const queue = [...selected ?? await this.options.sessions.modelQueueOf("subagent")];
     const { model: parentModel, thinkingLevel } = parent.snapshot();
     const model = request.model ?? await this.options.subagentModel(queue) ?? parentModel;
     const owner = await this.owner(parentSessionId);
@@ -169,7 +198,7 @@ export class ChildTasks {
 
   async stopChildren(parentSessionId: string): Promise<string[]> {
     if (this.options.sessions.administrativeWorkRegistry.isCancellationRequested) return [];
-    for (const admission of this.admitting.get(parentSessionId) ?? []) admission.stopped = true;
+    for (const admission of this.admitting.get(parentSessionId) ?? []) admission.abort();
     const tasks = await this.existing(parentSessionId);
     if (!tasks) return [];
     const { cascaded } = this.owners.get(parentSessionId)!;
@@ -205,18 +234,18 @@ export class ChildTasks {
     return { parents: parents.length, refused };
   }
 
-  private async admitted<T>(parentSessionId: string, run: (admission: Admission) => Promise<T>): Promise<T> {
-    const admission = { stopped: false };
-    const admitting = this.admitting.get(parentSessionId) ?? new Set<Admission>();
+  private async admitted<T>(parentSessionId: string, run: (admission: AbortSignal) => Promise<T>): Promise<T> {
+    const admission = new AbortController();
+    const admitting = this.admitting.get(parentSessionId) ?? new Set<AbortController>();
     this.admitting.set(parentSessionId, admitting.add(admission));
-    try { return await run(admission); }
+    try { return await run(admission.signal); }
     finally {
       admitting.delete(admission);
       if (!admitting.size) this.admitting.delete(parentSessionId);
     }
   }
 
-  private async follow(owner: Owner, admission: Admission, held: string, wake: boolean, signal: AbortSignal | undefined,
+  private async follow(owner: Owner, admission: AbortSignal, held: string, wake: boolean, signal: AbortSignal | undefined,
     launch: () => Promise<TaskHandle<SessionParent>>): Promise<ChildTaskResult | ChildTaskStarted> {
     if (!wake) hold(owner, held);
     let handle: TaskHandle<SessionParent>;
@@ -230,7 +259,7 @@ export class ChildTasks {
       if (owner.stopped.has(taskId)) void owner.inbox.publish(taskId);
     });
     const stop = () => void owner.tasks.stop({ taskId, operationId }).catch(() => {});
-    if (admission.stopped) { owner.cascaded.add(taskId); stop(); }
+    if (admission.aborted) { owner.cascaded.add(taskId); stop(); }
     if (wake) return { taskId, sessionId, operationId };
     signal?.addEventListener("abort", stop, { once: true });
     if (signal?.aborted) stop();

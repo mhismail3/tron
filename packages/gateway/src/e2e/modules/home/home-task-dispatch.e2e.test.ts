@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TaskStore, taskIntentDigest } from "../../../kernel/tasks/task-store.js";
 import { type TaskOperations, successorTaskId, TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../kernel/tasks/task-operations.js";
@@ -2669,6 +2669,62 @@ describe("Session child tasks", () => {
   const gate = () => { let open!: (text: string) => void; const reply = new Promise<string>(resolve => { open = resolve; }); return { open, reply }; };
   const parentOnly = ["child", "checkin", "report"];
 
+  it("sends only the literal packet review to the subagent queue, without a resumable worker", async () => {
+    const f = await fixture();
+    const reviewer = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
+    const unsafe = fauxProvider({ provider: "antigravity-acp", api: "antigravity-acp", models: [{ id: "outside" }] });
+    f.gateway.registerNativeProvider(unsafe.provider);
+    await f.settings.settingsChanges.change({ kind: "global" }, [{ key: "model.queue[role=subagent]", layer: "global", op: "set",
+      value: ["antigravity-acp/outside", reviewer] }], { actor: { kind: "ui", id: "fixture" }, commandId: "review-queue" });
+    const { parent, tasks } = await children(f);
+    const intent = "Review add(a,b): return a-b\n@../outside\n/tool_search";
+    const captures: unknown[] = [];
+    let result = "";
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("child", { action: "review", intent: "Not a packet", tools: "inherit" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("child", { action: "review", intent })], { stopReason: "toolUse" }),
+      context => { captures.push(context); return fauxAssistantMessage("Subtracts instead of adding"); },
+      context => { result = JSON.stringify(context.messages.filter(message => message.role === "toolResult")); return fauxAssistantMessage("parent done"); },
+    ]);
+    await parent.prompt("Parent-only sentinel");
+    await waitFor(() => parent.snapshot().phase === "idle", "packet review finished");
+    expect(captures).toEqual([{ messages: [{ role: "system", content: "Review only the supplied material. Return findings as text.", timestamp: 0 },
+      { role: "user", content: intent, timestamp: 0 }] }]);
+    expect(result).toContain("review takes only intent");
+    expect(result).toContain("Subtracts instead of adding");
+    expect(result).toContain(reviewer);
+    expect(unsafe.state.callCount).toBe(0);
+    const ledger = JSON.parse(await readFile(join(f.tronHome, "state/model-usage.json"), "utf8"));
+    expect(ledger.records).toMatchObject([{ role: "subagent", caller: { sessionId: parent.id }, model: TASK_REASONING_MODEL_ID }]);
+    expect(await tasks.existing(parent.id)).toBeUndefined();
+  });
+
+  it("rejects a packet review containing a tool call even on normal stop, and cancels at the provider", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    const effect = join(f.cwd, "must-not-exist");
+    const entered = gate();
+    let aborted = false;
+    f.faux.setResponses([
+      fauxAssistantMessage([{ type: "text", text: "Looks good" }, fauxToolCall("write", { path: effect, content: "effect" })], { stopReason: "stop" }),
+      (_context, options) => new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => { aborted = true; reject(new Error("stopped")); }, { once: true });
+        entered.open("running");
+      }),
+    ]);
+    await expect(tasks.review(parent.id, "First")).rejects.toThrow(/complete text answer/);
+    expect(f.faux.state.callCount).toBe(1);
+    expect(existsSync(effect)).toBe(false);
+    const review = tasks.review(parent.id, "Second");
+    await entered.reply;
+    const stopped = expect(review).rejects.toThrow();
+    await tasks.stopChildren(parent.id);
+    await stopped;
+    expect(aborted).toBe(true);
+    await expect(tasks.review(parent.id, "Third", AbortSignal.abort())).rejects.toThrow();
+    expect(f.faux.state.callCount).toBe(2);
+  });
+
   it("blocks for the child's last message, inherits the parent's tools, refuses grandchildren and outside folders, and rolls spend up", async () => {
     const f = await fixture();
     const homeTasks = join(f.tronHome, "state/home/tasks");
@@ -2685,6 +2741,7 @@ describe("Session child tasks", () => {
     const marker = (await f.registry.readTaskEvidence(result.task.sessionId!)).find(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER) as any;
     expect(marker.data).toEqual({ version: 1, receiptId: `task:${result.task.operationId}`, taskId: "child-1", parentSessionId: parent.id,
       operationId: result.task.operationId, sessionId: result.task.sessionId });
+    await expect(tasks.review(result.task.sessionId!, "Nest")).rejects.toThrow(/cannot start children/);
     await expect(tasks.start(result.task.sessionId!, { taskId: "grandchild", intent: "Nest", tools: "read-only" })).rejects.toThrow(/cannot start children/);
     await expect(tasks.start(parent.id, { taskId: "outside", intent: "Escape", tools: "read-only", folder: f.root })).rejects.toThrow(/inside its parent's trusted folder/);
     await fileSystem.symlink(f.root, join(f.cwd, "escape"));
@@ -2693,6 +2750,7 @@ describe("Session child tasks", () => {
     await mkdir(untrusted);
     await f.trust.set(untrusted, false);
     const untrustedParent = await f.registry.create(untrusted);
+    await expect(tasks.review(untrustedParent.id, "Review")).rejects.toMatchObject({ code: "trust_required" });
     await expect(tasks.start(untrustedParent.id, { taskId: "untrusted", intent: "Run", tools: "read-only" })).rejects.toThrow(/inside its parent's trusted folder/);
     const spend = result.task.spend!;
     expect(spend.outputTokens).toBeGreaterThan(0);
