@@ -2,8 +2,9 @@ import { createTestRegistry, displayStoreOf, displayOwnerOf } from "../../../tes
 import type { RunPersistence } from "../../kernel/run/run-persistence.js";
 import { performance as nodePerformance } from "node:perf_hooks";
 import { sealBrowserToolReference } from "../../display/browser-tool-reference.js";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { contentText, fauxAssistantMessage, fauxProvider, fauxToolCall, type AssistantMessage, type FauxResponseFactory, type FauxResponseStep, type ImageContent, type TextContent, type TranscriptContext } from "@earendil-works/pi-ai";
@@ -2344,6 +2345,37 @@ export default function (pi) {
     expect(displayOwnerOf(fixture.registry).referencesLiveView(slot, "active", "wrong-generation")).toBe(false);
     expect(displayOwnerOf(fixture.registry).referencesLiveView(slot, "active", "generation")).toBe(true);
     expect(displayOwnerOf(fixture.registry).authorizeLiveView(fixture.manager.getSessionId(), "active", "generation")).toBe(true);
+  });
+
+  it("isolates managed browser launches across Home workers but reuses them on worker reload", async () => {
+    const { registry, cwd } = await coldFixture("browser-workers");
+    const profiles = new Set<string>();
+    onTestFinished(async () => {
+      for (const profile of profiles) {
+        const hash = createHash("sha256").update(profile).digest("hex").slice(0, 16);
+        await rmdir(`/tmp/pi-owned-${process.getuid!()}-tron-${hash}`);
+      }
+    });
+    const worker = (taskId: string) => registry.create(cwd, undefined,
+      new HomeTaskReportOwner({ taskId, parentSessionId: "home", operationId: taskId }, async () => {}));
+    const prepare = async (slot: RuntimeSlot, ...external: string[]) => {
+      await slot.setTools(["agent_browser"]);
+      const browser = slot.runtime.session.agent.state.tools.find(tool => tool.name === "agent_browser")!;
+      const result = await browser.execute("prepare", { args: ["owned-launch", "prepare", ...external], sessionMode: "fresh" });
+      const store = dirname((result.details as { data: { profile: string } }).data.profile);
+      const profile = store.slice(0, -".launches".length);
+      profiles.add(profile);
+      return profile;
+    };
+    const first = await worker("first"), second = await worker("second");
+    const profile = await prepare(first);
+    expect(await prepare(second)).not.toBe(profile);
+    const port = join(profile, "DevToolsActivePort");
+    await writeFile(port, "untouched");
+    await expect(prepare(second, profile)).rejects.toThrow("Managed browser profiles are reserved");
+    expect(await readFile(port, "utf8")).toBe("untouched");
+    await first.replaceRuntime();
+    expect(await prepare(first)).toBe(profile);
   });
 
   it("authorizes provider-bound browser actions only on their admitted call and canonical branch", async () => {
