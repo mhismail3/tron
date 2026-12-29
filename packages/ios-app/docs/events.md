@@ -31,8 +31,10 @@ its replacement. Application RPCs are definitely unsent until hello admission an
   close handshake inside the background checkpoint; a failed or replaced epoch sends
   `goingAway`. Both hard-invalidate after one second.
 - **Liveness.** While foregrounded, every socket (focused and pooled) pings on one shared ten-second
-  grid (`MonotonicClock` `gridOrigin`), so the radio wakes once. A missing pong after eight seconds
-  with no fully delivered inbound frame since the ping retires the epoch. This keeps
+  grid (`MonotonicClock` `gridOrigin`). On return from inactivity the focused client probes a
+  retained, recently responsive socket alongside reconciliation. Both paths share one in-flight
+  ping per epoch. A missing pong after eight seconds with no fully delivered inbound frame since
+  the ping retires the epoch. This keeps
   Tailscale/iOS idle paths alive; the Gateway pings only a client that has gone quiet.
 - **Admission.** Decoded frames above the Gateway's 1 MiB ceiling retire the epoch
   (`frame_too_large`, after `permessage-deflate` inflation: CFNetwork's `maximumMessageSize` bounds

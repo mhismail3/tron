@@ -74,6 +74,7 @@ package actor GatewayClient {
         let profileLabel: String
         var receiveTask: Task<Void, Never>?
         var livenessTask: Task<Void, Never>?
+        var probeTask: Task<Void, Never>?
         var eventsActivated = false
         var pending: [String: PendingRequest] = [:]
         var lastInboundAt: ContinuousClock.Instant?
@@ -485,6 +486,7 @@ package actor GatewayClient {
         Task { await eventHub.finish() }
         connection?.receiveTask?.cancel()
         connection?.livenessTask?.cancel()
+        connection?.probeTask?.cancel()
         if let socket = connection?.socket {
             Task { await socket.close() }
         }
@@ -1094,7 +1096,10 @@ package actor GatewayClient {
         guard let epoch = connection, let lastInboundAt = epoch.lastInboundAt else {
             throw GatewayFailure(code: "disconnected", message: "The Mac gateway is offline.", retryable: true, details: nil)
         }
-        if clock.now() - lastInboundAt <= maximumSilence { return }
+        if clock.now() - lastInboundAt <= maximumSilence {
+            probeLiveness(epochID: epoch.id)
+            return
+        }
         struct Response: Decodable { let protocolVersion: Int }
         let _: Response = try await request(
             "system.info",
@@ -1880,71 +1885,75 @@ package actor GatewayClient {
         guard var epoch = connection, epoch.id == epochID,
               epoch.livenessTask == nil else { return }
         let clock = self.clock
-        let socket = epoch.socket
-        epoch.livenessTask = Task { [weak self, clock, socket] in
+        epoch.livenessTask = Task { [weak self] in
             while !Task.isCancelled {
-                do {
-                    let now = clock.now()
-                    let tick = clock.gridTick(after: now, every: GatewayConnectionPolicy.clientPingInterval)
-                    try await clock.sleep(now.duration(to: tick))
-                    try Task.checkCancellation()
-                } catch { return }
-                let startedAt = clock.now()
-                let timeout = GatewayFailure(
-                    code: "pong_timeout",
-                    message: "The Mac gateway did not answer its liveness probe.",
-                    retryable: true,
-                    details: nil
-                )
-                do {
-                    try await GatewayClient.withTimeout(
-                        clock: clock,
-                        duration: GatewayConnectionPolicy.clientPongDeadline,
-                        timeoutFailure: timeout
-                    ) {
-                        try await socket.ping()
-                    }
-                    await self?.notePong(epochID: epochID)
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    let ended = await self?.livenessFailed(error, epochID: epochID, probeSentAt: startedAt) ?? true
-                    if ended { return }
-                }
+                let now = clock.now()
+                let tick = clock.gridTick(after: now, every: GatewayConnectionPolicy.clientPingInterval)
+                do { try await clock.sleep(now.duration(to: tick)) } catch { return }
+                await self?.probeLiveness(epochID: epochID)
             }
         }
         connection = epoch
     }
 
-    private func notePong(epochID: Int) {
-        guard var epoch = connection, epoch.id == epochID else { return }
-        epoch.lastInboundAt = clock.now()
+    private func probeLiveness(epochID: Int) {
+        guard !Task.isCancelled, var epoch = connection, epoch.id == epochID,
+              epoch.eventsActivated, epoch.probeTask == nil else { return }
+        let clock = self.clock
+        let socket = epoch.socket
+        epoch.probeTask = Task { [weak self] in
+            let startedAt = clock.now()
+            let timeout = GatewayFailure(
+                code: "pong_timeout",
+                message: "The Mac gateway did not answer its liveness probe.",
+                retryable: true,
+                details: nil
+            )
+            do {
+                try await GatewayClient.withTimeout(
+                    clock: clock,
+                    duration: GatewayConnectionPolicy.clientPongDeadline,
+                    timeoutFailure: timeout
+                ) {
+                    try await socket.ping()
+                }
+                await self?.finishProbe(epochID: epochID, startedAt: startedAt, error: nil)
+            } catch {
+                guard !Task.isCancelled else { return }
+                await self?.finishProbe(epochID: epochID, startedAt: startedAt, error: error)
+            }
+        }
         connection = epoch
     }
 
-    private func livenessFailed(_ error: Error, epochID: Int, probeSentAt: ContinuousClock.Instant) async -> Bool {
+    private func finishProbe(epochID: Int, startedAt: ContinuousClock.Instant, error: Error?) async {
+        guard ownsEpoch(epochID) else { return }
+        guard let error else {
+            connection?.lastInboundAt = clock.now()
+            connection?.probeTask = nil
+            return
+        }
         let failure = Self.transportFailure(error)
-        if failure.code == "pong_timeout", let epoch = connection, epoch.id == epochID,
-           let lastInboundAt = epoch.lastInboundAt, lastInboundAt > probeSentAt {
+        if failure.code == "pong_timeout", let lastInboundAt = connection?.lastInboundAt, lastInboundAt > startedAt {
+            connection?.probeTask = nil
             recordDiagnostic(
                 stage: .liveness,
                 outcome: .excused,
-                startedAt: probeSentAt,
+                startedAt: startedAt,
                 reason: .pingTimeout,
                 connectionID: epochID
             )
-            return false
+            return
         }
-        guard ownsEpoch(epochID) else { return true }
         recordDiagnostic(
             stage: .liveness,
             outcome: .failure,
-            startedAt: probeSentAt,
+            startedAt: startedAt,
             reason: Self.diagnosticReason(for: failure.code),
             error: error,
             connectionID: epochID
         )
         await disconnectEpoch(epochID: epochID, failure: failure)
-        return true
     }
 
     private func disconnectEpoch(epochID: Int, failure: GatewayFailure) async {
@@ -2175,6 +2184,7 @@ package actor GatewayClient {
         )
         epoch.receiveTask?.cancel()
         epoch.livenessTask?.cancel()
+        epoch.probeTask?.cancel()
         for waiter in epoch.pending.values {
             waiter.timeout.cancel()
             waiter.send?.cancel()
