@@ -1,6 +1,7 @@
 import { join, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { readFileSync, accessSync, constants } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type * as NativeBrowser from "pi-agent-browser-native";
@@ -8,6 +9,7 @@ import type { ExtensionAPI, ExtensionFactory } from "../pi/coding-agent.js";
 import { currentToolCallSignal } from "./extension-execution-context.js";
 
 export interface BrowserWork {
+  workerSessionId: string | undefined;
   turnSignal(): AbortSignal;
   taskStopSignal(): AbortSignal | undefined;
   begin(method: string, cancel: () => void): { progress(): void; settle(): void };
@@ -53,18 +55,31 @@ export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork
   const { nativeBrowser, engineExecutable } = browser;
   return (pi) => {
     const work = beginLoad?.();
+    const root = join(agentDir, "browser");
+    const worker = work?.workerSessionId;
+    const directory = worker === undefined ? root : join(root, "workers", createHash("sha256").update(worker).digest("hex"));
     const registerTool: ExtensionAPI["registerTool"] = tool => {
       if (tool.name === "agent_browser_web_search") return pi.registerTool(tool);
       pi.registerTool({
         ...tool,
         async execute(id, params, cancellation, update, ctx) {
           if (!work) throw new Error("Browser execution requires a live session");
+          if (worker !== undefined && ctx.sessionManager.getSessionId() !== worker) throw new Error("Browser worker changed; nothing was sent.");
           const stop = new AbortController();
           const signal = AbortSignal.any([stop.signal, work.turnSignal(), cancellation, currentToolCallSignal(), ctx.signal, work.taskStopSignal()]
             .filter(s => s !== undefined));
           if (signal.aborted) throw new Error("Browser operation cancelled before dispatch");
           const handle = work.begin(tool.name, () => stop.abort());
           try {
+            const args = params.args;
+            if (Array.isArray(args) && args[0] === "owned-launch") {
+              const profile = args[1] === "prepare" ? args[2] : args[1] === "record" ? args[4] : undefined;
+              if (typeof profile === "string") {
+                const path = await realpath(profile);
+                const managed = join(await realpath(agentDir), "browser");
+                if (path === managed || path.startsWith(`${managed}/`)) throw new Error("Managed browser profiles are reserved; nothing was sent.");
+              }
+            }
             signal.throwIfAborted();
             const result = await tool.execute(id, params, signal, update && (value => {
               if (signal.aborted) return;
@@ -80,6 +95,6 @@ export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork
         },
       });
     };
-    nativeBrowser({ ...pi, registerTool }, { ownedProfilePath: join(agentDir, "browser", "profile"), engineExecutable });
+    nativeBrowser({ ...pi, registerTool }, { ownedProfilePath: join(directory, "profile"), engineExecutable });
   };
 }

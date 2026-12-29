@@ -1201,6 +1201,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         const load = { turn: new AbortController() };
         this.browserLoad = load;
         return {
+          workerSessionId: this.homeTaskWorkerState === "none" ? undefined : sessionManager.getSessionId(),
           turnSignal: () => load.turn.signal,
           taskStopSignal: sessionContext.taskStopSignal,
           begin: (method, cancellation) => {
