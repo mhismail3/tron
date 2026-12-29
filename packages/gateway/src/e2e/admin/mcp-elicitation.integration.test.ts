@@ -35,15 +35,19 @@ async function body(req: IncomingMessage): Promise<any> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-async function fixture(discovers = true) {
+type Mode = "legacy" | "stateless" | "unconfirmed";
+
+async function fixture(mode: Mode) {
   const calls: any[] = [];
   const server = createServer(async (req, res) => {
     if (req.method !== "POST") { res.writeHead(405); res.end(); return; }
     const rpc = await body(req);
     const result = (value: unknown) => reply(res, 200, { jsonrpc: "2.0", id: rpc.id, result: value });
+    const resultError = (code: number, message: string) => reply(res, 200, { jsonrpc: "2.0", id: rpc.id, error: { code, message } });
+    if (rpc.method === "initialize" && mode === "stateless") return resultError(-32601, "Method not supported");
     if (rpc.method === "initialize") return result({ protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } });
     if (rpc.method === "notifications/initialized") { res.writeHead(202); res.end(); return; }
-    if (rpc.method === "server/discover" && discovers) return result({ resultType: "complete", supportedVersions: ["2025-11-25", "2026-07-28"], capabilities: { tools: {} } });
+    if (rpc.method === "server/discover" && mode !== "unconfirmed") return result({ resultType: "complete", supportedVersions: ["2025-11-25", "2026-07-28"], capabilities: { tools: {} } });
     if (rpc.method === "tools/list") return result({ tools: [{ name: "search", inputSchema: { type: "object", properties: { query: { type: "string" } } } }] });
     if (rpc.method !== "tools/call") return reply(res, 404, {});
     const meta = rpc.params._meta ?? {};
@@ -51,6 +55,9 @@ async function fixture(discovers = true) {
     calls.push({ params: rpc.params, headers: { version: req.headers["mcp-protocol-version"], method: req.headers["mcp-method"], name: req.headers["mcp-name"] } });
     if (stateless && (req.headers["mcp-protocol-version"] !== "2026-07-28" || req.headers["mcp-method"] !== "tools/call" || req.headers["mcp-name"] !== rpc.params.name)) {
       return reply(res, 400, { jsonrpc: "2.0", id: rpc.id, error: { code: -32020, message: "Header mismatch" } });
+    }
+    if (stateless && !meta["io.modelcontextprotocol/clientCapabilities"]?.elicitation) {
+      return reply(res, 400, { jsonrpc: "2.0", id: rpc.id, error: { code: -32021, message: "Action could not be completed.", data: { requiredCapabilities: { elicitation: { form: {} } } } } });
     }
     if (!meta["io.modelcontextprotocol/clientCapabilities"]?.elicitation && rpc.params.arguments.query !== "needs-input") return result({ content: [{ type: "text", text: "omitted:DATA_PROTECTION_POLICY" }] });
     const answer = rpc.params.inputResponses?.approval_choice;
@@ -98,55 +105,98 @@ async function pendingForm(slot: RuntimeSlot) {
 }
 
 describe("MCP form elicitation", () => {
-  it("asks the maintainer on the form card and retries the identical direct call with requestState and the chosen value", async () => {
-    const { calls, faux, slot } = await fixture();
+  for (const mode of ["legacy", "stateless"] as const) {
+    it(`${mode}: asks the maintainer on the form card and retries the identical direct call with requestState and the chosen value`, async () => {
+      const { calls, faux, slot } = await fixture(mode);
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "in:inbox" }, { id: "direct-call" })], { stopReason: "toolUse" }),
+        fauxAssistantMessage("done"),
+      ]);
+      const prompting = slot.prompt("search");
+      const form = await pendingForm(slot);
+      expect(form.form.title).toBe("fixture/search");
+      expect(form.form.questions).toEqual([{ id: "choice", question: QUESTION, context: MESSAGE, multiSelect: false, allowOther: false, options: [
+        { id: "choice-0", label: "Allow once", description: "ALLOW_ONCE" },
+        { id: "choice-1", label: "Always allow this tool", description: "ALLOW_TOOL_ALWAYS" },
+        { id: "choice-2", label: "Don't allow", description: "DENY_ONCE" },
+      ] }]);
+      await slot.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-0"] }] }, false);
+      await prompting;
+      await waitFor(() => !slot.isBusy, "the turn to settle");
+      expect(toolText(slot, "direct-call")).toContain("threads:3 for in:inbox");
+      expect(calls).toHaveLength(2);
+      expect(calls.map(call => call.headers)).toEqual([0, 1].map(() => ({ version: "2026-07-28", method: "tools/call", name: "search" })));
+      expect(calls[0].params._meta["io.modelcontextprotocol/clientCapabilities"]).toMatchObject({ elicitation: { form: {} } });
+      expect(calls[1].params).toMatchObject({ name: "search", arguments: calls[0].params.arguments, requestState: STATE,
+        inputResponses: { approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } } });
+    });
+
+    it(`${mode}: declines from codemode when the maintainer cancels the card, without caching the decision`, async () => {
+      const { calls, faux, slot } = await fixture(mode);
+      const script = "return text(await tools.mcp__fixture__search({ query: \"q\" }).catch(error => String(error)));";
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("codemode", { code: script }, { id: "codemode-call" })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "again" }, { id: "second-call" })], { stopReason: "toolUse" }),
+        fauxAssistantMessage("done"),
+      ]);
+      const prompting = slot.prompt("search");
+      const first = await pendingForm(slot);
+      await slot.respondToInteraction(first.id, first.hostEpoch, first.presentationRevision, undefined, true);
+      const second = await waitFor(() => slot.snapshot().extensionPresentation.pendingInteractions.find(item => item.method === "form" && item.id !== first.id), "the second card");
+      await slot.respondToInteraction(second.id, second.hostEpoch, second.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-2"] }] }, false);
+      await prompting;
+      await waitFor(() => !slot.isBusy, "the turn to settle");
+      expect(toolText(slot, "codemode-call")).toContain("declined the confirmation request");
+      expect(toolText(slot, "second-call")).toContain("declined the confirmation request");
+      expect(calls.map(call => call.params.inputResponses?.approval_choice ?? null)).toEqual([
+        null, { action: "cancel" }, null, { action: "accept", content: { approval_choice: "DENY_ONCE" } },
+      ]);
+    });
+
+  }
+
+  it("stateless: an automation turn declines without a card", async () => {
+    const { calls, faux, slot } = await fixture("stateless");
     faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "in:inbox" }, { id: "direct-call" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "auto" }, { id: "automation-call" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("done"),
+    ]);
+    await slot.prompt("search", [], undefined, undefined, undefined, {
+      operationId: "automation:elicitation-probe", origin: { kind: "gateway", title: "Automation", confidence: "boundary" }, onTerminal: () => {},
+    });
+    await waitFor(() => !slot.isBusy, "the turn to settle");
+    const automationText = toolText(slot, "automation-call");
+    expect(automationText, automationText).toContain("declined the confirmation request");
+    expect(calls.map(call => call.params.inputResponses?.approval_choice ?? null)).toEqual([null, { action: "decline" }]);
+    expect(slot.snapshot().extensionPresentation.pendingInteractions).toHaveLength(0);
+  });
+
+  it("stateless: parallel calls each send only their own answer", async () => {
+    const { calls, faux, slot } = await fixture("stateless");
+    faux.setResponses([
+      fauxAssistantMessage([
+        fauxToolCall("mcp__fixture__search", { query: "first" }, { id: "first-call" }),
+        fauxToolCall("mcp__fixture__search", { query: "second" }, { id: "second-call" }),
+      ], { stopReason: "toolUse" }),
       fauxAssistantMessage("done"),
     ]);
     const prompting = slot.prompt("search");
     const form = await pendingForm(slot);
-    expect(form.form.title).toBe("fixture/search");
-    expect(form.form.questions).toEqual([{ id: "choice", question: QUESTION, context: MESSAGE, multiSelect: false, allowOther: false, options: [
-      { id: "choice-0", label: "Allow once", description: "ALLOW_ONCE" },
-      { id: "choice-1", label: "Always allow this tool", description: "ALLOW_TOOL_ALWAYS" },
-      { id: "choice-2", label: "Don't allow", description: "DENY_ONCE" },
-    ] }]);
     await slot.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-0"] }] }, false);
     await prompting;
     await waitFor(() => !slot.isBusy, "the turn to settle");
-    expect(toolText(slot, "direct-call")).toContain("threads:3 for in:inbox");
-    expect(calls).toHaveLength(2);
-    expect(calls.map(call => call.headers)).toEqual([0, 1].map(() => ({ version: "2026-07-28", method: "tools/call", name: "search" })));
-    expect(calls[0].params._meta["io.modelcontextprotocol/clientCapabilities"]).toEqual({ elicitation: { form: {} } });
-    expect(calls[1].params).toMatchObject({ name: "search", arguments: calls[0].params.arguments, requestState: STATE,
-      inputResponses: { approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } } });
-  });
-
-  it("declines from codemode when the maintainer cancels the card, without caching the decision", async () => {
-    const { calls, faux, slot } = await fixture();
-    const script = "return text(await tools.mcp__fixture__search({ query: \"q\" }).catch(error => String(error)));";
-    faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("codemode", { code: script }, { id: "codemode-call" })], { stopReason: "toolUse" }),
-      fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "again" }, { id: "second-call" })], { stopReason: "toolUse" }),
-      fauxAssistantMessage("done"),
-    ]);
-    const prompting = slot.prompt("search");
-    const first = await pendingForm(slot);
-    await slot.respondToInteraction(first.id, first.hostEpoch, first.presentationRevision, undefined, true);
-    const second = await waitFor(() => slot.snapshot().extensionPresentation.pendingInteractions.find(item => item.method === "form" && item.id !== first.id), "the second card");
-    await slot.respondToInteraction(second.id, second.hostEpoch, second.presentationRevision, { version: 1, answers: [{ questionId: "choice", optionIds: ["choice-2"] }] }, false);
-    await prompting;
-    await waitFor(() => !slot.isBusy, "the turn to settle");
-    expect(toolText(slot, "codemode-call")).toContain("declined the confirmation request");
-    expect(toolText(slot, "second-call")).toContain("declined the confirmation request");
-    expect(calls.map(call => call.params.inputResponses?.approval_choice ?? null)).toEqual([
-      null, { action: "cancel" }, null, { action: "accept", content: { approval_choice: "DENY_ONCE" } },
-    ]);
+    const retries = calls.filter(call => call.params.inputResponses).map(call => [call.params.arguments.query, call.params.inputResponses.approval_choice.action]);
+    const accepted = retries.filter(([, action]) => action === "accept").map(([query]) => query);
+    expect(accepted).toHaveLength(1);
+    expect(toolText(slot, `${accepted[0]}-call`)).toContain(`threads:3 for ${accepted[0]}`);
+    const cancelled = retries.filter(([, action]) => action === "cancel").map(([query]) => query);
+    expect(cancelled).toHaveLength(1);
+    expect(toolText(slot, `${cancelled[0]}-call`)).toContain("declined the confirmation request");
+    expect(calls).toHaveLength(4);
   });
 
   it("fails without a card when a server not confirmed stateless asks for input", async () => {
-    const { calls, faux, slot } = await fixture(false);
+    const { calls, faux, slot } = await fixture("unconfirmed");
     faux.setResponses([
       fauxAssistantMessage([fauxToolCall("mcp__fixture__search", { query: "needs-input" }, { id: "unconfirmed-call" })], { stopReason: "toolUse" }),
       fauxAssistantMessage("done"),

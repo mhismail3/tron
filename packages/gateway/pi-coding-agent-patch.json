@@ -4,11 +4,11 @@
   "version": "1.10.0",
   "artifact": {
     "path": "third_party/pi-coding-agent/pi-coding-agent-1.10.0-tron.1.tgz",
-    "integrity": "sha512-pznQj3Sl7CEOr9VVOgtUuI76eGt7+1IyLYtJHMUJcZmRD8NzW2Jf8xEjkI0L1y85GSn6sWgd1Vm2aaD7gRpayQ=="
+    "integrity": "sha512-JLAZZQ9QEpAWE6bNfG+lNp6pJSxWwJAbDyynX/0dYcuzD6NgCpvo/tza/f7fpJOYhKdLmmiy4hBOtp/tmXhKIw=="
   },
   "patch": {
     "path": "third_party/pi-coding-agent/tron.patch",
-    "sha256": "67907d9c6411193a086ceb25e91da7b1effd49bd9f000e57660a774f59761b78"
+    "sha256": "5615e23031a555a6989cf4acccc694ec3e271d6982e3c52463945283e8a1ec06"
   },
   "license": {
     "path": "third_party/pi-coding-agent/LICENSE",
