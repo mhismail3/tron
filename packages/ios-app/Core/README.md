@@ -55,6 +55,10 @@ the hosted test targets link.
   and cancellation close the socket before awaiting the operation, because URLSession callbacks
   need not honor task cancellation. `close()` bumps the generation and clears profile and token
   before its first suspension, so a late older close never erases a replacement connection's profile.
+  The first reconnect after background retirement races one more dial of the saved endpoint if
+  its handshake still has no answer after 1 s. Both share the transport-open budget. A terminal
+  rejection from the saved endpoint stops the race. Only the winning authenticated socket can
+  activate events or send RPCs. Later attempts use ordinary backoff without a second dial.
 - **Event delivery.** One `GatewayEventHub` owns buffering, coalescing, epoch retirement,
   cancellation and stream completion for its client lifetime. `GatewayEventStream` construction
   is Core-internal through its explicit initializer; the backing hub stays file-private.

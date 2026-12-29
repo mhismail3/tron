@@ -166,7 +166,7 @@ package actor GatewayClient {
             lock.lock(); settled = true; lock.unlock()
         }
 
-        var hasWinner: Bool {
+        var isSettled: Bool {
             lock.lock(); defer { lock.unlock() }
             return settled
         }
@@ -188,7 +188,6 @@ package actor GatewayClient {
 
         func waitUntilSettled(_ lane: GatewayDialLane) async {
             let key = lane.rawValue
-            if hasSettledLane(key) { return }
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     register(continuation, for: key)
@@ -199,14 +198,14 @@ package actor GatewayClient {
             }
         }
 
-        private func hasSettledLane(_ key: String) -> Bool {
+        func hasSettledLane(_ lane: GatewayDialLane) -> Bool {
             lock.lock(); defer { lock.unlock() }
-            return settledLanes.contains(key)
+            return settledLanes.contains(lane.rawValue)
         }
 
         private func register(_ continuation: CheckedContinuation<Void, Never>, for key: String) {
             lock.lock()
-            if settledLanes.contains(key) {
+            if Task.isCancelled || settledLanes.contains(key) {
                 lock.unlock()
                 continuation.resume()
                 return
@@ -269,6 +268,7 @@ package actor GatewayClient {
     private var profile: GatewayProfile?
     private var token: String?
     private var liveAttempt: GatewayLiveAttempt?
+    private var resumingFromBackground = false
     private var preferredLaneByPath: [String: GatewayDialLane] = [:]
     private let lanPermission: GatewayLanPermissionRecord
     private var recordedLanDenial = false
@@ -528,6 +528,8 @@ package actor GatewayClient {
     ) async throws -> GatewayConnectionIdentity {
         generation &+= 1
         let epochID = generation
+        let resuming = resumingFromBackground && isReconnect
+        resumingFromBackground = false
         let retiredAttempt = liveAttempt
         liveAttempt = nil
         await retiredAttempt?.closeAll()
@@ -564,6 +566,7 @@ package actor GatewayClient {
         let helloData = try JSONEncoder.gateway.encode(hello)
         let outcome = await raceLanes(
             plan.routes,
+            resuming: resuming,
             stagger: raceStagger(routes: plan.routes, isReconnect: isReconnect),
             helloData: helloData,
             token: token,
@@ -641,6 +644,7 @@ package actor GatewayClient {
 
     private func raceLanes(
         _ routes: [GatewayDialRoute],
+        resuming: Bool,
         stagger: Duration?,
         helloData: Data,
         token: String,
@@ -651,17 +655,24 @@ package actor GatewayClient {
     ) async -> GatewayLegOutcome {
         let resolution = GatewayRaceResolution()
         return await withTaskGroup(of: GatewayLegOutcome.self) { group in
-            for (index, route) in routes.enumerated() {
+            let backupDelay = Duration.seconds(1)
+            let candidates = resuming ? routes + routes.suffix(1) : routes
+            for (index, route) in candidates.enumerated() {
+                let backup = index == routes.count
                 let delay = index == 0 ? nil : stagger
-                let tieGrace = delay == nil && index > 0 && route.lane != .lan ? Self.lanTieGrace : nil
+                let tieGrace = !backup && delay == nil && index > 0 && route.lane != .lan ? Self.lanTieGrace : nil
                 group.addTask { [self] in
-                    if let delay {
+                    if backup {
+                        await Self.waitForStagger(backupDelay, lead: route.lane, resolution: resolution, clock: clock)
+                        if Task.isCancelled || resolution.hasSettledLane(route.lane) { return .abandoned }
+                    } else if let delay {
                         let lead = routes[index - 1].lane
                         await Self.waitForStagger(delay, lead: lead, resolution: resolution, clock: clock)
                         if Task.isCancelled || resolution.hasOpened(lead) { return .abandoned }
                     }
                     return await attemptLeg(
                         route,
+                        openBudget: GatewayConnectionPolicy.transportOpenDeadline - (backup ? backupDelay : .zero),
                         helloData: helloData,
                         token: token,
                         epochID: epochID,
@@ -674,37 +685,45 @@ package actor GatewayClient {
                 }
             }
             var failures: [GatewayLegFailure] = []
-            while let outcome = await group.next() {
+            var winner: GatewayOpenedLeg?
+            var rejection: GatewayLegFailure?
+            for await outcome in group {
                 switch outcome {
                 case .abandoned:
                     continue
                 case .failed(let failure):
                     failures.append(failure)
+                    guard resuming, failure.route.lane == .tailscale,
+                          GatewayRecoveryFailurePolicy.isNonRetryable(failure.upgradeFailure ?? failure.error) else { continue }
+                    rejection = failure
                 case .opened(let opened):
-                    resolution.settle()
-                    group.cancelAll()
-                    var superseded: [GatewayOpenedLeg] = []
-                    while let next = await group.next() {
-                        switch next {
-                        case .opened(let loser): superseded.append(loser)
-                        case .failed(let failure): failures.append(failure)
-                        case .abandoned: continue
-                        }
+                    guard !resolution.isSettled else {
+                        await opened.socket.close()
+                        continue
                     }
-                    for loser in superseded { await loser.socket.close() }
-                    if opened.route.lane != .lan,
-                       let lanFailure = failures.first(where: { $0.route.lane == .lan && $0.deniesLocalNetwork }) {
-                        recordLanPermissionDenial(lanFailure, epochID: epochID, attemptID: attemptID, profile: profile)
-                    }
-                    for failure in failures { recordLegFailure(failure, epochID: epochID) }
-                    return .opened(GatewayOpenedLeg(
-                        route: opened.route,
-                        socket: opened.socket,
-                        info: opened.info,
-                        gatewayConnectionID: opened.gatewayConnectionID,
-                        rememberedLane: Self.rememberedLane(winner: opened.route.lane, failures: failures)
-                    ))
+                    winner = opened
                 }
+                resolution.settle()
+                group.cancelAll()
+            }
+            if let rejection {
+                await winner?.socket.close()
+                recordLegFailure(rejection, epochID: epochID)
+                return .failed(rejection)
+            }
+            if let opened = winner {
+                if opened.route.lane != .lan,
+                   let lanFailure = failures.first(where: { $0.route.lane == .lan && $0.deniesLocalNetwork }) {
+                    recordLanPermissionDenial(lanFailure, epochID: epochID, attemptID: attemptID, profile: profile)
+                }
+                for failure in failures { recordLegFailure(failure, epochID: epochID) }
+                return .opened(GatewayOpenedLeg(
+                    route: opened.route,
+                    socket: opened.socket,
+                    info: opened.info,
+                    gatewayConnectionID: opened.gatewayConnectionID,
+                    rememberedLane: Self.rememberedLane(winner: opened.route.lane, failures: failures)
+                ))
             }
             guard let reported = Self.reportedFailureIndex(failures) else { return .abandoned }
             for (index, loser) in failures.enumerated() where index != reported {
@@ -739,6 +758,7 @@ package actor GatewayClient {
 
     private func attemptLeg(
         _ route: GatewayDialRoute,
+        openBudget: Duration,
         helloData: Data,
         token: String,
         epochID: Int,
@@ -748,6 +768,7 @@ package actor GatewayClient {
         attempt: GatewayLiveAttempt,
         tieGrace: Duration?
     ) async -> GatewayLegOutcome {
+        guard !Task.isCancelled, generation == epochID else { return .abandoned }
         let startedAt = clock.now()
         let handshakeStage = GatewayHandshakeStage()
         var request = URLRequest(url: route.socketURL, timeoutInterval: GatewayConnectionPolicy.requestInactivityTimeout)
@@ -761,7 +782,7 @@ package actor GatewayClient {
             do {
                 _ = try await Self.withTimeout(
                     clock: clock,
-                    duration: GatewayConnectionPolicy.transportOpenDeadline,
+                    duration: openBudget,
                     onTimeout: { await socket.close() },
                     timeoutFailure: Self.transportOpenTimeoutFailure
                 ) {
@@ -820,7 +841,7 @@ package actor GatewayClient {
                 let cancelled = Task.isCancelled
                     || error is CancellationError
                     || (error as? URLError)?.code == .cancelled
-                if cancelled, resolution.hasWinner { return .abandoned }
+                if cancelled, resolution.isSettled { return .abandoned }
                 let mismatch = GatewayProtocolMismatchClose.failure(
                     closeCode: metadata.closeCode,
                     closeReason: metadata.closeReason
@@ -851,7 +872,7 @@ package actor GatewayClient {
         profile: GatewayProfile,
         activateEvents: Bool
     ) async throws -> GatewayConnectionIdentity {
-        guard generation == epochID else {
+        guard !Task.isCancelled, generation == epochID else {
             await opened.socket.close()
             throw CancellationError()
         }
@@ -1034,6 +1055,7 @@ package actor GatewayClient {
     }
 
     package func retireForBackground() async {
+        resumingFromBackground = true
         generation &+= 1
         let retiredConnectionID = connection?.id
         await retireLiveAttempt()
@@ -1055,6 +1077,7 @@ package actor GatewayClient {
     }
 
     package func close() async {
+        resumingFromBackground = false
         generation &+= 1
         profile = nil
         token = nil
