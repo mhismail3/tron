@@ -1825,17 +1825,17 @@ index 4deb7f09fb26735cb5318497aa61c6642828b8fb..c1f653c3502592e2a8b8f4da896a3667
  
  export default createMcpExtension();
 diff --git a/packages/coding-agent/src/extensions/mcp/runtime.ts b/packages/coding-agent/src/extensions/mcp/runtime.ts
-index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bcace6948f5 100644
+index 60448e6b4dccc0164b58665fc76ba8757157aee3..ec29615e3b7967488f7303d5a0495201992e810a 100644
 --- a/packages/coding-agent/src/extensions/mcp/runtime.ts
 +++ b/packages/coding-agent/src/extensions/mcp/runtime.ts
-@@ -17,6 +17,7 @@ import {
- 	McpAuthRequiredError,
- 	McpClient,
- 	McpError,
-+	type McpFetch,
- 	McpHttpError,
- 	McpInitializeRejectedError,
- 	type McpProtocolMode,
+@@ -4,6 +4,7 @@
+  * server is configured.
+  */
+ 
++import { AsyncLocalStorage } from "node:async_hooks";
+ import { homedir } from "node:os";
+ import { basename, join, resolve } from "node:path";
+ import { setTimeout as sleep } from "node:timers/promises";
 @@ -39,13 +40,17 @@ import {
  	type OAuthChallenge,
  } from "@earendil-works/pi-mcp/oauth";
@@ -1856,65 +1856,55 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  
  export { McpSignInCancelledError } from "@earendil-works/pi-mcp/oauth";
  export { McpServerLog } from "./log.ts";
-@@ -66,6 +71,57 @@ const LISTEN_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
+@@ -66,6 +71,47 @@ const LISTEN_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
   * answered once; a legacy server that ignores the request must not hold up the error.
   */
  const RESTART_CONNECT_TIMEOUT_MS = 10_000;
-+/** MCP 2026-07-28 stateless requests, where a tools/call result may ask for input and the call is retried. */
-+const STATELESS_VERSION = "2026-07-28";
-+const META_VERSION = "io.modelcontextprotocol/protocolVersion";
-+const MAX_ELICITATION_ROUNDS = 3;
-+
 +function isRecord(value: unknown): value is Record<string, unknown> {
 +	return typeof value === "object" && value !== null && !Array.isArray(value);
 +}
 +
-+function statelessMeta(clientName: string): Record<string, unknown> {
-+	return {
-+		[META_VERSION]: STATELESS_VERSION,
-+		"io.modelcontextprotocol/clientInfo": { name: clientName, version: VERSION },
-+		"io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
-+	};
++/**
++ * The elicitation hook of a tool call. `signal` is the one the call passes to pi-mcp, which hands that
++ * same object to the handler only while it answers the call's own `input_required` result.
++ */
++interface CallElicitation {
++	ask: (
++		request: Pick<McpElicitationRequest, "message" | "requestedSchema">,
++		signal: AbortSignal,
++	) => Promise<McpElicitationResponse>;
++	signal: AbortSignal;
++	settled: boolean;
 +}
 +
-+/** Stateless tools/call requests carry their version, method and tool name in headers too. */
-+const statelessFetch: McpFetch = (input, init) => {
-+	const body =
-+		typeof init?.body === "string" && init.body.includes(STATELESS_VERSION) ? JSON.parse(init.body) : undefined;
-+	const params = isRecord(body) && body.method === "tools/call" && isRecord(body.params) ? body.params : undefined;
-+	if (!params || !isRecord(params._meta) || params._meta[META_VERSION] !== STATELESS_VERSION)
-+		return fetch(input, init);
-+	const headers = new Headers(init?.headers);
-+	headers.set("MCP-Protocol-Version", STATELESS_VERSION);
-+	headers.set("Mcp-Method", "tools/call");
-+	headers.set("Mcp-Name", String(params.name));
-+	return fetch(input, { ...init, headers });
-+};
++/** The elicitation hook of the tool call in progress, so each input request reaches only its own call. */
++const callElicitation = new AsyncLocalStorage<CallElicitation | undefined>();
 +
-+/** The answers to a result's form elicitations, asked one at a time; other kinds of input are declined. */
-+async function answerInputRequests(
-+	requests: unknown,
-+	server: string,
-+	tool: string,
-+	elicit: (request: McpElicitationRequest) => Promise<McpElicitationResponse>,
-+): Promise<Record<string, McpElicitationResponse>> {
-+	const answers: Record<string, McpElicitationResponse> = {};
-+	for (const [key, request] of Object.entries(isRecord(requests) ? requests : {})) {
-+		const params = isRecord(request) && request.method === "elicitation/create" ? request.params : undefined;
-+		answers[key] =
-+			isRecord(params) &&
-+			(params.mode ?? "form") === "form" &&
-+			typeof params.message === "string" &&
-+			isRecord(params.requestedSchema)
-+				? await elicit({ server, tool, message: params.message, requestedSchema: params.requestedSchema })
-+				: { action: "decline" };
-+	}
-+	return answers;
++/**
++ * Answers a form elicitation only inside the running call's own `input_required` continuation. A
++ * request the server sends on its own (pi-mcp gives it a fresh signal), one after the call settled,
++ * and other input are declined.
++ */
++function answerElicitation(
++	params: unknown,
++	signal: AbortSignal,
++): Promise<McpElicitationResponse> | McpElicitationResponse {
++	const call = callElicitation.getStore();
++	return call &&
++		!call.settled &&
++		signal === call.signal &&
++		!signal.aborted &&
++		isRecord(params) &&
++		(params.mode ?? "form") === "form" &&
++		typeof params.message === "string" &&
++		isRecord(params.requestedSchema)
++		? call.ask({ message: params.message, requestedSchema: params.requestedSchema }, signal)
++		: { action: "decline" };
 +}
  
  /**
   * `disconnected`: the connection dropped (for example the stdio server exited); the next call
-@@ -77,7 +133,8 @@ export type McpTransportFactory = (
+@@ -77,7 +123,8 @@ export type McpTransportFactory = (
  	entry: McpServerEntry,
  	cwd: string,
  	authProvider: AuthProvider | undefined,
@@ -1924,7 +1914,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  
  function errorMessage(error: unknown): string {
  	return error instanceof Error ? error.message : String(error);
-@@ -112,22 +169,44 @@ function expandHome(value: string): string {
+@@ -112,22 +159,43 @@ function expandHome(value: string): string {
  	return value;
  }
  
@@ -1963,7 +1953,6 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
 -			headers: resolveHeadersOrThrow(config.headers, `MCP server "${name}"`),
 +			headers,
  			authProvider,
-+			fetch: statelessFetch,
  		});
  	}
  	const env: Record<string, string> = {};
@@ -1973,17 +1962,15 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  	}
  	return new StdioTransport({
  		command: expandHome(config.command),
-@@ -179,6 +258,9 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -179,6 +247,7 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  	private readonly onTools: (connection: McpServerConnection) => void;
  	private readonly onChange: ((connection: McpServerConnection) => void) | undefined;
  	private readonly log: McpServerLog | undefined;
 +	private readonly elicitationClientName: string | undefined;
-+	/** Clients whose server accepts stateless requests, so form elicitation reaches the user. */
-+	private readonly statelessClients = new WeakSet<McpClient>();
  
  	constructor(options: {
  		entry: McpServerEntry;
-@@ -192,7 +274,10 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -192,7 +261,10 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		onChange?: (connection: McpServerConnection) => void;
  		/** Receives the server's log messages (`notifications/message`). */
  		log?: McpServerLog;
@@ -1994,49 +1981,61 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  		this.entry = options.entry;
  		this.cwd = options.cwd;
  		this.createTransport = options.createTransport;
-@@ -260,8 +345,39 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -260,8 +332,27 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return this.opening;
  	}
  
 -	callTool(name: string, args: Record<string, unknown>, options: McpRequestOptions): Promise<CallToolResult> {
 -		return this.withClient((client) => client.callTool(name, args, options));
 +	/**
-+	 * Call a tool. On a stateless server that answers with `input_required`, ask the user each form
-+	 * elicitation and retry the identical call with the server's `requestState` and the answers.
++	 * Call a tool. On MCP 2026-07-28 the client answers `input_required` results with the call's
++	 * elicitation hook and sends the identical call again with the server's `requestState`.
 +	 */
 +	async callTool(name: string, args: Record<string, unknown>, options: McpToolCallOptions): Promise<CallToolResult> {
 +		const { elicit, ...requestOptions } = options;
-+		const clientName = this.elicitationClientName;
-+		let retry: Record<string, unknown> = {};
-+		for (let round = 0; ; round++) {
-+			let stateless = false;
-+			const result = await this.withClient(async (client) => {
-+				stateless = elicit !== undefined && clientName !== undefined && this.statelessClients.has(client);
-+				if (!stateless || clientName === undefined) {
-+					if (round > 0)
-+						throw new Error(`MCP server "${this.entry.name}" lost its stateless connection during ${name}`);
-+					return client.callTool(name, args, requestOptions);
-+				}
-+				const params = { name, arguments: args, ...retry, _meta: statelessMeta(clientName) };
-+				return client.request("tools/call", params, requestOptions);
-+			});
-+			if (!isRecord(result) || (result.content !== undefined && !Array.isArray(result.content))) {
-+				throw new McpError(JSON_RPC_ERROR_CODES.invalidRequest, "Invalid MCP tools/call result");
-+			}
-+			const { resultType, inputRequests, requestState, ...complete } = result;
-+			if (resultType !== "input_required") return { ...result, content: complete.content ?? [] } as CallToolResult;
-+			if (!elicit || !stateless || round >= MAX_ELICITATION_ROUNDS) {
-+				throw new Error(`MCP server "${this.entry.name}" still requires input for ${name}`);
-+			}
-+			retry = {
-+				...(requestState === undefined ? {} : { requestState }),
-+				inputResponses: await answerInputRequests(inputRequests, this.entry.name, name, elicit),
-+			};
++		const signal = requestOptions.signal ? AbortSignal.any([requestOptions.signal]) : new AbortController().signal;
++		const call: CallElicitation | undefined = elicit && {
++			ask: (request, inbound) => elicit({ server: this.entry.name, tool: name, ...request }, inbound),
++			signal,
++			settled: false,
++		};
++		const result = await this.withClient((client) =>
++			callElicitation.run(call, () => client.callTool(name, args, { ...requestOptions, signal })),
++		).finally(() => {
++			if (call) call.settled = true;
++		});
++		if ((result as { resultType?: unknown }).resultType === "input_required") {
++			throw new Error(`MCP server "${this.entry.name}" still requires input for ${name}`);
 +		}
++		return result;
  	}
  
  	readResource(uri: string, options: McpRequestOptions): Promise<ReadResourceResult> {
-@@ -415,7 +531,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -394,10 +485,12 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+ 
+ 	private async connectOnce(protocol: McpProtocolMode, connectTimeoutMs?: number): Promise<McpClient> {
+ 		const log = this.log;
++		const elicitation = this.elicitationClientName;
+ 		const client = new McpClient({
+-			name: "pi",
++			name: elicitation ?? "pi",
+ 			version: VERSION,
+ 			protocol,
++			...(elicitation === undefined ? {} : { capabilities: { elicitation: { form: {} } } }),
+ 			requestTimeoutMs: this.timeoutMs,
+ 			...(connectTimeoutMs === undefined ? {} : { connectTimeoutMs: Math.min(connectTimeoutMs, this.timeoutMs) }),
+ 			roots: [{ uri: pathToFileURL(this.cwd).href, name: basename(this.cwd) }],
+@@ -405,6 +498,9 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+ 			...(log ? { logLevel: "info" as const } : {}),
+ 		});
+ 		if (log) client.onNotification("notifications/message", (params) => log.write(this.entry.name, params));
++		if (elicitation !== undefined) {
++			client.setRequestHandler("elicitation/create", (params, { signal }) => answerElicitation(params, signal));
++		}
+ 		// Closing the client fails its pending initialize or discovery requests and closes the transport.
+ 		// Memoized: a second `client.close()` returns before the first finished closing the transport.
+ 		let closing: Promise<void> | undefined;
+@@ -415,11 +511,25 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		this.shutdown.signal.addEventListener("abort", closeClient, { once: true });
  		let transport: McpTransport | undefined;
  		try {
@@ -2049,21 +2048,21 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  			await client.connect(transport);
  			client.onNotification("notifications/tools/list_changed", () => {
  				void this.refreshTools(client);
-@@ -424,6 +544,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
- 			client.onClose(() => this.handleClientClose(client, stdio));
- 			// Servers without the tools capability (prompts or resources only) do not answer tools/list.
- 			const tools = client.serverCapabilities?.tools ? await client.listTools() : [];
+ 			});
 +			if (
-+				this.elicitationClientName !== undefined &&
++				elicitation !== undefined &&
 +				"url" in this.entry.config &&
++				client.protocolVersion !== STATELESS_PROTOCOL_VERSION &&
 +				(await this.acceptsStateless(client))
 +			) {
-+				this.statelessClients.add(client);
++				// Form elicitation needs MCP 2026-07-28: reconnect to a server that accepted `initialize` on it.
++				await closeClient();
++				return await this.connectOnce(STATELESS_PROTOCOL_VERSION, connectTimeoutMs);
 +			}
- 			if (this.closed) throw new Error("shut down while connecting");
- 			if (client.connectionState !== "connected") throw new Error("connection closed during setup");
- 			this.client = client;
-@@ -460,6 +587,24 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+ 			const stdio = transport instanceof StdioTransport ? transport : undefined;
+ 			client.onClose(() => this.handleClientClose(client, stdio));
+ 			// Servers without the tools capability (prompts or resources only) do not answer tools/list.
+@@ -460,6 +570,30 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return new Error(`MCP server "${this.entry.name}" failed to connect: ${this.error}`);
  	}
  
@@ -2072,13 +2071,19 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
 +		try {
 +			const result = await client.request(
 +				"server/discover",
-+				{ _meta: statelessMeta(this.elicitationClientName ?? "") },
++				{
++					_meta: {
++						"io.modelcontextprotocol/protocolVersion": STATELESS_PROTOCOL_VERSION,
++						"io.modelcontextprotocol/clientInfo": { name: this.elicitationClientName, version: VERSION },
++						"io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
++					},
++				},
 +				{ timeoutMs: Math.min(this.timeoutMs, 10_000) },
 +			);
 +			return (
 +				isRecord(result) &&
 +				Array.isArray(result.supportedVersions) &&
-+				result.supportedVersions.includes(STATELESS_VERSION)
++				result.supportedVersions.includes(STATELESS_PROTOCOL_VERSION)
 +			);
 +		} catch {
 +			return false;
@@ -2089,7 +2094,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bca
  	private handleClientClose(client: McpClient, stdio: StdioTransport | undefined): void {
  		if (this.client !== client || this.closed) return;
 diff --git a/packages/coding-agent/src/extensions/mcp/tools.ts b/packages/coding-agent/src/extensions/mcp/tools.ts
-index 1b8452d42a383be15254bd7ff979245841a61025..2baf6c161bf4cdaefa7ff8b1934ef37918711bfb 100644
+index 1b8452d42a383be15254bd7ff979245841a61025..75bf29ab6d5e38ddd9047bee4d0a5c7333b4d188 100644
 --- a/packages/coding-agent/src/extensions/mcp/tools.ts
 +++ b/packages/coding-agent/src/extensions/mcp/tools.ts
 @@ -25,6 +25,7 @@ import {
@@ -2129,7 +2134,7 @@ index 1b8452d42a383be15254bd7ff979245841a61025..2baf6c161bf4cdaefa7ff8b1934ef379
 +}
 +
 +export interface McpToolCallOptions extends McpRequestOptions {
-+	elicit?: (request: McpElicitationRequest) => Promise<McpElicitationResponse>;
++	elicit?: (request: McpElicitationRequest, signal: AbortSignal) => Promise<McpElicitationResponse>;
 +}
 +
  export interface McpToolCaller {
@@ -2146,7 +2151,7 @@ index 1b8452d42a383be15254bd7ff979245841a61025..2baf6c161bf4cdaefa7ff8b1934ef379
  }): ToolDefinition<TSchema, McpToolDetails> {
  	const { server, tool } = options;
  	const title = tool.title ?? tool.annotations?.title;
-@@ -146,10 +176,12 @@ export function createMcpToolDefinition(options: {
+@@ -146,10 +176,17 @@ export function createMcpToolDefinition(options: {
  		namespace: options.namespace,
  		...(annotations ? { annotations } : {}),
  		...createMcpToolRenderers(label),
@@ -2156,7 +2161,12 @@ index 1b8452d42a383be15254bd7ff979245841a61025..2baf6c161bf4cdaefa7ff8b1934ef379
 +			const elicit = options.elicit;
  			const result = await client.callTool(tool.name, (params ?? {}) as Record<string, unknown>, {
  				signal,
-+				...(elicit ? { elicit: (request: McpElicitationRequest) => elicit(request, ctx, signal) } : {}),
++				...(elicit
++					? {
++							elicit: (request: McpElicitationRequest, inbound: AbortSignal) =>
++								elicit(request, ctx, signal ? AbortSignal.any([signal, inbound]) : inbound),
++						}
++					: {}),
  				timeoutMs: options.timeoutMs,
  				onProgress: (progress) => {
  					const total = progress.total === undefined ? "" : `/${progress.total}`;

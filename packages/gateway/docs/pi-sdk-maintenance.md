@@ -80,11 +80,17 @@ a root export of the config-only `loadMcpConfig` with a per-file byte budget. Th
 bundle their dependencies, so only a release or a rebuild moves a dependency there, never a
 Gateway `overrides` entry. The SDK cohort and conversation contracts remain unchanged.
 
-The MCP extension's `elicitation` option carries MCP form elicitation. When a host
-supplies it, an HTTP server that accepts `initialize` and whose `server/discover` lists `2026-07-28` gets stateless `tools/call`
-requests. An `input_required` result asks the host each form request, then retries the
-identical call with the server's `requestState` and the `inputResponses`, for a bounded number of rounds;
-other kinds of input are declined, and an `input_required` from a server not confirmed stateless fails the call. A server that rejects `initialize` is connected statelessly by Pi's own client, which fails a form elicitation it asks for (no card). Without the option no capability is declared. The Gateway's
+The MCP extension's `elicitation` option carries MCP form elicitation through pi-mcp's own
+2026-07-28 client. When a host supplies it, every connection declares `elicitation.form` (and names
+the host as client) and answers `elicitation/create` only inside a running call's own
+`input_required` continuation: each call passes pi-mcp a signal of its own, which pi-mcp hands back
+to the handler only while it answers that call's result, and the hook (held per call in
+`AsyncLocalStorage`) ends when the call settles; the signal's abort cancels the card. Requests a
+server sends on its own, on any stream, and requests after the call are declined. A server that rejects
+`initialize` is connected statelessly by pi-mcp; an HTTP server that accepts `initialize` and whose
+`server/discover` lists `2026-07-28` is reconnected statelessly before its tools are listed. pi-mcp then answers each `input_required` and sends the identical call again with the
+server's `requestState` and `inputResponses`. An `input_required` from a server not on that revision
+fails the call. Without the option no capability is declared. The Gateway's
 `mcp-elicitation.ts` renders each request on the existing form card for a bounded time. Dismissal, timeout or a card error send
 `cancel`; an unrenderable schema, a session without UI, a Home task worker or an automation turn send
 `decline`; the server treats both as `DENY_ONCE`. Nothing
