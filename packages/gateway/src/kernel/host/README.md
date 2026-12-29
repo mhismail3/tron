@@ -74,6 +74,12 @@ that epoch; the runtime replaces its activity source when rotating the host.
 The Gateway checks browser pins once before importing the native extension. On failure,
 the built-in factory throws inside Pi's loader: extension errors explain the missing tools,
 other extensions stay available, and the install verifier's direct `browserExtension` call still throws.
+Each Home task worker uses its canonical session's own managed browser profile, launch records,
+CLI sockets and browser home, including after reload. Gateway host retains this credential state
+under `agent/browser/workers/<session hash>` across settlement and restart; a new worker session
+never adopts it. Fresh CLI sessions can still share a browser within one owner. Home and ordinary
+chats retain their shared profile. Managed profiles cannot
+be supplied as external producers; separately marked external profiles are not worker-isolated.
 `mcp-elicitation.ts` turns an MCP server's form elicitation into the existing form card; dismissal, an `ELICITATION_TIMEOUT_MS` timeout or a card error (including another form already pending) answer `cancel`, and no UI, a task worker or an automation answer `decline`, both of which the server treats as a denial.
 `extension-adapters.ts` owns the single MCP authorization context and foreign-package
 semantic form adapters, including their exact audited package admission.
