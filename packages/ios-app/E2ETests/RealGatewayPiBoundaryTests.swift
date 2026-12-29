@@ -165,6 +165,19 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         XCTAssertEqual(firstInfo.piVersion, expectedPiVersion, "The iOS boundary must exercise the selected Pi runtime")
         try await assertCorrelationKey(client: initialClient)
 
+        await initialClient.retireForBackground()
+        let before = try await controlValue("link-stats", port: port, token: proxyToken)
+        try await control("hold-first-hello", port: port, token: proxyToken)
+        let resumed = try await initialClient.reconnectForLifecycle(profile: profile, token: token, activateEvents: true)
+        try await control("await-intercepted", port: port, token: proxyToken)
+        try await control("pass", port: port, token: proxyToken)
+        _ = try await initialClient.requestValue("system.info", EmptyParams(), expectedEpochID: resumed.id)
+        let after = try await controlValue("link-stats", port: port, token: proxyToken)
+        let sent = try XCTUnwrap(before.objectValue?["dispatchedRPCs"]?.intValue)
+        XCTAssertEqual(after.objectValue?["dispatchedRPCs"]?.intValue, sent + 1)
+        let handshakes = await successfulHandshakes(of: initialClient)
+        XCTAssertEqual(handshakes.count, 2, "One initial epoch and one resumed epoch, despite the late hello")
+
         try await control("blackhole", port: port, token: proxyToken)
         do {
             _ = try await initialClient.requestValue("system.info", EmptyParams(), timeout: .milliseconds(250))

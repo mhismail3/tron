@@ -147,7 +147,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
           answer(response, 200, { mode: next.mode, pid });
           return;
         }
-        if (!["pass", "blackhole", "hold-hello", "hold-open", "hold-sync", "reject-open", "invalid-physical-model-limit", "invalid-virtual-model-limit", "hold-http-response", "drop-prompt-response", "reject-upgrade"].includes(next.mode)) throw new Error("unknown fault");
+        if (!["pass", "blackhole", "hold-hello", "hold-first-hello", "hold-open", "hold-sync", "reject-open", "invalid-physical-model-limit", "invalid-virtual-model-limit", "hold-http-response", "drop-prompt-response", "reject-upgrade"].includes(next.mode)) throw new Error("unknown fault");
         if (next.http !== undefined && (next.mode !== "blackhole" || typeof next.http !== "boolean")) throw new Error("invalid http blackhole");
         if (next.mode === "reject-upgrade" && ![401, 403, 503].includes(next.status)) throw new Error("invalid rejection status");
         if (next.mode === "drop-prompt-response" && (typeof next.commandId !== "string" || !/^[A-Za-z0-9._:-]{8,160}$/.test(next.commandId))) throw new Error("invalid command identity");
@@ -359,7 +359,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
           policy = { mode: "pass" };
           if (frame.ok === true) { terminate(); return; }
         }
-        if ((policy.mode === "hold-hello" && frame.type === "hello")
+        if ((frame.type === "hello" && (policy.mode === "hold-hello" || (policy.mode === "hold-first-hello" && !intercepted)))
           || ((policy.mode === "hold-open" || policy.mode === "hold-sync") && frame.type === "response" && frame.id === targetID)) holding = true;
         if (!holding && frame.type === "hello") linkStats.forwardedHellos++;
         if (holding) {
