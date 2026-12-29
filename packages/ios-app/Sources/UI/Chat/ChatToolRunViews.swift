@@ -266,7 +266,8 @@ struct ToolRunView: View {
                 HStack {
                     handoffButton("Take Over", icon: "cursorarrow.motionlines") {
                         presentHandoff(ComputerRoute(profileID: profileID, sessionID: sessionID,
-                            source: .handoff(toolCallID: tool.id, offer: offer), claimConnectionID: connectionID))
+                            source: .handoff(toolCallID: tool.id, offer: offer),
+                            claim: .init(connectionID: connectionID, isChromeChat: tool.toolName == "chrome")))
                     }
                     .accessibilityIdentifier("computer-handoff.claim")
                     handoffButton("View", icon: "display") {

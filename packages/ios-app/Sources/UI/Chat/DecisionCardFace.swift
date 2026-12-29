@@ -133,7 +133,7 @@ private struct DecisionTakeOver: View {
                 TronPrimaryActionButton(title: "Take Over", systemImage: "cursorarrow.motionlines") {
                     guard window == nil, scenePhase == .active, self.scope == scope else { return }
                     window = ComputerRoute(profileID: scope.profile, sessionID: decision.poster.sessionId,
-                                           source: source, claimConnectionID: scope.connection)
+                                           source: source, claim: .init(connectionID: scope.connection, isChromeChat: false))
                 }
                 .accessibilityIdentifier("decision-take-over")
             } else {

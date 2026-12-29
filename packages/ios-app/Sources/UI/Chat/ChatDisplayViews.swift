@@ -71,18 +71,23 @@ final class ComputerRoute: Identifiable {
     let sessionID: String
     var source: Source
 
-    @ObservationIgnored private var claimConnectionID: Int?
+    struct Claim {
+        let connectionID: Int
+        let isChromeChat: Bool
+    }
 
-    init(profileID: String, sessionID: String, source: Source, claimConnectionID: Int? = nil) {
-        self.claimConnectionID = claimConnectionID
+    @ObservationIgnored private var claim: Claim?
+
+    init(profileID: String, sessionID: String, source: Source, claim: Claim? = nil) {
+        self.claim = claim
         self.profileID = profileID
         self.sessionID = sessionID
         self.source = source
     }
 
-    func consumeClaim() -> Int? {
-        defer { claimConnectionID = nil }
-        return claimConnectionID
+    func consumeClaim() -> Claim? {
+        defer { claim = nil }
+        return claim
     }
 }
 

@@ -49,7 +49,7 @@ struct HandoffControlView: View {
     @State private var tappedAt: Date?
     @State private var deferredHandBack = false
     @State private var lastView = false
-    @State private var direct = false
+    @State private var claim: ComputerRoute.Claim?
 
     var body: some View {
         NavigationStack {
@@ -198,9 +198,9 @@ struct HandoffControlView: View {
                     message = "Couldn’t pause screen sharing. No control was requested."
                     return
                 }
-                if let connection = route.consumeClaim() {
-                    direct = true
-                    await start(connection)
+                if let pending = route.consumeClaim() {
+                    claim = pending
+                    await start(pending.connectionID)
                 }
                 while !Task.isCancelled && !controlling && !ended {
                     if foreground { await fetchView() }
@@ -442,7 +442,7 @@ struct HandoffControlView: View {
             : unconfirmed ? "Stop may not have reached the Mac. Control ends within 15 seconds."
             : inFlight ? "Stopped. The last tap may have been sent."
             : "Stopped. Tron will not continue this step."
-        if direct, let message { model.postNotice(message) }
+        if let claim, !(claim.isChromeChat && lastView), let message { model.postNotice(message) }
     }
 
     private func endBestEffort(_ id: String) async {
@@ -467,7 +467,7 @@ struct HandoffControlView: View {
         ended = true
         mask()
         message = notice
-        if direct { model.postNotice(notice) }
+        if claim != nil { model.postNotice(notice) }
         if let controlID { Task { await endBestEffort(controlID) } }
     }
 }

@@ -236,7 +236,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   Hand Back waits for target verification. A failed or lost result never implies a successful return
   or prompts a retry. Close dismisses the result; it does not authorize continuation. After a
   successful Hand Back it keeps the last frame, read-only with "Last view · not live" above the viewport, only
-  while the sheet stays presented and the app active; any other ending, leaving the app or closing the sheet drops it. Stop
+  while the sheet stays presented and the app active; any other ending, leaving the app or closing the sheet drops it.
+  A Chrome chat return with that last view confirms in the sheet alone. Native and invitation claims
+  retain their notice, including when the retiring card dismisses the sheet. Stop
   still supersedes a Hand Back pressed while starting. In
   control it polls frames (paused for 2 s after a touch and while the app is not
   active). Resizing the viewport cancels its gestures, clears the touch mark and refits the image
