@@ -4,7 +4,7 @@
 
 List the internal workspace's web pages that Tron and its agents make for the user or
 each other: durable tools and one-off reports. The agent that makes a page decides its
-content, logic and data; this module knows only the folder convention.
+content, logic and data.
 
 ## Contract
 
@@ -14,12 +14,16 @@ content, logic and data; this module knows only the folder convention.
   digits, `.`, `_` or `-`, starting with a letter or digit. Other entries (`shared/`,
   loose files, folders without `index.html`, symlinks, undated report folders) are never
   listed; `artifacts/shared/` holds styles and data pages reuse.
-- `artifacts.list` (read, no parameters) returns `{tools, reports}`, each bounded (`MAXIMUM_LISTED`, `module.ts`).
+- To classify an existing tool as a report without changing its links, pins or public share,
+  put `<!-- report-day: 2026-12-28 -->` with the report's calendar date first in `index.html`,
+  before the doctype. Only whitespace may precede it. Invalid dates and later comments are ignored.
+  Dated report folders always use their own date. New reports belong in `reports/`.
+- `artifacts.list` (read, no parameters) returns `{tools, reports}`, each bounded independently after classification (`MAXIMUM_LISTED`, `module.ts`).
   Each entry is `{name, title, updatedAt, url}`; reports add `day` (`yyyy-mm-dd` from the
-  name). `title` is the page's `<title>` (read from a bounded prefix, entities decoded, whitespace collapsed,
+  report folder or leading comment). `title` is the page's `<title>` (read from a bounded prefix, entities decoded, whitespace collapsed,
   length-capped) or the folder name; `updatedAt` is the later of the folder's and `index.html`'s modification times.
   Tools sort by `updatedAt`, newest first; reports by `day`, then `updatedAt`, newest
-  first. `url` is `https://<this Mac's tailnet name>:8443/artifacts/<name>/` or
+  first. `url` follows the physical folder: `https://<this Mac's tailnet name>:8443/artifacts/<name>/` or
   `.../reports/<name>/`. With pages present but no tailnet name it refuses with
   `conflict` rather than invent a host.
 - An entry whose folder has a public link adds `shareUrl`, read on every list by running

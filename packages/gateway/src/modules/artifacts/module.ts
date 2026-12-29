@@ -18,7 +18,11 @@ const TITLE_BYTES = 16_384;
 const BATCH = 32;
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
 
-interface Page { name: string; title: string; updated: number }
+interface Page { path: string; name: string; title: string; updated: number; day: string }
+
+function order(a: Page, b: Page): number {
+  return b.day.localeCompare(a.day) || b.updated - a.updated || a.name.localeCompare(b.name);
+}
 
 async function tailnetName(): Promise<string | undefined> {
   const read = await readTailscaleStatus(runBoundedCommand, 5_000);
@@ -33,14 +37,13 @@ function decode(text: string): string {
   });
 }
 
-async function title(path: string): Promise<string | undefined> {
+async function prefix(path: string): Promise<string> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => undefined);
-  if (!handle) return undefined;
+  if (!handle) return "";
   try {
     const buffer = Buffer.alloc(TITLE_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, TITLE_BYTES, 0);
-    const match = /<title[^>]*>([^<]*)<\/title>/iu.exec(buffer.toString("utf8", 0, bytesRead));
-    return match ? decode(match[1]!).replace(/\s+/gu, " ").trim().slice(0, 200) || undefined : undefined;
+    return buffer.toString("utf8", 0, bytesRead);
   } finally { await handle.close(); }
 }
 
@@ -50,16 +53,26 @@ async function batched<T, R>(items: T[], read: (item: T) => Promise<R>): Promise
   return results;
 }
 
-async function pages(root: string, pattern: RegExp, order: (a: Page, b: Page) => number): Promise<Page[]> {
+async function pages(workspace: string, folder: "artifacts" | "reports"): Promise<Page[]> {
+  const root = join(workspace, folder);
+  const pattern = folder === "reports" ? REPORT_NAME : TOOL_NAME;
   const info = await lstat(root).catch(() => undefined);
   if (!info?.isDirectory()) return [];
   const names = (await readdir(root)).filter(name => name !== "shared" && pattern.test(name));
   const found = (await batched(names, async (name): Promise<Page | undefined> => {
-    const [folder, index] = await Promise.all([lstat(join(root, name)), lstat(join(root, name, "index.html"))].map(entry => entry.catch(() => undefined)));
-    if (!folder?.isDirectory() || !index?.isFile()) return undefined;
-    return { name, title: name, updated: Math.max(folder.mtimeMs, index.mtimeMs) };
-  })).filter((page): page is Page => !!page).sort(order).slice(0, MAXIMUM_LISTED);
-  return batched(found, async page => ({ ...page, title: await title(join(root, page.name, "index.html")) ?? page.name }));
+    const [directory, index] = await Promise.all([lstat(join(root, name)), lstat(join(root, name, "index.html"))].map(entry => entry.catch(() => undefined)));
+    if (!directory?.isDirectory() || !index?.isFile()) return undefined;
+    const day = folder === "reports" ? name.slice(0, 10) : "";
+    return { path: `${folder}/${name}`, name, title: name, updated: Math.max(directory.mtimeMs, index.mtimeMs), day };
+  })).filter((page): page is Page => !!page).sort(order);
+  return batched(folder === "reports" ? found.slice(0, MAXIMUM_LISTED) : found, async page => {
+    const html = await prefix(join(root, page.name, "index.html"));
+    const title = /<title[^>]*>([^<]*)<\/title>/iu.exec(html)?.[1];
+    const day = /^\s*<!-- report-day: ((?!0000)\d{4}-\d{2}-\d{2}) -->/u.exec(html)?.[1];
+    if (!page.day && day && new Date(day).toJSON()?.slice(0, 10) === day) page.day = day;
+    if (title) page.title = decode(title).replace(/\s+/gu, " ").trim().slice(0, 200) || page.name;
+    return page;
+  });
 }
 
 async function publicLinks(sourceRoot: string | undefined): Promise<Record<string, string>> {
@@ -86,23 +99,21 @@ export function createArtifactsModule(sourceRoot: () => Promise<string | undefin
         rejectUnknownFields(params, [], "artifacts.list");
         const described = await workspace.describe();
         if (!described.available) throw new GatewayError("conflict", "Tron internal workspace is unavailable");
-        const [tools, reports] = await Promise.all([
-          pages(join(described.root, "artifacts"), TOOL_NAME, (a, b) => b.updated - a.updated || a.name.localeCompare(b.name)),
-          pages(join(described.root, "reports"), REPORT_NAME,
-            (a, b) => b.name.slice(0, 10).localeCompare(a.name.slice(0, 10)) || b.updated - a.updated || a.name.localeCompare(b.name)),
-        ]);
+        const [artifacts, dated] = await Promise.all([pages(described.root, "artifacts"), pages(described.root, "reports")]);
+        const tools = artifacts.filter(page => !page.day).slice(0, MAXIMUM_LISTED);
+        const reports = dated.concat(artifacts.filter(page => page.day)).sort(order).slice(0, MAXIMUM_LISTED);
         const listed = tools.length || reports.length;
         const [name, links]: [string | undefined, Record<string, string>] = listed
           ? await Promise.all([host(), resolve(described.root) === STABLE_WORKSPACE ? sourceRoot().then(publicLinks) : {}]) : [undefined, {}];
         if (listed && !name) throw new GatewayError("conflict", "Artifacts are served on the tailnet; Tailscale is not connected on this Mac");
-        const entry = (folder: string, page: Page) => ({
+        const entry = (page: Page) => ({
           name: page.name, title: page.title, updatedAt: new Date(page.updated).toISOString(),
-          url: `https://${name}:${SHARE_HOST_PORT}/${folder}/${page.name}/`,
-          ...links[`${folder}/${page.name}`] ? { shareUrl: links[`${folder}/${page.name}`] } : {},
+          url: `https://${name}:${SHARE_HOST_PORT}/${page.path}/`,
+          ...links[page.path] ? { shareUrl: links[page.path] } : {},
         });
         return {
-          tools: tools.map(page => entry("artifacts", page)),
-          reports: reports.map(page => ({ ...entry("reports", page), day: page.name.slice(0, 10) })),
+          tools: tools.map(entry),
+          reports: reports.map(page => ({ ...entry(page), day: page.day })),
         };
       } } } };
     },
