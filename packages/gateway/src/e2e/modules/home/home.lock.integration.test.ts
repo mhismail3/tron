@@ -327,7 +327,7 @@ describe("gateway/home scenario lock", () => {
       `assistant | prompt | agentOutput | modelInput |  | assistant | delegate(${JSON.stringify(DELEGATE_ARGUMENTS)})`,
       `toolResult | tool | agentInvocation | toolResult |  | assistant | ${ADMITTED}`,
       "assistant | prompt | agentOutput | modelInput |  | assistant | Delegated the lock task.",
-      `customMessage | message | inboundContext | modelInput |  | extension:${TASK_ID} | ${RESULT_NOTICE}`,
+      `customMessage | message | inboundContext | modelInput | completed | extension:${TASK_ID} | ${RESULT_NOTICE}`,
       "assistant | prompt | agentOutput | modelInput |  | assistant | The lock task reported: lock notes."];
     expect(transcriptRows.map(row), "the transcript after the wake").toEqual(SETTLED_ROWS);
     expect(reopenedRows, "the reopened chapter shows the same items").toEqual(transcriptRows);
@@ -335,6 +335,7 @@ describe("gateway/home scenario lock", () => {
     const RESULT_DETAILS = { eventId: EVENT_ID, operationId: "<id>", resultRef: REPORT_REF, routeGeneration: 1, taskId: TASK_ID, taskTitle: "Lock task", terminalEvidence: TERMINAL,
       inbound: { kind: "task-result", taskId: TASK_ID, title: "Lock task", outcome: "final", reported: true, reason: "explicit-report", durationMs: "<duration>", excerpt: "The notes say: lock notes." } };
     const notice = transcriptRows.find((item: any) => item.kind === "customMessage");
+    expect(notice.semantic, "the result notice identifies the Home wake").toMatchObject({ invocationId: "<id>", operationId: "<id>" });
     expect({ customType: notice.customType, details: notice.details, origin: notice.semantic.origin, contextEffect: notice.semantic.contextEffect },
       "the result notice is the task's model input, attributed to the task").toEqual({ customType: "tron.home-task-result.v1", details: RESULT_DETAILS,
       origin: { confidence: "receipt", kind: "extension", ownerId: TASK_ID, title: "Home task" }, contextEffect: "modelInput" });

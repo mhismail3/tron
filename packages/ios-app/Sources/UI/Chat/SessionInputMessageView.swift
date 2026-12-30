@@ -164,6 +164,19 @@ struct InboundProducerMessageView: View {
     let item: TranscriptItem
     @State private var showingDetails = false
 
+    private var homeWake: (symbol: String, meaning: String)? {
+        guard item.kind == .customMessage, let semantic = item.semantic,
+              semantic.invocationId != nil, semantic.operationId != nil,
+              let lifecycle = semantic.lifecycle else { return nil }
+        switch lifecycle {
+        case .completed: return ("checkmark.circle.fill", "Home finished processing")
+        case .interrupted: return ("stop.circle.fill", "Home was interrupted")
+        case .failed: return ("exclamationmark.triangle.fill", "Home processing failed")
+        case .outcomeUnknown: return ("questionmark.circle", "Home outcome unknown")
+        default: return ("hourglass", "Home background activity")
+        }
+    }
+
     private var presentation: InboundEventPresentation { InboundEventPresentation(item: item) }
 
     var body: some View {
@@ -172,6 +185,7 @@ struct InboundProducerMessageView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(presentation.title)
+        .accessibilityValue(homeWake?.meaning ?? "")
         .accessibilityHint("Shows the message")
         .accessibilityIdentifier("inbound-event-\(item.id)")
         .tronManagedSheet(isPresented: $showingDetails, identity: "chat.inbound-context.\(item.id)") {
@@ -188,16 +202,31 @@ struct InboundProducerMessageView: View {
 
     private var pill: some View {
         let tone = presentation.tone
+        let duration = presentation.durationMilliseconds.map {
+            Text(ToolTiming.format(milliseconds: $0)).foregroundStyle(tone.secondaryColor)
+        }
         return ChatCompactPillSurface(tone: tone, material: .glass, interactive: true) {
-            ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, tone: tone,
-                                 iconSize: ChatCompactPillLayoutPolicy.toolIconSize, titleWeight: .bold) {
-                if let duration = presentation.durationMilliseconds {
-                    Text(ToolTiming.format(milliseconds: duration))
-                        .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
-                        .foregroundStyle(tone.secondaryColor)
+            if let wake = homeWake {
+                HStack(spacing: TronSpacing.sm) {
+                    Image(systemName: wake.symbol)
+                        .foregroundStyle(Color.tronAccentText)
+                        .accessibilityHidden(true)
+                    let status = Text(wake.meaning).bold().foregroundStyle(Color.tronAccentText)
+                    let separator = Text(" · ").foregroundStyle(Color.tronTextMuted)
+                    let summary = Text(presentation.title).foregroundStyle(tone.primaryColor)
+                    Text("\(status)\(separator)\(summary)")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    duration
                 }
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
+            } else {
+                ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, tone: tone,
+                                     iconSize: ChatCompactPillLayoutPolicy.toolIconSize) {
+                    duration?.font(TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
+                }
+                .environment(\.tronTitleWidthCap, presentation.capsTitle ? .workerTaskTitle : nil)
             }
-            .environment(\.tronTitleWidthCap, presentation.capsTitle ? .workerTaskTitle : nil)
         }
     }
 }
