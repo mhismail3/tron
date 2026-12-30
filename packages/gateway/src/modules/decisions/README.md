@@ -113,8 +113,9 @@ iPhone, and whose answers wake whoever waits.
   `delivery.state = "pending"` in the same store write; this owner then routes it by its poster session: the
   posting task gets a gateway steer even before it parks. A successor in the same session gets that
   steer only if it is waiting for this exact decision at admission; otherwise Home gets the answer.
-  An ordinary session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
-  everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
+  An ordinary session gets an owned prompt (`decision:<id>:…`). A busy session or retryable acquisition
+  failure keeps the answer pending for that session. Everything else (Home's own posts, a settled
+  task, a deleted session) goes to Home as an
   attributed trigger message through Home's input-admission trigger sources: into a running Home
   turn at its next steer point (a steer whose append fails keeps the answer handed out until the next start), otherwise by a wake that carries every pending answer at once. The delivered text is
   `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`; to a session
