@@ -37,8 +37,7 @@ function disposedDuringReturn(entries: readonly FileEntry[], index: number): boo
     if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
     const terminal = parseInvocationReceipt(entry.data);
     return terminal?.receiptKind === "terminal" && terminal.lifecycle === "outcomeUnknown" && terminal.errorCode === "runtime-disposed"
-      && terminal.source === binding.source
-      && terminal.sessionId === binding.sessionId && terminal.invocationId === binding.invocationId && terminal.operationId === binding.operationId;
+      && terminal.invocationId === binding.invocationId;
   }
   return false;
 }
