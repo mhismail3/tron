@@ -1,6 +1,7 @@
 import type { AgentMessage } from "../../kernel/pi/agent-core.js";
 import type { SessionProjection } from "../../kernel/pi/coding-agent.js";
 import type { EpisodicCanonicalEntry } from "../../kernel/session/canonical-reader.js";
+import { HOME_RETURN } from "./home-outcome.js";
 import { TURN_FRAME_MESSAGE } from "../../kernel/host/injected-text.js";
 
 export const HOME_RECENT_TOKENS = 30_000;
@@ -33,7 +34,7 @@ function textOf(content: unknown): string {
 }
 
 function itemOf(id: string, message: { role?: unknown; content?: unknown; timestamp?: unknown; customType?: unknown }): RecentItem | undefined {
-  if (message.customType === TURN_FRAME_MESSAGE) return undefined;
+  if (message.customType === TURN_FRAME_MESSAGE || message.customType === HOME_RETURN) return undefined;
   const speaker = message.role === "user" ? "maintainer" : message.role === "assistant" ? "home" : message.role === "custom" ? "event" : undefined;
   if (!speaker) return undefined;
   const text = textOf(message.content).trim();

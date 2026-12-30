@@ -57,6 +57,49 @@ function operationsWithResults(entries: readonly Entry[]): string[] {
 }
 
 describe("Home wakes on its own task results (#749)", () => {
+  it("retains the declared finish through interrupted returns, without replaying work or repeatedly correcting", async () => {
+    const f = await fixture();
+    await configure(f);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const outcome = (fields: Record<string, string>) => fauxAssistantMessage([fauxToolCall("task", { action: "outcome", ...fields })], { stopReason: "toolUse" });
+    const finish = "Deliver the audited inventory";
+    const worker = gate();
+    f.faux.setResponses([async () => { await worker.wait; return fauxAssistantMessage([reportCall("smoke", "Access works")], { stopReason: "toolUse" }); }]);
+    const run = await dispatch(f, "check-access");
+    await waitFor(() => f.faux.state.callCount === 1, "access check started");
+    try {
+      f.faux.setResponses([
+        outcome({ finish, disposition: "transfer", taskId: run.taskId, text: "Read inventory once access works" }),
+        outcome({ finish: "Other delivery", disposition: "hold", text: "Maintainer explicitly paused this" }),
+        fauxAssistantMessage("Waiting"),
+      ]);
+      await home.prompt("Check access then audit inventory");
+      await waitFor(() => home.snapshot().configurationBlocker === null, "waiting on a live worker");
+      expect(f.faux.state.callCount).toBe(4);
+      f.faux.setResponses([untilStopped("interrupted")]);
+    } finally { worker.open(); }
+    await run.completion;
+    await waitFor(() => f.faux.state.callCount === 5, "result in flight");
+    await home.abort("agent");
+    await waitFor(() => home.snapshot().operation === undefined, "interrupted return settled");
+    f.registry = await f.restart();
+    const restarted = await f.registry.acquire(f.home.sessionId);
+    const requests: string[] = [];
+    const reply = (text: string): FauxResponseFactory => context => { requests.push(JSON.stringify(context.messages)); return fauxAssistantMessage(text); };
+    f.faux.setResponses([reply("Access works"), reply("Still open"), reply("Unrelated reply")]);
+    await restarted.prompt("Status");
+    await waitFor(() => restarted.snapshot().configurationBlocker === null, "correction settled");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toContain("Open Home outcomes");
+    expect(requests[0]).toContain(finish);
+    expect(requests[1]).toContain("Disposition missing");
+    await restarted.prompt("Another question");
+    await waitFor(() => restarted.snapshot().configurationBlocker === null, "next activation settled");
+    expect(requests).toHaveLength(3);
+    expect(f.faux.state.callCount).toBe(8);
+    expect(results(restarted.canonicalSessionEntries() as Entry[])).toHaveLength(1);
+  });
+
   it("uses shared file and shell tools alike on maintainer turns and result wakes", async () => {
     const f = await fixture();
     await configure(f);
@@ -494,6 +537,43 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     options: [{ id: "main", label: "Main", consequence: "Ships with the next train" }, { id: "release", label: "Release", consequence: "Ships today" }],
     blocks: { text: "The landing" } });
   const postedId = (context: Parameters<FauxResponseFactory>[0]) => /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(JSON.stringify(context.messages.filter(message => message.role === "toolResult" && message.toolName === "decision")))?.[1];
+
+  it("rechecks an outcome on a decision answer and rejects stale completion after transfer to direct work", async () => {
+    const f = await fixture();
+    await configure(f);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const owner = homeOwnerOf(f.registry);
+    let decisionId = "";
+    const finish = "Deliver the selected release";
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("decision", ask("maintainer"))], { stopReason: "toolUse" }),
+      context => {
+        decisionId = postedId(context)!;
+        return fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "wait", finish, text: "Deliver after selection", decisionId })], { stopReason: "toolUse" });
+      },
+      fauxAssistantMessage("Waiting"),
+    ]);
+    await home.prompt("Choose a release");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "Home waited");
+    expect(f.faux.state.callCount).toBe(3);
+    const refs = () => home.canonicalSessionEntries().flatMap(entry => entry.type === "custom" && entry.customType === "tron.home-outcome.v1"
+      ? [(entry.data as { receiptId: string }).receiptId] : []);
+    expect(refs()).toHaveLength(1);
+    const original = refs()[0]!;
+    await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "direct", finish, text: "Duplicate" })).rejects.toThrow("already open");
+    f.faux.setResponses([
+      fauxAssistantMessage("Selection received"),
+      fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "direct", outcomeRef: original, text: "Verify delivery" })], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "done", outcomeRef: refs()[1], text: "Verified delivery" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Delivered"),
+    ]);
+    await f.registry.moduleHost.rpc("decision.answer")!.handle({ id: decisionId, revision: 1, commandId: decisionId, optionId: "release" },
+      { client: "phone", identity: "maintainer", isLocal: false });
+    await waitFor(() => f.faux.state.callCount >= 4 && home.snapshot().configurationBlocker === null, "answer settled");
+    expect(refs()).toHaveLength(3);
+    expect(f.faux.state.callCount).toBe(7);
+    await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "done", outcomeRef: original, text: "Stale" })).rejects.toThrow("already changed");
+  });
 
   it("parks on a decision for Home, wakes Home with it, and Home's answer releases the worker under the same task; a parked wait is no stall", async () => {
     const f = await fixture();

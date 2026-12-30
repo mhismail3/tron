@@ -13,17 +13,22 @@ import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
+import { OUTCOME_DISPOSITIONS } from "./home-outcome.js";
 
-type HomeTaskToolRequest = { action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
+export type HomeTaskToolRequest = { disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
 
 const HOME_TASK_TOOL_PARAMETERS = Type.Object({
   action: StringEnum(HOME_TASK_TOOL_ACTIONS, { description: `${HOME_TASK_TOOL_ACTIONS.join(" | ")}.` }),
+  disposition: Type.Optional(StringEnum(OUTCOME_DISPOSITIONS, { description: "Work here, transfer to live taskId, wait on decisionId, explicitly hold, or confirm finish." })),
+  finish: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Open: original goal, not this step." })),
+  outcomeRef: Type.Optional(Type.String({ format: "uuid", description: "Update: latest ref from frame or result." })),
+  decisionId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Open Home decision's full ID." })),
   refs: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 421 }), { minItems: 1, maxItems: 16, uniqueItems: true, description: "Provider or provider/model; * alone lists configured providers. Default: worker queue or Home model." })),
   taskId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Task ID from delegate or list." })),
-  title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "rename (required): the worker session's new title, at most 80 characters on one line." })),
-  text: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "steer: the message for the running worker (required). interrupt: an optional message the worker reads after its interrupted call. resume: an optional instruction for the continued worker, up to 32768 bytes." })),
-  operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional guard from list/status; refuses if the worker operation changed." })),
-  offset: Type.Optional(Type.Integer({ minimum: 0, description: "report/transcript: the UTF-8 byte offset to start at; default 0. Use the previous page's nextOffset." })),
+  title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "New one-line worker title." })),
+  text: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "Outcome: next step, hold reason or proof (240 chars). Worker message on steer, after interrupt or on resume (32768 bytes)." })),
+  operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Reject if operation changed since list/status." })),
+  offset: Type.Optional(Type.Integer({ minimum: 0, description: "Report/transcript UTF-8 bytes: 0 then nextOffset." })),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "report/transcript: page size in bytes. list/metrics: number of tasks or lineages." })),
   from: Type.Optional(Type.String({ format: "date-time", description: "metrics: inclusive UTC root-delegation cutoff; default 72 hours before to." })),
   to: Type.Optional(Type.String({ format: "date-time", description: "metrics: exclusive UTC cutoff; default now. At most 31 days after from; records are observed now, not historical versions." })),

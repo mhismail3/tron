@@ -13,6 +13,8 @@ import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kerne
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
 import type { AppendedInstruction } from "../../kernel/host/request-policy.js";
+import { injectedText } from "../../kernel/host/injected-text.js";
+import { HOME_RETURN } from "./home-outcome.js";
 import { HomeResponseTiming, type HomeResponseSample } from "./home-response-timing.js";
 import { HomeTokenCalibration, type HomeTokenEstimate } from "./home-token-calibration.js";
 
@@ -127,6 +129,7 @@ export type HomeRequestRecord =
   };
 
 interface HomeRequestPolicyOptions {
+  outcomes: () => Promise<{ facts: string; ready: string[] }>;
   prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
   prepareSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
   previewSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
@@ -154,6 +157,7 @@ export class HomeRequestPolicyError extends Error {
 }
 
 interface ActivationState extends HomeActivationIdentity {
+  corrected?: boolean;
   cancellation: AbortController;
   kind: HomeActivationKind;
   startedAt: string;
@@ -287,7 +291,8 @@ export class HomeRequestPolicy {
     const cut = this.cut(projection, boundary, activation, view);
     const window = session.model?.contextWindow ?? 0;
     const memory = estimateTokens(cut.memory);
-    const other = cut.tail.reduce((total, item) => total + estimateTokens(item.message), 0) + estimateTokens(systemMessage(systemPrompt, { toolsAdded: session.agent.state.tools, timestamp: 0 }));
+    const facts = (await this.options.outcomes()).facts;
+    const other = cut.tail.reduce((total, item) => total + estimateTokens(item.message), 0) + estimateTokens(systemMessage(systemPrompt + facts, { toolsAdded: session.agent.state.tools, timestamp: 0 }));
     const scale = this.calibration.factors(modelKey(session.model));
     const prefix = Math.ceil(memory * scale.memory + other * scale.other);
     const freshTokens = Math.floor(Math.max(0, window - HOME_RESERVE_TOKENS - prefix) / scale.other);
@@ -365,7 +370,7 @@ export class HomeRequestPolicy {
       if (occurrences !== 1) {
         throw this.refuse(
           "stream-nonce",
-          `the activation view carried the nonce ${occurrences} times after the context handlers, expected once`,
+          `nonce count after handlers: ${occurrences}, expected 1`,
           activation,
         );
       }
@@ -383,7 +388,7 @@ export class HomeRequestPolicy {
       if (occurrences !== 1) {
         throw this.refuse(
           "stream-nonce",
-          `the outgoing request carried the activation nonce ${occurrences} times instead of once`,
+          `outgoing nonce count: ${occurrences}, expected 1`,
         );
       }
       const expected = this.expectedDigest;
@@ -448,6 +453,17 @@ export class HomeRequestPolicy {
     return activation && { kind: activation.kind, facts: activation.system?.then(system => system.turn) };
   }
 
+  async correctReturn(session: AgentSession, signal?: AbortSignal): Promise<boolean> {
+    const activation = this.activation;
+    if (!activation || activation.corrected || !session.agent.state.tools.some(tool => tool.name === "task")) return false;
+    const { ready } = await this.options.outcomes();
+    if (!ready.length || signal?.aborted || activation.cancellation.signal.aborted || session.agent.hasQueuedMessages()) return false;
+    activation.corrected = true;
+    await session.sendCustomMessage({ customType: HOME_RETURN, display: false, details: ready,
+      content: injectedText("Disposition missing. Ready outcomeRef: " + ready.join(", ") + ". Only task outcome done closes it.", "gateway", "reminder", "none") }, { triggerTurn: true });
+    return true;
+  }
+
   private requireActivation(): ActivationState {
     const activation = this.activation;
     if (!activation) {
@@ -475,9 +491,11 @@ export class HomeRequestPolicy {
   }
 
   private systemPromptFor(activation: ActivationState): Promise<HomeSystemPrompt> {
-    activation.system ??= this.options.prepareSystemPrompt(activation.kind).catch(error => {
-      throw this.refuse("system-unavailable", error instanceof Error ? error.message : String(error), activation);
-    });
+    activation.system ??= Promise.all([this.options.prepareSystemPrompt(activation.kind), this.options.outcomes()])
+      .then(([system, { facts }]) => facts ? { ...system, turn: system.turn + "\n" + facts } : system)
+      .catch(error => {
+        throw this.refuse("system-unavailable", error instanceof Error ? error.message : String(error), activation);
+      });
     return activation.system;
   }
 

@@ -25,6 +25,7 @@ export interface RequestPolicy {
   settle(operationId: string | undefined): void;
   cancel(operationId: string | undefined): void;
   transferOperation(from: string | undefined, to: string): void;
+  correctReturn(session: AgentSession, signal?: AbortSignal): Promise<boolean>;
   contextEvidence(): unknown;
   appendedInstructions(): Promise<AppendedInstruction[]>;
   turnFrame(): { kind: "user" | "wake"; facts: Promise<string> | undefined } | undefined;

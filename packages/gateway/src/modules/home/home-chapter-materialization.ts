@@ -12,6 +12,7 @@ import type { LineageRuntimePort } from "../../kernel/host/session-lineage.js";
 import type { HomeDiagnostic } from "./home-diagnostic.js";
 import type { HomeOwner } from "./home-owner.js";
 import { scanReservedHomeSession } from "./home-session-recovery.js";
+import { HOME_OUTCOME, openOutcomes } from "./home-outcome.js";
 import { HOME_SESSION_PROFILE_NAME } from "./home-session-profile.js";
 
 export class HomeChapterMaterializer {
@@ -92,6 +93,7 @@ export class HomeChapterMaterializer {
             const requestPins = readSessionRequestPins(previousBranch);
             if (Object.keys(requestPins).length) manager.appendCustomEntry(SESSION_SETTINGS_ENTRY, { settings: {}, requestPins });
             appendContextWindowSnapshot(previousBranch, manager);
+            for (const outcome of openOutcomes(previousBranch)) manager.appendCustomEntry(HOME_OUTCOME, outcome);
           }
           await this.owner.recordReservedChapterPath(sessionId, attemptId, createdPath);
           expectedPath = createdPath;

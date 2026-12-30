@@ -267,6 +267,26 @@ next startup; it is not treated as a successful cleanup.
   root prompt; an orphan active task is reconciled from its file at once.
 - `home.reconfirmPermissions` and revocations are maintainer-only and receipted.
 
+## Home outcome returns
+
+For work whose finish outlives a handoff, Home opens `task outcome` with a
+`finish`, `disposition` and `text` (next step, hold reason or completion evidence).
+Subsequent dispositions replace the latest `outcomeRef`, not the finish.
+`direct` stays ready; `transfer` requires a live Home task and follows its resumed
+worker; `wait` requires an open decision posted by this Home chapter. A dependency
+ending makes the outcome ready, not done. `hold` stays visible without a reminder.
+Only an explicit `done` closes it. Each independent finish has its own reference
+(up to eight open); a wait identifies one blocking dependency, not all work.
+
+Home's canonical branch owns these receipts. Chapter creation carries just open
+receipts and their reminder state. The activation frame presents them as data.
+After steers and before an ordinary stop, a missing disposition for ready work
+gets one in-turn correction at most, once per reference. Ignoring it, Stop, a
+crash or Replace leaves open work visible on the next real activation. There is
+no wake, replay, extra authority, or change to inbox acknowledgement. Standalone
+work needs no declaration; the Gateway cannot detect an omitted declaration or
+verify a claim of completion.
+
 ## Task wake inbox and terminal push
 
 The terminal task and its wake event share one fsynced record. Events move `pending → claimed → admitted → terminal → acknowledged`, or `blocked`, `outcome-unknown`.
