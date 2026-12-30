@@ -285,7 +285,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   the compact-pill owner's contrast-safe success palette; failures keep the shared error palette.
 - **Thinking and context.** Thinking shows at most four measured lines, opening the full trace on
   tap. Compaction, branch, configuration and extension status share one notification-pill language;
-  command pills never show arguments. Every row another agent or Tron delivered (custom messages and
+  command pills never show arguments. Built-in MCP startup warnings use the service name and impact
+  on the pill and sheet, without terminal commands or raw diagnostics. Chat formats the same stored
+  notification on arrival and replay. Every row another agent or Tron delivered (custom messages and
   prompts Tron sent: messages, steers, briefs, decisions, task and child results, triggers) is
   right-aligned context drawn only from its `semantic.inbound` envelope (`InboundEnvelope` in
   `Protocol.dfy`; `InboundEventPresentation`), never from its text: the pill is the Gateway's
