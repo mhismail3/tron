@@ -95,7 +95,7 @@ const WORKER_EXTENSIONS = [
   "<inline:tron-decisions> | tools decision,message | on message_end×1,agent_end×1",
   "<inline:tron-child> | tools child",
   "<inline:tron-model-queue> | on session_start×2,agent_before_settle×2",
-  "<inline:tron-home-task-worker> | on session_start×1,before_agent_start×1,tool_call×1",
+  "<inline:tron-home-task-worker> | on session_start×1,before_agent_start×1,tool_result×1,tool_call×1",
 ];
 
 function textOf(content: unknown): string {
