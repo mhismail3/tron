@@ -2013,7 +2013,11 @@ function withInvocationSemantics(
   inheritedCommands: ReadonlyMap<string, InvocationLifecycle>,
   inboundEvents: ReadonlyMap<string, InboundEvent>,
 ): TranscriptItem {
-  if (boundInvocation && item.semantic && boundInvocation.source !== "homeWake") {
+  if (boundInvocation && item.semantic) {
+    if (boundInvocation.source === "homeWake") {
+      const { invocationId, operationId, lifecycle } = boundInvocation;
+      return { ...item, semantic: { ...item.semantic, invocationId, operationId, lifecycle } };
+    }
     const delivered = item.kind === "message" && boundInvocation.origin.kind === "gateway" && boundInvocation.source !== "subagentWake"
       ? inboundRow(inboundEvents.get(boundInvocation.invocationId), boundInvocation.origin, item.content) : undefined;
     return { ...item, ...(delivered ? { view: delivered.view } : {}), semantic: {

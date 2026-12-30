@@ -293,7 +293,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
   right-aligned context drawn only from its `semantic.inbound` envelope (`InboundEnvelope` in
   `Protocol.dfy`; `InboundEventPresentation`), never from its text: the pill is the Gateway's
   one-line `summary`, its icon and tone come from the typed event, and the pending count is a
-  footnote. `InboundEventSheet` names the sender and draws the row's Gateway view through
+  footnote. A custom input bound to a Home wake leads with Home’s status symbol and text,
+  then the sender’s summary inside the same pill. The accessibility value describes Home’s
+  processing, not the worker’s state. Only the input’s own invocation IDs and lifecycle count,
+  never nearby tools or session phase.
+  `InboundEventSheet` names the sender and draws the row's Gateway view through
   `ToolViewBody`; a decision-answered row instead shows the Decision Center's `DecisionCard` for that
   decision (answered, so read-only with the chosen option marked) once `decision.get` loads it, and
   keeps the Gateway view when it cannot. Every pill and chip draws in `TronPillShape`
