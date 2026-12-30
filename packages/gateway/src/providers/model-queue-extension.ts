@@ -46,10 +46,10 @@ export function usageLimitReason(message: string): string {
 
 const UNKNOWN_LIMIT_END_MS = { quota: 15 * 60_000, "rate-limit": PROVIDER_ERROR_WAIT_MS } as const;
 
-export function usageLimitSkip(error: string, now: number): { reason: string; until: number } | undefined {
+export function usageLimitSkip(error: string, now: number): { reason: string; until: number; known: boolean } | undefined {
   const limit = upstreamLimit(error, now);
   const until = limit && (limit.until ?? now + UNKNOWN_LIMIT_END_MS[limit.kind]);
-  return until !== undefined && until > now ? { reason: usageLimitReason(error), until } : undefined;
+  return until !== undefined && until > now ? { reason: usageLimitReason(error), until, known: Number.isFinite(limit?.until) } : undefined;
 }
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {

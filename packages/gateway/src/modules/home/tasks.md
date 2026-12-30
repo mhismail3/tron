@@ -310,7 +310,13 @@ The terminal task and its wake event share one fsynced record. Events move `pend
   names since, so a worker check-in costs one record, not the history; a journal that no
   longer reaches back takes a full pass (`home.inbox.admission-slow` names slow ones).
 - `HomeOwner`'s single-flight scheduler wakes when a result settles while Home is eligible,
-  after recovery, after `home.resumeMemory` and when an activation goes idle. Home is not idle
+  after recovery, after `home.resumeMemory` and when an activation goes idle. If model
+  admission refuses pending input with a known queue reset, one timer requests another
+  pass at that reset. The pass rechecks the inbox, Home state and current models. A
+  competing drain or shutdown cancels the timer; an unknown reset waits for a natural
+  activation. On recovery, pending usage-limit results restore still-future explicit
+  limits from their canonical worker errors, with relative waits anchored to the
+  original entry time. No prompt is replayed. Home is not idle
   until its terminal receipt's inbox acknowledgement settles; receipts use
   source `homeWake`, no user row. The text opens with title, outcome and
   elapsed time, then report and evidence, then any of the worker's children that settled

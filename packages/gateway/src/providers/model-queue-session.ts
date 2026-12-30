@@ -4,18 +4,21 @@ import type { ModelRuntimePolicy, SessionContext } from "../kernel/host/module-h
 import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
 import { ModelQueueExhausted, type ModelQueueOwner } from "./model-queue.js";
-import { createModelQueueExtension, MODEL_QUEUE_ENTRY, subagentModelsText } from "./model-queue-extension.js";
+import { createModelQueueExtension, MODEL_QUEUE_ENTRY, subagentModelsText, usageLimitReason } from "./model-queue-extension.js";
 
 export async function admitHomeModel(queue: ModelQueueOwner | undefined, configured: ModelRef, session?: AgentSession) {
   if (!queue) return configured;
   const primary = `${configured.provider}/${configured.id}`;
-  const choice = (await queue.availability("worker", undefined, [primary], true)).models[0]!;
+  const first = await queue.availability("worker", undefined, [primary], true);
+  const choice = first.models[0]!;
   if (choice.available) return configured;
   const alternatives = (await queue.queue("worker", "home")).filter(model => model !== primary);
-  const { models } = await queue.availability("worker", undefined, alternatives);
+  const { models, retryAt } = await queue.availability("worker", undefined, alternatives);
   const next = models.find(entry => entry.available);
-  if (!next) throw new ModelQueueExhausted("home", [choice, ...models]);
-  session?.sessionManager.appendCustomEntry(MODEL_QUEUE_ENTRY, { role: "home", skipped: primary, reason: choice.reason, next: next.model });
+  if (!next) throw new ModelQueueExhausted("home", [choice, ...models],
+    first.retryAt === undefined ? retryAt : Math.min(first.retryAt, retryAt ?? Infinity));
+  const reason = choice.reason?.replace(/^usage-limit error: (429\b)?.*/u, (_, status = "usage limit") => usageLimitReason(status));
+  session?.sessionManager.appendCustomEntry(MODEL_QUEUE_ENTRY, { role: "home", skipped: primary, reason, next: next.model });
   return splitModelRef(next.model)!;
 }
 
