@@ -215,16 +215,24 @@ describe("Chrome bridge native host boundary", () => {
     recovered.send({ id: read.id, ok: false, error: "tab gone" });
     await expect(failed).rejects.toThrow("tab gone");
     await expect(owner.request("close", { tab: 7 })).rejects.toThrow("effect is unknown");
+    for (const result of [{}, [{ tab: 7 }, {}]]) {
+      const index = recovered.received.length;
+      const invalid = owner.request("tabs", {});
+      const request = await waitFor(() => recovered.received[index], "invalid observation");
+      recovered.send({ id: request.id, ok: true, result });
+      await expect(invalid).rejects.toThrow("Invalid Chrome tab list");
+      await expect(owner.request("close", { tab: 7 })).rejects.toThrow("effect is unknown");
+    }
     const tabs = owner.request("tabs", {});
-    const listing = await waitFor(() => recovered.received[1], "fresh observation");
+    const listing = await waitFor(() => recovered.received[3], "fresh observation");
     recovered.send({ id: listing.id, ok: true, result: [] });
     await expect(tabs).resolves.toEqual([]);
     const next = owner.request("open", { url: "https://example.com/" });
-    const opening = await waitFor(() => recovered.received[2], "new dispatch");
+    const opening = await waitFor(() => recovered.received[4], "new dispatch");
     recovered.send({ retired: id });
     recovered.send({ id: opening.id, ok: true, result: { tab: 9 } });
     await expect(next).resolves.toEqual({ tab: 9 });
-    expect(recovered.received.map(message => message.op)).toEqual(["read", "tabs", "open"]);
+    expect(recovered.received.map(message => message.op)).toEqual(["read", "tabs", "tabs", "tabs", "open"]);
   });
 
   it("lets the read-only hand-off binding pass a retired Chrome claim without clearing it, and refuses it while execution is unresolved", async () => {
