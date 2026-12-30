@@ -41,6 +41,9 @@ the full task contract.
   start, resume in place, steer/interrupt/stop, waits, stall sweep, status, list and control rows;
   `resultText` (the report text, else the operation's last assistant message), `spendTotal` (canonical
   usage over every record) and `whenSettled` (resolves when a task is terminal).
+  Before binding the worker, reserve its first prompt’s work and preflight together.
+  Drain waits for that one brief; it does not admit a new dispatch, steering or replay.
+  A failed bind or early prompt rejection releases the reservation. Stop still cancels the brief.
   The owner supplies `TaskPolicy` (target, host memory, model queues, worker choice) and a
   `TaskResultInbox` (where a settled or stalled task is published).
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume

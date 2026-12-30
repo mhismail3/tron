@@ -1010,6 +1010,7 @@ describe("Home task cold reconciliation", () => {
     expect(failed).toBe(true);
     expect(calls).not.toHaveBeenCalled();
     expect(await store.read("task-one")).toMatchObject({ lifecycle: "terminal", terminalEvidence: { reason: "admission-refused" } });
+    expect(f.registry.administrativeWorkRegistry.size).toBe(0);
   }, 20_000);
 
   it("settles a task whose create publication is uncertain, without a restart (#2319)", async () => {
@@ -1769,6 +1770,7 @@ describe("Home task production dispatch", () => {
     ]);
     expect(entries.filter(entry => entry.type === "message" && entry.message.role === "user")).toEqual([]);
     expect(slot.snapshot().operation).toBeUndefined();
+    expect(f.registry.administrativeWorkRegistry.size).toBe(0);
   });
 
   it("orders Home and maintainer steering in the same lane and refuses stale or post-report work", async () => {
@@ -1846,6 +1848,20 @@ describe("Home task production dispatch", () => {
       evidence.push({ case: "shared-control-order", order: ["Home first", "Maintainer second"], staleRefused: true, afterReportRefused: true });
     } finally { releaseSteer?.(); release(); await Promise.allSettled([firstSteer, secondSteer]); await slot.abort("agent").catch(() => {}); await run.completion.catch(() => {}); }
   }, 20_000);
+
+  it("drains the first prompt of a dispatched worker without admitting a second dispatch", async () => {
+    const f = await fixture();
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    const run = await dispatch(f);
+    const drain = f.registry.waitUntilIdle();
+    expect(f.faux.state.callCount).toBe(0);
+    await expect(dispatch(f, "after-cutoff")).rejects.toMatchObject({ code: "busy" });
+    const result = await run.completion;
+    expect(result).toMatchObject({ stopIntent: null, terminalEvidence: { outcome: "final", reason: "explicit-report" } });
+    expect(result.terminalEvidence?.entryIds).toHaveLength(1);
+    await expect(drain).resolves.toBe(true);
+    expect(f.faux.state.callCount).toBe(1);
+  });
 
   it.each([
     { owner: "prompt", surface: "taskRPC" },
