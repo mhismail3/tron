@@ -15,31 +15,31 @@ it("verifies only a sole owned channel over stdio, with a fresh narrow grant and
   const provider = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://localhost");
     if (/fixture-|access_token|refresh_token/iu.test(url.href)) unsafeURL = true;
-    const reply = (value: object, status = 200) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+    const reply = (status: number, value: object = {}) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     if (url.pathname === "/token" && req.method === "POST") {
       let body = "";
       for await (const chunk of req) body += chunk;
       const fields = new URLSearchParams(body);
-      if (fields.get("grant_type") !== "refresh_token" || fields.get("refresh_token") !== "fixture-renew") return reply({}, 400);
-      if (mode === "revoked") return reply({ error: "invalid_grant", error_description: "fixture-private" }, 400);
-      return reply({ access_token: `fixture-${++grants}`, expires_in: 3600 });
+      if (fields.get("grant_type") !== "refresh_token" || fields.get("refresh_token") !== "fixture-renew") return reply(400);
+      if (mode === "revoked") return reply(400, { error: "invalid_grant", error_description: "fixture-private" });
+      return reply(200, { access_token: `fixture-${++grants}`, expires_in: 3600 });
     }
-    if (req.headers.authorization !== `Bearer fixture-${grants}`) return reply({}, 401);
-    if (url.pathname === "/info" && req.method === "POST") return reply({
+    if (req.headers.authorization !== `Bearer fixture-${grants}`) return reply(401);
+    if (url.pathname === "/info" && req.method === "POST") return reply(200, {
       scope: `https://www.googleapis.com/auth/youtube.readonly${mode === "broad" ? " extra" : ""}`, expires_in: mode === "expired" ? -1 : 3600,
     });
     const query = url.searchParams;
-    if (url.pathname !== "/channels" || req.method !== "GET" || query.get("mine") !== "true" || query.get("part") !== "id" || query.has("id")) return reply({}, 400);
+    if (url.pathname !== "/channels" || req.method !== "GET" || query.get("mine") !== "true" || query.get("part") !== "id" || query.has("id")) return reply(400);
     reads++;
     if (mode === "cancel") { provider.emit("waiting", res); return; }
-    if (mode === "denied") return reply({}, 403);
-    if (mode === "401") return reply({ error: "fixture-private" }, 401);
-    if (mode === "empty") return reply({ items: [] });
-    if (mode === "wrong") return reply({ items: [{ id: other }] });
-    if (mode === "loop") return reply({ items: [], nextPageToken: "repeat" });
-    if (!query.has("pageToken")) return reply({ items: [{ id: expected }], nextPageToken: "next&mine=false" });
-    if (query.get("pageToken") !== "next&mine=false") return reply({}, 400);
-    return reply({ items: mode === "ambiguous" ? [{ id: other }] : [] });
+    if (mode === "denied") return reply(403);
+    if (mode === "401") return reply(401, { error: "fixture-private" });
+    if (mode === "empty") return reply(200, { items: [] });
+    if (mode === "wrong") return reply(200, { items: [{ id: other }] });
+    if (mode === "loop") return reply(200, { items: [], nextPageToken: "repeat" });
+    if (!query.has("pageToken")) return reply(200, { items: [{ id: expected }], nextPageToken: "next&mine=false" });
+    if (query.get("pageToken") !== "next&mine=false") return reply(400);
+    return reply(200, { items: mode === "ambiguous" ? [{ id: other }] : [] });
   });
   provider.listen(0, "127.0.0.1");
   await once(provider, "listening");
