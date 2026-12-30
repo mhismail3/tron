@@ -80,6 +80,18 @@ under `agent/browser/workers/<session hash>` across settlement and restart; a ne
 never adopts it. Fresh CLI sessions can still share a browser within one owner. Home and ordinary
 chats retain their shared profile. Managed profiles cannot
 be supplied as external producers; separately marked external profiles are not worker-isolated.
+
+For a user step at the Mac, launch the isolated worker’s browser with
+`{"args":["--headed","open","<provider URL>"],"sessionMode":"fresh"}` before headless browsing.
+Fresh names a CLI session, not another profile or Chrome process. The profile root takes the
+requested launch mode (headless by default). An existing headless root refuses a headed open
+before navigation and names the owning session. Do not close it unless all its tabs may be closed.
+Closing an attached CLI session alone does not close that root.
+
+A headed request is not proof of desktop visibility, iPhone control or sign-in. Leave the window
+alone during the user step. After an explicit return, resume the same worker and check the current
+provider UI for the intended operator and channel before acting. If the window is gone, identity is
+ambiguous or access has expired, stop; do not replay the user step.
 `mcp-elicitation.ts` turns an MCP server's form elicitation into the existing form card; dismissal, an `ELICITATION_TIMEOUT_MS` timeout or a card error (including another form already pending) answer `cancel`, and no UI, a task worker or an automation answer `decline`, both of which the server treats as a denial.
 `extension-adapters.ts` owns the single MCP authorization context and foreign-package
 semantic form adapters, including their exact audited package admission.

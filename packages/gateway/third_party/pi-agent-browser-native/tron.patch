@@ -374,7 +374,7 @@ new file mode 100644
 index 00000000..a355ff59
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,458 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
@@ -382,6 +382,7 @@ index 00000000..a355ff59
 +import { needsManagedSession } from "./command-policy.js";
 +import {
 +	extractExplicitSessionName,
++	getBooleanFlagValue,
 +	scanUpstreamGlobalFlagOccurrences,
 +	getAutoConnectFlagValue,
 +	isUpstreamEnvFlagEnabled,
@@ -648,7 +649,7 @@ index 00000000..a355ff59
 +		if (endpoint !== undefined) {
 +			return this.store.recorded(endpoint);
 +		}
-+		const launches = await this.store.active();
++		const launches = await this.store.active(getBooleanFlagValue(args, "--headed"));
 +		const known = launches.find((item) => item.sessions.includes(session));
 +		if (command[0] === "get" && command[1] === "cdp-url") {
 +			return known ?? refuse();
@@ -757,7 +758,9 @@ index 00000000..a355ff59
 +			...env
 +		} = options.env;
 +		const session = ["--session", this.store.session];
-+		const launch = this.local([...session, "open", "about:blank"], env, `:${this.store.session}`);
++		const headed = getBooleanFlagValue(options.args, "--headed");
++		const mode = headed === undefined ? [] : ["--headed", String(headed)];
++		const launch = this.local([...session, ...mode, "open", "about:blank"], env, `:${this.store.session}`);
 +		const result = await options.run(launch.args, launch.env);
 +		if (!result.agentBrowserStarted || result.aborted || result.timedOut || result.exitCode !== 0) {
 +			return result;
@@ -835,7 +838,7 @@ new file mode 100644
 index 00000000..5b0e004a
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-launches.ts
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,521 @@
 +import { execFile } from "node:child_process";
 +import { randomUUID, createHash } from "node:crypto";
 +import { mkdir, readFile, readdir, rename, rm, writeFile, lstat, realpath } from "node:fs/promises";
@@ -1064,7 +1067,7 @@ index 00000000..5b0e004a
 +		}
 +	}
 +
-+	private async live(launch: Launch): Promise<boolean> {
++	private async live(launch: Launch, requireHeaded = false): Promise<boolean> {
 +		const start = await readProcessStartIdentity(launch.pid);
 +		if (start === undefined) {
 +			try {
@@ -1103,7 +1106,11 @@ index 00000000..5b0e004a
 +		) {
 +			return false;
 +		}
-+		return command.includes(` --tron-owned-launch=${launch.token} `);
++		if (!command.includes(` --tron-owned-launch=${launch.token} `)) return false;
++		if (requireHeaded && launch.kind === "web" && / --headless[= ]/.test(command)) {
++			throw new Error(`The owned browser is already headless. No navigation. Only when safe to close all its tabs, use --session ${this.session} close, then request --headed with sessionMode fresh.`);
++		}
++		return true;
 +	}
 +
 +	private async records(): Promise<Launch[]> {
@@ -1116,10 +1123,10 @@ index 00000000..5b0e004a
 +		);
 +	}
 +
-+	async active(): Promise<Launch[]> {
++	async active(requireHeaded = false): Promise<Launch[]> {
 +		const result: Launch[] = [];
 +		for (const launch of await this.records()) {
-+			if (await this.live(launch)) {
++			if (await this.live(launch, requireHeaded)) {
 +				result.push(launch);
 +			} else if (launch.kind !== "studio" || !this.temporary(launch)) {
 +				await rm(this.file(launch.endpoint));
