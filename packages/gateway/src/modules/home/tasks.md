@@ -335,8 +335,10 @@ The terminal task and its wake event share one fsynced record. Events move `pend
   after recovery, after `home.resumeMemory` and when an activation goes idle. If model
   admission refuses pending input with a known queue reset, one timer requests another
   pass at that reset. The pass rechecks the inbox, Home state and current models. A
-  competing drain or shutdown cancels the timer; an unknown reset waits for a natural
-  activation. On recovery, pending usage-limit results restore still-future explicit
+  competing drain or shutdown cancels the timer. After exhaustion a fresh positive
+  quota reading or an observed eligible queue choice can also request one pass. Stop
+  invalidates that observation; paused Home waits for resume. An unknown reset alone
+  never triggers a pass. On recovery, pending usage-limit results restore still-future explicit
   limits from their canonical worker errors, with relative waits anchored to the
   original entry time. No prompt is replayed. Home is not idle
   until its terminal receipt's inbox acknowledgement settles; receipts use

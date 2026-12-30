@@ -185,7 +185,10 @@ failures. OpenCode Go's usage endpoint retains its distinct entitlement/auth/oth
   [the worker queue](../../docs/settings-contract.md) for fallback. Exhaustion carries the
   earliest known reset across those choices to the Home scheduler. Local backoff
   estimates are not reset signals. A cached full window crossing its reset needs a
-  fresh reading; a deadline alone never makes a model eligible. Home's fallback
+  fresh reading; a deadline alone never makes a model eligible. While a Home wake
+  waits on exhaustion, existing global usage reads can show renewed quota, and
+  guarded queue checks can identify an eligible fallback. Neither observation
+  polls providers or replaces admission. Home's fallback
   record keeps the usage-limit classification, not another session's provider text.
   The Home extension
   advances immediately after Pi exhausts retries; its failed set lasts until

@@ -535,11 +535,21 @@ export class ProviderUsageOwner {
     this.options = { fetch: options.fetch ?? globalThis.fetch, now: options.now ?? Date.now, timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS, events: options.events ?? { emit: () => {}, on: () => () => {} } };
   }
 
+  private readonly observers = new Set<(runtime: ModelRuntime, snapshot: ProviderUsageSnapshot) => void>();
+
+  observe(observer: (runtime: ModelRuntime, snapshot: ProviderUsageSnapshot) => void): () => void {
+    this.observers.add(observer);
+    return () => this.observers.delete(observer);
+  }
+
   async read(runtime: ModelRuntime, providerId: string | undefined, signal?: AbortSignal, fresh = false, lastKnown = false): Promise<ProviderUsageResponse> {
     const ids = providerId === undefined
       ? [...Object.keys(adapters), ...Object.keys(borrowedUsage), ...Object.keys(extensionUsage)].filter((id) => providerUsageSupported(runtime, id) && runtime.hasConfiguredAuth(id))
       : [providerId];
     const providers = await Promise.all(ids.slice(0, MAX_PROVIDERS).map((id) => this.readOne(runtime, id, signal, fresh, lastKnown)));
+    if (!signal?.aborted) for (const snapshot of providers) {
+      if (snapshot.status === "available" && !snapshot.stale) for (const observe of this.observers) observe(runtime, snapshot);
+    }
     return { providers };
   }
   private async readOne(runtime: ModelRuntime, providerId: string, signal?: AbortSignal, fresh = false, lastKnown = false): Promise<ProviderUsageSnapshot> {

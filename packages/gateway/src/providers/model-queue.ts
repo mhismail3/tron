@@ -77,7 +77,7 @@ export type ModelQueueRecord =
 export interface ModelQueueOptions {
   tronHome: string;
   runtime: ModelRuntime;
-  usage: Pick<ProviderUsageOwner, "read">;
+  usage: Pick<ProviderUsageOwner, "read"> & Partial<Pick<ProviderUsageOwner, "observe">>;
   queue(role: ModelQueueRole, scope?: "home"): Promise<readonly string[]>;
   log?: (record: ModelQueueRecord) => void;
   now?: () => number;
@@ -101,6 +101,7 @@ export async function admitQueueModel(queue: ModelQueueOwner | undefined, role: 
 
 export class ModelQueueOwner {
   private readonly records = new Map<string, NonNullable<ReturnType<typeof usageLimitSkip>>>();
+  private capacity: ((models: QueueModelState[]) => void) | undefined;
   private readonly now: () => number;
   private readonly usageLedger: ModelUsageLedger;
   private spend: Promise<Record<string, Spend>> | undefined;
@@ -117,7 +118,41 @@ export class ModelQueueOwner {
 
   queue(role: ModelQueueRole, scope?: "home"): Promise<readonly string[]> { return this.options.queue(role, scope); }
 
+  onHomeCapacity(blocked: readonly QueueModelState[], wake: () => void): () => void {
+    const since = this.now();
+    const eligible = (models: string[]) => {
+      if (models.includes(blocked[0]!.model)) resume();
+      else if (models.length) void this.queue("worker", "home").then(queue => {
+        if (models.some(model => queue.includes(model))) resume();
+      }, () => {});
+    };
+    const observed = (models: QueueModelState[]) => eligible(models.flatMap(({ available, model }) => {
+      const previous = blocked.find(entry => entry.model === model);
+      return available && !isUsageLimitReason(previous?.reason) ? [model] : [];
+    }));
+    const unsubscribe = this.options.usage.observe?.((runtime, snapshot) => {
+      const sampled = Date.parse(snapshot.updatedAt ?? "");
+      if (runtime !== this.options.runtime || !(sampled >= since) || !snapshot.windows.some(window => window.usedPercent !== null)) return;
+      const usage = classifyUsage(snapshot, providerUsageBilling(snapshot.providerId), this.now());
+      if (usage.skip || usage.reading) return;
+      eligible(blocked.flatMap(({ model, reason }) => splitModelRef(model)?.provider === snapshot.providerId
+        && isUsageLimitReason(reason) && (this.records.get(model)?.until ?? 0) <= sampled ? [model] : []));
+    });
+    const cancel = () => {
+      unsubscribe?.();
+      if (this.capacity === observed) this.capacity = undefined;
+    };
+    const resume = () => {
+      if (this.capacity !== observed) return;
+      cancel();
+      wake();
+    };
+    this.capacity = observed;
+    return cancel;
+  }
+
   async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<QueueAvailability> {
+    const observed = this.capacity;
     const queue = selected ?? await this.options.queue(role);
     const usage = new Map<string, Promise<Skip | undefined>>();
     const at = this.now();
@@ -137,6 +172,7 @@ export class ModelQueueOwner {
       if (skip?.until !== undefined && (retryAt === undefined || skip.until < retryAt)) retryAt = skip.until;
       return skip ? { model, available: false, reason: skip.reason } : { model, available: true };
     }));
+    if (observed && observed === this.capacity && !signal?.aborted && !admitUnguarded) observed(models);
     return { role, models, ...(retryAt !== undefined ? { retryAt } : {}) };
   }
 
