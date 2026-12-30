@@ -284,7 +284,7 @@ export class HomeOwner {
       return this.options.providers(request.refs, queue, this.options.runtimes.liveRuntime(sessionId)?.snapshot().model ?? null, signal);
     }
     if (action === "metrics") return readHomeTaskMetrics(this.tasks.store, record.homeId, request);
-    if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm);
+    if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm, signal);
     if (action === "outcome") {
       const slot = this.options.runtimes.liveRuntime(sessionId);
       if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
@@ -455,7 +455,7 @@ export class HomeOwner {
       `Tron was updated from ${change.from} to ${change.to}${migrations}. The update ended the wait this task parked on; continue the task in place.`);
   }
 
-  private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange): Promise<unknown> {
+  private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
     const delivery = this.options.delivery;
     if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
     const active: Awaited<ReturnType<TaskOperations["list"]>>["items"] = [];
@@ -478,6 +478,24 @@ export class HomeOwner {
       ...(plan.iphoneBuild ? [] : [`no iPhone build of ${revision} is published`]),
     ];
     if (blockers.length) return { ready: false, blockers, plan };
+    const checkOutcomes = async () => {
+      const activation = this.policies.get(sessionId)?.contextEvidence();
+      const entries = this.options.runtimes.liveRuntime(sessionId)?.canonicalSessionEntries();
+      if (!activation?.activationOpen || !entries) throw new GatewayError("conflict", "Home checkpoint needs an active turn");
+      const boundary = activation.activationStartEntryId;
+      const index = boundary === null ? -1 : entries.findIndex(entry => entry.id === boundary);
+      if (boundary !== null && index < 0) throw new GatewayError("conflict", "Home checkpoint lost its activation boundary");
+      const updated = new Set(openOutcomes(entries.slice(index + 1)).map(item => item.receiptId));
+      const missing = [];
+      for (const item of openOutcomes(entries)) {
+        if (item.disposition === "hold" || (item.disposition === "direct" && updated.has(item.receiptId))) continue;
+        if (!await this.outcomeWaiting(item)) missing.push(item.receiptId);
+      }
+      signal?.throwIfAborted();
+      if (missing.length) return { ready: false, blockers: [`Use task outcome for each ready outcomeRef before checkpoint (direct if Replace is next): ${missing.join(", ")}`], plan };
+    };
+    const blocked = await checkOutcomes();
+    if (blocked) return blocked;
     const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
     const parked = active.length;
     const text = `Ready to update Tron to ${revision}: ${count(parked, "worker")} parked, iPhone build ready, ${count(migrations.length, "migration")} (backup first). Replace now?`;
@@ -487,8 +505,12 @@ export class HomeOwner {
     const review = { digest: createHash("sha256").update(JSON.stringify(["replace-ready", plan.revision, migrations, plan.iphoneBuild?.id])).digest("hex"),
       title: "Replace Tron", requiresTap: true, reason: text, items: [{ label: "Tron", before: (plan.running ?? "").slice(0, 9) || "Installed", after: revision,
         detail: `${plan.reason}. Migrations, each backed up first and run at start after the state snapshot: ${migrations.join(", ") || "none"}. iPhone build ${plan.iphoneBuild!.id} (${plan.iphoneBuild!.page}) stays your install.` }] };
-    const started = await confirm(review, async () => delivery.start({ revision: plan.revision, migrations }));
-    return { ready: true, started: started !== undefined, text, ...(started === undefined ? {} : { operation: started }) };
+    return await confirm(review, async () => {
+      const changed = await checkOutcomes();
+      if (changed) return changed;
+      const operation = await delivery.start({ revision: plan.revision, migrations });
+      return { ready: true, started: operation !== undefined, text, ...(operation === undefined ? {} : { operation }) };
+    }) ?? { ready: true, started: false, text };
   }
 
   async assertTaskWorkersKnown(): Promise<void> {

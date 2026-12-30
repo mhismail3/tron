@@ -287,6 +287,13 @@ task status before acting, never replay. Resume requires
 the latest taskId or an operationId selecting its current successor. Maintainer and
 recovery operations do not classify work on Home's behalf.
 
+Before notifying about a ready Replace and again on the tap, `task checkpoint`
+checks all ready outcomes, even those already reminded. It returns missing
+references without starting. Use `task outcome` to account for each; a direct
+declaration or update in this activation suffices when delivery is the next step.
+Holds and pending dependencies need no update. A newly ready dependency at the
+tap requires a fresh checkpoint and approval. Neither check spends a reminder.
+
 Home's canonical branch owns these receipts. Chapter creation carries just open
 receipts and their reminder state. The activation frame presents them as data.
 After steers and before an ordinary stop, a missing disposition for ready work
