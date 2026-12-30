@@ -143,6 +143,7 @@ export class PromptAttempt {
       this.terminalReceiptPersisted = true;
       this.operations.runInvocations.invocations.delete(invocationId);
     }
+    if (this.operations.activeOperationId === undefined) this.operations.runAttention.ensureAgentProjection();
     if (this.operations.hasActiveAgentRun && this.operations.activeOperationId !== undefined) {
       await this.operations.enqueueMarkerOwnership(this.operations.activeOperationId!);
       await this.operations.clearMarkerOwnership(operationId);
@@ -157,7 +158,10 @@ export class PromptAttempt {
       this.operations.hooks.settled(this.operations.id);
     }
     if (this.operations.pendingExtensionCommand?.id !== operationId) return;
-    (this.operations.pendingExtensionCommand = undefined);
+    if (this.operations.activeOperationId !== undefined) {
+      this.operations.lifecycle.transferCommandStart(operationId, this.operations.activeOperationId);
+    }
+    this.operations.pendingExtensionCommand = undefined;
     this.operations.runWork.settleOperationWork(operationId);
     this.operations.publishChanged();
     this.operations.maybePerformExtensionShutdown();

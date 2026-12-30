@@ -1251,7 +1251,12 @@ export default function (pi) {
     const cwd = join(root, "workspace");
     const extensionDir = join(cwd, ".pi", "extensions");
     await Promise.all([mkdir(agentDir), mkdir(extensionDir, { recursive: true })]);
+    const start = Promise.withResolvers<void>();
+    const hooks = globalThis as typeof globalThis & { tronCommandStart?: Promise<void> };
+    hooks.tronCommandStart = start.promise;
+    onTestFinished(() => { start.resolve(); delete hooks.tronCommandStart; });
     await writeFile(join(extensionDir, "command.ts"), `export default function (pi) {
+      pi.on("before_agent_start", async () => { await globalThis.tronCommandStart; });
       pi.registerCommand("start-after-confirm", { handler: async (_args, ctx) => {
         if (await ctx.ui.confirm("Start", "Continue?")) {
           pi.sendMessage({ customType: "confirmed", content: "continue", display: false }, { triggerTurn: true });
@@ -1281,8 +1286,14 @@ export default function (pi) {
     const pending = slot.snapshot().extensionPresentation.pendingInteractions[0]!;
     const drain = registry.waitUntilIdle();
     slot.respondToInteraction(pending.id, pending.hostEpoch, pending.presentationRevision, true, false);
-    await command;
-    await drain;
+    const { operationId } = await command;
+    const agent = slot.activeOperationId;
+    const unrelated = slot.lifecycle.admitAgentStartDuringDrain(agent, "unrelated");
+    start.resolve();
+    expect(agent).toBeDefined();
+    expect(unrelated).toBe(false);
+    await expect(drain).resolves.toBe(true);
+    expect(slot.lifecycle.admitAgentStartDuringDrain(agent, operationId)).toBe(false);
     expect(faux.state.callCount).toBe(1);
     expect(failures).toEqual([]);
     expect(slot.snapshot()).toMatchObject({ phase: "idle" });
