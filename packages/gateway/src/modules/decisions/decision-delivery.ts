@@ -21,7 +21,7 @@ export interface DecisionDeliveryPorts {
   isHome(sessionId: string): boolean;
   workerTask(sessionId: string): string | undefined;
   taskTitle(taskId: string): Promise<string | undefined>;
-  deliverToTask(taskId: string, text: string, from: From | "worker", inbound: InboundEvent): Promise<boolean>;
+  deliverToTask(taskId: string, text: string, from: From | "worker", inbound: InboundEvent, waitingDecision?: string): Promise<boolean>;
   prompt(sessionId: string, decisionId: string, text: string, inbound: InboundEvent): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
   log(message: string, metadata: Record<string, unknown>): void;
@@ -260,7 +260,7 @@ export class DecisionDelivery implements InputTriggerInbox {
     const { from, authority } = speaker(decision);
     const poster = decision.poster;
     const worker = this.ports.workerTask(poster.sessionId);
-    if (worker && await this.ports.deliverToTask(worker, body, from, decisionEvent(decision))) {
+    if (worker && await this.ports.deliverToTask(worker, body, from, decisionEvent(decision), worker === poster.taskId ? undefined : decision.id)) {
       this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: worker, at: Date.now() });
       return;
     }

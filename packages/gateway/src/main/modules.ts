@@ -141,7 +141,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         isHome: sessionId => home.owner().isHomeChapter(sessionId),
         workerTask: sessionId => home.owner().workerTask(sessionId),
         taskTitle: taskId => home.owner().taskTitle(taskId),
-        deliverToTask: (taskId, text, from, inbound) => home.owner().deliverToTask(taskId, text, from, inbound),
+        deliverToTask: (...args) => home.owner().deliverToTask(...args),
         prompt: async (sessionId, decisionId, text, inbound) => {
           const gone = (error: unknown) => { if (error instanceof GatewayError && (error.code === "not_found" || error.code === "conflict")) return undefined; throw error; };
           const slot = await registry().acquire(sessionId).catch(gone);

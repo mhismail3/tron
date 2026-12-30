@@ -666,6 +666,42 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     checkinEvidence.push({ case: "heavy-slot-handoff", holder: holderFinal.terminalEvidence });
   });
 
+  it("routes a stopped task's late answer to Home unless its successor explicitly waits for that decision", async () => {
+    const f = await fixture();
+    await configure(f);
+    const owner = homeOwnerOf(f.registry);
+    const ids: string[] = [];
+    let turns = 0;
+    const respond: FauxResponseFactory = context => {
+      if (!isWorker(context)) return fauxAssistantMessage("Noted.");
+      if (++turns === 1) return fauxAssistantMessage(["old", "continued"].map(key => fauxToolCall("decision", { ...ask("maintainer"), key })), { stopReason: "toolUse" });
+      if (turns === 2) ids.push(...new Set(JSON.stringify(context.messages).match(/dc-[0-9a-f-]{36}/gu)));
+      if (turns <= 3) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Choosing", done: "Asked", next: "Land", waitFor: { decision: ids[turns - 2]! } })], { stopReason: "toolUse" });
+      return fauxAssistantMessage([reportCall("done", "Branch chosen")], { stopReason: "toolUse" });
+    };
+    f.faux.setResponses(Array.from({ length: 16 }, () => respond));
+    const run = await start(f, "wait-old", "Choose branches");
+    await waitFor(() => parked(f, run.sessionId), "original wait");
+    expect(ids).toHaveLength(2);
+    await owner.stopTask({ taskId: run.taskId, operationId: run.operationId });
+    await run.completion;
+    const next = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: run.taskId, operationId: run.operationId }) as { taskId: string };
+    await waitFor(() => parked(f, run.sessionId), "successor wait");
+    const answer = (id: string) => f.registry.moduleHost.rpc("decision.answer")!.handle({ id, revision: 1, commandId: id, optionId: "release" },
+      { client: "phone", identity: "maintainer", isLocal: false });
+    const home = await f.registry.acquire(f.home.sessionId);
+    const received = () => JSON.stringify(home.canonicalSessionEntries()).includes(`Decision ${ids[0]} answered by the maintainer`);
+    await answer(ids[0]!);
+    await waitFor(() => turns > 3 || received(), "late answer routed");
+    expect(received()).toBe(true);
+    expect(await parked(f, run.sessionId)).toBe(true);
+    await answer(ids[1]!);
+    await waitFor(async () => (await owner.taskStatus(next.taskId)).lifecycle === "terminal", "continued answer");
+    const messages = JSON.stringify(userMessages((await f.registry.acquire(run.sessionId)).canonicalSessionEntries() as Entry[]));
+    expect(messages).not.toContain(`Decision ${ids[0]} answered`);
+    expect(messages).toContain(`Decision ${ids[1]} answered`);
+  });
+
   it("settles an open wait as needs-input on Stop and on a drain, and a version change releases only the drained wait in place", async () => {
     const f = await fixture();
     await configure(f);
