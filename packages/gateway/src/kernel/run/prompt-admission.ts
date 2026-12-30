@@ -50,7 +50,9 @@ operations: RunOperations<unknown>,
     if (operations.runAttention.completionOwnershipQueue.length > 0 || operations.runAttention.pendingAssistantCompletion) {
       throw operations.attentionPendingError();
     }
-    if (operations.lifecycle.isDraining) throw new GatewayError("busy", "Session is draining for an administrative restart", true);
+    const workerStart = ownership?.inbound?.kind === "brief" && operations.ownedTurns.worker?.identity.operationId === operationId
+      && operations.runWork.hasWorkerStart(operationId);
+    if (!workerStart && operations.lifecycle.isDraining) throw new GatewayError("busy", "Session is draining for an administrative restart", true);
     let session = operations.runtime.session;
     if (ownership?.kind === "homeWake") operations.assertHomeWakeIdle(session);
     if (ownership?.taskFence && !operations.ownedTurns.sharedTaskSteering(ownership)) {
@@ -127,9 +129,9 @@ operations: RunOperations<unknown>,
       operations.assertHomePromptAdmission();
       operations.runInvocations.invocations.set(invocationId, invocation);
       while (operations.runInvocations.invocations.size > 128) operations.runInvocations.invocations.delete(operations.runInvocations.invocations.keys().next().value!);
-      operationWork = operations.runWork.beginOperationWork(operationId);
+      operationWork = workerStart ? operations.runWork.takeWorkerStart(operationId) : operations.runWork.beginOperationWork(operationId);
       if (redelivery) operations.lifecycle.cancelPreflight(operationId);
-      operations.lifecycle.beginPreflight(operationId);
+      if (!workerStart) operations.lifecycle.beginPreflight(operationId);
       preflightStarted = true;
 
       const startReceipt = promptStartReceipt(operations, operationId, intent);

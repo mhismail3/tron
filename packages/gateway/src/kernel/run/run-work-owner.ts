@@ -4,6 +4,7 @@ import type { GatewayWorkHandle, GatewayWorkKind} from "./gateway-work-registry.
 
 export class RunWorkOwner {
   private readonly operationWork = new Map<string, GatewayWorkHandle>();
+  private reservedWorkerStart: string | undefined;
 
   constructor(private readonly operations: RunOperations<unknown>) {}
 
@@ -11,6 +12,26 @@ export class RunWorkOwner {
   has(operationId: string): boolean { return this.operationWork.has(operationId); }
   settleAll(): void {
     for (const operationId of [...this.operationWork.keys()]) this.settleOperationWork(operationId);
+  }
+
+  reserveWorkerStart(operationId: string): void {
+    if (this.reservedWorkerStart || this.has(operationId)) throw new Error("Worker start already reserved");
+    this.beginOperationWork(operationId);
+    this.reservedWorkerStart = operationId;
+    this.operations.lifecycle.beginPreflight(operationId);
+  }
+
+  hasWorkerStart(operationId: string): boolean { return this.reservedWorkerStart === operationId; }
+
+  cancelWorkerStart(operationId: string): void {
+    if (this.hasWorkerStart(operationId)) this.settleOperationWork(operationId);
+  }
+
+  takeWorkerStart(operationId: string): GatewayWorkHandle {
+    const work = this.get(operationId);
+    if (!work || !this.hasWorkerStart(operationId)) throw new Error("Worker start is no longer reserved");
+    this.reservedWorkerStart = undefined;
+    return work;
   }
 
   beginOperationWork(operationId: string, kind: GatewayWorkKind = "prompt-preflight"): GatewayWorkHandle {
@@ -42,6 +63,7 @@ export class RunWorkOwner {
   }
 
   settleOperationWork(operationId: string | undefined): void {
+    if (this.reservedWorkerStart === operationId) this.reservedWorkerStart = undefined;
     this.beforeSettle(operationId);
     if (!operationId) return;
     const work = this.operationWork.get(operationId);
@@ -95,6 +117,7 @@ export class RunWorkOwner {
 
   public retainedOperationWorkIDs(): Set<string> {
     return new Set([
+      this.reservedWorkerStart,
       this.operations.activeOperationId,
       this.operations.operation?.id,
       this.operations.pendingPrompt?.id,

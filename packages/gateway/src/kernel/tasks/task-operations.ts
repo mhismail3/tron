@@ -610,6 +610,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         grantRef: authority.kind === "one-use-grant" ? authority.grantId : null,
         scopeRef: authority.kind === "standing-scope" ? authority.scopeId : null };
       const bound = task;
+      slot.runWork.reserveWorkerStart(operationId);
       task = await this.stage("bind", taskId, signal, () => this.store.put(bound, bound.revision - 1),
         late => { this.transition(late, "operation-bound"); void this.refuseAdmission(late, "admission-cancelled").catch(() => {}); });
       this.transition(task, "operation-bound");
@@ -630,6 +631,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: inboundSummary(inbound), confidence: "boundary" }, inbound, onTerminal: resolve });
       void admitted.catch(async () => {
         await cancellation("admission-refused").catch(() => {});
+        slot.runWork.cancelWorkerStart(operationId);
         if (slot.snapshot().operation?.id !== operationId) resolve({ lifecycle: "outcomeUnknown", operationId, invocationId: "admission-unknown", errorCode: "admission-refused" });
       });
       const active = task;
@@ -700,8 +702,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       admissionReport?.retire();
       let failure = error;
       try {
-        if (lease && admissionReport) await dispatch.abandonWorker(lease, admissionReport);
-        else lease?.release();
+        if (lease && admissionReport) {
+          lease.slot.runWork.cancelWorkerStart(admissionReport.identity.operationId);
+          await dispatch.abandonWorker(lease, admissionReport);
+        } else lease?.release();
       } catch (retirementError) {
         failure = new AggregateError([error, retirementError], "Task admission and worker retirement failed");
       }
