@@ -1,3 +1,6 @@
+import { INPUT_TRIGGER_MESSAGE } from "../kernel/receipts/delivery-tags.js";
+import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceipts, parseInvocationReceipt } from "../kernel/receipts/invocation-receipts.js";
+import type { SessionEntry } from "../kernel/pi/coding-agent.js";
 import type { InputTriggerRoute } from "../kernel/host/input-admission.js";
 import { GatewayError } from "../errors.js";
 import { admitAutomationCreateInput, admitAutomationUpdateInput, admitsAutomationTrigger } from "./automation-contract.js";
@@ -13,6 +16,7 @@ interface AutomationTargetValidator {
   requireResolvedAutomationWorkspace(cwd: string): Promise<string>;
   workspaceForSession(sessionId: string): Promise<string>;
   sessionFile(sessionId: string): Promise<string | undefined>;
+  readTaskWorkerTranscript(sessionId: string): Promise<{ entries: SessionEntry[] }>;
 }
 
 export interface AutomationPage {
@@ -139,6 +143,34 @@ export class AutomationService {
     const run = [record.currentRun, ...record.pendingHomeRuns ?? [], ...record.history].find((candidate) => candidate?.runId === runId);
     if (!run) throw new GatewayError("not_found", "Automation run was not found");
     return structuredClone(run);
+  }
+
+  async homeTurn(run: AutomationRun): Promise<"completed" | "limited" | "failed" | "interrupted" | "unknown"> {
+    if (!run.executionSessionId || !run.operationId) return "unknown";
+    try {
+      const { entries } = await this.targets.readTaskWorkerTranscript(run.executionSessionId);
+      const matches = invocationProjection(invocationReceipts(entries, run.executionSessionId)).filter(item => item.operationId === run.operationId);
+      const [turn] = matches;
+      if (matches.length !== 1 || !turn) return "unknown";
+      if (turn.lifecycle === "failed" || turn.lifecycle === "interrupted") return turn.lifecycle;
+      if (turn.lifecycle !== "completed" || !turn.canonicalEntryId) return "unknown";
+      const trigger = entries.findIndex(entry => entry.type === "custom_message" && entry.customType === INPUT_TRIGGER_MESSAGE
+        && (entry.details as { eventId?: string } | undefined)?.eventId === `automation:${run.runId}`);
+      const bound = entries.findIndex(entry => entry.id === turn.canonicalEntryId);
+      if (trigger < 0 || bound < 0) return "unknown";
+      let reason: string | undefined;
+      for (let i = Math.max(trigger, bound) + 1; i < entries.length; i++) {
+        const entry = entries[i]!;
+        if (entry.type === "message" && entry.message.role === "assistant") reason = entry.message.stopReason;
+        if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
+        const receipt = parseInvocationReceipt(entry.data);
+        if (receipt?.receiptKind === "binding" && receipt.invocationId !== turn.invocationId) return "unknown";
+        if (receipt?.receiptKind === "terminal" && receipt.invocationId === turn.invocationId) {
+          return reason === "stop" ? "completed" : reason === "length" ? "limited" : "unknown";
+        }
+      }
+    } catch { return "unknown"; }
+    return "unknown";
   }
 
   async create(raw: unknown, provenance: AutomationProvenance): Promise<AutomationRecord> {
