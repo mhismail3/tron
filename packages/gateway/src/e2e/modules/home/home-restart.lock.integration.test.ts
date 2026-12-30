@@ -75,7 +75,7 @@ describe("gateway/home contention, publication and restart lock", () => {
       switch (caller) {
         case "home-input":
           await inputHeld;
-          return fauxAssistantMessage([fauxToolCall("delegate", { taskId: TASK_ID, intent: "Summarize notes.txt in the lock project.", target: first.cwd, title: "Restart task" }, { id: "lock-delegate" })], { stopReason: "toolUse" });
+          return fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: TASK_ID, intent: "Summarize notes.txt in the lock project.", target: first.cwd, title: "Restart task" }, { id: "lock-delegate" })], { stopReason: "toolUse" });
         case "home-delegated": return fauxAssistantMessage("Delegated the restart task.");
         case "home-second": return fauxAssistantMessage("Second message answered.");
         case "home-followup": return fauxAssistantMessage("Follow-up answered.");

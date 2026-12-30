@@ -18,7 +18,7 @@ const VALID_MODEL_LIMIT = 20;
 
 export interface HomeTaskWorkerSummary { model: string; thinking: string; modelSource: string; thinkingSource: string; note?: string;
   queue?: readonly QueueModelState[] }
-export interface HomeTaskHandle extends TaskHandle { worker?: HomeTaskWorkerSummary; subagentModels?: readonly QueueModelState[] }
+export interface HomeTaskHandle extends TaskHandle { outcomeRef?: string; worker?: HomeTaskWorkerSummary; subagentModels?: readonly QueueModelState[] }
 
 async function admitTaskWorkerChoice(runtime: WorkerModelCatalog | undefined, choice: TaskWorkerChoice): Promise<TaskWorkerChoice> {
   if (choice.model === undefined) {

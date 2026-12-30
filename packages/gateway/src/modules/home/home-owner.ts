@@ -248,6 +248,21 @@ export class HomeOwner {
     await this.tasks.steer(control, "tron-home", signal);
   }
 
+  async handoff<T extends { taskId: string }>(sessionId: string, parent: string, signal: AbortSignal | undefined,
+    start: () => Promise<T>): Promise<T & { outcomeRef?: string }> {
+    if (parent === "standalone") return start();
+    const slot = this.options.runtimes.liveRuntime(sessionId);
+    const open = openOutcomes(slot?.canonicalSessionEntries() ?? []);
+    const item = open.find(entry => entry.receiptId === parent);
+    if (!slot || !item || item.disposition === "hold" || await this.outcomeWaiting(item))
+      throw new GatewayError("conflict", "Use a ready outcomeRef as parent, or standalone for a self-contained job");
+    signal?.throwIfAborted();
+    const handle = await start();
+    const transfer = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), { action: "outcome", outcomeRef: parent, disposition: "transfer", taskId: handle.taskId, text: item.text }, sessionId);
+    await slot.persistCanonicalCustomEntry(HOME_OUTCOME, transfer, transfer.receiptId);
+    return { ...handle, outcomeRef: transfer.receiptId };
+  }
+
   async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
     const request = admitHomeTaskToolRequest(input);
     const refuse = (error: GatewayError, reason?: TaskControlRefusalReason): GatewayError => {
@@ -328,12 +343,15 @@ export class HomeOwner {
     if (request.operationId !== undefined && request.operationId !== row.operationId) {
       throw refuse(new GatewayError("conflict", `task ${action}: operationId guard ${JSON.stringify(request.operationId)} does not match ${state} with operation ${JSON.stringify(row.operationId)}. Omit operationId to act on the current operation.`, false, { ...row, ...resolved }), "operation-guard-mismatch");
     }
+    if (action === "resume" && continuedAs && request.operationId === undefined)
+      throw new GatewayError("conflict", `Already resumed; use current taskId "${continuedAs}" to resume again`);
     const operationId = row.operationId!;
     try {
       if (action === "resume") {
-        const resumed = await this.resumeTask({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) }, sessionId, undefined, [], confirm ? { confirm } : undefined);
+        const resumed = await this.handoff(sessionId, request.parent!, signal, () =>
+          this.resumeTask({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) }, sessionId, undefined, [], confirm ? { confirm } : undefined, signal));
         return { accepted: true, action, taskId: resumed.taskId, sessionId: resumed.sessionId, operationId: resumed.operationId,
-          resumes: task.taskId, ...resolved };
+          resumes: task.taskId, ...(resumed.outcomeRef ? { outcomeRef: resumed.outcomeRef } : {}), ...resolved };
       }
       if (task.generation !== record.generation) throw refuse(new GatewayError("conflict", "Home was re-designated after this task started; its controls belong to the earlier Home generation"), "home-generation-changed");
       if (action === "rename") {
@@ -409,14 +427,14 @@ export class HomeOwner {
     return current;
   }
 
-  async resumeTask(request: TaskResumeRequest, sessionId?: string, workToken?: string, images: ImageContent[] = [], approval?: TaskGrantApproval) {
+  async resumeTask(request: TaskResumeRequest, sessionId?: string, workToken?: string, images: ImageContent[] = [], approval?: TaskGrantApproval, signal?: AbortSignal) {
     await this.taskOwner();
     const record = this.record;
     if (this.unavailable || !record?.enabled || (sessionId !== undefined && homeSessionId(record) !== sessionId)) {
       throw new GatewayError("conflict", "Task resume is unavailable for this Home");
     }
     await this.rules.read("home/task.md");
-    return this.tasks.resume({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration }, request, { ...(workToken ? { exceptWorkToken: workToken } : {}), images, ...(approval ? { approval } : {}) });
+    return this.tasks.resume({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration }, request, { ...(signal ? { signal } : {}), ...(workToken ? { exceptWorkToken: workToken } : {}), images, ...(approval ? { approval } : {}) });
   }
 
   async resumeWorkerSession(workerSessionId: string, text: string, workToken?: string, images: ImageContent[] = [], maintainerCommand?: string) {

@@ -46,7 +46,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(JSON.stringify(abandoned)).toMatch(/Tool hang did not stop within 2000 ms of cancellation/u);
     expect(stopMs).toBeLessThan(10_000);
 
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: "hung", text: "Skip the stuck tool" }) as { taskId: string; sessionId: string };
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: "hung", text: "Skip the stuck tool" }) as { taskId: string; sessionId: string };
     expect(resumed).toMatchObject({ taskId: "hung.resume-1", sessionId: run.sessionId });
     await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus("hung.resume-1")).lifecycle === "terminal", "the resumed task settling");
     expect((await homeOwnerOf(f.registry).taskStatus("hung.resume-1")).terminalEvidence).toMatchObject({ outcome: "final" });

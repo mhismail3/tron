@@ -175,7 +175,7 @@ describe("resuming a stopped Home worker in place", () => {
       fauxAssistantMessage([fauxToolCall("checkin", { step: "Validating the fix", done: "Resumed in place", next: "Report evidence" })], { stopReason: "toolUse" }),
       fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }),
     ]);
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: task.taskId }) as { taskId: string; operationId: string };
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: task.taskId }) as { taskId: string; operationId: string };
     await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).lifecycle === "terminal", "checkin successor settles");
     const final = await client.request("tasks.status", { owner: "home", taskId: resumed.taskId }) as any;
     expect(final.checkins).toEqual([expect.objectContaining({ taskId: resumed.taskId, operationId: resumed.operationId, sessionId: task.sessionId, step: "Validating the fix" })]);
@@ -196,7 +196,7 @@ describe("resuming a stopped Home worker in place", () => {
     await first.completion;
     const entered = { count: 0 };
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("checkin", { step: "Review resumed work", done: "Clean 99a69ce97\nretained", next: "Capture 4 light/dark images" })], { stopReason: "toolUse" }), holding(entered)]);
-    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
+    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId }) as { taskId: string; operationId: string };
     await waitFor(() => entered.count === 1, "resumed worker check-in");
     const page = await service.invoke(client, "tasks.list", { owner: "home", limit: 1 }) as any;
     expect(page.items.map((row: any) => row.taskId)).toEqual([resumed.taskId]);
@@ -225,10 +225,10 @@ describe("resuming a stopped Home worker in place", () => {
     const first = await owner.dispatchTask(f.home.sessionId, { taskId: "history-lineage", intent: "Finite history", target: f.cwd });
     await first.completion;
     f.faux.setResponses([fauxAssistantMessage([reportCall("history-empty-resume")], { stopReason: "toolUse" })]);
-    const second = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string };
+    const second = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId }) as { taskId: string };
     await waitFor(async () => (await owner.taskStatus(second.taskId)).lifecycle === "terminal", "empty resume settles");
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("checkin", { ...request, step: "Final review" })], { stopReason: "toolUse" }), fauxAssistantMessage([reportCall("history-final")], { stopReason: "toolUse" })]);
-    const third = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: second.taskId }) as { taskId: string };
+    const third = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: second.taskId }) as { taskId: string };
     await waitFor(async () => (await owner.taskStatus(third.taskId)).lifecycle === "terminal", "final resume settles");
     const items: any[] = [];
     let cursor: string | undefined;
@@ -268,7 +268,7 @@ describe("resuming a stopped Home worker in place", () => {
     const first = await owner.dispatchTask(f.home.sessionId, { taskId: "old-blocker", intent: "Finite work", target: f.cwd });
     await first.completion;
     const entered = { count: 0 }; f.faux.setResponses([holding(entered)]);
-    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
+    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId }) as { taskId: string; operationId: string };
     await waitFor(() => entered.count === 1, "resumed worker before its first check-in");
     const page = await service.invoke(client, "tasks.list", { owner: "home", filter: "open" }) as any;
     expect(page.items).toHaveLength(1);
@@ -300,9 +300,9 @@ describe("resuming a stopped Home worker in place", () => {
     await first.completion;
     const registry = f.registry.administrativeWorkRegistry;
     const busy = registry.begin({ kind: "compaction-export", sessionId: first.sessionId, hostEpoch: registry.runtimeEpoch });
-    try { await expect(owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId })).rejects.toThrow(/busy/u); }
+    try { await expect(owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId })).rejects.toThrow(/busy/u); }
     finally { busy.settle(); }
-    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string };
+    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId }) as { taskId: string };
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "admitted resume settled");
     const page = await service.invoke(client, "home.taskHistory", { taskId: first.taskId }) as any;
     expect(page.items).toHaveLength(2);
@@ -469,7 +469,7 @@ describe("resuming a stopped Home worker in place", () => {
     expect(interrupted).toHaveLength(1);
 
     const sessionsBefore = (await f.registry.list("all")).length;
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: stopped.taskId, operationId: stopped.operationId }) as
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: stopped.taskId, operationId: stopped.operationId }) as
       { taskId: string; sessionId: string; operationId: string };
     expect(resumed).toMatchObject({ taskId: "ios-worker.resume-1", sessionId: stopped.sessionId });
     expect(resumed.operationId).not.toBe(stopped.operationId);
@@ -490,7 +490,7 @@ describe("resuming a stopped Home worker in place", () => {
     expect(seen[1]).toContain("Move it");
     expect((await f.registry.list("all")).length).toBe(sessionsBefore);
     expect(await homeOwnerOf(f.registry).taskStatus(stopped.taskId)).toMatchObject({ terminalEvidence: { outcome: "interrupted" } });
-    await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: stopped.taskId, operationId: stopped.operationId }))
+    await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: stopped.taskId, operationId: stopped.operationId }))
       .rejects.toThrow(/operationId guard .* does not match "ios-worker\.resume-1"/u);
     evidence.push({ case: "resume-in-place", stopped: stopped.taskId, resumed: resumed.taskId, sessionId: stopped.sessionId, reAsked: APPROVAL.questions[0]!.question, outcome: "final" });
   }, 60_000);
@@ -539,7 +539,7 @@ describe("resuming a stopped Home worker in place", () => {
       declared.push(getCurrentTools(context.messages).map(tool => tool.name));
       return fauxAssistantMessage([fauxToolCall("checkin", { step: "Resumed after restart", done: "Read state", next: "Report" })], { stopReason: "toolUse" });
     }, fauxAssistantMessage([reportCall("after-restart")], { stopReason: "toolUse" })]);
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: first.taskId }) as { taskId: string; operationId: string };
     await waitFor(() => declared.length > 0, "resumed worker's first request");
     try { expect(declared[0]).toEqual(expect.arrayContaining(["checkin", "message", "report"])); }
     catch (error) { await homeOwnerOf(f.registry).stopTask(resumed); throw error; }
@@ -734,14 +734,14 @@ describe("maintainer messages to Home workers (#959)", () => {
     expect(refused).toMatchObject({ lifecycle: "terminal", sessionId: null, operationId: null,
       terminalEvidence: { outcome: "unknown", reason: "admission-refused", detail: expect.stringMatching(/busy \(compaction-export\)/u) } });
     work.settle();
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: stopped.taskId, operationId: stopped.operationId, text: "Then a horizontal one" }) as
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: stopped.taskId, operationId: stopped.operationId, text: "Then a horizontal one" }) as
       { taskId: string; sessionId: string; operationId: string };
     expect(resumed).toMatchObject({ taskId: "refused-worker.resume-2", sessionId: stopped.sessionId });
     await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).lifecycle === "terminal", "second resume settles");
     expect(await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).toMatchObject({ resumes: { taskId: stopped.taskId, operationId: stopped.operationId },
       terminalEvidence: { outcome: "final" } });
     expect(seen[0]).toMatch(/I did a vertical stroke[\s\S]*Then a horizontal one/u);
-    await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: stopped.taskId, operationId: stopped.operationId }))
+    await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: stopped.taskId, operationId: stopped.operationId }))
       .rejects.toThrow(/operationId guard .* does not match "refused-worker\.resume-2"/u);
     evidence.push({ case: "959-refused-resume-stays-resumable", refused: "refused-worker.resume-1", resumed: resumed.taskId, carried: true });
   }, 60_000);

@@ -56,7 +56,7 @@ function scriptedHome(delegate: Record<string, unknown>, observed: ObservedReque
       return fauxAssistantMessage("Refused.");
     }
     return result ? fauxAssistantMessage("Delegated.")
-      : fauxAssistantMessage([fauxToolCall("delegate", delegate, { id: "call-delegate" })], { stopReason: "toolUse" });
+      : fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", ...delegate }, { id: "call-delegate" })], { stopReason: "toolUse" });
   };
 }
 
@@ -297,7 +297,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
       const taskId = textOf(current[0]!).includes("Delegate the finite work") ? "named" : "woken";
       const result = current.find(message => message.role === "toolResult" && message.toolName === "delegate");
       if (result) { results[taskId] = textOf(result); return fauxAssistantMessage("Done."); }
-      return fauxAssistantMessage([fauxToolCall("delegate", { taskId, intent: "Read-only audit", target: f.cwd, model, reason: "Named by the maintainer" }, { id: `call-${taskId}` })], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId, intent: "Read-only audit", target: f.cwd, model, reason: "Named by the maintainer" }, { id: `call-${taskId}` })], { stopReason: "toolUse" });
     }));
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
@@ -311,7 +311,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(results.woken).toContain(refused);
     await expect(homeOwnerOf(f.registry).taskStatus("woken")).rejects.toThrow();
     const create = vi.spyOn(f.registry, "create");
-    expect((await refusalOf(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: "named" }))).message).toContain(refused);
+    expect((await refusalOf(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: "named" }))).message).toContain(refused);
     const parent = await f.registry.acquire(f.home.sessionId);
     expect((await refusalOf(childTasksOf(f.registry).start(parent.id, { taskId: "neon-child", intent: "Finite work", tools: "read-only", model, wake: true }))).message).toContain(refused);
     expect(neonRequests).toBe(1);
@@ -344,7 +344,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     if (route === "resume") {
       const first = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "recorded", intent: "Finite work", target: f.cwd, model });
       await first.completion;
-      attempt = () => homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: "recorded" });
+      attempt = () => homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: "recorded" });
     } else {
       const parent = await f.registry.create(f.cwd);
       attempt = () => childTasksOf(f.registry).start(parent.id, { taskId: "explicit-child", intent: "Finite work", tools: "read-only", model, wake: true });

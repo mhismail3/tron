@@ -32,6 +32,7 @@ import { answerChangeCard } from "../../../../test-support/native-change.js";
 import type { ExtensionInteraction } from "../../../protocol/types.js";
 import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
+import { openOutcomes } from "../../../modules/home/home-outcome.js";
 import { dispatch, disposeFixtures, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
 
@@ -122,7 +123,7 @@ describe("Home task authorization RPC", () => {
     const home = await f.registry.acquire(f.home.sessionId);
     await waitFor(() => !home.isBusy && home.snapshot().configurationBlocker === null || undefined, "Home idle before delegation");
     let result: any;
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("delegate", { taskId, intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" }), context => {
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId, intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" }), context => {
       result = context.messages.find(message => message.role === "toolResult" && message.toolName === "delegate");
       return fauxAssistantMessage("Delegation answered");
     }, fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
@@ -444,7 +445,7 @@ describe("Home task bounded backlogs", () => {
       await expect(owner.taskTool(f.home.sessionId, { action: "transcript", taskId: run.taskId, limit: 1_000_000 })).rejects.toThrow(/page/);
     } finally { release(); await run.completion; }
     f.faux.setResponses([fauxAssistantMessage([reportCall("transcript-resumed", "Resumed transcript report")], { stopReason: "toolUse" })]);
-    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: run.taskId }) as { taskId: string };
+    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: run.taskId }) as { taskId: string };
     await waitFor(async () => (await owner.taskResult(resumed.taskId)).lifecycle === "terminal", "transcript resume settles");
     await evictWorker(f, run.sessionId);
     const acquire = vi.spyOn(f.registry, "acquire");
@@ -1389,7 +1390,7 @@ describe("Home task production dispatch", () => {
   const USAGE_LIMIT = "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again in 1 ms.";
   async function resumeInPlace(f: Awaited<ReturnType<typeof fixture>>, taskId: string, sessionId: string): Promise<void> {
     f.faux.setResponses([fauxAssistantMessage([reportCall("resumed", "Resumed after the limit")], { stopReason: "toolUse" })]);
-    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId }) as { taskId: string; sessionId: string };
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId }) as { taskId: string; sessionId: string };
     expect(resumed.sessionId).toBe(sessionId);
     await waitFor(async () => (await homeOwnerOf(f.registry).taskResult(resumed.taskId)).lifecycle === "terminal", "resumed task settles");
     expect((await homeOwnerOf(f.registry).taskResult(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report", sessionId });
@@ -2235,7 +2236,7 @@ describe("Home task production dispatch", () => {
     const response = (context: unknown) => {
       if (JSON.stringify(context).includes("This is a finite Home task")) return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
       homeCalls += 1;
-      return homeCalls === 1 ? fauxAssistantMessage([fauxToolCall("delegate", { taskId: "task-via-tool", intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" }) : fauxAssistantMessage("Task admitted, not yet consumed");
+      return homeCalls === 1 ? fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: "task-via-tool", intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" }) : fauxAssistantMessage("Task admitted, not yet consumed");
     };
     f.faux.setResponses([response, response, response, response]);
     const home = await f.registry.acquire(f.home.sessionId);
@@ -2249,6 +2250,22 @@ describe("Home task production dispatch", () => {
     await waitFor(() => homeCalls === 3, "wake request for the settled result");
     evidence.push({ case: "production-delegate", taskOutcome: "final", homeRequests: homeCalls });
   }, 20_000);
+  it("keeps an admitted worker bound if Stop arrives before the handoff returns", async () => {
+    const f = await fixture();
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const { outcomeRef } = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Verify delivery", text: "Run check" }) as { outcomeRef: string };
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    const stop = new AbortController();
+    const admitted = await owner.handoff(home.id, outcomeRef, stop.signal, async () => {
+      const worker = await dispatch(f);
+      stop.abort();
+      return worker;
+    });
+    await admitted.completion;
+    expect(openOutcomes(home.canonicalSessionEntries())).toMatchObject([{ previous: outcomeRef, receiptId: admitted.outcomeRef,
+      finish: "Verify delivery", disposition: "transfer", taskId: admitted.taskId }]);
+  });
   it.each(["authorize", "restore-epoch", "create-worker"] as const)("Stop ends a Home turn held in delegate dispatch at %s and settles the task", async stage => {
     const f = await fixture();
     await releaseHome(f.registry);
@@ -2273,7 +2290,7 @@ describe("Home task production dispatch", () => {
       if (JSON.stringify(context).includes("This is a finite Home task")) { workerPrompts += 1; return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }); }
       homeRequests += 1;
       return homeRequests > 1 ? fauxAssistantMessage("Dispatch was stopped")
-        : fauxAssistantMessage([fauxToolCall("delegate", { taskId: "task-held", title: "Held dispatch", intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" });
+        : fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: "task-held", title: "Held dispatch", intent: "Finite work", target: f.cwd })], { stopReason: "toolUse" });
     };
     f.faux.setResponses([response, response, response]);
     const home = await f.registry.acquire(f.home.sessionId);

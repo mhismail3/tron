@@ -15,9 +15,12 @@ import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/ho
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
 import { OUTCOME_DISPOSITIONS } from "./home-outcome.js";
 
-export type HomeTaskToolRequest = { disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
+export type HomeTaskToolRequest = { parent?: string; disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
+
+const parent = Type.String({ minLength: 1, maxLength: 36, description: "Delegate/resume: ready outcomeRef to transfer, or standalone if this worker is the whole job." });
 
 const HOME_TASK_TOOL_PARAMETERS = Type.Object({
+  parent: Type.Optional(parent),
   action: StringEnum(HOME_TASK_TOOL_ACTIONS, { description: `${HOME_TASK_TOOL_ACTIONS.join(" | ")}.` }),
   disposition: Type.Optional(StringEnum(OUTCOME_DISPOSITIONS, { description: "Work here, transfer to live taskId, wait on decisionId, explicitly hold, or confirm finish." })),
   finish: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Open: original goal, not this step." })),
@@ -94,28 +97,29 @@ function taskListText(result: unknown): string {
 }
 
 export function createTronHomeExtension(
-  delegate: (request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
+  delegate: (request: TaskDispatchRequest & { parent: string }, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
   task: (request: unknown, confirm?: ConfirmChange, signal?: AbortSignal) => Promise<unknown>,
   knowledge: () => ProfileStore | undefined,
   profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest): ExtensionFactory {
   return (pi) => {
     pi.registerTool(homeProfileTool(profileChanges, knowledge, requestChange));
-    pi.registerTool({ name: "delegate", label: "Delegate", annotations: { openWorldHint: false }, description: "Dispatch finite work once in a trusted project. Optional model and thinking override the typed Home worker profile field by field and require a short reason. Returns admission identity, not success; results are stored separately.",
-      parameters: Type.Object({ taskId: Type.String({ minLength: 1, maxLength: 160 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "A short name for the work, at most 80 characters. It becomes the worker session's name." })),
+    pi.registerTool({ name: "delegate", label: "Delegate", annotations: { openWorldHint: false }, description: "Dispatch finite work once in a trusted project. Model and thinking override worker defaults independently. Returns admission, not success.",
+      parameters: Type.Object({ parent, taskId: Type.String({ minLength: 1, maxLength: 160 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Worker session name (80 characters max)." })),
         intent: Type.String({ minLength: 1, maxLength: 65536 }), target: Type.String({ minLength: 1, maxLength: 4096 }),
         model: Type.Optional(Type.Object({ provider: Type.String({ minLength: 1, maxLength: 120 }), id: Type.String({ minLength: 1, maxLength: 300 }) }, { additionalProperties: false })),
         thinking: Type.Optional(Type.Union(HOME_TASK_THINKING_LEVELS.map(level => Type.Literal(level)))),
-        reason: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Required when model or thinking is explicit: why this worker choice fits this task." })) }, { additionalProperties: false }),
+        reason: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Required for explicit model or thinking: why this choice fits." })) }, { additionalProperties: false }),
       executionMode: "sequential", execute: async (_id, request, signal, _update, context) => {
         const confirm = nativeChangeConfirmer(context, requestChange, signal);
-        const { taskId, sessionId, operationId, worker, subagentModels } = await abortableRead(signal, () => delegate(request, signal, confirm));
+        const { taskId, sessionId, operationId, worker, subagentModels, outcomeRef } = await abortableRead(signal, () => delegate(request, signal, confirm));
         const queue = (models: readonly { model: string; available: boolean; reason?: string }[]) =>
           models.map(entry => entry.available ? `${entry.model} available` : `${entry.model} skipped (${entry.reason ?? "unavailable"})`).join("; ");
         const text = ["Task admitted; a report is required for its result.",
+          ...(outcomeRef ? [`Transferred; new outcomeRef: ${outcomeRef}`] : []),
           ...(worker ? [`Worker: ${worker.model} (${worker.modelSource}), thinking ${worker.thinking}.`] : []),
           ...(worker?.queue ? [`Worker models: ${queue(worker.queue)}.`] : []),
           ...(subagentModels ? [`Subagent models: ${queue(subagentModels)}.`] : [])].join("\n");
-        return { content: [{ type: "text", text }], details: { taskId, sessionId, operationId, ...(worker ? { worker } : {}), ...(subagentModels ? { subagentModels } : {}) } };
+        return { content: [{ type: "text", text }], details: { taskId, sessionId, operationId, ...(outcomeRef ? { outcomeRef } : {}), ...(worker ? { worker } : {}), ...(subagentModels ? { subagentModels } : {}) } };
       },
     });
     pi.registerTool({ name: "task", label: "Task", annotations: { openWorldHint: false }, description: HOME_TASK_TOOL_DESCRIPTION,

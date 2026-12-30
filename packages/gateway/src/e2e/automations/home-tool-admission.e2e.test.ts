@@ -302,7 +302,7 @@ it("real Gateway: a settled task result wakes Home with every tool listed and us
     }
     homeTools.push([...tools].sort());
     homeRequests++;
-    if (homeRequests === 1) return fauxAssistantMessage(fauxToolCall("delegate", { taskId: "tool-admission-task", target: gateway.cwd,
+    if (homeRequests === 1) return fauxAssistantMessage(fauxToolCall("delegate", { parent: "standalone", taskId: "tool-admission-task", target: gateway.cwd,
       intent: "Report completion of the bounded tool admission probe.", title: "Tool admission probe" }));
     if (homeRequests === 3) return fauxAssistantMessage([fauxToolCall("write", { path: join(gateway.cwd, "result-wake-probe.txt"), content: "written" }),
       fauxToolCall("bash", { command: `printf wake-shell > '${join(gateway.cwd, "result-wake-shell.txt")}'` })], { stopReason: "toolUse" });
@@ -544,7 +544,7 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a delegated worker hands
     let workerStep = 0, homeStep = 0;
     gateway.script(Array.from({ length: 12 }, () => async (context: Parameters<Parameters<LockGateway["script"]>[0][number]>[0]) => {
       if (getCurrentTools(context.messages).some(tool => tool.name === "report")) return worker[workerStep++]!();
-      return homeStep++ === 0 ? fauxAssistantMessage(fauxToolCall("delegate", { taskId: "handoff-task", target: gateway.cwd,
+      return homeStep++ === 0 ? fauxAssistantMessage(fauxToolCall("delegate", { parent: "standalone", taskId: "handoff-task", target: gateway.cwd,
         intent: "Hand the fixture window to the iPhone, then continue.", title: "Hand-off probe" })) : fauxAssistantMessage("Home saw the worker finish.");
     }));
     const local = await gateway.connect("mac-local", { local: true });

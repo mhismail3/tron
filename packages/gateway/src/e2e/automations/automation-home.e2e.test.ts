@@ -746,7 +746,7 @@ it("real Gateway: a Home-created automation wake cannot approve settings, trust,
     }
     const last = droppingAnyTurnFrame(context.messages).at(-1);
     return last?.role === "user" && JSON.stringify(last.content).includes("Initialize authority scopes")
-      ? fauxAssistantMessage([fauxToolCall("delegate", { taskId: "authority-scope-setup", title: "Authority scope setup", intent: "Report at once", target: gateway.cwd })], { stopReason: "toolUse" })
+      ? fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: "authority-scope-setup", title: "Authority scope setup", intent: "Report at once", target: gateway.cwd })], { stopReason: "toolUse" })
       : fauxAssistantMessage("Setup result acknowledged.");
   }));
   if (!(await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Initialize authority scopes." })).ok) throw new Error("Scope initialization refused");
@@ -787,7 +787,7 @@ it("real Gateway: a Home-created automation wake cannot approve settings, trust,
     () => fauxAssistantMessage([
       fauxToolCall("settings", { action: "change", reason: "Trigger requests must not approve fixture settings or trust.", confirmationDigest: seed.result.review.digest,
         changes: [{ key: "run.retry.maxRetries", layer: "session", op: "set", value: 3 }, { key: trustKey, qualifiers: { project: untrusted }, layer: "global", op: "set", value: true }] }),
-      fauxToolCall("delegate", { taskId: "unapproved-trigger-task", title: "Unapproved trigger task", intent: "Finite fixture work without a grant", target: gateway.cwd,
+      fauxToolCall("delegate", { parent: "standalone", taskId: "unapproved-trigger-task", title: "Unapproved trigger task", intent: "Finite fixture work without a grant", target: gateway.cwd,
         model: { provider: model.defaultProvider, id: model.defaultModel }, reason: "Use the registered fixture model for this refusal proof." }),
       fauxToolCall("profile", { action: "learn", kind: "fact", text: statement, sensitive: true }),
     ], { stopReason: "toolUse" }),

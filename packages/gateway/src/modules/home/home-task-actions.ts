@@ -13,7 +13,7 @@ export const HOME_TASK_ACTIONS = {
   steer: { required: ["taskId", "text"], optional: ["operationId"], effect: "message worker", rows: ["running"] },
   interrupt: { required: ["taskId"], optional: ["text", "operationId"], effect: "cancel current command/tool, not worker", rows: ["running"] },
   stop: { required: ["taskId"], optional: ["operationId"], effect: "stop worker; keep session, tree and commits", rows: ["running"] },
-  resume: { required: ["taskId"], optional: ["text", "operationId"], effect: "continue the settled worker in place and return the new taskId; never delegate a replacement", rows: ["settled with a session"] },
+  resume: { required: ["taskId", "parent"], optional: ["text", "operationId"], effect: "resume latest settled taskId in place; use the new taskId, never delegate a replacement", rows: ["settled with a session"] },
   rename: { required: ["taskId", "title"], optional: [], effect: "rename the worker's session", rows: ["running", "settled with a session"] },
   outcome: { required: ["disposition", "text"], optional: ["finish", "outcomeRef", "taskId", "decisionId"], effect: "open each multi-step finish before handoff; update by outcomeRef on return. Only done closes it" },
   checkpoint: { required: [], optional: [], effect: "prepare a Replace of the Mac app: it names the blockers and sends nothing, or asks the maintainer to start it" },

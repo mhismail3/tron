@@ -149,7 +149,6 @@ describe("Home's task tool on the wire (#961)", () => {
     const definition = wire.requests[0]!.tools!.find(tool => tool.name === "task")!;
     const schema = definition.input_schema as { type: string; properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };
     expect(schema.type).toBe("object");
-    expect(Object.keys(schema.properties).sort()).toEqual(["action", "decisionId", "disposition", "finish", "from", "limit", "offset", "operationId", "outcomeRef", "refs", "taskId", "text", "title", "to"]);
     expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "providers", "steer", "interrupt", "stop", "resume", "rename", "outcome", "checkpoint"]);
     expect(schema.required).toEqual(["action"]);
     for (const [field, property] of Object.entries(schema.properties)) expect(property.description, field).toBeTruthy();
@@ -183,8 +182,11 @@ describe("Home's task tool on the wire (#961)", () => {
     }));
 
     await sweep.sweep();
-    const delegated = await homeCalls("delegate", { taskId: "wire-worker", title: "Wire worker", intent: "Finite work", target: f.cwd,
-      model: { provider: f.model.provider, id: f.model.id }, reason: "The scripted worker model" });
+    const work = { taskId: "wire-worker", title: "Wire worker", intent: "Finite work", target: f.cwd,
+      model: { provider: f.model.provider, id: f.model.id }, reason: "The scripted worker model" };
+    expect((await homeCalls("delegate", work)).isError).toBe(true);
+    expect(Object.keys(schema.properties).sort()).toEqual(["action", "decisionId", "disposition", "finish", "from", "limit", "offset", "operationId", "outcomeRef", "parent", "refs", "taskId", "text", "title", "to"]);
+    const delegated = await homeCalls("delegate", { ...work, parent: "standalone" });
     expect(delegated.isError, delegated.text).toBe(false);
     const listed = await homeCalls("task", { action: "status" });
     expect(listed.isError, listed.text).toBe(false);
@@ -268,7 +270,10 @@ describe("Home's task tool on the wire (#961)", () => {
     expect(late.isError).toBe(true);
     expect(late.text).toMatch(/"wire-worker" is settled \(interrupted: task-stop\), so steer does not apply\. Use resume/u);
 
-    const resumed = await homeCalls("task", { action: "resume", taskId: "wire-worker" });
+    const resume = { action: "resume", taskId: "wire-worker" };
+    expect((await homeCalls("task", resume)).isError).toBe(true);
+    const parent = (await homeCalls("task", { action: "outcome", finish: "Validate wire work", disposition: "direct", text: "Continue worker" })).json().outcomeRef;
+    const resumed = await homeCalls("task", { ...resume, parent });
     expect(resumed.isError, resumed.text).toBe(false);
     expect(resumed.json()).toMatchObject({ accepted: true, taskId: "wire-worker.resume-1", sessionId: workerSession, resumes: "wire-worker" });
     await waitFor(() => turns > 0 && seen.at(-1)!.includes("Continue Home task"), "the resumed worker's turn");
@@ -293,7 +298,11 @@ describe("Home's task tool on the wire (#961)", () => {
     const guessed = await homeCalls("task", { action: "stop", taskId: "wire-worker", generation: 1 });
     expect(guessed.isError).toBe(true);
     expect(guessed.text).toMatch(/field "generation" is unknown; stop takes action, taskId, operationId\?/u);
-    const stale = await homeCalls("task", { action: "resume", taskId: "wire-worker", operationId: row.operationId });
+    const replay = await homeCalls("task", { ...resume, parent: "standalone" });
+    expect(replay.isError).toBe(true);
+    expect(replay.text).toContain("wire-worker.resume-1");
+    expect((await homeCalls("task", { ...resume, taskId: "wire-worker.resume-1", parent })).text).toMatch(/ready outcomeRef/u);
+    const stale = await homeCalls("task", { ...resume, parent: "standalone", operationId: row.operationId });
     expect(stale.isError).toBe(true);
     expect(stale.text).toMatch(/operationId guard .* does not match "wire-worker\.resume-1"/u);
     const report = await homeCalls("task", { action: "report", taskId: "wire-worker" });

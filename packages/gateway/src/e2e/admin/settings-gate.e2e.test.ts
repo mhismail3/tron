@@ -797,7 +797,7 @@ describe("typed settings at real runtime boundaries", () => {
           const asked = context.messages.findLastIndex(message => message.role === "user" && textOf(message).includes(`Delegate ${taskId}`));
           const delegated = asked < 0 || context.messages.slice(asked).some(message => message.role === "toolResult" && message.toolName === "delegate");
           return delegated ? fauxAssistantMessage("Delegated.")
-            : fauxAssistantMessage([fauxToolCall("delegate", { taskId, intent: "Raise retries", target: f.cwd })], { stopReason: "toolUse" });
+            : fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId, intent: "Raise retries", target: f.cwd })], { stopReason: "toolUse" });
         }
         const done = new Set(context.messages.flatMap(message => message.role === "toolResult" ? [message.toolName] : []));
         for (const message of context.messages) {
@@ -883,7 +883,7 @@ describe("typed settings at real runtime boundaries", () => {
     };
     const steps: Array<Record<string, unknown>> = [];
 
-    await homeSays("Delegate live-worker", "delegate", { taskId: "live-worker", title: "Live settings worker", intent: "Work in two steps", target: f.cwd });
+    await homeSays("Delegate live-worker", "delegate", { parent: "standalone", taskId: "live-worker", title: "Live settings worker", intent: "Work in two steps", target: f.cwd });
     await waitFor(() => workerRequests.length >= 1 || undefined, "worker request in flight");
     const workerSessionId = (await homeOwnerOf(f.registry).taskStatus("live-worker")).sessionId!;
     const worker = await f.registry.acquire(workerSessionId);

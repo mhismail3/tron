@@ -660,7 +660,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
       return current.some(message => message.role === "toolResult" && message.toolName === "delegate")
         ? fauxAssistantMessage("Delegation accepted")
         : fauxAssistantMessage([fauxToolCall("delegate", {
-          taskId, intent: "Finite model precedence check", target: f.cwd,
+          parent: "standalone", taskId, intent: "Finite model precedence check", target: f.cwd,
           ...(mode === "explicit" ? { model: { provider: f.model.provider, id: TASK_REASONING_MODEL_ID }, reason: "Test explicit task model against Project" } : {}),
         })], { stopReason: "toolUse" });
     }));
@@ -694,7 +694,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
       return current.some(message => message.role === "toolResult" && message.toolName === "delegate")
         ? fauxAssistantMessage("Delegation accepted")
         : fauxAssistantMessage([fauxToolCall("delegate", {
-          taskId, intent: "Finite thinking precedence check", target: f.cwd,
+          parent: "standalone", taskId, intent: "Finite thinking precedence check", target: f.cwd,
           ...(mode === "explicit" ? { model: reasoning, thinking: "medium", reason: "Test explicit task thinking against Project" } : {}),
         })], { stopReason: "toolUse" });
     }));
