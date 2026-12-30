@@ -32,6 +32,7 @@ import { answerChangeCard } from "../../../../test-support/native-change.js";
 import type { ExtensionInteraction } from "../../../protocol/types.js";
 import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
+import { openOutcomes } from "../../../modules/home/home-outcome.js";
 import { dispatch, disposeFixtures, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
 
@@ -2249,6 +2250,22 @@ describe("Home task production dispatch", () => {
     await waitFor(() => homeCalls === 3, "wake request for the settled result");
     evidence.push({ case: "production-delegate", taskOutcome: "final", homeRequests: homeCalls });
   }, 20_000);
+  it("keeps an admitted worker bound if Stop arrives before the handoff returns", async () => {
+    const f = await fixture();
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const { outcomeRef } = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Verify delivery", text: "Run check" }) as { outcomeRef: string };
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    const stop = new AbortController();
+    const admitted = await owner.handoff(home.id, outcomeRef, stop.signal, async () => {
+      const worker = await dispatch(f);
+      stop.abort();
+      return worker;
+    });
+    await admitted.completion;
+    expect(openOutcomes(home.canonicalSessionEntries())).toMatchObject([{ previous: outcomeRef, receiptId: admitted.outcomeRef,
+      finish: "Verify delivery", disposition: "transfer", taskId: admitted.taskId }]);
+  });
   it.each(["authorize", "restore-epoch", "create-worker"] as const)("Stop ends a Home turn held in delegate dispatch at %s and settles the task", async stage => {
     const f = await fixture();
     await releaseHome(f.registry);

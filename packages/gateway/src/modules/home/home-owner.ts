@@ -258,8 +258,7 @@ export class HomeOwner {
       throw new GatewayError("conflict", "Use a ready outcomeRef as parent, or standalone for a self-contained job");
     signal?.throwIfAborted();
     const handle = await start();
-    signal?.throwIfAborted();
-    const transfer = outcomeReceipt(open, { action: "outcome", outcomeRef: parent, disposition: "transfer", taskId: handle.taskId, text: item.text }, sessionId);
+    const transfer = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), { action: "outcome", outcomeRef: parent, disposition: "transfer", taskId: handle.taskId, text: item.text }, sessionId);
     await slot.persistCanonicalCustomEntry(HOME_OUTCOME, transfer, transfer.receiptId);
     return { ...handle, outcomeRef: transfer.receiptId };
   }

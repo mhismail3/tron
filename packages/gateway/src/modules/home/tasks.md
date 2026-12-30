@@ -281,8 +281,9 @@ Only an explicit `done` closes it. Each independent finish has its own reference
 Home's model calls to `delegate` and `task resume` require `parent`: `standalone`
 for a self-contained job, otherwise a ready outcomeRef. Admission transfers that
 finish to the admitted task and returns its new reference. A fast settlement
-leaves it ready. The previous receipt stays open if interrupted before recording
-the transfer; check task status before acting, never replay. Resume requires
+leaves it ready. Stop after admission does not cancel the transfer. A hard crash
+between admission and recording can leave the previous receipt open; check
+task status before acting, never replay. Resume requires
 the latest taskId or an operationId selecting its current successor. Maintainer and
 recovery operations do not classify work on Home's behalf.
 
