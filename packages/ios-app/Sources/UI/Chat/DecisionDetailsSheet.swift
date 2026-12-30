@@ -43,12 +43,8 @@ struct DecisionDetailsSheet: View {
                         }
                         .accessibilityIdentifier("decision-details-reversed")
                     }
-                    TronSettingsGroup("Recommended because") { paragraph(decision.why).padding(14) }
-                    if let summary = context?.summary ?? decision.summary {
-                        TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
-                    }
                     if let steps = decision.steps, !steps.isEmpty {
-                        TronSettingsGroup("Steps") {
+                        TronSettingsGroup("Next steps") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                                     if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
@@ -63,6 +59,10 @@ struct DecisionDetailsSheet: View {
                                 }
                             }
                         }
+                    }
+                    TronSettingsGroup("Recommended because") { paragraph(decision.why).padding(14) }
+                    if let summary = context?.summary ?? decision.summary {
+                        TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
                     }
                     TronSettingsGroup("Options") {
                         VStack(alignment: .leading, spacing: 0) {
@@ -168,11 +168,10 @@ struct DecisionDetailsSheet: View {
             }
             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
             DecisionWaitingBadge(decision: decision)
-            Text(decision.title).font(TronTypography.largeTitle).foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
+            DecisionPresentation.prose(decision.title).font(TronTypography.largeTitle).foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
             paragraph(decision.question)
             if !decision.context.isEmpty {
-                Text(decision.context).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                paragraph(decision.context)
             }
             DecisionBlocksLine(decision: decision)
         }
@@ -180,7 +179,7 @@ struct DecisionDetailsSheet: View {
     }
 
     private func paragraph(_ text: String) -> some View {
-        Text(text).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronPrimary)
+        DecisionPresentation.prose(text).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -188,7 +187,7 @@ struct DecisionDetailsSheet: View {
     private func optionRow(_ option: DecisionOption) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(option.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
+                DecisionPresentation.prose(option.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                 if option.id == decision.recommended {
                     Text("Recommended")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
@@ -200,7 +199,7 @@ struct DecisionDetailsSheet: View {
                     Text("Chosen").font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                 }
             }
-            Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
+            DecisionPresentation.prose(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail = option.detail {
                 fact("Effect", detail.effect)
@@ -210,7 +209,7 @@ struct DecisionDetailsSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-details-option-\(option.id)")
     }
 
@@ -243,7 +242,7 @@ struct DecisionDetailsSheet: View {
 
     private func fact(_ title: String, _ value: String) -> some View {
         (Text("\(title): ").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
-            + Text(value).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary))
+            + DecisionPresentation.prose(value).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary))
             .fixedSize(horizontal: false, vertical: true)
     }
 
