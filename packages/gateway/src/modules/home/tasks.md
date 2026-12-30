@@ -291,8 +291,10 @@ Before notifying about a ready Replace and again on the tap, `task checkpoint`
 checks all ready outcomes, even those already reminded. It returns missing
 references without starting. Use `task outcome` to account for each; a direct
 declaration or update in this activation suffices when delivery is the next step.
-Holds and pending dependencies need no update. A newly ready dependency at the
-tap requires a fresh checkpoint and approval. Neither check spends a reminder.
+Holds and pending dependencies need no update. Both checks also list running
+workers. If a parked worker is running again or a dependency has finished at
+the tap, Home must resolve the blocker and request fresh approval. Neither
+check spends a reminder. Workers can still resume after the tap, before drain.
 
 Home's canonical branch owns these receipts. Chapter creation carries just open
 receipts and their reminder state. The activation frame presents them as data.

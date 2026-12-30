@@ -617,7 +617,7 @@ describe("typed changes and exact native acceptance", () => {
     expect(result("ready")).toMatchObject({ message: { isError: false, details: { ready: true, started: true, text: copy } } });
   });
 
-  it.each(["before", "during"])("requires a fresh disposition for work ready %s Replace approval", async when => {
+  async function checkpointFixture() {
     let starts = 0;
     const f = await fixture(false, undefined, undefined, { delivery: {
       plan: async () => ({ path: "full", reason: "Signed", revision: "b".repeat(40), iphoneBuild: { id: "build", page: "https://fixture.invalid/" } }),
@@ -636,12 +636,20 @@ describe("typed changes and exact native acceptance", () => {
       await service.invoke(phone, "extension.respond", { commandId: `replace-card-${++sequence}`, sessionId: home.id, interactionId: change.id,
         hostEpoch: change.hostEpoch, presentationRevision: change.presentationRevision, value: { digest: change.review.digest, approved: true } });
     };
+    const question = fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "release", category: "scope", pattern: "one-off",
+      title: "Release", question: "Which branch?", context: "Both are ready", recommended: "main", why: "Current", blocks: { text: "Build" },
+      options: [{ id: "main", label: "Main", consequence: "Ship main" }, { id: "release", label: "Release", consequence: "Ship release" }] }, { id: "select" })],
+      { stopReason: "toolUse" });
+    const answer = (decisionId: string) => f.registry.moduleHost.rpc("decision.answer")!.handle({ id: decisionId, revision: 1, commandId: decisionId, optionId: "main" },
+      { client: "phone", identity: "maintainer", isLocal: false });
+    return { f, home, task, checkpoint, result, card, approve, question, answer, starts: () => starts };
+  }
+
+  it.each(["before", "during"])("requires a fresh disposition for work ready %s Replace approval", async when => {
+    const { f, home, task, checkpoint, result, card, approve, question, answer, starts } = await checkpointFixture();
     let decisionId: string | undefined;
     if (when === "during") {
-      f.faux.setResponses([fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "release", category: "scope", pattern: "one-off",
-        title: "Release", question: "Which branch?", context: "Both are ready", recommended: "main", why: "Current", blocks: { text: "Build" },
-        options: [{ id: "main", label: "Main", consequence: "Ship main" }, { id: "release", label: "Release", consequence: "Ship release" }] }, { id: "select" })],
-        { stopReason: "toolUse" }), fauxAssistantMessage("Waiting")]);
+      f.faux.setResponses([question, fauxAssistantMessage("Waiting")]);
       await home.prompt("Ask about delivery");
       await waitFor(() => !home.isBusy, "decision posted");
       decisionId = (result("select") as { id: string }).id;
@@ -658,8 +666,7 @@ describe("typed changes and exact native acceptance", () => {
     const checking = home.prompt("Prepare delivery");
     if (decisionId) {
       const pending = await waitFor(card, "waiting on approval");
-      await f.registry.moduleHost.rpc("decision.answer")!.handle({ id: decisionId, revision: 1, commandId: decisionId, optionId: "main" },
-        { client: "phone", identity: "maintainer", isLocal: false });
+      await answer(decisionId);
       await approve(pending);
     } else {
       await waitFor(() => card() || result("check"), "checkpoint response");
@@ -668,16 +675,49 @@ describe("typed changes and exact native acceptance", () => {
     }
     await checking;
     await waitFor(() => !home.isBusy, "checkpoint blocked");
-    expect(starts).toBe(0);
+    expect(starts()).toBe(0);
     expect(result("check")).toMatchObject({ ready: false, blockers: [expect.stringContaining(outcomeRef)] });
     f.faux.setResponses([fauxAssistantMessage([task({ action: "outcome", outcomeRef, disposition: "direct", text: "Replace then verify" }, "direct"),
       checkpoint("retry")], { stopReason: "toolUse" }), fauxAssistantMessage("Started"), fauxAssistantMessage("Noted")]);
     const retry = home.prompt("Verify after Replace");
     const fresh = await waitFor(card, "fresh approval");
-    expect(starts).toBe(0);
+    expect(starts()).toBe(0);
     await approve(fresh);
     await retry;
-    expect(starts).toBe(1);
+    expect(starts()).toBe(1);
+  });
+
+  it("refuses a Replace tap if a parked worker resumed while approval was open", async () => {
+    const { f, home, checkpoint, result, card, approve, question, answer, starts } = await checkpointFixture();
+    const owner = homeOwnerOf(f.registry);
+    let decision!: string;
+    f.faux.setResponses([question, context => {
+      const posted = context.messages.find(message => message.role === "toolResult" && message.toolCallId === "select");
+      if (posted?.role !== "toolResult") throw new Error("Worker decision missing");
+      decision = (posted.details as { id: string }).id;
+      return fauxAssistantMessage([fauxToolCall("checkin", { step: "Select", done: "Asked", next: "Build", waitFor: { decision } })], { stopReason: "toolUse" });
+    }]);
+    const run = await owner.dispatchTask(home.id, { taskId: "release-worker", target: f.cwd, intent: "Build the selection" });
+    const worker = await f.registry.acquire(run.sessionId);
+    await waitFor(() => worker.ownedTurns.waitingTask, "worker parked");
+    const working = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    f.faux.setResponses([fauxAssistantMessage([checkpoint("check")], { stopReason: "toolUse" }), async () => {
+      working.resolve();
+      await finish.promise;
+      return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
+    }, fauxAssistantMessage("Still working"), fauxAssistantMessage("Worker finished")]);
+    const checking = home.prompt("Prepare delivery");
+    try {
+      const pending = await waitFor(card, "approval with a parked worker");
+      await answer(decision);
+      await working.promise;
+      await approve(pending);
+      await checking;
+      expect(starts()).toBe(0);
+      expect(result("check")).toMatchObject({ ready: false, blockers: [expect.stringContaining(run.taskId)] });
+    } finally { finish.resolve(); }
+    expect((await run.completion).terminalEvidence?.outcome).toBe("final");
   });
 
   it("applies a reversible routine edit in its original real tool turn without any approval reader or form", async () => {
