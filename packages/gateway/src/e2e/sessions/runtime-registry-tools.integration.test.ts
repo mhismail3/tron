@@ -1286,11 +1286,14 @@ export default function (pi) {
     const pending = slot.snapshot().extensionPresentation.pendingInteractions[0]!;
     const drain = registry.waitUntilIdle();
     slot.respondToInteraction(pending.id, pending.hostEpoch, pending.presentationRevision, true, false);
-    await command;
-    expect(faux.state.callCount).toBe(0);
-    await expect(slot.prompt("unrelated after cutoff")).rejects.toMatchObject({ code: "busy" });
+    const { operationId } = await command;
+    const agent = slot.activeOperationId;
+    const unrelated = slot.lifecycle.admitAgentStartDuringDrain(agent, "unrelated");
     start.resolve();
+    expect(agent).toBeDefined();
+    expect(unrelated).toBe(false);
     await expect(drain).resolves.toBe(true);
+    expect(slot.lifecycle.admitAgentStartDuringDrain(agent, operationId)).toBe(false);
     expect(faux.state.callCount).toBe(1);
     expect(failures).toEqual([]);
     expect(slot.snapshot()).toMatchObject({ phase: "idle" });

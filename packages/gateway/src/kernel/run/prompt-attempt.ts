@@ -143,6 +143,7 @@ export class PromptAttempt {
       this.terminalReceiptPersisted = true;
       this.operations.runInvocations.invocations.delete(invocationId);
     }
+    if (this.operations.activeOperationId === undefined) this.operations.runAttention.ensureAgentProjection();
     if (this.operations.hasActiveAgentRun && this.operations.activeOperationId !== undefined) {
       await this.operations.enqueueMarkerOwnership(this.operations.activeOperationId!);
       await this.operations.clearMarkerOwnership(operationId);
