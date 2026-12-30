@@ -121,20 +121,17 @@ export class MacReplaceService {
     if (!TERMINAL.has(String(journal.state))) throw new GatewayError("conflict", "The Mac replacement has not settled");
     const { attempt } = journal;
     const sourceId = `mac-replace:${operationId}:${String(attempt)}`;
-    const busy = journal.state === "failed" && (journal.source as Record<string, JsonValue>)?.homeCheckpoint === true
-      && typeof attempt === "number" && journal.busyAttempt === attempt;
+    const busy = journal.state === "failed" && typeof attempt === "number" && journal.busyAttempt === attempt;
     if (busy && localCommandId !== sourceId) throw new GatewayError("conflict", "Wrong checkpoint attempt");
-    try {
-      const state = await this.dependencies.notify?.({ sourceId, message: resultMessage(journal) }) ?? "unavailable";
-      if (!busy) await this.announce(journal).catch(() => {});
-      return { state };
-    } finally {
-      if (busy && !this.announced.has(sourceId)) {
-        if (!this.dependencies.replaceRefused) throw new GatewayError("unsupported", "Home is unavailable");
-        this.dependencies.replaceRefused(operationId, attempt);
-        this.announced.add(sourceId);
-      }
-    }
+    const state = await this.dependencies.notify?.({ sourceId, message: resultMessage(journal) }).catch(error => {
+      if (!busy) throw error;
+      return "unavailable";
+    }) ?? "unavailable";
+    if (busy) {
+      if (!this.dependencies.replaceRefused) throw new GatewayError("unsupported", "Home is unavailable");
+      this.dependencies.replaceRefused(operationId, attempt);
+    } else await this.announce(journal).catch(() => {});
+    return { state };
   }
 
   private async announce(journal: Record<string, JsonValue>): Promise<void> {

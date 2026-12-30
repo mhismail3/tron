@@ -550,8 +550,6 @@ class Runner:
             self.rollback()
             return
         self.journal.settle('failed')
-        if self.data.get('busyAttempt') == self.data['attempt']:
-            return
         try:
             if self.data['path'] == 'full' and self.platform.offline_blocker() is None:
                 self.platform.launch_app(self.log('stop-gateway'))
