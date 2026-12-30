@@ -386,7 +386,7 @@ final class AppModel {
     private var catalogRefreshRetryAttempt = 0
     private var catalogRefreshFailedAttempts = 0
     private var catalogFailureOwner: SessionCatalogLoadKey?
-    private var catalogFailureNoticeOwner: SessionCatalogLoadKey?
+    private var warnedCatalogProfileIDs: Set<String> = []
     private var catalogDeferredFollowUpKey: SessionCatalogLoadKey?
     private var sceneAllowsCatalogRefresh = true
     private var cacheCheckpointTask: Task<Void, Never>?
@@ -1508,6 +1508,7 @@ extension AppModel {
     }
 
     private func forgetProfileCaches(_ profileID: String) async {
+        warnedCatalogProfileIDs.remove(profileID)
         homeMutations.forgetProfile(profileID)
         await composerDrafts.removeProfile(profileID).value
         await cache.remove(profileID: profileID)
@@ -1604,6 +1605,7 @@ extension AppModel {
     ) {
         guard currentCatalogLoadKey() == key else { return }
         sessionCatalog.markLoadUnavailable()
+        guard warnedCatalogProfileIDs.insert(key.profileID).inserted else { return }
         diagnostics.recordCatalogDiagnostic(
             key: key,
             trigger: "warning",
@@ -1714,21 +1716,12 @@ extension AppModel {
                     if needsFollowUp && !result.genuineFailure {
                         _ = self.startCatalogRefresh(key: key, trigger: "invalidation-follow-up")
                     } else {
-                        if result.outcome == .published {
-                            self.catalogRefreshFailedAttempts = 0
-                            self.catalogFailureNoticeOwner = nil
-                            self.removeNotice(.sessionCatalogCatchUp, scope: .app)
-                        } else if result.genuineFailure {
-                            self.catalogRefreshFailedAttempts = min(
-                                DashboardCatalogRetryPolicy.unavailableNoticeAfterFailures,
-                                self.catalogRefreshFailedAttempts + 1
-                            )
-                        }
-                        if result.genuineFailure,
-                           self.catalogRefreshFailedAttempts >= DashboardCatalogRetryPolicy.unavailableNoticeAfterFailures,
-                           self.catalogFailureNoticeOwner != key {
-                            self.catalogFailureNoticeOwner = key
-                            self.showCatalogFailure(ownedBy: key, result: result)
+                        let threshold = DashboardCatalogRetryPolicy.unavailableNoticeAfterFailures
+                        if result.outcome != .published, result.genuineFailure, self.catalogRefreshFailedAttempts < threshold {
+                            self.catalogRefreshFailedAttempts += 1
+                            if self.catalogRefreshFailedAttempts == threshold {
+                                self.showCatalogFailure(ownedBy: key, result: result)
+                            }
                         }
                         guard result.genuineFailure,
                               DashboardCatalogRetryPolicy.shouldRetry(
@@ -1790,6 +1783,8 @@ extension AppModel {
                 return CatalogRefreshLeaseResult(outcome: .retained, genuineFailure: false, durationMilliseconds: 0)
             }
             if result.outcome == .published {
+                warnedCatalogProfileIDs.remove(key.profileID)
+                removeNotice(.sessionCatalogCatchUp, scope: .app)
                 catalogRefreshRetryAttempt = 0
                 catalogRefreshFailedAttempts = 0
             }
@@ -1950,7 +1945,6 @@ extension AppModel {
 
     private func cancelCatalogRefresh() {
         catalogFailureOwner = nil
-        catalogFailureNoticeOwner = nil
         removeNotice(.sessionCatalogCatchUp, scope: .app)
         catalogRefreshRequestGeneration &+= 1
         catalogRefreshRetryAttempt = 0

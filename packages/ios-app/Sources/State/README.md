@@ -111,8 +111,10 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   canonical delivery restores the draft for review and never replays.
 - **Catalog.** User-scope 500-row pages, at most 50 pages / 25,000 identities, published only
   when complete. One traversal with a dirty bit absorbs invalidations; a mixed revision restarts
-  silently once. The warning appears after three consecutive current-owner failures without
-  stopping retry; projection failures never recycle a responsive socket.
+  silently once. Three consecutive current-owner failures mark the list stale without stopping
+  retry. During this launch, each profile warns once until its next successful publication
+  (including an unchanged projection) or removal. Reconnecting does not reset that warning.
+  Projection failures never recycle a responsive socket.
 - **Archive.** `session-archive.v1` owns membership. Archived rows come only from
   `archived: "only"` pages under a per-surface latest-request fence and are never cached; the count
   is summed per capable profile and never fabricated as zero.
