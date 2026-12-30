@@ -5,6 +5,7 @@ export const HOME_TASK_CHECKIN_LIMIT = 12;
 export const HOME_TASK_CHECKIN_VISIBLE = 3;
 const short = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 export const HOME_TASK_CHECKIN_PARAMETERS = Type.Object({
+  reconcile: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Interrupted shell reference. Immediately after a successful independent read or bash inspection, explain in done what you verified. Not authorization to repeat." })),
   step: short(256), done: short(512), next: short(512), blocker: Type.Optional(short(512)),
   refs: Type.Optional(Type.Object({ branch: Type.Optional(short(256)), commit: Type.Optional(short(256)), issue: Type.Optional(short(256)) }, { additionalProperties: false })),
   heavy: Type.Optional(StringEnum(["start", "done"] as const, { description: "start before a heavy run (simulator, large build, full suite, gate); done when it ends." })),

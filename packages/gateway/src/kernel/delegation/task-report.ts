@@ -14,6 +14,32 @@ export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[]
   return { index, run: entries.slice(index + 1, next < 0 ? undefined : next) };
 }
 
+export function pendingShell(entries: readonly FileEntry[]): Map<string, string> {
+  const pending = new Map<string, string>();
+  const active = new Map<string, { ref: string; command: string }>();
+  let started = false;
+  for (const entry of entries) {
+    if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
+      for (const { ref, command } of active.values()) pending.set(ref, command);
+      active.clear();
+      started = true;
+    }
+    if (!started || entry.type !== "message") continue;
+    const message = entry.message;
+    if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
+      message.content.forEach((part, index) => {
+        if (part.type === "toolCall" && part.name === "bash" && typeof part.arguments.command === "string")
+          active.set(part.id, { ref: `${entry.id}.${index}`, command: part.arguments.command });
+      });
+    } else if (message.role === "toolResult") {
+      const details = message.details as { shellInterrupted?: boolean; reconciled?: string } | undefined;
+      if (message.toolName === "bash" && !details?.shellInterrupted) active.delete(message.toolCallId);
+      if (message.toolName === "checkin" && !message.isError && details?.reconciled) pending.delete(details.reconciled);
+    }
+  }
+  return pending;
+}
+
 interface HomeTaskWorkerIdentity {
   taskId: string;
   homeId: string;
@@ -186,13 +212,27 @@ export class HomeTaskReportOwner {
     return { name: "checkin", label: "Check in", annotations: { openWorldHint: false },
       description: "Send Home a short durable progress check-in at milestones: step, done, next, optional blocker and branch/commit/issue refs. Check-ins never wake Home; a blocker that needs an answer is a decision (decision post). heavy: start before a heavy run and done when it ends. waitFor parks this task in place instead of settling it: {decision: id} parks until that decision is answered, withdrawn or expires; {task, until: settled|heavy-done} or {heavy: true} is released by the Gateway when it holds. After a waitFor check-in, end your turn; your next turn starts with the answer or release.",
       parameters: HOME_TASK_CHECKIN_PARAMETERS, executionMode: "sequential",
-      execute: async (_id, value) => {
-        const request = parseHomeTaskCheckinRequest(value);
+      execute: async (_id, value, _signal, _update, ctx) => {
+        const { reconcile, ...fields } = value as Record<string, unknown>;
+        const request = parseHomeTaskCheckinRequest(fields);
+        let resolution;
+        if (reconcile !== undefined) {
+          const entries = ctx.sessionManager.getBranch();
+          const turn = entries.findLast(entry => entry.type === "message" && entry.message.role === "assistant");
+          const last = entries.findLast(entry => (entry.type === "message" && entry.message.role === "toolResult")
+            || (entry.type === "custom" && entry.customType === HOME_TASK_MARKER));
+          if (typeof reconcile !== "string" || !pendingShell(entries).has(reconcile)
+            || turn?.type !== "message" || turn.message.role !== "assistant"
+            || turn.message.content.filter(part => part.type === "toolCall").length !== 1
+            || last?.type !== "message" || last.message.role !== "toolResult" || last.message.isError
+            || !["read", "bash"].includes(last.message.toolName)) throw new Error("Reconciliation refused: send checkin alone with the pending reference immediately after a successful independent read or bash inspection.");
+          resolution = { reconciled: reconcile, observedBy: last.id };
+        }
         const { checkin, reply } = await this.mutex.run(async () => {
           if (operationId() !== this.identity.operationId || !this.acceptsSteering || this.signal.aborted || !this.checkin) throw new Error("Check-in refused: task operation is stale, stopping or sealed");
           return this.checkin(sessionId(), request);
         });
-        return { content: [{ type: "text", text: reply }], details: { checkin } };
+        return { content: [{ type: "text", text: reply }], details: { checkin, ...resolution } };
       },
     };
   }
