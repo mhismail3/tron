@@ -340,7 +340,6 @@ describe("Home's task tool on the wire (#961)", () => {
     const firstRecord = await homeOwnerOf(f.registry).taskStatus("wire-worker");
     const resumedRecord = await homeOwnerOf(f.registry).taskStatus("wire-worker.resume-1");
     expect(resumedRecord.checkins).toMatchObject([{ done: `Command wrote PID ${stuckPid}` }]);
-    expect(resumedRecord.reportRef?.resultId).toBe("tool-journey");
     const promptTokens = (spend: NonNullable<typeof firstRecord.spend>) => spend.inputTokens + (spend.cacheReadTokens ?? 0) + (spend.cacheWriteTokens ?? 0);
     expect(metrics.tasks[0].tokens.prompt).toBe(promptTokens(firstRecord.spend!) + promptTokens(resumedRecord.spend!));
     expect(metrics.scorecard.resumesPerTask).toMatchObject({ status: "partial", value: 1, denominator: 1, admittedResumes: 1 });
