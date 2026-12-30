@@ -1,5 +1,5 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 6f078db4..4e2673b5 100644
+index 6f078db4..c5460568 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -43 +43 @@ Optional `agent_browser_web_search` remains separately credential/config gated a
@@ -16,7 +16,7 @@ index 6f078db4..4e2673b5 100644
 +
 +When a direct managed navigation times out the effect remains unknown. The wrapper offers named `session info` rather than probing the page or retrying. A busy dispatch refuses new commands; an active session does not establish the page state.
 +
-+For shared profiles Tron also supplies `ownedTargetSession`: `tron-home` across Home chapters or `tron-chat-<hash>` per ordinary chat. That CLI attaches without its own restore; the profile root still launches and restores the browser. Implicit web attachments use `AGENT_BROWSER_PIN_TAB=1` so a lost tab returns `tab_gone` instead of adopting a neighbor. Closing the CLI leaves the shared browser running. Fresh identities remain chapter-local. Explicit CLI, environment or configured session names, `--cdp`/`connect`, and isolated workers keep their existing routing.
++For shared profiles Tron also supplies `ownedTargetSession`: `tron-home` across Home chapters or `tron-chat-<hash>` per ordinary chat. That CLI attaches without its own restore; the profile root still launches and restores the browser. Implicit web attachments use `AGENT_BROWSER_PIN_TAB=1` so a lost tab returns `tab_gone` instead of adopting a neighbor. Closing the CLI leaves the shared browser running. Fresh identities remain chapter-local. Naming the same CLI explicitly shares its target; naming the default still pins it. Another session cannot switch to a live pinned tab (`tab_locked`). Worker profiles remain separate.
 +
 +Tron supplies `ownedProfilePath` and the pinned engine executable when registering this package through Pi's built-in extension loader. The native integration remains the only launch, restore, daemon and CDP owner; the host does not launch or broker browsers. Other package hosts do not acquire Tron's ownership authority.
 +
@@ -188,7 +188,7 @@ index 1ad93178..0c7ff86b 100644
 -`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; use host launch plus direct native `connect` for that. Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
 +`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; for signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`). Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
 diff --git a/extensions/agent-browser/index.ts b/extensions/agent-browser/index.ts
-index 7b8bd4a4..526d373d 100644
+index 7b8bd4a4..30198cbc 100644
 --- a/extensions/agent-browser/index.ts
 +++ b/extensions/agent-browser/index.ts
 @@ -10 +10,9 @@ export default function agentBrowserExtension(
@@ -200,7 +200,7 @@ index 7b8bd4a4..526d373d 100644
 +		readonly beforeExecute?: (toolCallId: string, ctx: ExtensionContext) => Promise<void>;
 +		readonly ownedProfilePath?: string;
 +		readonly engineExecutable?: string;
-+		readonly ownedTargetSession?: string;
++		readonly ownedTargetSession?: string | undefined;
 +	} = {},
 @@ -12 +20 @@ export default function agentBrowserExtension(
 -	const runtime = new BrowserRuntime(pi, beforeExecute);
@@ -287,7 +287,7 @@ index bed88050..dfa831bd 100644
 +		return undefined;
 +	}
 diff --git a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
-index 9fdc96a3..fa3240d9 100644
+index 9fdc96a3..3bda4aec 100644
 --- a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
 +++ b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
 @@ -44 +44 @@ export type ManagedSessionDaemonInspection =
@@ -300,22 +300,17 @@ index 9fdc96a3..fa3240d9 100644
 -): ManagedSessionDaemonInspection | undefined {
 +	options: ManagedSessionDaemonInspectionOptions,
 +): Promise<ManagedSessionDaemonInspection> {
-@@ -175,6 +176,8 @@ function daemonProcessFailure(
+@@ -175,6 +176,3 @@ function daemonProcessFailure(
 -	return processResult.aborted || processResult.spawnError || processResult.exitCode !== 0
 -		? { status: "unknown" }
 -		: undefined;
 -}
 -
 -async function readDaemonInfo(processResult: DaemonProcessResult): Promise<unknown> {
-+	if (
-+		processResult.aborted ||
-+		processResult.spawnError ||
-+		processResult.timedOut ||
-+		processResult.exitSignal
-+	) {
++	if (processResult.aborted || processResult.spawnError) {
 +		return { status: "unknown" };
 +	}
-@@ -185,3 +188,12 @@ async function readDaemonInfo(processResult: DaemonProcessResult): Promise<unkno
+@@ -185,3 +183,12 @@ async function readDaemonInfo(processResult: DaemonProcessResult): Promise<unkno
 -	return (parsed.parseError ?? "") !== "" || parsed.envelope?.success === false
 -		? undefined
 -		: parsed.envelope?.data;
@@ -331,7 +326,7 @@ index 9fdc96a3..fa3240d9 100644
 +	return processResult.exitCode === 0 && !parsed.parseError && envelope?.success === true
 +		? parseDaemonInspection(envelope.data, options)
 +		: { status: "unknown" };
-@@ -210,2 +222 @@ export async function inspectManagedSessionDaemon(
+@@ -210,2 +217 @@ export async function inspectManagedSessionDaemon(
 -		const failure = daemonProcessFailure(processResult);
 -		return failure ?? (await parseDaemonInspection(await readDaemonInfo(processResult), options));
 +		return await readDaemonInfo(processResult, options);
@@ -490,11 +485,12 @@ index f131adf5..3e7ba8c3 100644
 +		await currentOwnedBrowser()?.settings(this.input.toolArgs, this.env, this.identity);
 diff --git a/extensions/agent-browser/lib/owned-browser.ts b/extensions/agent-browser/lib/owned-browser.ts
 new file mode 100644
-index 00000000..d51aeca8
+index 00000000..014dc5e4
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,467 @@
+@@ -0,0 +1,463 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
++import { isOwnedManagedSessionTarget } from "./owned-managed-session-context.js";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
 +import { parseArgvDescriptor } from "./argv-descriptor.js";
@@ -517,7 +513,7 @@ index 00000000..d51aeca8
 +	type Launch,
 +} from "./owned-launches.js";
 +
-+const context = new AsyncLocalStorage<{ owner: OwnedBrowser; signal: AbortSignal; pin?: boolean }>();
++const context = new AsyncLocalStorage<{ owner: OwnedBrowser; signal: AbortSignal }>();
 +
 +const query = new AsyncLocalStorage<boolean>();
 +
@@ -690,13 +686,6 @@ index 00000000..d51aeca8
 +		env: NodeJS.ProcessEnv,
 +		defaults: Readonly<Record<string, unknown>>,
 +	): Promise<void> {
-+		const call = context.getStore();
-+		if (call && this.targetSession) {
-+			call.pin = extractExplicitSessionName(args) === undefined &&
-+				env.AGENT_BROWSER_SESSION === undefined && defaults.session === undefined &&
-+				flag(args, "--cdp") === undefined && env.AGENT_BROWSER_CDP === undefined &&
-+				defaults.cdp === undefined && tokens(args)[0] !== "connect";
-+		}
 +		const automatic = [
 +			getAutoConnectFlagValue(args) === true,
 +			isUpstreamEnvFlagEnabled(env.AGENT_BROWSER_AUTO_CONNECT),
@@ -933,7 +922,9 @@ index 00000000..d51aeca8
 +		if (!("session" in prepared)) {
 +			return prepared;
 +		}
-+		const pin = context.getStore()?.pin && prepared.attached?.kind === "web";
++		const pin = this.targetSession !== undefined && prepared.attached?.kind === "web" &&
++			(extractExplicitSessionName(prepared.args) === this.targetSession ||
++				isOwnedManagedSessionTarget(prepared.args));
 +		const result = await options.run(prepared.args, pin ? { ...prepared.env, AGENT_BROWSER_PIN_TAB: "1" } : prepared.env);
 +		if (!result.agentBrowserStarted || result.aborted || result.timedOut) {
 +			return result;

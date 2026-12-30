@@ -179,22 +179,26 @@ describe("packaged agent-browser receipts", () => {
       const chat = async () => {
         const session = await registry.create(cwd);
         await session.setModel(model.provider, model.id);
-        return async (...args: string[]) => {
-          const result = await call(randomUUID(), "agent_browser", { args }, session);
-          expect(result.isError).toBe(false);
-          return result.details.data;
-        };
+        return (...args: string[]) => call(randomUUID(), "agent_browser", { args }, session);
       };
       const a = await chat(), b = await chat();
-      await a("open", base + "/editor");
-      expect((await b("get", "url")).url).toBe("about:blank");
-      await b("open", base + "/login");
-      expect((await a("get", "url")).url).toBe(base + "/editor");
-      await a("close");
-      expect((await b("get", "url")).url).toBe(base + "/login");
-      await b("close");
+      const editor = base + "/editor", login = base + "/login";
+      const opened = await a("open", editor);
+      expect(opened.isError).toBe(false);
+      expect(await b("get", "url")).toMatchObject({ isError: false, details: { data: { url: "about:blank" } } });
+      expect((await b("open", login)).isError).toBe(false);
+      expect(await a("get", "url")).toMatchObject({ isError: false, details: { data: { url: editor } } });
+      expect((await a("close")).isError).toBe(false);
+      const own = ["--session", opened.details.sessionName];
+      expect((await a(...own, "open", editor)).isError).toBe(false);
+      expect((await a(...own, "tab", "close")).isError).toBe(false);
+      expect(await a(...own, "get", "url")).toMatchObject({ isError: true, details: { failureCategory: "tab-gone" } });
+      expect((await a("close")).isError).toBe(false);
+      expect(await b("get", "url")).toMatchObject({ isError: false, details: { data: { url: login } } });
+      expect((await b("close")).isError).toBe(false);
     });
     it("checks the original session after a navigation timeout without replaying or reading a busy page", async () => {
+      expect((await step("pending-ready", ["get", "url"])).isError).toBe(false);
       const url = base + "/pending";
       const navigation = call("pending-open", "agent_browser", { args: ["open", url], timeoutMs: 2000 });
       const response = await awaitsWithin(pending.promise, "navigation reached the fixture");

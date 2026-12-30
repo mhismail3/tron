@@ -10,7 +10,7 @@ import { currentToolCallSignal } from "./extension-execution-context.js";
 
 export interface BrowserWork {
   workerSessionId: string | undefined;
-  targetSession?: string;
+  targetSession: string | undefined;
   turnSignal(): AbortSignal;
   taskStopSignal(): AbortSignal | undefined;
   begin(method: string, cancel: () => void): { progress(): void; settle(): void };
@@ -97,7 +97,8 @@ export function browserExtension(agentDir: string, beginLoad?: () => BrowserWork
         },
       });
     };
-    nativeBrowser({ ...pi, registerTool }, { ownedProfilePath: join(directory, "profile"), engineExecutable,
-      ...(worker === undefined && work?.targetSession ? { ownedTargetSession: work.targetSession } : {}) });
+    nativeBrowser({ ...pi, registerTool }, {
+      ownedProfilePath: join(directory, "profile"), engineExecutable, ownedTargetSession: work?.targetSession,
+    });
   };
 }
