@@ -28,7 +28,7 @@ const boundary = vi.hoisted(() => {
   get console() { return shared.console; }, set console(value: { locked: boolean; asleep: boolean }) { shared.console = tracked(value); write(); },
   get lockFile() { return shared.lockFile; }, set lockFile(value: string) { shared.lockFile = value; write(); },
   get probe() { return shared.probe; }, set probe(value: typeof shared.probe) { shared.probe = value; write(); },
-  driver: "", daemon: process.pid, deadlineScale: 1, serve: async (_socket: string) => {}, daemonState: { open: 0 }, metadata: {} as Record<string, unknown>, metadataAfter: 0, answer: "" as "" | "garbage" | "drop" | "oversized" | "badutf8" | "badfield" | "badexit" | "surplus", holdMetadataAfter: -1, heldMetadata: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
+  driver: "", daemon: process.pid, deadlineScale: 1, serve: async (_socket: string) => {}, daemonState: { open: 0 }, metadata: {} as Record<string, unknown>, metadataAfter: 0, answer: "" as "" | "garbage" | "invalidBody" | "drop" | "oversized" | "badutf8" | "badfield" | "badexit" | "surplus", holdMetadataAfter: -1, heldMetadata: 0, generation: crypto.randomUUID(), states: [] as ("permissionUnavailable" | "consoleUnknown" | "consoleLocked" | "restart" | "ready" | "drop")[], host: [] as string[], links: [] as string[][], lockedUseSocket: "" };
 });
 vi.mock("../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../machine/locked-use.js")>();
@@ -97,6 +97,7 @@ boundary.serve = async socket => {
       const answer = boundary.answer;
       if (answer === "drop") connection.destroy();
       else if (answer === "garbage") connection.write("{not json\n");
+      else if (answer === "invalidBody") connection.write(`${JSON.stringify({ ok: true, result: { structuredContent: null } })}\n`);
       else if (answer === "oversized") connection.write(`${JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "x".repeat(9 * 1024 * 1024) }], structuredContent: AFFIRMATIVE } })}\n`);
       else if (answer === "badutf8") connection.write(Buffer.concat([Buffer.from(`{"ok":true,"result":{"structuredContent":{"effect":"confirmed","status":"completed","note":"`), Buffer.from([0xff]), Buffer.from(`"}}}\n`)]));
       else if (answer === "badfield" || answer === "badexit") connection.write(`${JSON.stringify({ ok: true, exit_code: answer === "badfield" ? "zero" : 2147483648, result: { structuredContent: AFFIRMATIVE } })}\n`);
@@ -533,12 +534,12 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([window("released")]);
     expect(f.result("released").isError).not.toBe(true);
     expect((await f.calls()).map(call => call.tool).filter(tool => tool !== "start_session")).toEqual(["get_window_state", "get_window_state"]);
-    for (const answer of ["garbage", "drop", "oversized", "badutf8", "badfield", "badexit", "surplus"] as const) {
+    for (const answer of ["garbage", "invalidBody", "drop", "oversized", "badutf8", "badfield", "badexit", "surplus"] as const) {
       boundary.answer = answer;
       const clicks = (await f.calls()).filter(call => call.tool === "click").length;
       await f.turn([window(`before-${answer}`), click(`sent-${answer}`, "s00000001:0"), window(`after-${answer}`)]);
       const sent = JSON.stringify(f.result(`sent-${answer}`).content);
-      expect(sent, answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : "cause and effect unknown");
+      expect(sent, answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : answer === "invalidBody" ? "Invalid Cua result" : "cause and effect unknown");
       expect(sent, answer).not.toMatch(/tron-cua-|not json|0xff|zero|observe before acting again/u);
       expect(sent, answer).toContain("Cua execution is unresolved");
       expect(JSON.stringify(f.result(`after-${answer}`).content), answer).toContain("Cua execution is unresolved");

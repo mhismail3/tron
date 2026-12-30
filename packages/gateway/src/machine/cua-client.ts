@@ -236,7 +236,7 @@ export class CuaComputerClient {
   }
 
   private async execute(tool: string, arguments_: Record<string, unknown>, observation: boolean, recovery: string | undefined, signal?: AbortSignal): Promise<CuaComputerResult> {
-    let directory: string | undefined;
+    let directory: string | undefined, token: string | undefined;
     try {
       if (tool === "help") {
         if (Object.keys(arguments_).some((key) => key !== "tool")) throw new Error("Help accepts only an optional tool name");
@@ -287,10 +287,10 @@ export class CuaComputerClient {
       }
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before dispatch");
-      const token = observation ? undefined : this.settlement.beginInput(endpoint.pid);
-      const call = await this.daemon(endpoint, tool, args, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal, token);
+      if (!observation) token = this.settlement.beginInput(endpoint.pid);
+      const call = await this.daemon(endpoint, tool, args, tool === "type_text" ? TYPING_DEADLINE_MS : DEADLINE_MS, signal);
       const result = parseCuaOutput(call, endpoint.generation, tool);
-      if (token && result.terminal) this.settlement.finish(token);
+      if (token && result.terminal) { this.settlement.finish(token); token = undefined; }
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
       if (result.status !== "completed") {
         this.invalidateObservation();
@@ -340,27 +340,33 @@ export class CuaComputerClient {
       return { ...result, ...(image ? { image } : {}) };
     } catch (error) {
       this.invalidateObservation();
+      if (token && error instanceof CuaCallError && !error.dispatched) {
+        this.settlement.finish(token);
+        token = undefined;
+      }
       await this.activity.release();
       if (error instanceof ConsoleUnavailableError) throw error;
-      throw new Error(`Computer operation unavailable or uncertain. ${error instanceof Error ? error.message : String(error)}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      if (token) throw new Error(`Cua execution is unresolved. Do not replay input. Observe only after execution ends. ${reason}`);
+      throw new Error(`Computer operation unavailable or uncertain; observe before acting again. ${reason}`);
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
-  private async daemon(endpoint: NativeAutomationEndpoint, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal, token?: string): Promise<DriverReply> {
+  private async daemon(endpoint: NativeAutomationEndpoint, tool: string, args: Record<string, unknown>, deadline: number, signal?: AbortSignal): Promise<DriverReply> {
     try { return await cuaDaemonCall(endpoint, tool, args, deadline, signal); }
     catch (error) {
       if (!(error instanceof CuaCallError)) throw error;
       if (!error.dispatched) {
-        if (token) this.settlement.finish(token);
-        throw new Error(error.failure === "aborted" ? "Computer operation interrupted; nothing was sent"
+        error.message = error.failure === "aborted" ? "Computer operation interrupted; nothing was sent"
           : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; nothing was sent`
-          : "Computer driver unavailable or incompatible; nothing was sent");
+          : "Computer driver unavailable or incompatible; nothing was sent";
+      } else {
+        error.message = error.failure === "aborted" ? "Computer operation interrupted; it may have completed"
+          : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`
+          : error.failure === "oversized" ? "Cua output exceeds bounds; cause and effect unknown"
+          : "Computer driver failed; cause and effect unknown";
       }
-      const reason = error.failure === "aborted" ? "Computer operation interrupted; it may have completed"
-        : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`
-        : error.failure === "oversized" ? "Cua output exceeds bounds; cause and effect unknown"
-        : "Computer driver failed; cause and effect unknown";
-      throw new Error(token ? `${reason}. Cua execution is unresolved. Do not replay input. Observe only after execution ends.` : reason);
+      throw error;
     }
   }
 
