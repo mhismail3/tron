@@ -458,27 +458,32 @@ export class HomeOwner {
   private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
     const delivery = this.options.delivery;
     if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
-    const active: Awaited<ReturnType<TaskOperations["list"]>>["items"] = [];
-    for (let cursor: string | undefined, more = true; more;) {
-      const page = await this.tasks.list({ filter: "open", limit: 50, ...(cursor ? { cursor } : {}) }).catch(error => {
-        if (error instanceof TaskStoreError && error.code === "not-initialized") return { items: [], nextCursor: undefined };
-        throw error;
-      });
-      active.push(...page.items.filter(row => row.lifecycle === "active"));
-      cursor = page.nextCursor; more = cursor !== undefined;
-    }
-    const running = active.filter(row => !row.waitingFor).map(row => row.taskId);
     const plan = await delivery.plan();
     const revision = plan.revision.slice(0, 9);
     const migrations = plan.migrations ?? [];
-    const blockers = [
-      ...(running.length ? [`workers still running: ${running.join(", ")}`] : []),
-      ...(plan.startable === false ? ["this Gateway cannot start a Replace"] : []),
-      ...(plan.path === "none" ? [plan.reason] : []),
-      ...(plan.iphoneBuild ? [] : [`no iPhone build of ${revision} is published`]),
-    ];
-    if (blockers.length) return { ready: false, blockers, plan };
-    const checkOutcomes = async () => {
+    const check = async () => {
+      let parked = 0;
+      const running: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await this.tasks.list({ filter: "open", limit: 50, ...(cursor ? { cursor } : {}) }).catch(error => {
+          if (error instanceof TaskStoreError && error.code === "not-initialized") return { items: [], nextCursor: undefined };
+          throw error;
+        });
+        for (const row of page.items) {
+          if (row.lifecycle !== "active") continue;
+          if (row.waitingFor) parked++;
+          else running.push(row.taskId);
+        }
+        cursor = page.nextCursor;
+      } while (cursor !== undefined);
+      const blockers = [
+        ...(running.length ? [`workers still running: ${running.join(", ")}`] : []),
+        ...(plan.startable === false ? ["this Gateway cannot start a Replace"] : []),
+        ...(plan.path === "none" ? [plan.reason] : []),
+        ...(plan.iphoneBuild ? [] : [`no iPhone build of ${revision} is published`]),
+      ];
+      if (blockers.length) return { ready: false, blockers, plan };
       const activation = this.policies.get(sessionId)?.contextEvidence();
       const entries = this.options.runtimes.liveRuntime(sessionId)?.canonicalSessionEntries();
       if (!activation?.activationOpen || !entries) throw new GatewayError("conflict", "Home checkpoint needs an active turn");
@@ -493,12 +498,12 @@ export class HomeOwner {
       }
       signal?.throwIfAborted();
       if (missing.length) return { ready: false, blockers: [`Use task outcome for each ready outcomeRef before checkpoint (direct if Replace is next): ${missing.join(", ")}`], plan };
+      return { parked };
     };
-    const blocked = await checkOutcomes();
-    if (blocked) return blocked;
+    const initial = await check();
+    if ("blockers" in initial) return initial;
     const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-    const parked = active.length;
-    const text = `Ready to update Tron to ${revision}: ${count(parked, "worker")} parked, iPhone build ready, ${count(migrations.length, "migration")} (backup first). Replace now?`;
+    const text = `Ready to update Tron to ${revision}: ${count(initial.parked, "worker")} parked, iPhone build ready, ${count(migrations.length, "migration")} (backup first). Replace now?`;
     await this.options.notifications?.enqueue({ sessionId, sourceId: `replace-ready:${plan.revision}`, kind: "explicit", message: text,
       ...(this.options.machineId ? { route: { sessionId, machineId: this.options.machineId } } : {}) });
     if (!confirm) return { ready: true, started: false, text, card: "unavailable" };
@@ -506,8 +511,8 @@ export class HomeOwner {
       title: "Replace Tron", requiresTap: true, reason: text, items: [{ label: "Tron", before: (plan.running ?? "").slice(0, 9) || "Installed", after: revision,
         detail: `${plan.reason}. Migrations, each backed up first and run at start after the state snapshot: ${migrations.join(", ") || "none"}. iPhone build ${plan.iphoneBuild!.id} (${plan.iphoneBuild!.page}) stays your install.` }] };
     return await confirm(review, async () => {
-      const changed = await checkOutcomes();
-      if (changed) return changed;
+      const current = await check();
+      if ("blockers" in current) return current;
       const operation = await delivery.start({ revision: plan.revision, migrations });
       return { ready: true, started: operation !== undefined, text, ...(operation === undefined ? {} : { operation }) };
     }) ?? { ready: true, started: false, text };
