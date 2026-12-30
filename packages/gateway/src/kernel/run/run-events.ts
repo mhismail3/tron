@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { currentInvocationContext } from "../host/extension-execution-context.js";
 import type { AgentSessionEvent } from "../pi/coding-agent.js";
 import type { SessionOperationState } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
@@ -23,7 +24,9 @@ export class RunEventsOwner {
           this.operations.activeOperationId = undefined;
           this.operations.operation = undefined;
         }
-        const preflightOwner = this.operations.pendingExtensionCommand?.id
+        const invocation = currentInvocationContext()?.operationId;
+        const command = this.operations.pendingExtensionCommand?.id;
+        const preflightOwner = (this.operations.lifecycle.isDraining && command !== invocation ? undefined : command)
           ?? queuedOwner
           ?? this.operations.activeOperationId
           ?? this.operations.runQueue.pendingQueueAdmission?.id;
@@ -50,7 +53,7 @@ export class RunEventsOwner {
           this.operations.activeOperationId = undefined;
           this.operations.operation = undefined;
         }
-        if (!this.operations.lifecycle.admitAgentStartDuringDrain(preflightOwner)) {
+        if (!this.operations.lifecycle.admitAgentStartDuringDrain(preflightOwner, invocation)) {
           const rejectedOperationId = preflightOwner;
           if (dequeuedOwner && rejectedOperationId === dequeuedOwner) this.operations.runQueue.dequeuedFollowUpOwners.shift();
           this.operations.phase = "interrupted";

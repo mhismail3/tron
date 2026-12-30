@@ -157,7 +157,10 @@ export class PromptAttempt {
       this.operations.hooks.settled(this.operations.id);
     }
     if (this.operations.pendingExtensionCommand?.id !== operationId) return;
-    (this.operations.pendingExtensionCommand = undefined);
+    if (this.operations.activeOperationId !== undefined) {
+      this.operations.lifecycle.transferCommandStart(operationId, this.operations.activeOperationId);
+    }
+    this.operations.pendingExtensionCommand = undefined;
     this.operations.runWork.settleOperationWork(operationId);
     this.operations.publishChanged();
     this.operations.maybePerformExtensionShutdown();

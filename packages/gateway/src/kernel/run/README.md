@@ -115,6 +115,8 @@ order on the K3 host; native frames do not select product modules or keep anothe
   That binding marker is not an automation invocation or retained operation.
 - `prompt-attempt.ts`: each SDK prompt/command promise, admission finalization and
   no-agent/command settlement, preserving live successor ownership across receipt I/O.
+  If a command settles before Pi emits `agent_start`, its projected turn inherits
+  the unused drain admission once, only for that command’s invocation.
 - `request-pipeline.ts`: per-runtime request settings scope and provider-option
   replacement, live conversion/preparation and ordered stream-policy composition.
   Its complete abort-aware AgentSession stream boundary handles synchronous/asynchronous
