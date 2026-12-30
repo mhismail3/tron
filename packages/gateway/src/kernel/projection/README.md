@@ -25,6 +25,8 @@ Every inbound row (a visible custom message, or a prompt whose invocation origin
 gets `semantic.inbound` from `protocol/inbound-envelope.ts` (sender, one-line summary, ids, typed
 event) and a view: its `inbound.<kind>` template, or its text without the attribution line. A row
 written before its event existed derives the sender from its attribution line and origin.
+Only the custom input bound to a Home wake carries that invocation's IDs and lifecycle.
+Its sender and event stay intact. Batched context and steers do not start another invocation.
 `tool-view.ts` and `tool-view-catalog.ts` build each tool result's and typed inbound event's
 `tron.toolview.v1` view; how templates, overrides and validation work is in the
 [tron-tool-views skill](../../../../../.agents/skills/tron-tool-views/SKILL.md).
