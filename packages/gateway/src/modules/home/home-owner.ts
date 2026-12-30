@@ -118,7 +118,7 @@ export interface HomeOwnerOptions {
 }
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
-export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(expected: { revision: string; migrations: string[] }): Promise<unknown> }
+export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(expected: { revision: string; migrations: string[] }, checkpoint: HomeDesignation): Promise<unknown> }
 
 type HomeTaskControlRow = TaskControlRow & { actions: Array<"status" | "report" | HomeTaskRowAction> };
 
@@ -458,6 +458,7 @@ export class HomeOwner {
   private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
     const delivery = this.options.delivery;
     if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
+    const checkpoint = designation(await this.requireEnabled());
     const plan = await delivery.plan();
     const revision = plan.revision.slice(0, 9);
     const migrations = plan.migrations ?? [];
@@ -513,7 +514,8 @@ export class HomeOwner {
     return await confirm(review, async () => {
       const current = await check();
       if ("blockers" in current) return current;
-      const operation = await delivery.start({ revision: plan.revision, migrations });
+      if (checkpoint.sessionId !== sessionId || !this.ownsCheckpoint(checkpoint)) throw new GatewayError("conflict", "Home changed during approval");
+      const operation = await delivery.start({ revision: plan.revision, migrations }, checkpoint);
       return { ready: true, started: operation !== undefined, text, ...(operation === undefined ? {} : { operation }) };
     }) ?? { ready: true, started: false, text };
   }
@@ -599,6 +601,29 @@ export class HomeOwner {
   }
 
   triggerRoute() { return this.wakeRoute(); }
+
+  ownsCheckpoint(owner: HomeDesignation): boolean {
+    const route = this.wakeRoute();
+    return !!route?.enabled && route.homeId === owner.homeId && route.generation === owner.generation;
+  }
+
+  async owesCheckpoint(owner: HomeDesignation, eventId: string, phase: "offer" | "admit"): Promise<boolean> {
+    const record = this.record;
+    if (!record || !this.ownsCheckpoint(owner)) return false;
+    const first = record.chapters.findIndex(chapter => chapter.sessionId === owner.sessionId);
+    if (first < 0) return false;
+    for (const chapter of record.chapters.slice(first)) {
+      if (chapter.state === "reserved" || (chapter.state === "materializing" && (phase === "admit" || !chapter.activationStarted))) continue;
+      const path = await this.options.runtimes.sessionFile(chapter.sessionId);
+      if (!path) return false;
+      let delivered = false;
+      await visitCanonicalSessionEntries({ path, sessionId: chapter.sessionId, visit: entry => {
+        if (entry.type === "custom_message" && (entry.raw.details as { eventId?: unknown } | undefined)?.eventId === eventId) delivered = true;
+      } });
+      if (delivered) return false;
+    }
+    return this.ownsCheckpoint(owner);
+  }
   workerTask(sessionId: string): string | undefined { return this.tasks.workerTask(sessionId); }
   async taskTitle(taskId: string): Promise<string | undefined> { return this.unavailable ? undefined : this.tasks.taskTitle(taskId); }
   async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }

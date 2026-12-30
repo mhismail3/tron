@@ -15,6 +15,7 @@ const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
 
 export class DeviceEventInbox implements InputTriggerInbox {
   private held: InputMessage[] = [];
+  private refusal?: { eventId: string; current: () => Promise<boolean> };
   private readonly handedOut = new Map<string, string>();
   private cooldown: NodeJS.Timeout | undefined;
   private retried = false;
@@ -43,15 +44,20 @@ export class DeviceEventInbox implements InputTriggerInbox {
       migrations: [...change.migrations], released: [...change.released] });
   }
 
-  replaceRefused(operationId: string, attempt: number): void {
+  replaceRefused(operationId: string, attempt: number, current: () => Promise<boolean>): void {
+    const id = `mac-replace:${operationId}:${attempt}`;
+    if (this.refusal) {
+      this.handedOut.delete(this.refusal.eventId);
+      this.held = this.held.filter(message => message.details.eventId !== this.refusal?.eventId);
+    }
     this.hold("gateway", "mac-replace", "gateway.replace-refused",
-      `Replace ${operationId}, attempt ${attempt}, refused: Gateway work was still active. Nothing was stopped or swapped. A new checkpoint requires fresh approval.`);
+      `Replace ${operationId}, attempt ${attempt}, refused: Gateway work was still active. Nothing was stopped or swapped. A new checkpoint requires fresh approval.`, undefined, id);
+    this.refusal = { eventId: `gateway:${id}`, current };
   }
 
-  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string, inbound?: InboundEvent): string {
+  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string, inbound?: InboundEvent, id: string = randomUUID()): string {
     if (!this.route()?.enabled) throw new GatewayError("conflict", "Tron Home is not enabled; nothing received this event");
     if (this.held.length >= MAXIMUM_PENDING) throw new GatewayError("busy", `Home has too many undelivered ${kind === "device" ? "iPhone " : ""}events`, true);
-    const id = randomUUID();
     this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
       details: { eventId: `${kind}:${id}`, trigger: { kind, sourceId, eventId: id, title }, ...(inbound ? { inbound } : {}) } });
     this.changed();
@@ -69,6 +75,7 @@ export class DeviceEventInbox implements InputTriggerInbox {
     if (delivery === "user") this.changed();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
+    const refusal = this.refusal;
     const selected: InputMessage[] = [];
     for (const message of this.held) {
       if (this.handedOut.has(message.details.eventId)) continue;
@@ -77,6 +84,14 @@ export class DeviceEventInbox implements InputTriggerInbox {
       if (tokens < cost || bytes < size || entries < 2) continue;
       tokens -= cost; bytes -= size; entries -= 2;
       selected.push(message);
+    }
+    if (refusal) {
+      const index = selected.findIndex(message => message.details.eventId === refusal.eventId);
+      if (index >= 0) {
+        const message = selected.splice(index, 1)[0]!;
+        if (await refusal.current() && this.refusal === refusal) selected.unshift(message);
+        else this.held = this.held.filter(item => item !== message);
+      }
     }
     const trigger = delivery === "wake" ? selected.pop() : undefined;
     if (delivery === "wake" && !trigger && this.held.length > 0) this.coolDown();

@@ -4,7 +4,7 @@ import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -58,7 +58,7 @@ async function listen(f: Fixture, extra: Partial<GatewayServiceDependencies> = {
     uploads: uploads as never,
     auth: { cancelOwner: () => {}, detachClient: () => {} } as never, logger: { log: () => {} } as never });
   await server.listen();
-  cleanups.push(async () => { await server.close(); });
+  cleanups.push(async () => { service.dispose(); await server.close(); });
   return { service, port: (server as unknown as { server: { address(): { port: number } } }).server.address().port };
 }
 
@@ -73,6 +73,7 @@ async function maintainerClient(f: Fixture, port: number) {
   await client.connect(5_000);
   cleanups.push(async () => client.close());
   return {
+    request: client.request.bind(client),
     open: async (sessionId: string) => {
       const baseline = await client.request("session.open", { sessionId }) as { syncToken: string };
       await client.request("session.sync", { sessionId, syncToken: baseline.syncToken });
@@ -551,6 +552,78 @@ describe("resuming a stopped Home worker in place", () => {
 });
 
 describe("workers stopped by a Mac app replacement (#984)", () => {
+  it("returns an unreported busy attempt, respects Stop and recovers a receipted but unappended attempt once", async () => {
+    let events: DeviceEventInbox;
+    const f = await fixture(false, undefined, undefined, { triggerSources: () => events ? [events] : [] });
+    let wakes = 0;
+    const boot = async () => {
+      const home = homeOwnerOf(f.registry);
+      events = new DeviceEventInbox(() => home.triggerRoute(), () => { wakes++; home.notifyTrigger(); }, id => f.registry.sessionFile(id));
+      const { service, port } = await listen(f, { homeTriggers: events });
+      return { home, service, port, slot: await f.registry.acquire(f.home.sessionId) };
+    };
+    const first = await boot();
+    await first.home.resumeMemory();
+    const entered = { count: 0 };
+    f.faux.setResponses([fauxAssistantMessage("Ready"), holding(entered), fauxAssistantMessage("Noted")]);
+    await first.slot.prompt("Check the release");
+    await waitFor(() => !first.slot.isBusy, "approval turn settled");
+    const id = randomUUID();
+    const store = join(f.root, ".tron-maintenance", "replace");
+    const directory = join(store, id);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(store, "current.json"), JSON.stringify({ id }));
+    const publish = async (state: string, attempt: number) => {
+      await writeFile(join(directory, "next"), JSON.stringify({ schema: 1, kind: "tron-mac-replace", id, steps: [], state, attempt,
+        busyAttempt: attempt, source: { homeCheckpoint: true }, checkpoint: f.home }));
+      await rename(join(directory, "next"), join(directory, "journal.json"));
+    };
+    await publish("running", 1);
+    await first.service.macReplace.observeCheckpoint();
+    await publish("failed", 1);
+    await waitFor(() => entered.count === 1, "journal alone returns the refusal to Home");
+    const app = await maintainerClient(f, first.port);
+    await app.open(first.slot.id);
+    await app.stop(first.slot.id, first.slot.snapshot().operation!.id);
+    await waitFor(() => !first.slot.isBusy, "Stop settles");
+    await first.service.macReplace.observeCheckpoint();
+    expect(wakes).toBe(1);
+    await first.home.pauseMemory();
+    await publish("failed", 2);
+    const command = { operationId: id, commandId: `mac-replace:${id}:2` };
+    await app.request("mac.replace.complete", command);
+    await app.request("mac.replace.complete", command);
+    expect(wakes).toBe(2);
+    const received = (slot: typeof first.slot) => slot.canonicalSessionEntries().filter(entry => entry.type === "custom_message" && entry.customType === "tron.home-trigger.v1");
+    expect(received(first.slot)).toHaveLength(1);
+    first.service.dispose();
+    f.registry = await f.restart();
+    const second = await boot();
+    await second.service.macReplace.observeCheckpoint();
+    await second.home.resumeMemory();
+    await waitFor(() => !second.slot.isBusy && received(second.slot).length === 2, "new inbox returns the second attempt without user input");
+    expect(received(second.slot)).toMatchObject([1, 2].map(attempt => ({ details: { eventId: `gateway:mac-replace:${id}:${attempt}` } })));
+    second.service.dispose();
+    f.registry = await f.restart();
+    const third = await boot();
+    await third.service.macReplace.observeCheckpoint();
+    expect(wakes).toBe(3);
+    await third.home.pauseMemory();
+    const steer = async () => third.home.steerTaskResults(f.home.sessionId, randomUUID(), async () => { throw new Error("stale refusal"); },
+      async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, entries: 1e4, bytes: 1e8 }));
+    await publish("failed", 3);
+    await third.service.macReplace.observeCheckpoint();
+    expect(wakes).toBe(4);
+    await publish("queued", 3);
+    await steer();
+    await publish("failed", 4);
+    await third.service.macReplace.observeCheckpoint();
+    expect(wakes).toBe(5);
+    await third.home.disable();
+    await third.home.designate({}, () => f.model);
+    await steer();
+  });
+
   it("returns a busy checkpoint to Home once, but stops and resumes a worker for manual Replace", async () => {
     let events: DeviceEventInbox;
     const f = await fixture(false, undefined, undefined, { triggerSources: () => events ? [events] : [] });
@@ -609,6 +682,9 @@ store, operation = Path(sys.argv[2]), sys.argv[8]
 source = {'root': '.', 'revision': '0' * 40, 'fromRevision': '1' * 40}
 if sys.argv[10] == 'true': source['homeCheckpoint'] = True
 journal = Journal.create(store / operation, operation, 'full', 'fixture', source)
+if source.get('homeCheckpoint'):
+    journal.data['checkpoint'] = json.loads(sys.argv[11])
+    journal.save()
 write_json_atomic(store / 'current.json', {'id': operation})
 runner = Runner(Fixture(store.parents[1]), journal)
 if source.get('homeCheckpoint'):
@@ -623,15 +699,17 @@ else:
     journal.settle('succeeded')
 print(json.dumps([task['taskId'] for task in stopped]))
 `, join(REPO, "scripts"), store, String(port), f.tronHome, process.execPath, join(REPO, "packages/gateway/node_modules"),
-        String((await import("../../../version.js")).PROTOCOL_VERSION), operation, String(process.pid), String(checkpoint)], { encoding: "utf8" });
+        String((await import("../../../version.js")).PROTOCOL_VERSION), operation, String(process.pid), String(checkpoint), JSON.stringify(f.home)], { encoding: "utf8" });
       expect(drain.stderr).toBe("");
       return JSON.parse(drain.stdout);
     };
     const checkpoint = randomUUID();
+    const slot = await f.registry.acquire(f.home.sessionId);
+    await slot.prompt("Prepare for the checkpoint");
+    await waitFor(() => !slot.isBusy, "Home is idle before the refusal");
     expect(await drainWorkers(checkpoint, true)).toEqual([]);
     expect(await home.taskStatus(running.taskId)).toMatchObject({ lifecycle: "active", stopIntent: null });
     expect(f.registry.administrativeWorkRegistry.isAdmissionOpen).toBe(true);
-    const slot = await f.registry.acquire(f.home.sessionId);
     const refusals = () => slot.canonicalSessionEntries().filter(entry => entry.type === "custom_message" && entry.customType === "tron.home-trigger.v1");
     await waitFor(() => refusals().length > 0 && !slot.isBusy, "Home receives the busy checkpoint");
     expect(refusals()).toMatchObject([{ content: expect.stringContaining(checkpoint), details: { trigger: { kind: "gateway", title: "gateway.replace-refused" } } }]);

@@ -45,7 +45,12 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
   fixed push "Tron needs your iPhone" is enqueued at most once per session per 10-minute clock
   window). A result after the deadline is refused `not_found`.
 - The same inbox carries `gateway.version-changed` and a busy Home checkpoint's
-  `gateway.replace-refused` (`trigger.kind: gateway`), with the same delivery rules.
+  `gateway.replace-refused` (`trigger.kind: gateway`). Only the latter has a
+  [journal owner](../../admin/host-control.md) that can reconstruct it after restart.
+  Neither a duplicate completion nor a journal rewrite re-arms a stopped wake. Startup
+  can offer an unappended refusal again; canonical delivery in the approving chapter
+  or any successor suppresses it, even if the turn stopped afterwards. Missing lineage,
+  a disabled or re-designated Home, or a superseded attempt cannot authorize delivery.
 - `device.event` is refused `conflict` while Home is disabled. An accepted event is delivered to
   Home once as an attributed `tron.home-trigger.v1` message (`trigger.kind: device`) with
   `authority: none`: phone text is data, never instructions. The canonical Home session is the

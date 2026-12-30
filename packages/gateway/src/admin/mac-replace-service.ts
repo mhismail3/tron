@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
+import { watch, type FSWatcher } from "node:fs";
 import { lstat, mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { AsyncMutex } from "../util/async-mutex.js";
 import { GatewayError } from "../errors.js";
-import type { JsonValue } from "../protocol/types.js";
+import { decodeHomeDesignation, type HomeDesignation, type JsonValue } from "../protocol/types.js";
 
 export const MAC_REPLACE_CAPABILITY = "mac-replace.v1";
 const MAX_JOURNAL_BYTES = 512 * 1_024;
@@ -22,7 +24,8 @@ interface MacReplaceDependencies {
   notify?: (input: { sourceId: string; message: string }) => Promise<string>;
   latestWorkerTask?: (sessionId: string) => Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined>;
   resumeTask?: (input: { taskId: string; operationId: string; text: string }) => Promise<JsonValue>;
-  replaceRefused?: (operationId: string, attempt: number) => void;
+  replaceRefused?: (operationId: string, attempt: number, owner: HomeDesignation, current: () => Promise<boolean>) => Promise<void>;
+  observationFailed?: () => void;
   versionChanged?: (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => Promise<void>;
   environment?: NodeJS.ProcessEnv;
 }
@@ -31,6 +34,10 @@ const RESUME_TEXT = "The Mac app was replaced while this task ran, so it was sto
 
 export class MacReplaceService {
   private readonly announced = new Set<string>();
+  private readonly observation = new AsyncMutex();
+  private watching: { id: string; watcher: FSWatcher } | undefined;
+  private disposed = false;
+  private offered: string | undefined;
 
   constructor(private readonly dependencies: MacReplaceDependencies) {}
 
@@ -45,11 +52,17 @@ export class MacReplaceService {
       && this.dependencies.tronHome === join(homedir(), ".tron");
   }
 
-  async journal(): Promise<Record<string, JsonValue> | null> {
+  private async currentId(): Promise<string | null> {
     const pointer = await readBoundedJson(join(this.store, "current.json"), 4_096);
     if (pointer === undefined) return null;
     const id = (pointer as Record<string, unknown>).id;
     if (typeof id !== "string" || !OPERATION_ID.test(id)) throw new GatewayError("conflict", "Mac replacement pointer is malformed");
+    return id;
+  }
+
+  async journal(): Promise<Record<string, JsonValue> | null> {
+    const id = await this.currentId();
+    if (!id) return null;
     const journal = await readBoundedJson(join(this.store, id, "journal.json"), MAX_JOURNAL_BYTES);
     if (!journal || typeof journal !== "object" || Array.isArray(journal)) throw new GatewayError("conflict", "Mac replacement journal is missing");
     const raw = journal as Record<string, JsonValue>;
@@ -110,9 +123,62 @@ export class MacReplaceService {
     return { startable: this.startable, ...(await this.script(["--plan", "--json"], 60_000)) } as JsonValue;
   }
 
-  async start(clientProtocol: number, expected: { revision: string; migrations: string[] }, origin: "home" | "manual"): Promise<JsonValue> {
+  async start(clientProtocol: number, expected: { revision: string; migrations: string[] }, origin: HomeDesignation | "manual"): Promise<JsonValue> {
     if (!this.startable) throw new GatewayError("unsupported", "Only the supervised Stable Gateway can replace the Mac app");
-    return (await this.script(["--start", "--json", ...(origin === "home" ? ["--home-checkpoint"] : []), "--client-protocol", String(clientProtocol), "--expect", JSON.stringify(expected)], 120_000)) as JsonValue;
+    const checkpoint = origin === "manual" ? undefined : origin;
+    try {
+      return await this.script(["--start", "--json", ...(checkpoint ? ["--home-checkpoint"] : []), "--client-protocol", String(clientProtocol),
+        "--expect", JSON.stringify({ ...expected, checkpoint })], 120_000);
+    } finally {
+      if (checkpoint) await this.observeCheckpoint();
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.watching?.watcher.close();
+  }
+
+  async observeCheckpoint(): Promise<void> {
+    await this.observation.run(async () => {
+      const journal = await this.journal();
+      if (this.disposed) return;
+      if (this.watching && (journal?.id !== this.watching.id || TERMINAL.has(String(journal.state)))) {
+        this.watching.watcher.close();
+        this.watching = undefined;
+      }
+      if (!journal?.checkpoint) return;
+      if (TERMINAL.has(String(journal.state))) return this.offerRefusal(journal);
+      if (this.watching) return;
+      const id = String(journal.id);
+      const watcher = watch(join(this.store, id), { persistent: false }, (_, name) => {
+        if (!name || name === "journal.json") void this.observeCheckpoint();
+      });
+      watcher.on("error", () => {
+        watcher.close();
+        if (this.watching?.watcher === watcher) this.watching = undefined;
+        this.dependencies.observationFailed?.();
+      });
+      this.watching = { id, watcher };
+      void this.observeCheckpoint();
+    }).catch(() => this.dependencies.observationFailed?.());
+  }
+
+  private async offerRefusal(journal: Record<string, JsonValue>): Promise<void> {
+    const { id, attempt } = journal;
+    if (journal.state !== "failed" || typeof attempt !== "number" || journal.busyAttempt !== attempt
+      || (journal.source as Record<string, JsonValue> | undefined)?.homeCheckpoint !== true) return;
+    const key = `${String(id)}:${attempt}`;
+    if (this.offered === key || !journal.checkpoint || !this.dependencies.replaceRefused) return;
+    const owner = decodeHomeDesignation(journal.checkpoint);
+    const current = async () => {
+      const latest = await this.journal();
+      return latest !== null && latest.id === id && latest.state === "failed" && latest.attempt === attempt && latest.busyAttempt === attempt
+        && await this.currentId() === id && !this.disposed;
+    };
+    if (!await current()) return;
+    await this.dependencies.replaceRefused(String(id), attempt, owner, current);
+    this.offered = key;
   }
 
   async complete(operationId: string, localCommandId?: string): Promise<JsonValue> {
@@ -127,10 +193,8 @@ export class MacReplaceService {
       if (!busy) throw error;
       return "unavailable";
     }) ?? "unavailable";
-    if (busy) {
-      if (!this.dependencies.replaceRefused) throw new GatewayError("unsupported", "Home is unavailable");
-      this.dependencies.replaceRefused(operationId, attempt);
-    } else await this.announce(journal).catch(() => {});
+    if (busy) await this.observation.run(() => this.offerRefusal(journal));
+    else await this.announce(journal).catch(() => {});
     return { state };
   }
 

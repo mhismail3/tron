@@ -823,6 +823,14 @@ def launch_runner(platform, journal):
 
 
 def start(platform, root, revision, client_protocol=None, expected=None, home_checkpoint=False):
+    def bind_launch(journal):
+        journal.data['source'].update(clientProtocol=client_protocol)
+        if home_checkpoint and expected.get('checkpoint'):
+            journal.data['checkpoint'] = expected['checkpoint']
+        else:
+            journal.data.pop('checkpoint', None)
+        journal.save()
+
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
@@ -837,8 +845,7 @@ def start(platform, root, revision, client_protocol=None, expected=None, home_ch
             require_expected({'revision': journal.data['source']['revision'], 'migrations': journal.data.get('migrations', [])}, expected)
             if runner_alive(platform, journal):
                 return journal, 'already running'
-            journal.data['source'].update(clientProtocol=client_protocol)
-            journal.save()
+            bind_launch(journal)
             retire_runners(platform)
             launch_runner(platform, journal)
             return journal, 'resuming interrupted'
@@ -857,15 +864,13 @@ def start(platform, root, revision, client_protocol=None, expected=None, home_ch
             operation = str(uuid.uuid4())
             journal = Journal.create(platform.store / operation, operation, decided['path'], decided['reason'], {
                 'root': decided['root'], 'revision': decided['revision'], 'head': decided['head'],
-                'running': decided['running'],
-                'clientProtocol': client_protocol, 'homeCheckpoint': home_checkpoint})
+                'running': decided['running'], 'homeCheckpoint': home_checkpoint})
             journal.data['migrations'] = decided['migrations']
-            journal.save()
-            write_json_atomic(platform.store / 'current.json', {'id': operation})
         else:
-            journal.data['source'].update(clientProtocol=client_protocol)
             journal.data['state'] = 'queued'
-            journal.save()
+        bind_launch(journal)
+        if not retry:
+            write_json_atomic(platform.store / 'current.json', {'id': operation})
         launch_runner(platform, journal)
         return journal, 'retrying' if retry else 'started'
 
