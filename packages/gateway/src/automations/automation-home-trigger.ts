@@ -17,7 +17,15 @@ const eligible = (record: AutomationRecord, run: AutomationRun) => record.activa
 const stale = (run: AutomationRun, route: InputTriggerRoute | undefined) => run.homeDelivery && route && run.targetSnapshot.kind === "home"
   && (run.targetSnapshot.homeId !== route.homeId || run.targetSnapshot.routeGeneration !== route.routeGeneration || run.executionSessionId !== route.sessionId);
 
+function cost(message: InputMessage) {
+  return {
+    tokens: estimateTokens(projectInjectedMessages([{ role: "custom", ...message, timestamp: Date.now() }], undefined)[0]!),
+    bytes: Buffer.byteLength(JSON.stringify(message)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(message))) + 4096,
+  };
+}
+
 export class AutomationHomeTrigger implements InputTriggerInbox {
+  private wake?: { operationId: string; route: InputTriggerRoute; refs: string[]; count: number; failed: boolean };
   private ready = false;
 
   constructor(private readonly store: AutomationStore, private readonly sessionFile: (id: string) => Promise<string | undefined>,
@@ -35,7 +43,15 @@ export class AutomationHomeTrigger implements InputTriggerInbox {
     this.ready = true;
   }
 
+  private notice(route: InputTriggerRoute, delivery: InputDelivery) {
+    const wake = this.wake;
+    return delivery === "wake" && wake?.failed && wake.route.sessionId === route.sessionId
+      && wake.route.homeId === route.homeId && wake.route.generation === route.generation
+      && wake.route.routeGeneration === route.routeGeneration ? wake : undefined;
+  }
+
   pending(route: InputTriggerRoute, delivery: InputDelivery): boolean {
+    if (this.notice(route, delivery)) return true;
     return this.ready && this.store.snapshot().some(record => runs(record).some(run => stale(run, route))
       || runs(record).some(run => eligible(record, run) && run.targetSnapshot.kind === "home"
         && run.targetSnapshot.homeId === route.homeId && run.targetSnapshot.routeGeneration === route.routeGeneration
@@ -63,6 +79,19 @@ export class AutomationHomeTrigger implements InputTriggerInbox {
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
     if (!this.ready) throw new GatewayError("busy", "Home automation delivery is recovering", true);
     try {
+      const wake = this.notice(route, delivery);
+      if (wake) {
+        delete this.wake;
+        const envelope = await prepare();
+        envelope.signal.throwIfAborted();
+        const message: InputMessage = { customType: INPUT_TRIGGER_MESSAGE, display: true,
+          content: injectedText(`Scheduled Home turn failed after delivery. Effects unknown. Inspect only; do not repeat actions. Firings: ${wake.count}. ${wake.count > wake.refs.length ? "First four " : ""}automationId/runId: ${wake.refs.join(", ")}`, "gateway", "trigger", "none"),
+          details: { eventId: `automation-failure:${wake.operationId}`,
+            trigger: { kind: "gateway", sourceId: "automations", eventId: wake.operationId, title: "Scheduled turn failed" } } };
+        const size = cost(message);
+        if (envelope.tokens >= size.tokens && envelope.bytes >= size.bytes && envelope.entries >= 2) return { message };
+        return undefined;
+      }
       const candidates: Array<{ record: AutomationRecord; run: AutomationRun; message: InputMessage; persisted: boolean }> = [];
       for (const record of this.store.snapshot()) for (const run of runs(record)) {
         if (!run.homeDelivery) continue;
@@ -86,16 +115,16 @@ export class AutomationHomeTrigger implements InputTriggerInbox {
       for (const item of candidates) {
         envelope.signal.throwIfAborted();
         const input = item.persisted ? this.resumeMessage(item.message, operationId) : item.message;
-        const cost = estimateTokens(projectInjectedMessages([{ role: "custom", ...input, timestamp: Date.now() }], undefined)[0]!);
-        const size = Buffer.byteLength(JSON.stringify(input)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(input))) + 4096;
+        const size = cost(input);
         const count = item.persisted ? 3 : 2;
-        if (tokens < cost || bytes < size || entries < count) continue;
+        if (tokens < size.tokens || bytes < size.bytes || entries < count) continue;
         const claimed = await this.claim(item.record.id, item.run, route, operationId, delivery, envelope.signal);
         if (!claimed) continue;
-        tokens -= cost; bytes -= size; entries -= count;
+        tokens -= size.tokens; bytes -= size.bytes; entries -= count;
         selected.push({ ...item, run: claimed });
       }
       const trigger = delivery === "wake" ? selected.pop() : undefined;
+      if (trigger) this.wake = { operationId, route, refs: [], count: 0, failed: false };
       for (const item of selected) { envelope.signal.throwIfAborted(); await append(item.message); }
       envelope.signal.throwIfAborted();
       return trigger ? trigger.persisted
@@ -174,12 +203,18 @@ export class AutomationHomeTrigger implements InputTriggerInbox {
     });
   }
 
-  async committed(sessionId: string, operationId: string): Promise<void> {
+  async committed(sessionId: string, operationId: string, failedWake?: boolean): Promise<void> {
     if (!this.ready) return;
     for (const record of this.store.snapshot()) for (const run of runs(record)) {
       if (!run.homeDelivery || run.executionSessionId !== sessionId || run.operationId !== operationId) continue;
-      if (await this.proof(record, run) === "delivered") await this.finish(record.id, run, run.homeDelivery === "wake");
+      if (await this.proof(record, run) !== "delivered") continue;
+      await this.finish(record.id, run, run.homeDelivery === "wake");
+      if (this.wake?.operationId !== operationId || run.homeDelivery !== "wake") continue;
+      this.wake.count++;
+      if (this.wake.refs.length < 4) this.wake.refs.push(`${record.id}/${run.runId}`);
     }
+    const wake = this.wake;
+    if (failedWake && wake?.operationId === operationId && wake.count > 0) wake.failed = true;
   }
 
   private async proof(record: AutomationRecord, run: AutomationRun): Promise<"absent" | "message" | "delivered"> {

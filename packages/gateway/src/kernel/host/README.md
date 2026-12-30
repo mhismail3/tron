@@ -22,6 +22,7 @@ producer and firing identity and grants no maintainer authority. A resumed trigg
 its already-written `deliveryMessage`: the native owner binds the new hidden wake input,
 then commits that original message's receipt before source acknowledgement and model input.
 The producer owns recovery and stale-route disposition; the host owns no trigger queue.
+Terminal settlement forwards a positive `failedWake` signal to producers, never error text.
 `injected-text.ts` owns the shared `[from: …; kind: …; authority: none|task]`
 text envelope. Producers label notices at canonical admission; the request pipeline
 projects at most `INJECTED_TEXT_BODY_BYTES` UTF-8 body bytes per message across text parts, including a

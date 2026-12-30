@@ -632,8 +632,8 @@ export class HomeOwner {
     return !this.unavailable && this.tasks.deliverToTask(...args);
   }
   notifyTrigger(): void { this.requestWake(); }
-  async commitTriggerSources(sessionId: string, operationId: string): Promise<void> {
-    for (const source of this.options.triggerSources?.() ?? []) await source.committed(sessionId, operationId);
+  async commitTriggerSources(sessionId: string, operationId: string, failedWake = false): Promise<void> {
+    for (const source of this.options.triggerSources?.() ?? []) await source.committed(sessionId, operationId, failedWake);
   }
 
   async admitTaskResults(sessionId: string, operationId: string, delivery: InputDelivery, append: (message: InputMessage) => Promise<void>, envelope: () => Promise<InputEnvelope>): Promise<HomeWakeTrigger | InputTrigger | undefined> {
@@ -667,8 +667,8 @@ export class HomeOwner {
     await this.inbox.releaseTrigger(taskId, operationId, eventId);
   }
 
-  async settleTaskResults(sessionId: string, operationId: string): Promise<void> {
-    await this.commitTriggerSources(sessionId, operationId);
+  async settleTaskResults(sessionId: string, operationId: string, failedWake?: boolean): Promise<void> {
+    await this.commitTriggerSources(sessionId, operationId, failedWake);
     const route = this.wakeRoute(sessionId);
     if (route && await this.inboxAvailable()) await this.inbox.settle(route, operationId);
   }

@@ -209,6 +209,81 @@ async function preparedGateway(extra: Partial<LockGatewayOptions> = {}) {
   return { gateway, phone, create, fire, sessionId: designated.result.sessionId as string };
 }
 
+it("a failed Home automation batch wakes once without replay, even if the notice fails", async () => {
+  const { gateway, phone, create, fire, sessionId } = await preparedGateway();
+  expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+  const first = await create("Private first"), second = await create("Private second");
+  const ids = [await fire(first), await fire(second)];
+  const later = await create("Arrived during notice");
+  const failure = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "Sensitive failure" });
+  let noticeInput = "", laterId = "";
+  gateway.script([failure, async context => {
+    noticeInput = JSON.stringify(droppingAnyTurnFrame(context.messages).at(-1));
+    laterId = await fire(later);
+    return fauxAssistantMessage("Notice received.");
+  }, failure]);
+  expect((await phone.request("home.resumeMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+  await waitFor(() => gateway.record().providerRequests.length >= 3, "one automatic return, joined by a new firing");
+  await gateway.settled(sessionId);
+  await (homeOwnerOf(gateway.registry) as unknown as { wakeDrain?: Promise<void> }).wakeDrain;
+  const entries = (await gateway.registry.acquire(sessionId)).canonicalSessionEntries();
+  const messages = entries.flatMap(entry => entry.type === "custom_message" && entry.customType === "tron.home-trigger.v1" ? [entry] : []);
+  expect(gateway.record().providerRequests).toHaveLength(3);
+  expect(messages).toHaveLength(4);
+  const notice = messages[2]!;
+  expect(noticeInput).toContain("Effects unknown");
+  expect(noticeInput).not.toMatch(/Private|Sensitive/);
+  expect(notice.details).toMatchObject({ trigger: { kind: "gateway", sourceId: "automations" } });
+  for (const id of ids) expect(notice.content).toContain(id);
+  expect(JSON.stringify(notice)).not.toMatch(/Private|Sensitive/);
+  expect(messages[3]!.content).toContain("Arrived during notice");
+  const terminals = entries.flatMap(entry => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
+    && (entry.data as { receiptKind: string }).receiptKind === "terminal" ? [entry.data] : []);
+  expect(terminals).toMatchObject([{ lifecycle: "failed" }, { lifecycle: "failed" }]);
+  gateway.script([() => fauxAssistantMessage([fauxToolCall("schedule", { action: "show", automationId: later.id, runId: laterId })], { stopReason: "toolUse" }),
+    () => fauxAssistantMessage("Inspected.")]);
+  expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Check the later firing." })).ok).toBe(true);
+  await gateway.settled(sessionId);
+  const result = (await gateway.registry.acquire(sessionId)).canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult");
+  expect(result).toMatchObject({ message: { details: { runId: laterId, home: { delivery: "attributed", turn: "failed", effects: "unverified" } } } });
+});
+
+it.each(["resume", "re-enable"])("a failed wake stays with its original Home generation across %s", async mode => {
+  const { gateway, phone, create, fire, sessionId } = await preparedGateway();
+  const owner = homeOwnerOf(gateway.registry);
+  const original = owner.triggerRoute()!;
+  const fail = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "Fixture failure" });
+  gateway.script([async () => {
+    expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+    return fail();
+  }, () => fauxAssistantMessage("Notice received.")]);
+  const old = await fire(await create("Original"));
+  await waitFor(() => gateway.record().providerRequests.length === 1, "original wake");
+  await gateway.settled(sessionId);
+  const drain = async () => { await (owner as unknown as { wakeDrain?: Promise<void> }).wakeDrain; };
+  await drain();
+  expect(gateway.record().providerRequests).toHaveLength(1);
+  if (mode === "re-enable") {
+    expect((await phone.request("home.disable", { commandId: gateway.commandId() })).ok).toBe(true);
+    expect((await phone.request("home.designate", { commandId: gateway.commandId() })).result.sessionId).toBe(sessionId);
+    expect(owner.triggerRoute()!.generation).not.toBe(original.generation);
+  }
+  expect((await phone.request("home.resumeMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+  await drain();
+  let expected = old;
+  if (mode === "re-enable") {
+    expect(gateway.record().providerRequests).toHaveLength(1);
+    gateway.script([fail, () => fauxAssistantMessage("Fresh notice received.")]);
+    expected = await fire(await create("Fresh"));
+  }
+  await waitFor(() => gateway.record().providerRequests.length === (mode === "resume" ? 2 : 3), "current generation notice");
+  await gateway.settled(sessionId);
+  const notices = (await gateway.registry.acquire(sessionId)).canonicalSessionEntries().filter(entry => entry.type === "custom_message"
+    && (entry.details as { trigger?: { sourceId?: string } } | undefined)?.trigger?.sourceId === "automations");
+  expect(notices).toHaveLength(1);
+  expect(JSON.stringify(notices)).toContain(expected);
+});
+
 it("schedule show separates attributed Home batches from their turn outcomes across restart", async () => {
   const { gateway, phone, create, fire, sessionId } = await preparedGateway();
   const checks: Array<{ automationId: string; runId: string; turn: string }> = [];
@@ -217,9 +292,10 @@ it("schedule show separates attributed Home batches from their turn outcomes acr
     expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
     const runIds = [await fire(automation), await fire(automation)];
     gateway.script([() => fauxAssistantMessage("Private Home response", turn === "failed" ? { stopReason: "error", errorMessage: "Fixture failure" }
-      : { stopReason: turn === "limited" ? "length" : "stop" })]);
+      : { stopReason: turn === "limited" ? "length" : "stop" }), () => fauxAssistantMessage("Notice received.")]);
     expect((await phone.request("home.resumeMemory", { commandId: gateway.commandId() })).ok).toBe(true);
     await waitFor(async () => (await phone.request("automation.run.get", { automationId: automation.id, runId: runIds[1] })).result.state === "succeeded", "second firing attributed");
+    if (turn === "failed") await waitFor(() => gateway.record().providerRequests.length === 2, "failure notice before restart");
     await gateway.settled(sessionId);
     for (const runId of runIds) checks.push({ automationId: automation.id, runId, turn });
   }
