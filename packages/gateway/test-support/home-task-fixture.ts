@@ -46,6 +46,7 @@ export interface FixtureOptions {
   knowledge?: () => ProfileStore | undefined;
   settingsNow?: Parameters<typeof settingsDependencies>[0]["now"];
   homeDiagnostic?: import("../src/modules/home/home-diagnostic.js").HomeDiagnostic;
+  triggerSources?: Parameters<typeof createTestRegistry>[0]["triggerSources"];
   delivery?: import("../src/modules/home/home-owner.js").HomeDelivery;
 }
 
@@ -119,6 +120,7 @@ export async function fixture(codemode = false, contextWindow?: number, models?:
     } },
     ...(options.providerUsage ? { providerUsage: options.providerUsage } : {}),
     ...(options.dailySpendCents ? { dailySpendCents: options.dailySpendCents } : {}),
+    ...(options.triggerSources ? { triggerSources: options.triggerSources } : {}),
     ...(options.delivery ? { delivery: options.delivery } : {}),
   });
   const registry = await createRegistry();

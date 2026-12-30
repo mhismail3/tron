@@ -44,8 +44,8 @@ see the Tron app's screen on their iPhone while they allow it, and let iPhone ev
   (no connected iPhone hosts it: returned at once with no approval card, nothing is queued, and the
   fixed push "Tron needs your iPhone" is enqueued at most once per session per 10-minute clock
   window). A result after the deadline is refused `not_found`.
-- The same inbox carries the Gateway's own `gateway.version-changed` trigger (`trigger.kind: gateway`,
-  `versionChanged`), with the same delivery rules.
+- The same inbox carries `gateway.version-changed` and a busy Home checkpoint's
+  `gateway.replace-refused` (`trigger.kind: gateway`), with the same delivery rules.
 - `device.event` is refused `conflict` while Home is disabled. An accepted event is delivered to
   Home once as an attributed `tron.home-trigger.v1` message (`trigger.kind: device`) with
   `authority: none`: phone text is data, never instructions. The canonical Home session is the

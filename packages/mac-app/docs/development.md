@@ -240,12 +240,17 @@ scripts/tron mac replace --status --follow
   the checkout's tree is current: a missing, partial or stale tree is repaired here with `npm ci`
   using the installed app's runtime. A failed repair, or a verifier refusal that is not drift
   (for example a symlinked installed package), stops preflight.
-- **Workers** stop through Home's task stop path and can be resumed in place; **Stop** is the
-  app's coordinated Quit through the replacement handoff.
+- **Workers** stop through Home's task stop path on a manual Settings or CLI Replace and
+  can be resumed in place. A Home checkpoint omits that step, even if a worker resumes after
+  approval. The journal keeps that choice across attempts. The two paths cannot join or retry
+  each other's operation. After an interrupted Quit, the offline CLI can recover the same
+  operation without changing its worker policy. **Stop** is the app's coordinated Quit through
+  the replacement handoff.
 - **Drain check.** Before Quit (full) or the source update (quick), the runner reads
   `gateway.drain.status` and waits up to 5 minutes for accepted work to settle. Any blocker left
   fails the step naming its category, session and age; Tron is not quit and nothing is swapped.
-  Workers it already stopped stay resumable.
+  Workers already stopped by a manual Replace stay resumable. A busy Home checkpoint leaves
+  admission open and reports the refusal to Home; another attempt needs fresh approval.
 - **Swap** clones what the [home registry](../../../docs/tron-home.md#backups) backs up, and every
   `~/.tron` path it does not know (`state-snapshot`), moves the Stable payload channel and old app into
   the operation directory and installs the verified build. A failure after the swap restores and

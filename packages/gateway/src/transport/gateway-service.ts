@@ -289,7 +289,10 @@ export interface GatewayServiceDependencies {
   home?: HomeOwner;
   tasks?: TaskOwners;
   releaseClient?: (client: string) => void;
-  homeTriggers?: { versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string };
+  homeTriggers?: {
+    replaceRefused(operationId: string, attempt: number): void;
+    versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string;
+  };
   providerUsage?: ProviderUsageOwner;
   mcpAdmin?: McpAdminService;
 }
@@ -316,8 +319,7 @@ export class GatewayService {
       tronHome: dependencies.config?.tronHome ?? process.cwd(),
       runtimeIdentity: runtimeIdentity(),
     });
-    const home = dependencies.home;
-    const notifications = dependencies.notifications;
+    const { home, homeTriggers, notifications } = dependencies;
     this.macReplace = new MacReplaceService({
       tronHome: dependencies.config?.tronHome ?? process.cwd(),
       channel: this.updateService.channel,
@@ -331,10 +333,13 @@ export class GatewayService {
           const slot = await dependencies.sessions.acquire(status.sessionId);
           return safeJson(await home.resumeTask(input, undefined, undefined, [], { confirm: (review, apply) => slot.requestChange({ review, apply }) }));
         },
-        ...(dependencies.homeTriggers ? { versionChanged: async (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => {
-          const { released } = change.rolledBack ? { released: [] } : await home.releaseParkedWorkers(change);
-          dependencies.homeTriggers!.versionChanged({ ...change, released });
-        } } : {}),
+        ...(homeTriggers ? {
+          replaceRefused: homeTriggers.replaceRefused.bind(homeTriggers),
+          versionChanged: async (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => {
+            const { released } = change.rolledBack ? { released: [] } : await home.releaseParkedWorkers(change);
+            homeTriggers.versionChanged({ ...change, released });
+          },
+        } : {}),
       } : {}),
     });
     this.iosDeviceInstallService = dependencies.iosDeviceInstallService ?? new IosDeviceInstallService({
@@ -731,12 +736,12 @@ export class GatewayService {
           rejectUnknownFields(expected, ["revision", "migrations"], "expected");
           const plan = { revision: string(expected.revision, "expected.revision", { max: 64 }), migrations: arrayOfStrings(expected.migrations, "expected.migrations", 64) };
           await this.requireNoActiveIosDeviceInstall();
-          return safeJson(await this.macReplace.start(PROTOCOL_VERSION, plan));
+          return safeJson(await this.macReplace.start(PROTOCOL_VERSION, plan, "manual"));
         });
       case "mac.replace.complete":
         return this.mutation(client, method, params, async () => {
           rejectUnknownFields(params, ["commandId", "operationId"], method);
-          return safeJson(await this.macReplace.complete(string(params.operationId, "operationId", { max: 64 })));
+          return safeJson(await this.macReplace.complete(string(params.operationId, "operationId", { max: 64 }), client.isLocal ? params.commandId as string : undefined));
         });
       case "mac.replace.resumeWorker":
         return this.mutation(client, method, params, async () => {

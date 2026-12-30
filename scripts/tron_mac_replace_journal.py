@@ -65,6 +65,8 @@ class Journal:
         journal = cls(private_mkdir(directory))
         private_mkdir(journal.directory / 'logs')
         steps = FULL_STEPS if path == 'full' else QUICK_STEPS
+        if source.get('homeCheckpoint'):
+            steps = [step for step in steps if step != 'drain-workers']
         journal.data = {
             'schema': SCHEMA, 'kind': KIND, 'id': operation_id, 'createdAt': now(), 'updatedAt': now(),
             'path': path, 'reason': reason, 'source': source, 'state': 'queued', 'currentStep': None,

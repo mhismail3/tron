@@ -341,6 +341,9 @@ class Runner:
                 return
             summary, key = drain_blockers(snapshot)
             if time.monotonic() >= deadline:
+                if self.data['source'].get('homeCheckpoint'):
+                    self.data['busyAttempt'] = self.data['attempt']
+                    raise Failure(f'Gateway work is still active: {summary}. Nothing was stopped or swapped. A fresh Replace approval is required.')
                 raise Failure(f'the Gateway drain is blocked by {summary}. This attempt did not quit Tron and swapped nothing; '
                               'settle or stop that work (see gateway.drain.status), then retry')
             if key != reported:
@@ -612,7 +615,10 @@ class Runner:
     def notify(self):
         """Ask the running Gateway to push the journal's result; it reads the journal itself."""
         try:
-            self.platform.mutation('mac.replace.complete', {'operationId': self.data['id']})
+            params = {'operationId': self.data['id']}
+            if self.data.get('busyAttempt') == self.data['attempt']:
+                params['commandId'] = f'mac-replace:{self.data["id"]}:{self.data["attempt"]}'
+            self.platform.mutation('mac.replace.complete', params)
             self.data['notification'] = {'state': 'requested', 'at': now()}
         except (RpcError, Failure, OSError, ValueError, KeyError) as error:
             self.data['notification'] = {'state': 'unavailable', 'detail': str(error)[:300]}
@@ -816,12 +822,18 @@ def launch_runner(platform, journal):
     journal.note(f'runner launched as launchd job {label}')
 
 
-def start(platform, root, revision, client_protocol=None, expected=None):
+def start(platform, root, revision, client_protocol=None, expected=None, home_checkpoint=False):
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
         journal = current_journal(platform)
+        if home_checkpoint and not expected:
+            raise Failure('a Home checkpoint needs an approved plan')
+        same_origin = journal and journal.data['source'].get('homeCheckpoint', False) == home_checkpoint
         if journal and journal.data['state'] not in TERMINAL_STATES:
+            if not same_origin and (expected or not journal.data.get('stopRequested')
+                                    or platform.offline_blocker() or runner_alive(platform, journal)):
+                raise Failure('an unfinished replacement belongs to a different start path; finish it from its original path first')
             require_expected({'revision': journal.data['source']['revision'], 'migrations': journal.data.get('migrations', [])}, expected)
             if runner_alive(platform, journal):
                 return journal, 'already running'
@@ -830,12 +842,14 @@ def start(platform, root, revision, client_protocol=None, expected=None):
             retire_runners(platform)
             launch_runner(platform, journal)
             return journal, 'resuming interrupted'
+        if journal and journal.data.get('busyAttempt') == journal.data['attempt'] and runner_alive(platform, journal):
+            raise Failure('the previous checkpoint is still reporting its refusal; nothing was started')
         retire_runners(platform)
         decided = plan(platform, root, revision)
         require_expected(decided, expected)
         if decided['path'] == 'none':
             raise Failure(decided['reason'])
-        retry = (journal is not None and journal.data['state'] in ('failed', 'rolled-back')
+        retry = (same_origin and journal.data['state'] in ('failed', 'rolled-back')
                  and journal.data['source']['revision'] == decided['revision'] and journal.data['path'] == decided['path'])
         if journal and journal.data['state'] == 'rollback-failed':
             raise Failure(f'operation {journal.data["id"]} could not roll back; restore Tron by hand from its journal first')
@@ -844,7 +858,7 @@ def start(platform, root, revision, client_protocol=None, expected=None):
             journal = Journal.create(platform.store / operation, operation, decided['path'], decided['reason'], {
                 'root': decided['root'], 'revision': decided['revision'], 'head': decided['head'],
                 'running': decided['running'],
-                'clientProtocol': client_protocol})
+                'clientProtocol': client_protocol, 'homeCheckpoint': home_checkpoint})
             journal.data['migrations'] = decided['migrations']
             journal.save()
             write_json_atomic(platform.store / 'current.json', {'id': operation})
@@ -944,6 +958,7 @@ def main(platform_factory=MacPlatform, arguments=None):
     parser.add_argument('--follow', action='store_true', help='with --status: stream the journal until it settles')
     parser.add_argument('--json', action='store_true', help='machine-readable output')
     parser.add_argument('--client-protocol', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--home-checkpoint', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--expect', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     platform = platform_factory()
@@ -970,7 +985,7 @@ def main(platform_factory=MacPlatform, arguments=None):
             print(json.dumps(decided) if args.json else f'{decided["path"]}: {decided["reason"]}')
             return 0
         if args.start:
-            journal, outcome = start(platform, Path.cwd(), revision, args.client_protocol, expected=args.expect)
+            journal, outcome = start(platform, Path.cwd(), revision, args.client_protocol, expected=args.expect, home_checkpoint=args.home_checkpoint)
             if args.json:
                 print(json.dumps({'operationId': journal.data['id'], 'outcome': outcome, 'path': journal.data['path'],
                                   'reason': journal.data['reason'], 'journal': str(journal.log_path)}))
