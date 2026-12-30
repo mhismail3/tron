@@ -110,9 +110,10 @@ iPhone, and whose answers wake whoever waits.
   `decision.changed {revision, openCount, ids}`.
 
 - `decision-delivery.ts`: the delivery outbox. An answer (or a non-proceeding expiry) is written with
-  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster session: a
-  running task worker in that session gets it as a gateway steer (which also releases a parked wait), an ordinary
-  session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
+  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster session: the
+  posting task gets a gateway steer even before it parks. A successor in the same session gets that
+  steer only if it is waiting for this exact decision at admission; otherwise Home gets the answer.
+  An ordinary session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
   everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
   attributed trigger message through Home's input-admission trigger sources: into a running Home
   turn at its next steer point (a steer whose append fails keeps the answer handed out until the next start), otherwise by a wake that carries every pending answer at once. The delivered text is

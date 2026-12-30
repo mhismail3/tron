@@ -923,10 +923,11 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     return waiters;
   }
 
-  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent): Promise<boolean> {
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent, waitingDecision?: string): Promise<boolean> {
     const live = this.live.get(taskId);
     if (!live || !this.running.has(taskId)) return false;
-    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from, inbound); return true; }
+    const control = { taskId, operationId: live.operationId, ...(waitingDecision === undefined ? {} : { waitingDecision }) };
+    try { await this.sessions.delegation.steerWorker(live.sessionId, control, text, from, inbound); return true; }
     catch { return false; }
   }
 

@@ -92,7 +92,8 @@ export class OwnedTurnOwner {
     if (!this.worker) return false;
     if (!ownership) return true;
     const fence = ownership.taskFence;
-    return !!fence && fence.taskId === this.worker.identity.taskId && fence.operationId === this.worker.identity.operationId;
+    return !!fence && fence.taskId === this.worker.identity.taskId && fence.operationId === this.worker.identity.operationId
+      && (fence.waitingDecision === undefined || fence.waitingDecision === this.worker.waiting?.decision);
   }
 
   taskTurnOperationId(operationId: string): string {
