@@ -261,7 +261,7 @@ const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emit
     message: "Open Tron on your iPhone so it can run a shortcut. Calls that already timed out never run later.", route: { sessionId, machineId: config.machineId } }) };
 const homeComposition: HomeComposition = {
   triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
-  delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: expected => service.macReplace.start(PROTOCOL_VERSION, expected, "home") },
+  delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: (expected, checkpoint) => service.macReplace.start(PROTOCOL_VERSION, expected, checkpoint) },
   modelQueue, modelRuntime,
   providers: (refs, queue, home, signal) => globalProviderResources.withStableSnapshot(() =>
     readWorkerProviders(modelRuntime, providerUsage, refs, queue, home, signal, dailySpendCents, () => modelConfig.configured()), signal),
@@ -859,6 +859,7 @@ await transport.listen(async () => {
 await sessions.recoverCanonicalAttention();
 startupCheckpoint("attention-recovery");
 await home().recoverTasks();
+if (service.macReplace.startable) await service.macReplace.observeCheckpoint();
 startupCheckpoint("home-task-recovery");
 await childTasks().recover().then(({ parents, refused }) => {
   if (refused.length > 0) logger.log("warning", `Child task recovery refused ${refused.length} of ${parents} parents`, { event: "child-tasks.recovery-refused", source: "tasks", counts: { parents, refused: refused.length } });

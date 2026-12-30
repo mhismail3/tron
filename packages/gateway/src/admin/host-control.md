@@ -91,11 +91,18 @@ runs nothing; an accepted new grant is consumed once for the same project/full-w
 scope and the continuation's exact brief. The response receipt belongs to Home,
 not the worker session being resumed.
 
-Only the internal Home checkpoint start selects `--home-checkpoint`. The runner records
-`source.homeCheckpoint`, omits worker Stops, and marks a pre-drain timeout with `busyAttempt`.
-For that failed attempt only, `mac.replace.complete` requires the local runner's receipt key
-`mac-replace:<operation>:<attempt>` and publishes `gateway.replace-refused` through the
-[Home trigger inbox](../modules/iphone/README.md). This is not a version change.
+Only the internal Home checkpoint selects `--home-checkpoint`. Each approved launch binds
+the journal to Home's ID, generation and approving chapter. The runner omits worker Stops
+and marks a pre-drain timeout with `busyAttempt`. For that failure `mac.replace.complete`
+requires the local runner's receipt key `mac-replace:<operation>:<attempt>`.
+
+A command receipt does not prove Home received the refusal. Supervised Stable also watches
+the current checkpoint's journal directory until settlement, checking after watch registration
+and at startup. Even without the completion RPC, the [Home trigger inbox](../modules/iphone/README.md)
+can deliver `gateway.replace-refused` once. Only a current, failed, exact busy attempt qualifies.
+Admission checks the journal and rechecks the pointer before handing off the message; it does
+not lock the external runner across append. A later launch supersedes any still-held refusal.
+This is information only, never a version change, a retry or authority to resume work.
 
 ## iPhone install and device labels
 

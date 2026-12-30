@@ -290,7 +290,7 @@ export interface GatewayServiceDependencies {
   tasks?: TaskOwners;
   releaseClient?: (client: string) => void;
   homeTriggers?: {
-    replaceRefused(operationId: string, attempt: number): void;
+    replaceRefused(operationId: string, attempt: number, current: () => Promise<boolean>): void;
     versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string;
   };
   providerUsage?: ProviderUsageOwner;
@@ -320,6 +320,7 @@ export class GatewayService {
       runtimeIdentity: runtimeIdentity(),
     });
     const { home, homeTriggers, notifications } = dependencies;
+    const observationFailed = () => dependencies.logger?.log("warning", "Could not reconcile the Home checkpoint journal", { event: "mac.replace.observation-failed", source: "gateway" });
     this.macReplace = new MacReplaceService({
       tronHome: dependencies.config?.tronHome ?? process.cwd(),
       channel: this.updateService.channel,
@@ -334,7 +335,13 @@ export class GatewayService {
           return safeJson(await home.resumeTask(input, undefined, undefined, [], { confirm: (review, apply) => slot.requestChange({ review, apply }) }));
         },
         ...(homeTriggers ? {
-          replaceRefused: homeTriggers.replaceRefused.bind(homeTriggers),
+          replaceRefused: async (id, attempt, owner, current) => {
+            if (!home.triggerRoute()?.enabled) throw new GatewayError("conflict", "Tron Home is not enabled");
+            const eligible = async (phase: "offer" | "admit") => await home.owesCheckpoint(owner, `gateway:mac-replace:${id}:${attempt}`, phase)
+              && await current() && home.ownsCheckpoint(owner);
+            if (await eligible("offer")) homeTriggers.replaceRefused(id, attempt, () => eligible("admit").catch(() => { observationFailed(); return false; }));
+          },
+          observationFailed,
           versionChanged: async (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => {
             const { released } = change.rolledBack ? { released: [] } : await home.releaseParkedWorkers(change);
             homeTriggers.versionChanged({ ...change, released });
@@ -404,6 +411,7 @@ export class GatewayService {
   }
 
   dispose(): void {
+    this.macReplace.dispose();
     this.modelReleaseDates.dispose();
   }
 
