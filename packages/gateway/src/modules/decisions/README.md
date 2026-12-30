@@ -61,7 +61,8 @@ iPhone, and whose answers wake whoever waits.
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
   with a count, never other ids.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
-  post's reply returns its pattern and quotes the pattern's last 5 answers and their
+  Home wait can reference an open decision posted by any chapter of that Home. Other waits require the exact poster session.
+  A post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
 - `message-tool.ts`: the `message` tool, in task worker sessions only: `{to: "home" | <taskId>, text}`,
   nonblocking and without authority. `details` carries a readable `recipient`, `delivery` and, for a task, its `task` id for the iPhone sheet.

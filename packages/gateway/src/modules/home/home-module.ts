@@ -46,7 +46,7 @@ interface HomeModuleServices {
   inputAdmission: InputAdmissionPolicy;
   profile: HomeSessionProfileServices;
   appendGuard: HomeAppendGuardServices;
-  delegate(sessionId: string, request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
+  delegate(sessionId: string, request: TaskDispatchRequest & { parent: string }, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
   task(sessionId: string, request: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown>;
   profileChanges(session: SessionContext): HomeProfileChangeAccess | undefined;
   knowledge: ProfileStore | undefined;
@@ -196,7 +196,8 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
   };
   return {
     knowledge: platform.knowledge(),
-    delegate: (sessionId, request, signal, confirm) => dispatchWithWorkerChoice(owner, workerChoice, sessionId, request, signal, confirm),
+    delegate: (sessionId, { parent, ...request }, signal, confirm) => owner.handoff(sessionId, parent, signal,
+      () => dispatchWithWorkerChoice(owner, workerChoice, sessionId, request, signal, confirm)),
     inputAdmission: homeInputAdmission(owner, platform.homeTaskDiagnostic),
     lifecycle: {
       initialize: () => owner.initialize(),

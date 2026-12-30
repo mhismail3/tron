@@ -273,10 +273,18 @@ For work whose finish outlives a handoff, Home opens `task outcome` with a
 `finish`, `disposition` and `text` (next step, hold reason or completion evidence).
 Subsequent dispositions replace the latest `outcomeRef`, not the finish.
 `direct` stays ready; `transfer` requires a live Home task and follows its resumed
-worker; `wait` requires an open decision posted by this Home chapter. A dependency
+worker; `wait` requires an open decision posted by any chapter of this Home. A dependency
 ending makes the outcome ready, not done. `hold` stays visible without a reminder.
 Only an explicit `done` closes it. Each independent finish has its own reference
 (up to eight open); a wait identifies one blocking dependency, not all work.
+
+Home's model calls to `delegate` and `task resume` require `parent`: `standalone`
+for a self-contained job, otherwise a ready outcomeRef. Admission transfers that
+finish to the admitted task and returns its new reference. A fast settlement
+leaves it ready. The previous receipt stays open if interrupted before recording
+the transfer; check task status before acting, never replay. Resume requires
+the latest taskId or an operationId selecting its current successor. Maintainer and
+recovery operations do not classify work on Home's behalf.
 
 Home's canonical branch owns these receipts. Chapter creation carries just open
 receipts and their reminder state. The activation frame presents them as data.

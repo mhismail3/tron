@@ -11,7 +11,7 @@
     const call = (name, args, id) => fauxAssistantMessage([fauxToolCall(name, args, { id })], { stopReason: "toolUse" });
     const observe = id => call("computer", { tool: "get_window_state", arguments: { pid: __FINDER__, window_id: 3012 } }, id);
     if (handoffScenario === "worker") {
-      if (step === 0) return call("delegate", { taskId: "handoff-worker", target: __WORKSPACE__, title: "Hand-off worker", intent: "COMPUTER-HANDOFF-E2E worker-task: hand the synthetic window to the iPhone, then observe it again and report." }, "home-delegate");
+      if (step === 0) return call("delegate", { parent: "standalone", taskId: "handoff-worker", target: __WORKSPACE__, title: "Hand-off worker", intent: "COMPUTER-HANDOFF-E2E worker-task: hand the synthetic window to the iPhone, then observe it again and report." }, "home-delegate");
       return fauxAssistantMessage("Home delegated the hand-off worker.");
     }
     if (handoffScenario === "chrome") {

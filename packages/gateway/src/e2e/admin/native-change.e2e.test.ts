@@ -48,7 +48,7 @@ async function settledWorker(f: Awaited<ReturnType<typeof fixture>>) {
     }
     const last = droppingAnyTurnFrame(context.messages).at(-1);
     return last?.role === "user" && JSON.stringify(last.content).includes("Create diff worker")
-      ? fauxAssistantMessage([fauxToolCall("delegate", { taskId: "diff-worker", title: "Review diff worker", intent: "Report at once", target: f.cwd })], { stopReason: "toolUse" })
+      ? fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: "diff-worker", title: "Review diff worker", intent: "Report at once", target: f.cwd })], { stopReason: "toolUse" })
       : fauxAssistantMessage("Noted");
   };
   f.faux.setResponses(Array.from({ length: 20 }, () => respond as never));

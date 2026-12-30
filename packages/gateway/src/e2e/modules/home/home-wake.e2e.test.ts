@@ -2,6 +2,7 @@ import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getCurrentT
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { HOME_SOFT_BYTES } from "../../../modules/home/home-chapter-state.js";
 import { BlobStore } from "../../../sessions/blob-store.js";
 import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
 import { disposeFixtures, dispatch, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
@@ -622,10 +623,10 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     blocks: { text: "The landing" } });
   const postedId = (context: Parameters<FauxResponseFactory>[0]) => /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(JSON.stringify(context.messages.filter(message => message.role === "toolResult" && message.toolName === "decision")))?.[1];
 
-  it("rechecks an outcome on a decision answer and rejects stale completion after transfer to direct work", async () => {
+  it("rechecks a shared decision across Home chapters and rejects stale completion after transfer to direct work", async () => {
     const f = await fixture();
     await configure(f);
-    const home = await f.registry.acquire(f.home.sessionId);
+    let home = await f.registry.acquire(f.home.sessionId);
     const owner = homeOwnerOf(f.registry);
     let decisionId = "";
     const finish = "Deliver the selected release";
@@ -645,18 +646,30 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     expect(refs()).toHaveLength(1);
     const original = refs()[0]!;
     await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "direct", finish, text: "Duplicate" })).rejects.toThrow("already open");
+    await home.persistCanonicalCustomEntry("fixture-chapter-growth", { receiptId: "growth", padding: "x".repeat(HOME_SOFT_BYTES) }, "growth");
+    await owner.chapterQuiescent(home.id);
+    const next = owner.open().sessionId;
+    expect(next).not.toBe(home.id);
+    await owner.materializer.materialize(next);
+    home = await f.registry.acquire(next);
+    const wait = { action: "outcome", disposition: "wait", finish: "Publish notes", text: "After selection", decisionId };
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("task", wait)], { stopReason: "toolUse" }), fauxAssistantMessage("Waiting too")]);
+    await home.prompt("Also publish the release notes");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "second wait");
+    expect(refs()).toEqual([original, expect.any(String)]);
     f.faux.setResponses([
       fauxAssistantMessage("Selection received"),
       fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "direct", outcomeRef: original, text: "Verify delivery" })], { stopReason: "toolUse" }),
-      () => fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "done", outcomeRef: refs()[1], text: "Verified delivery" })], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "done", outcomeRef: refs()[2], text: "Verified delivery" })], { stopReason: "toolUse" }),
       fauxAssistantMessage("Delivered"),
     ]);
     await f.registry.moduleHost.rpc("decision.answer")!.handle({ id: decisionId, revision: 1, commandId: decisionId, optionId: "release" },
       { client: "phone", identity: "maintainer", isLocal: false });
-    await waitFor(() => f.faux.state.callCount >= 4 && home.snapshot().configurationBlocker === null, "answer settled");
-    expect(refs()).toHaveLength(3);
-    expect(f.faux.state.callCount).toBe(7);
-    await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "done", outcomeRef: original, text: "Stale" })).rejects.toThrow("already changed");
+    await waitFor(() => f.faux.state.callCount >= 6 && home.snapshot().configurationBlocker === null, "answer settled");
+    expect(refs()).toHaveLength(4);
+    expect(f.faux.state.callCount).toBe(9);
+    await expect(owner.taskTool(next, { ...wait, finish: "Closed" })).rejects.toThrow("open decision");
+    await expect(owner.taskTool(next, { action: "outcome", disposition: "done", outcomeRef: original, text: "Stale" })).rejects.toThrow("already changed");
   });
 
   it("parks on a decision for Home, wakes Home with it, and Home's answer releases the worker under the same task; a parked wait is no stall", async () => {
@@ -685,6 +698,8 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     await waitFor(async () => workerTurns === 2 && await parked(f, run.sessionId), "the worker parks on its decision; the Gateway ends its turn");
     const row = (await owner.taskTool(f.home.sessionId, { action: "status", taskId: run.taskId }) as { control: Record<string, unknown> }).control;
     expect(row).toMatchObject({ state: "running", waitingFor: { decision: expect.stringMatching(/^dc-/u) } });
+    await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "wait", finish: "Foreign", text: "Wait",
+      decisionId: (row.waitingFor as { decision: string }).decision })).rejects.toThrow("open decision");
     await dispatcher(f).sweepStalls(Date.now() + 46 * 60 * 1000);
     expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
     hold.open();
@@ -849,7 +864,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     expect(ids).toHaveLength(2);
     await owner.stopTask({ taskId: run.taskId, operationId: run.operationId });
     await run.completion;
-    const next = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: run.taskId, operationId: run.operationId }) as { taskId: string };
+    const next = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: run.taskId, operationId: run.operationId }) as { taskId: string };
     await waitFor(() => parked(f, run.sessionId), "successor wait");
     const answer = (id: string) => f.registry.moduleHost.rpc("decision.answer")!.handle({ id, revision: 1, commandId: id, optionId: "release" },
       { client: "phone", identity: "maintainer", isLocal: false });

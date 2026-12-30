@@ -146,7 +146,8 @@ export class DecisionDelivery implements InputTriggerInbox {
 
   waitState(decisionId: string, sessionId: string): "open" | "closed" | "foreign" {
     const decision = this.store.all().find(item => item.id === decisionId);
-    if (!decision || decision.poster.sessionId !== sessionId) return "foreign";
+    if (!decision || (decision.poster.sessionId !== sessionId
+      && !(this.ports.isHome(sessionId) && this.ports.isHome(decision.poster.sessionId)))) return "foreign";
     return decision.state === "open" ? "open" : "closed";
   }
   announce(decisionId: string): void { this.store.announce(decisionId); }

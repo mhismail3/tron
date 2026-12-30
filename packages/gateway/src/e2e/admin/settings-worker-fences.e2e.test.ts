@@ -83,7 +83,7 @@ async function homeScript(f: Awaited<ReturnType<typeof gateway>>, settled: Settl
 }
 
 async function delegateSettled(f: Awaited<ReturnType<typeof gateway>>, home: Awaited<ReturnType<Awaited<ReturnType<typeof gateway>>["registry"]["acquire"]>>, homeSays: (prompt: string, name: string, args: Record<string, unknown>) => Promise<unknown>, taskId: string) {
-  await homeSays(`Delegate ${taskId}`, "delegate", { taskId, title: taskId, intent: "Report at once", target: f.cwd });
+  await homeSays(`Delegate ${taskId}`, "delegate", { parent: "standalone", taskId, title: taskId, intent: "Report at once", target: f.cwd });
   await waitFor(async () => (await homeOwnerOf(f.registry).taskResult(taskId).catch(() => undefined) as { wake?: { state?: string } } | undefined)?.wake?.state === "acknowledged" || undefined, "result wake acknowledged");
   await waitFor(() => home.snapshot().configurationBlocker === null || undefined, "Home settled after the result");
   return (await homeOwnerOf(f.registry).taskStatus(taskId)).sessionId!;

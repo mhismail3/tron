@@ -152,7 +152,7 @@ describe("gateway/home scenario lock", () => {
       if (caller !== "worker") homeHeadings.push([caller, [...getCurrentSystemPrompt(context.messages).matchAll(/^#{1,3} .+$/gm)].map((match) => match[0])]);
       switch (caller) {
         case "home-input":
-          return fauxAssistantMessage([fauxToolCall("delegate", { taskId: TASK_ID, intent: "Summarize notes.txt in the lock project.", target: gateway.cwd, title: "Lock task" }, { id: "lock-delegate" })], { stopReason: "toolUse" });
+          return fauxAssistantMessage([fauxToolCall("delegate", { parent: "standalone", taskId: TASK_ID, intent: "Summarize notes.txt in the lock project.", target: gateway.cwd, title: "Lock task" }, { id: "lock-delegate" })], { stopReason: "toolUse" });
         case "home-delegated":
           return fauxAssistantMessage("Delegated the lock task.");
         case "worker": {
@@ -320,7 +320,7 @@ describe("gateway/home scenario lock", () => {
       ...(item.content ?? []).map((part: any) => part.type === "toolCall" ? `${part.name}(${JSON.stringify(part.arguments)})` : part.text)].join(" | ");
     const RESULT_NOTICE = "[from: worker; kind: task-result; authority: none]\nHome task: Summarize notes.txt in the lock project. | outcome: final | duration: <duration>\n\nThe notes say: lock notes.\n\nEvidence:\n- read notes.txt";
     const ADMITTED = `Task admitted; a report is required for its result.\nWorker: ${MODEL} (same as Home), thinking off.`;
-    const DELEGATE_ARGUMENTS = { intent: "Summarize notes.txt in the lock project.", target: "<tmp>/workspace", taskId: TASK_ID, title: "Lock task" };
+    const DELEGATE_ARGUMENTS = { intent: "Summarize notes.txt in the lock project.", parent: "standalone", target: "<tmp>/workspace", taskId: TASK_ID, title: "Lock task" };
     const STATUS = "status | ambientStatus | none |  | gateway";
     const SETTLED_ROWS = [`modelChange | ${STATUS}`, `thinkingChange | ${STATUS}`, `modelChange | ${STATUS}`,
       "user | resourcePrompt | inboundContext | modelInput | completed | user | Delegate the lock work.",
