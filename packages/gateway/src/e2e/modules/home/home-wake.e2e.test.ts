@@ -1,4 +1,7 @@
-import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { ProviderUsageOwner } from "../../../providers/provider-usage.js";
+import { DeviceEventInbox } from "../../../modules/iphone/device-events.js";
+import { fauxProvider, fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -186,6 +189,69 @@ describe("Home wakes on its own task results (#749)", () => {
     await waitFor(() => home.snapshot().configurationBlocker === null, "next user turn settled");
     expect(await readFile(path, "utf8")).toBe("next maintainer");
   }, 30_000);
+
+  it.each(["usage", "fallback", "stop", "pause"])("reconsiders pending Home input once on observed capacity (%s)", async mode => {
+    const bus = createEventBus();
+    let clock = Date.now(), remaining = 1, reads = 0;
+    bus.on("antigravity-acp:quota:request", data => {
+      reads++;
+      (data as { reply(body: unknown): void }).reply({ ok: true, quota: { groups: [{ displayName: "Gemini", buckets: [{ window: "weekly", remainingFraction: remaining }] }] } });
+    });
+    const usage = new ProviderUsageOwner({ events: bus, now: () => clock });
+    const provider = "antigravity-acp";
+    const neon = fauxProvider({ provider, api: provider, models: [{ id: "gemini" }] });
+    let inbox: DeviceEventInbox;
+    const f = await fixture(false, undefined, undefined, { providers: [neon.provider], providerUsage: usage, triggerSources: () => inbox ? [inbox] : [] });
+    const owner = homeOwnerOf(f.registry);
+    inbox = new DeviceEventInbox(() => owner.triggerRoute(), () => owner.notifyTrigger(), id => f.registry.sessionFile(id));
+    await configure(f);
+    const home = await f.registry.acquire(f.home.sessionId);
+    await home.setModel(provider, "gemini");
+    const requests: string[] = [];
+    const receive: FauxResponseFactory = context => { requests.push(JSON.stringify(context.messages)); return fauxAssistantMessage("Noted"); };
+    neon.setResponses([fauxAssistantMessage("Ready"), receive]);
+    f.faux.setResponses([receive]);
+    await home.prompt("Begin");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "bootstrap turn settled");
+    const read = () => { clock += 3_600_000; return usage.read(f.gateway, provider); };
+    remaining = 0;
+    await read();
+    inbox.accept({ event: "capacity probe" });
+    const wakes = () => f.signals.filter(row => row.outcome === "wake");
+    await waitFor(() => wakes().some(row => row.reason === "failed"), "model refusal before input admission");
+    const before = wakes().length;
+    const queue = queueOwnerOf(f.registry)!;
+    const other = `${f.model.provider}/${f.model.id}`;
+    await read();
+    await queue.availability("worker", undefined, [other]);
+    expect(wakes()).toHaveLength(before);
+    expect(inbox.pending(owner.triggerRoute()!, "wake")).toBe(true);
+    if (mode === "stop") await home.abort("agent");
+    if (mode === "pause") await owner.pauseMemory();
+    if (mode === "fallback") {
+      await setModelQueue({ registry: f.registry, agentDir: f.agentDir, tronHome: f.tronHome, trust: f.trust, modelRuntime: f.gateway }, "worker", [other]);
+      await Promise.all([1, 2].map(() => queue.availability("worker", undefined, [other])));
+    } else {
+      remaining = 1;
+      await read();
+      await usage.read(f.gateway, provider);
+    }
+    if (mode === "stop" || mode === "pause") {
+      await read();
+      expect(wakes()).toHaveLength(before);
+      expect(inbox.pending(owner.triggerRoute()!, "user")).toBe(true);
+      expect(requests).toHaveLength(0);
+      return;
+    }
+    await waitFor(() => requests.length === 1 && home.snapshot().configurationBlocker === null, "one activation without another event");
+    await read();
+    expect(reads).toBe(mode === "fallback" ? 4 : 5);
+    expect(requests[0]).toContain("capacity probe");
+    expect(wakes().slice(before).map(row => row.reason)).toEqual(["delivered"]);
+    expect(inbox.pending(owner.triggerRoute()!, "user")).toBe(false);
+    expect(userMessages(home.canonicalSessionEntries() as Entry[])).toHaveLength(1);
+  });
+
   it.each(["live", "restart", "fallback"])("drains a shared usage-limit result once at the first known reset without new input (%s)", async mode => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     try {

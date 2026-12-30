@@ -149,6 +149,7 @@ export class HomeOwner {
   private readonly inbox: WakeInboxOwner;
   private wakeRequested = false;
   private wakeReset: NodeJS.Timeout | undefined;
+  private cancelCapacity: (() => void) | undefined;
   private restoreLimits = true;
   private wakeDrain: Promise<void> | undefined;
   private disposed = false;
@@ -678,6 +679,8 @@ export class HomeOwner {
   }
 
   private scheduleWakeReset(at?: number): void {
+    this.cancelCapacity?.();
+    this.cancelCapacity = undefined;
     clearTimeout(this.wakeReset);
     this.wakeReset = undefined;
     if (this.disposed || at === undefined) return;
@@ -712,6 +715,8 @@ export class HomeOwner {
     if (this.unavailable || !record) return "done";
     const sessionId = homeSessionId(record);
     const wake = this.options.sessions.wakeHome(sessionId);
+    const cancellation = this.requestPolicyFor(sessionId)?.inputCancellation;
+    const epoch = cancellation?.epoch;
     const ready = await this.inboxAvailable();
     const pending = ready ? await this.inbox.pendingTasks(record.homeId) : [];
     if (ready && this.restoreLimits && this.options.modelQueue) {
@@ -745,7 +750,12 @@ export class HomeOwner {
       if (this.reservedChapter(sessionId)) { await this.materializer.materialize(sessionId); await this.materializer.assertAttempt(sessionId); }
       attempt = (await wake()).delivered ? "delivered" : "undelivered";
     } catch (error) {
-      if (error instanceof ModelQueueExhausted && error.role === "home") this.scheduleWakeReset(error.retryAt);
+      if (error instanceof ModelQueueExhausted && error.role === "home" && cancellation && !this.disposed) {
+        this.scheduleWakeReset(error.retryAt);
+        this.cancelCapacity = this.options.modelQueue?.onHomeCapacity(error.models, () => {
+          if (cancellation.epoch === epoch && this.wakeRoute(sessionId)?.enabled && !this.record?.memory?.paused) this.requestWake();
+        });
+      }
       attempt = error instanceof GatewayError && error.code === "busy" ? "busy" : "failed";
     }
     const end = wakePush.WakeEnd(attempt, tasks);
