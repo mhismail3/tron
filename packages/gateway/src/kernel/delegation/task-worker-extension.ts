@@ -1,4 +1,5 @@
 import type { ExtensionFactory } from "../pi/coding-agent.js";
+import { pendingShell, shellWarning } from "./task-report.js";
 import { contextPin } from "../resources/context-files.js";
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work; do the work directly or report back.";
@@ -12,10 +13,24 @@ export function createHomeTaskWorkerExtension(input: {
 }): ExtensionFactory {
   return pi => {
     pi.on("session_start", () => { if (!input.childTools()) pi.setActiveTools([...new Set([...pi.getActiveTools(), "checkin", "message", "report"])]); });
-    pi.on("before_agent_start", async (event, ctx) => { if (!input.childTools()) event.systemPromptOptions.sections.task = await input.contract(contextPin(ctx.sessionManager.getEntries())); });
-    pi.on("tool_call", async event => {
+    pi.on("before_agent_start", async (event, ctx) => {
+      if (input.childTools()) return;
+      const first = pendingShell(ctx.sessionManager.getBranch()).keys().next().value;
+      const contract = await input.contract(contextPin(ctx.sessionManager.getEntries()));
+      event.systemPromptOptions.sections.task = first ? `${contract}\n${shellWarning(first)}` : contract;
+    });
+    pi.on("tool_result", (event, ctx) => {
+      if (!input.childTools() && event.toolName === "bash" && !event.parentToolCallId && event.isError && ctx.signal?.aborted)
+        return { details: { ...event.details as object, shellInterrupted: true } };
+    });
+    pi.on("tool_call", async (event, ctx) => {
       if (input.reportSealed()) return { block: true, reason: HOME_TASK_SEALED_REASON };
       if (input.childTools()?.includes(event.toolName) === false) return { block: true, reason: "Tool unavailable" };
+      if (!input.childTools() && (event.toolName === "bash" || event.toolName === "report" && event.input.outcome === "final")) {
+        for (const [ref, command] of pendingShell(ctx.sessionManager.getBranch())) {
+          if (event.toolName === "report" || event.input.command === command) return { block: true, reason: shellWarning(ref) };
+        }
+      }
       if (event.toolName !== "schedule") return;
       input.refused("schedule");
       return { block: true, reason: HOME_TASK_PRODUCER_REFUSAL_REASON };

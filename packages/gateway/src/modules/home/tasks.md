@@ -266,6 +266,16 @@ next startup; it is not treated as a successful cleanup.
 - Interrupt aborts only in-flight tool calls (bash: SIGINT, SIGTERM, SIGKILL 5 s apart, abandoned
   after 15 s) and queues `text` as steering. Stop persists `stopIntent`, aborts and joins the
   root prompt; an orphan active task is reconciled from its file at once.
+- On explicit resume a Home worker sees an opaque reference for an earlier top-level
+  bash call with no result or an error marked during session cancellation. Neither an
+  identical command nor a final report can proceed while the corresponding reference
+  is pending. Inspect independently with a different shell command or `read`, then
+  send `checkin` alone with `reconcile` set to the reference and `done` explaining the
+  finding. Only an immediately preceding successful inspection in this operation
+  qualifies. A later resume retains unresolved references; progress,
+  blockers and Stop remain available. This guards accidental exact repeats, not equivalent
+  commands or effects inside other tools. Relevance, safe retry and authority are separate
+  judgments. An ordinary failure or an in-place Interrupt is not session cancellation.
 - `home.reconfirmPermissions` and revocations are maintainer-only and receipted.
 
 ## Home outcome returns

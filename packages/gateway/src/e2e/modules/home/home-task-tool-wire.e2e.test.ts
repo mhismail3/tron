@@ -166,13 +166,28 @@ describe("Home's task tool on the wire (#961)", () => {
     const firstTurn = gate(), resumedTurn = gate();
     const seen: string[] = [];
     let turns = 0;
+    let reconcile: string | undefined;
     f.faux.setResponses(Array.from({ length: 12 }, () => async (context: Context, options?: { signal?: AbortSignal }) => {
       turns += 1;
       const text = lastUser(context);
       seen.push(text.slice(0, 200));
       const lastMessage = droppingAnyTurnFrame(context.messages).at(-1);
-      if (lastMessage?.role === "toolResult") return fauxAssistantMessage("command finished");
-      if (text.includes("STEER-TWO")) return fauxAssistantMessage([reportCall("tool-journey", "Resumed and steered")], { stopReason: "toolUse" });
+      if (lastMessage?.role === "toolResult") {
+        const result = lastMessage.content.map(part => part.type === "text" ? part.text : "").join("");
+        if (lastMessage.toolCallId === "call-premature" && lastMessage.isError) {
+          reconcile = /Interrupted shell ([\w.-]+)/u.exec(result)?.[1];
+          return fauxAssistantMessage([fauxToolCall("read", { path: stuckFile }, { id: "inspect" })], { stopReason: "toolUse" });
+        }
+        if (lastMessage.toolCallId === "inspect" && !lastMessage.isError) {
+          return fauxAssistantMessage([fauxToolCall("checkin", { step: "Inspect", done: `Command wrote PID ${result.trim()}`, next: "Finish", reconcile },
+            { id: "reconcile" })], { stopReason: "toolUse" });
+        }
+        if (lastMessage.toolCallId === "reconcile" && !lastMessage.isError) {
+          return fauxAssistantMessage([reportCall("tool-journey", "Resumed and steered")], { stopReason: "toolUse" });
+        }
+        return fauxAssistantMessage("command finished");
+      }
+      if (text.includes("STEER-TWO")) return fauxAssistantMessage([reportCall("premature")], { stopReason: "toolUse" });
       if (text.includes("STEER-ONE")) {
         return fauxAssistantMessage([fauxToolCall("bash", { command: `bash -c 'ln -s /bin/sleep "$TMPDIR/launchd_sim"; "$TMPDIR/launchd_sim" 600 & echo $! > ${simFile}; echo $$ > ${stuckFile}; trap "" TERM; exec -a /usr/bin/xcodebuild sleep 600'` }, { id: "stuck" })], { stopReason: "toolUse" });
       }
@@ -285,6 +300,7 @@ describe("Home's task tool on the wire (#961)", () => {
     expect(again.json()).toMatchObject({ accepted: true, taskId: "wire-worker.resume-1", resolvedFrom: "wire-worker", sessionId: workerSession });
     resumedTurn.open();
     await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus("wire-worker.resume-1")).lifecycle === "terminal", "the resumed task reporting");
+    expect(reconcile).toBeDefined();
     expect((await homeOwnerOf(f.registry).taskStatus("wire-worker.resume-1")).terminalEvidence).toMatchObject({ outcome: "final" });
     const file = (await readdir(join(f.agentDir, "sessions"), { recursive: true })).map(String).find(name => name.endsWith(".jsonl") && name.includes(workerSession));
     const persisted = (await readFile(join(f.agentDir, "sessions", file!), "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { type: string; name?: string })
@@ -323,6 +339,7 @@ describe("Home's task tool on the wire (#961)", () => {
       tokens: { status: "recorded", recordedOperations: 2, admittedOperations: 2 } });
     const firstRecord = await homeOwnerOf(f.registry).taskStatus("wire-worker");
     const resumedRecord = await homeOwnerOf(f.registry).taskStatus("wire-worker.resume-1");
+    expect(resumedRecord.checkins).toMatchObject([{ done: `Command wrote PID ${stuckPid}` }]);
     const promptTokens = (spend: NonNullable<typeof firstRecord.spend>) => spend.inputTokens + (spend.cacheReadTokens ?? 0) + (spend.cacheWriteTokens ?? 0);
     expect(metrics.tasks[0].tokens.prompt).toBe(promptTokens(firstRecord.spend!) + promptTokens(resumedRecord.spend!));
     expect(metrics.scorecard.resumesPerTask).toMatchObject({ status: "partial", value: 1, denominator: 1, admittedResumes: 1 });
