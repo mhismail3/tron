@@ -1,5 +1,5 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 6f078db4..dd30af11 100644
+index 6f078db4..c5460568 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -43 +43 @@ Optional `agent_browser_web_search` remains separately credential/config gated a
@@ -11,8 +11,12 @@ index 6f078db4..dd30af11 100644
 @@ -112 +112 @@ Use Pi-native `promptGuidelines`, tool declarations, and named `systemPromptOpti
 -Core orientation lives on static `promptGuidelines` (`BROWSER_GUIDANCE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `before_agent_start` emits one short `agent_browser` section (orientation, installed-doc paths, and trusted/project config) and clears `toolGuidelines.agent_browser = []` so `<rules>` never duplicates it. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` omits `<agent_browser>` and refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
 +Core orientation lives on static `promptGuidelines` (`BROWSER_RULE` on `agent_browser`, `WEB_SEARCH_GUIDANCE` on `agent_browser_web_search`, none on the five deferred tools), so hidden `codemode`-only declarations and search-only sessions receive only the guidelines for the tools actually in play. When `agent_browser` is declared directly, `<rules>` carries its one-line `promptGuidelines` (`BROWSER_RULE`) and `before_agent_start` changes nothing. When `agent_browser` is deferred and `tool_search` is declared, `before_agent_start` refreshes `toolGuidelines.agent_browser` with live config/doc rules so mid-run `tool_search` activation delivers them on the next turn without turn-1 token cost. When neither tool is declared, `before_agent_start` emits nothing and skips config/doc I/O.
-@@ -479,0 +480,10 @@ Upstream restore-state persistence remains upstream-owned. The wrapper passes an
+@@ -479,0 +480,14 @@ Upstream restore-state persistence remains upstream-owned. The wrapper passes an
 +## Tron-owned host
++
++When a direct managed navigation times out the effect remains unknown. The wrapper offers named `session info` rather than probing the page or retrying. A busy dispatch refuses new commands; an active session does not establish the page state.
++
++For shared profiles Tron also supplies `ownedTargetSession`: `tron-home` across Home chapters or `tron-chat-<hash>` per ordinary chat. That CLI attaches without its own restore; the profile root still launches and restores the browser. Implicit web attachments use `AGENT_BROWSER_PIN_TAB=1` so a lost tab returns `tab_gone` instead of adopting a neighbor. Closing the CLI leaves the shared browser running. Fresh identities remain chapter-local. Naming the same CLI explicitly shares its target; naming the default still pins it. Another session cannot switch to a live pinned tab (`tab_locked`). Worker profiles remain separate.
 +
 +Tron supplies `ownedProfilePath` and the pinned engine executable when registering this package through Pi's built-in extension loader. The native integration remains the only launch, restore, daemon and CDP owner; the host does not launch or broker browsers. Other package hosts do not acquire Tron's ownership authority.
 +
@@ -184,21 +188,23 @@ index 1ad93178..0c7ff86b 100644
 -`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; use host launch plus direct native `connect` for that. Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
 +`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; for signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`). Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
 diff --git a/extensions/agent-browser/index.ts b/extensions/agent-browser/index.ts
-index 7b8bd4a4..ba496472 100644
+index 7b8bd4a4..30198cbc 100644
 --- a/extensions/agent-browser/index.ts
 +++ b/extensions/agent-browser/index.ts
-@@ -10 +10,7 @@ export default function agentBrowserExtension(
+@@ -10 +10,9 @@ export default function agentBrowserExtension(
 -	}: { readonly beforeExecute?: (toolCallId: string, ctx: ExtensionContext) => Promise<void> } = {},
 +		ownedProfilePath,
 +		engineExecutable,
++		ownedTargetSession,
 +	}: {
 +		readonly beforeExecute?: (toolCallId: string, ctx: ExtensionContext) => Promise<void>;
 +		readonly ownedProfilePath?: string;
 +		readonly engineExecutable?: string;
++		readonly ownedTargetSession?: string | undefined;
 +	} = {},
-@@ -12 +18 @@ export default function agentBrowserExtension(
+@@ -12 +20 @@ export default function agentBrowserExtension(
 -	const runtime = new BrowserRuntime(pi, beforeExecute);
-+	const runtime = new BrowserRuntime(pi, beforeExecute, ownedProfilePath, engineExecutable);
++	const runtime = new BrowserRuntime(pi, beforeExecute, ownedProfilePath, engineExecutable, ownedTargetSession);
 diff --git a/extensions/agent-browser/lib/electron/launch.ts b/extensions/agent-browser/lib/electron/launch.ts
 index ac3f3e5b..59b3aeed 100644
 --- a/extensions/agent-browser/lib/electron/launch.ts
@@ -219,6 +225,29 @@ index ac3f3e5b..59b3aeed 100644
 @@ -352 +361 @@ class ElectronLaunchAttempt {
 -				record: this.record(port, metadata.version),
 +				record,
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts b/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
+index 2cca873f..5ad20931 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
+@@ -0,0 +1 @@
++import { isOwnedNavigation } from "./timeout-diagnostics.js";
+@@ -233,0 +235,16 @@ function addInterruptionRecovery(
++		if (isOwnedNavigation(options.executionPlan.commandInfo.command)) {
++			const session = options.executionPlan.sessionName;
++			return session
++				? [
++						{
++							id: "check-session-after-navigation-timeout",
++							tool: "agent_browser",
++							params: { args: withOptionalSessionArgs(session, ["session", "info"]) },
++							reason:
++								"Check the original session without reading the page. If execution is outstanding, wait.",
++							safety:
++								"Active does not prove navigation. Verify the intended target with get url before snapshot. Never replay the navigation.",
++						},
++					]
++				: [];
++		}
 diff --git a/extensions/agent-browser/lib/orchestration/browser-run/final-result-electron.ts b/extensions/agent-browser/lib/orchestration/browser-run/final-result-electron.ts
 index b3d4588a..914a3861 100644
 --- a/extensions/agent-browser/lib/orchestration/browser-run/final-result-electron.ts
@@ -257,6 +286,87 @@ index bed88050..dfa831bd 100644
 +	) {
 +		return undefined;
 +	}
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
+index 9fdc96a3..3bda4aec 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-inspection.ts
+@@ -44 +44 @@ export type ManagedSessionDaemonInspection =
+-	| { readonly status: "inactive" | "missing-binary" | "unknown" };
++	| { readonly status: "inactive" | "missing-binary" | "unknown" | "busy" };
+@@ -165 +165 @@ type DaemonProcessResult = Awaited<ReturnType<typeof runAgentBrowserProcess>>;
+-function daemonProcessFailure(
++async function readDaemonInfo(
+@@ -167 +167,2 @@ function daemonProcessFailure(
+-): ManagedSessionDaemonInspection | undefined {
++	options: ManagedSessionDaemonInspectionOptions,
++): Promise<ManagedSessionDaemonInspection> {
+@@ -175,6 +176,3 @@ function daemonProcessFailure(
+-	return processResult.aborted || processResult.spawnError || processResult.exitCode !== 0
+-		? { status: "unknown" }
+-		: undefined;
+-}
+-
+-async function readDaemonInfo(processResult: DaemonProcessResult): Promise<unknown> {
++	if (processResult.aborted || processResult.spawnError) {
++		return { status: "unknown" };
++	}
+@@ -185,3 +183,12 @@ async function readDaemonInfo(processResult: DaemonProcessResult): Promise<unkno
+-	return (parsed.parseError ?? "") !== "" || parsed.envelope?.success === false
+-		? undefined
+-		: parsed.envelope?.data;
++	const { envelope } = parsed;
++	if (
++		!parsed.parseError &&
++		envelope?.success === false &&
++		envelope.code === "not_sent" &&
++		envelope.error === "Managed browser execution is outstanding. Nothing was queued."
++	) {
++		return { status: "busy" };
++	}
++	return processResult.exitCode === 0 && !parsed.parseError && envelope?.success === true
++		? parseDaemonInspection(envelope.data, options)
++		: { status: "unknown" };
+@@ -210,2 +217 @@ export async function inspectManagedSessionDaemon(
+-		const failure = daemonProcessFailure(processResult);
+-		return failure ?? (await parseDaemonInspection(await readDaemonInfo(processResult), options));
++		return await readDaemonInfo(processResult, options);
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-policy.ts b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-policy.ts
+index 51ccdfe8..92425d71 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-policy.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/managed-session-daemon-policy.ts
+@@ -201,0 +202,6 @@ async function validateReusableDaemonPolicy(
++	if (daemon.status === "busy") {
++		return {
++			error:
++				"Managed browser execution is outstanding. This request was not sent. Wait for it to finish. Do not replay the earlier action.",
++		};
++	}
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/process-output-errors.ts b/extensions/agent-browser/lib/orchestration/browser-run/process-output-errors.ts
+index 6006a71b..c3914885 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/process-output-errors.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/process-output-errors.ts
+@@ -0,0 +1 @@
++import { isOwnedNavigation } from "./timeout-diagnostics.js";
+@@ -109,0 +111,6 @@ function resolveNativeErrorText(draft: ResolveNativeErrorTextInput): string | un
++	if (
++		draft.input.processResult.timedOut &&
++		isOwnedNavigation(draft.input.prepared.executionPlan.commandInfo.command)
++	) {
++		return "Navigation timed out. The daemon may still be working and the outcome is unknown. Do not replay the navigation.";
++	}
+diff --git a/extensions/agent-browser/lib/orchestration/browser-run/timeout-diagnostics.ts b/extensions/agent-browser/lib/orchestration/browser-run/timeout-diagnostics.ts
+index 7e583f0f..7cc7811f 100644
+--- a/extensions/agent-browser/lib/orchestration/browser-run/timeout-diagnostics.ts
++++ b/extensions/agent-browser/lib/orchestration/browser-run/timeout-diagnostics.ts
+@@ -5,0 +6 @@ import { sanitizeRenderedSingleLine } from "../../display-sanitize.js";
++import { currentOwnedBrowser } from "../../owned-browser.js";
+@@ -244,0 +246,4 @@ function formatTimeoutSummary(
++export function isOwnedNavigation(command: string | undefined): boolean {
++	return currentOwnedBrowser() !== undefined && isOpenNavigationCommand(command);
++}
++
+@@ -248,0 +254 @@ export async function collectTimeoutPartialProgress(
++		isOwnedNavigation(options.commandTokens[0]) ||
 diff --git a/extensions/agent-browser/lib/orchestration/electron-host/discovery.ts b/extensions/agent-browser/lib/orchestration/electron-host/discovery.ts
 index 7c452470..6b4cdc78 100644
 --- a/extensions/agent-browser/lib/orchestration/electron-host/discovery.ts
@@ -328,23 +438,24 @@ index 4838db53..311dc5f9 100644
 +				isToolDeclared(event.systemPromptOptions, "tool_search")
 +			) {
 diff --git a/extensions/agent-browser/lib/orchestration/extension-runtime.ts b/extensions/agent-browser/lib/orchestration/extension-runtime.ts
-index ab66f152..3ea8a25b 100644
+index ab66f152..526a93bc 100644
 --- a/extensions/agent-browser/lib/orchestration/extension-runtime.ts
 +++ b/extensions/agent-browser/lib/orchestration/extension-runtime.ts
 @@ -1,0 +2 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 +import { OwnedBrowser } from "../owned-browser.js";
 @@ -136,0 +138 @@ export class BrowserRuntime {
 +	readonly ownedBrowser: OwnedBrowser | undefined;
-@@ -148,0 +151,2 @@ export class BrowserRuntime {
+@@ -148,0 +151,3 @@ export class BrowserRuntime {
 +		ownedProfilePath?: string,
 +		engineExecutable?: string,
-@@ -150,0 +155,4 @@ export class BrowserRuntime {
++		ownedTargetSession?: string,
+@@ -150,0 +156,4 @@ export class BrowserRuntime {
 +		this.ownedBrowser =
 +			ownedProfilePath === undefined
 +				? undefined
-+				: new OwnedBrowser(ownedProfilePath, engineExecutable);
++				: new OwnedBrowser(ownedProfilePath, engineExecutable, ownedTargetSession);
 diff --git a/extensions/agent-browser/lib/orchestration/native-session-defaults.ts b/extensions/agent-browser/lib/orchestration/native-session-defaults.ts
-index f131adf5..6428cb48 100644
+index f131adf5..3e7ba8c3 100644
 --- a/extensions/agent-browser/lib/orchestration/native-session-defaults.ts
 +++ b/extensions/agent-browser/lib/orchestration/native-session-defaults.ts
 @@ -1,0 +2 @@ import { hash } from "node:crypto";
@@ -356,7 +467,7 @@ index f131adf5..6428cb48 100644
 +function ownedRootName(root: NativeSessionCallContext["root"]): string | undefined {
 +	const owner = currentOwnedBrowser();
 +	if (owner !== undefined) {
-+		return owner.store.session;
++		return owner.targetSession ?? owner.store.session;
 +	}
 +	return root === undefined ? undefined : rootBrowserSessionName(root.sessionId);
 +}
@@ -367,15 +478,19 @@ index f131adf5..6428cb48 100644
 -		this.rootName =
 -			context.root === undefined ? undefined : rootBrowserSessionName(context.root.sessionId);
 +		this.rootName = ownedRootName(context.root);
+@@ -322 +332 @@ class NativeSessionCall {
+-						restoreEligible: this.restoreEligible(),
++						restoreEligible: !currentOwnedBrowser()?.targetSession && this.restoreEligible(),
 @@ -344,0 +355 @@ class NativeSessionCall {
 +		await currentOwnedBrowser()?.settings(this.input.toolArgs, this.env, this.identity);
 diff --git a/extensions/agent-browser/lib/owned-browser.ts b/extensions/agent-browser/lib/owned-browser.ts
 new file mode 100644
-index 00000000..a355ff59
+index 00000000..014dc5e4
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,463 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
++import { isOwnedManagedSessionTarget } from "./owned-managed-session-context.js";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
 +import { parseArgvDescriptor } from "./argv-descriptor.js";
@@ -527,6 +642,7 @@ index 00000000..a355ff59
 +	constructor(
 +		profile: string,
 +		readonly engineExecutable?: string,
++		readonly targetSession?: string,
 +	) {
 +		this.store = new OwnedLaunches(profile);
 +	}
@@ -806,7 +922,10 @@ index 00000000..a355ff59
 +		if (!("session" in prepared)) {
 +			return prepared;
 +		}
-+		const result = await options.run(prepared.args, prepared.env);
++		const pin = this.targetSession !== undefined && prepared.attached?.kind === "web" &&
++			(extractExplicitSessionName(prepared.args) === this.targetSession ||
++				isOwnedManagedSessionTarget(prepared.args));
++		const result = await options.run(prepared.args, pin ? { ...prepared.env, AGENT_BROWSER_PIN_TAB: "1" } : prepared.env);
 +		if (!result.agentBrowserStarted || result.aborted || result.timedOut) {
 +			return result;
 +		}
@@ -835,7 +954,7 @@ index 00000000..a355ff59
 +}
 diff --git a/extensions/agent-browser/lib/owned-launches.ts b/extensions/agent-browser/lib/owned-launches.ts
 new file mode 100644
-index 00000000..5b0e004a
+index 00000000..7c5b18c7
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-launches.ts
 @@ -0,0 +1,521 @@

@@ -79,8 +79,13 @@ Each Home task worker uses its canonical session's own managed browser profile, 
 CLI sockets and browser home, including after reload. Gateway host retains this credential state
 under `agent/browser/workers/<session hash>` across settlement and restart; a new worker session
 never adopts it. Fresh CLI sessions can still share a browser within one owner. Home and ordinary
-chats retain their shared profile. Managed profiles cannot
-be supplied as external producers; separately marked external profiles are not worker-isolated.
+chats share the profile and its sign-ins, not the default target. Each ordinary chat and Home
+have distinct pinned CLI sessions. Home’s default survives chapter rollover; a fresh session
+belongs to its chapter. Implicit close detaches that CLI, not the shared browser. A lost target
+reports `tab_gone` rather than selecting a neighbor. A different session cannot select a live
+pinned tab (`tab_locked`). Explicitly naming the same CLI shares its target without dropping
+its pin. After switching or returning, verify the URL and snapshot before input. Managed profiles
+cannot be supplied as external producers; separately marked external profiles are not worker-isolated.
 
 For a user step at the Mac, launch the isolated worker’s browser with
 `{"args":["--headed","open","<provider URL>"],"sessionMode":"fresh"}` before headless browsing.

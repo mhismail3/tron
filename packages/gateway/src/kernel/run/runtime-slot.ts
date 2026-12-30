@@ -1200,8 +1200,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         this.browserLoad?.turn.abort();
         const load = { turn: new AbortController() };
         this.browserLoad = load;
+        const sessionId = sessionManager.getSessionId();
+        const worker = this.homeTaskWorkerState !== "none";
         return {
-          workerSessionId: this.homeTaskWorkerState === "none" ? undefined : sessionManager.getSessionId(),
+          workerSessionId: worker ? sessionId : undefined,
+          targetSession: worker ? undefined : profile.chapter ? "tron-home" : "tron-chat-" + createHash("sha256").update(sessionId).digest("hex").slice(0, 20),
           turnSignal: () => load.turn.signal,
           taskStopSignal: sessionContext.taskStopSignal,
           begin: (method, cancellation) => {
