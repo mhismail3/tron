@@ -44,14 +44,16 @@ Provisioning and activation are separate approvals:
 1. The external OAuth owner needs a Google Cloud project with YouTube Data API v3 enabled,
    a Desktop OAuth client and an eligible channel owner. Use a fresh private directory
    `Library/Application Support/Tron YouTube` under the Mac account home as the provisioning
-   process's isolated `HOME`; set [CLOUDSDK_CONFIG](https://docs.cloud.google.com/sdk/gcloud/reference/topic/configurations)
+   process's isolated `HOME`; use umask 077 and pre-create the config directory at 0700.
+   Set [CLOUDSDK_CONFIG](https://docs.cloud.google.com/sdk/gcloud/reference/topic/configurations)
    to that directory's `.config/gcloud`. No shared ADC, environment credential override or existing grant.
    [Cloud SDK application-default login](https://docs.cloud.google.com/sdk/gcloud/reference/auth/application-default/login)
    with that client's `--client-id-file` and only `--scopes=https://www.googleapis.com/auth/youtube.readonly`
    obtains consent through Google's desktop flow, not an iPhone loopback. The SDK must directly
    create its renewable `authorized_user` file `application_default_credentials.json` there.
    Check the directory and file are private (0700/0600), owned by the Mac user and not linked.
-   Never copy a token into Tron. Missing SDK, unexpected location or wider grant stops activation.
+   Never copy a token into Tron. Missing SDK, unexpected location, unsafe permissions or a
+   wider grant stops activation.
 2. Home registers a global `tools.mcp.server` through the native approval using the trusted
    bundled Node executable, with the absolute path to the shipped script and the expected
    channel ID as its two arguments. The executable itself can read the dedicated grant once
@@ -62,7 +64,8 @@ On handback call the tool anew. Each call refreshes through Google's library, ch
 token's actual scope and lifetime and [lists owned channels](https://developers.google.com/youtube/v3/docs/channels/list)
 with that same token (`part=id&mine=true`). Only `verified <expected ID> (read only)` is success.
 It proves the API channel at that instant, not a browser identity or [upload permission](https://developers.google.com/youtube/v3/docs/videos/insert).
-A missing or unsafe grant needs setup, `reauthorize` needs renewed consent, `wrong_scope` or
+`not_connected`, `unsafe_grant` or `invalid_grant_file` needs the external owner to check
+provisioning, `reauthorize` needs renewed consent, `wrong_scope` or
 `access_denied` needs the grant or API configuration checked. Empty, wrong, ambiguous, expired,
 cancelled or incomplete reads cannot continue the task. Responses contain no other channel IDs.
 The server never advances a task; the calling operation owns exactly-once continuation.

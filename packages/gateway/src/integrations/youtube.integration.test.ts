@@ -79,6 +79,8 @@ it("verifies only a sole owned channel over stdio, with a fresh narrow grant and
     expect(answer.isError).toBe(state !== "ok");
   };
   await check("missing", "not_connected");
+  await writeFile(file, "{}", { mode: 0o600 });
+  await check("invalid", "invalid_grant_file");
   await writeFile(file, JSON.stringify({ type: "authorized_user", client_id: "fixture-client", client_secret: "fixture-private", refresh_token: "fixture-renew" }), { mode: 0o600 });
   await chmod(file, 0o644);
   await check("unsafe", "unsafe_grant");
@@ -105,6 +107,7 @@ it("verifies only a sole owned channel over stdio, with a fresh narrow grant and
   send("tools/call", ++id, { name });
   const [response] = await waiting;
   const closed = once(response, "close");
+  send("tools/call", id, { name });
   send("notifications/cancelled", undefined, { requestId: id });
   await closed;
   await check("ok", `verified ${expected} (read only)`);
