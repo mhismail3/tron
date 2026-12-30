@@ -271,8 +271,8 @@ next startup; it is not treated as a successful cleanup.
   identical command nor a final report can proceed while the corresponding reference
   is pending. Inspect independently with a different shell command or `read`, then
   send `checkin` alone with `reconcile` set to the reference and `done` explaining the
-  finding. The successful check-in result links the immediately preceding successful
-  inspection in this operation. A later resume retains unresolved references; progress,
+  finding. Only an immediately preceding successful inspection in this operation
+  qualifies. A later resume retains unresolved references; progress,
   blockers and Stop remain available. This guards accidental exact repeats, not equivalent
   commands or effects inside other tools. Relevance, safe retry and authority are separate
   judgments. An ordinary failure or an in-place Interrupt is not session cancellation.

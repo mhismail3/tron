@@ -14,6 +14,10 @@ export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[]
   return { index, run: entries.slice(index + 1, next < 0 ? undefined : next) };
 }
 
+export function shellWarning(ref?: string): string {
+  return ref ? `Interrupted shell ${ref}: before retry or final, verify by independent read or bash inspection, then send checkin alone (reconcile: "${ref}", done: finding). No new authority. If unsure report progress.` : "No pending shell reference for this inspection.";
+}
+
 export function pendingShell(entries: readonly FileEntry[]): Map<string, string> {
   const pending = new Map<string, string>();
   const active = new Map<string, { ref: string; command: string }>();
@@ -210,29 +214,28 @@ export class HomeTaskReportOwner {
 
   checkinTool(sessionId: () => string, operationId: () => string | undefined): ToolDefinition {
     return { name: "checkin", label: "Check in", annotations: { openWorldHint: false },
-      description: "Send Home a short durable progress check-in at milestones: step, done, next, optional blocker and branch/commit/issue refs. Check-ins never wake Home; a blocker that needs an answer is a decision (decision post). heavy: start before a heavy run and done when it ends. waitFor parks this task in place instead of settling it: {decision: id} parks until that decision is answered, withdrawn or expires; {task, until: settled|heavy-done} or {heavy: true} is released by the Gateway when it holds. After a waitFor check-in, end your turn; your next turn starts with the answer or release.",
+      description: "Send Home durable milestones (no wake). Post a decision for answers. Mark heavy start/done around heavy work. waitFor parks until decision answer/withdrawal/expiry, task settlement/heavy-done or heavy capacity. End your turn after parking; the answer or release starts the next.",
       parameters: HOME_TASK_CHECKIN_PARAMETERS, executionMode: "sequential",
-      execute: async (_id, value, _signal, _update, ctx) => {
+      execute: async (id, value, _signal, _update, ctx) => {
         const { reconcile, ...fields } = value as Record<string, unknown>;
         const request = parseHomeTaskCheckinRequest(fields);
-        let resolution;
         if (reconcile !== undefined) {
           const entries = ctx.sessionManager.getBranch();
+          const pending = pendingShell(entries);
           const turn = entries.findLast(entry => entry.type === "message" && entry.message.role === "assistant");
+          const calls = turn?.type === "message" && turn.message.role === "assistant" ? turn.message.content.filter(part => part.type === "toolCall") : [];
           const last = entries.findLast(entry => (entry.type === "message" && entry.message.role === "toolResult")
             || (entry.type === "custom" && entry.customType === HOME_TASK_MARKER));
-          if (typeof reconcile !== "string" || !pendingShell(entries).has(reconcile)
-            || turn?.type !== "message" || turn.message.role !== "assistant"
-            || turn.message.content.filter(part => part.type === "toolCall").length !== 1
+          if (typeof reconcile !== "string" || !pending.has(reconcile)
+            || calls.length !== 1 || calls[0]?.id !== id
             || last?.type !== "message" || last.message.role !== "toolResult" || last.message.isError
-            || !["read", "bash"].includes(last.message.toolName)) throw new Error("Reconciliation refused: send checkin alone with the pending reference immediately after a successful independent read or bash inspection.");
-          resolution = { reconciled: reconcile, observedBy: last.id };
+            || !["read", "bash"].includes(last.message.toolName)) throw new Error(shellWarning(pending.keys().next().value));
         }
         const { checkin, reply } = await this.mutex.run(async () => {
           if (operationId() !== this.identity.operationId || !this.acceptsSteering || this.signal.aborted || !this.checkin) throw new Error("Check-in refused: task operation is stale, stopping or sealed");
           return this.checkin(sessionId(), request);
         });
-        return { content: [{ type: "text", text: reply }], details: { checkin, ...resolution } };
+        return { content: [{ type: "text", text: reply }], details: { checkin, reconciled: reconcile } };
       },
     };
   }

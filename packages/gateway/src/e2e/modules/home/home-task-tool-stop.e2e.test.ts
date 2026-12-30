@@ -64,7 +64,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(await readFile(file, "utf8")).toBe(readOnly ? "" : "x");
     expect(seen.slice(0, 3)).toEqual([expect.stringContaining("Interrupted shell"), expect.stringContaining("Interrupted shell"), expect.stringContaining("inspection")]);
     expect(seen.join("")).not.toContain("DO_NOT_ECHO");
-    expect(seen[4]).not.toContain("refused");
+    expect(seen[4]).toContain("Check-in saved");
     if (readOnly) expect(seen[5]).toContain("0");
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   }, 30_000);
