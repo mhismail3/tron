@@ -78,6 +78,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   inputs at idle, skips unchanged inputs and retains failed work.
 - **Identity.** Every chapter is titled **Home** (no JSONL rewrite) and omitted from
   `session.list` (`scope: "user"`); search and `session.open` are unfiltered.
+  [Session deletion](../../sessions/catalog.md) cannot remove a chapter, even when Home is disabled.
 - **Rollover.** At a quiescent boundary, the soft byte/entry limit (`home-chapter-state.ts`) seals the
   active chapter and reserves a successor; before a `home.prompt` receipt binds, the hard limit
   does the same. Every physical prompt rechecks the hard limit in

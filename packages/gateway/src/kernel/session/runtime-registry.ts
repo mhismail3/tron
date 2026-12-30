@@ -2561,6 +2561,7 @@ export class RuntimeRegistry implements SessionOperations {
         const { acquisition, entry } = await this.catalogMembership(sessionId);
         this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
         const slot = this.slots.get(sessionId);
+        if (slot?.isHomeChapter ?? this.isLineageMember(sessionId)) throw new GatewayError("conflict", "A Home chapter can't be deleted");
         if (!entry && (!slot || slot.persistedSessionFile !== undefined)) {
           throw this.unprovenSessionRefusal(sessionId)
             ?? new GatewayError("not_found", "Tron session was removed before it could be deleted");
