@@ -1,6 +1,11 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { GatewayError } from "../errors.js";
 import type { SessionArchiveFilter, SessionListPage, SessionSummary } from "../protocol/types.js";
+import { MAX_SUMMARY_TEXT_BYTES } from "../util/bounded-text.js";
+
+const COMPACT_BYTES_PER_ROW = 2 * MAX_SUMMARY_TEXT_BYTES + 512;
+const MAX_PAGE_BYTES = 4 * 1_024 * 1_024;
+const MAX_EXTRA_BYTES_PER_LEASE = 4 * 1_024 * 1_024;
 
 interface SessionListPageSource {
   readonly generation: string;
@@ -27,7 +32,7 @@ interface SessionListLease {
   archived: SessionArchiveFilter;
   generationKey: string;
   sessionCount: number;
-  byteCount: number;
+  extraBytes: number;
   listRevision: number;
   expiresAt: number;
   lastAccess: number;
@@ -43,8 +48,6 @@ export class SessionListPaginationStore {
     maxLeases?: number;
     maxSessionsPerLease?: number;
     maxTotalSessions?: number;
-    maxBytesPerLease?: number;
-    maxTotalBytes?: number;
     maxLeasesPerClient?: number;
     leaseTTLms?: number;
     secret?: Buffer;
@@ -72,7 +75,7 @@ export class SessionListPaginationStore {
     archived: SessionArchiveFilter = "exclude",
   ): Promise<SessionListPage> {
     this.prune();
-    this.validateSource(source, limit);
+    const extraBytes = this.validateSource(source, limit);
     const page = await this.hydratePage(source, 0, limit);
     const count = source.archivedCount === undefined ? {} : { archivedCount: source.archivedCount };
     if (source.count <= limit) {
@@ -87,12 +90,12 @@ export class SessionListPaginationStore {
       throw new GatewayError("busy", "The session catalog generation changed during traversal", true);
     }
     const generation = existing ?? { key: source.generation, scope, source, listRevision: source.listRevision, byteCount };
-    this.evictForCapacity(clientID, source.count, byteCount);
+    this.evictForCapacity(clientID, source.count, extraBytes);
     this.generations.set(source.generation, generation);
     const now = this.now();
     let id: string;
     do { id = randomBytes(6).toString("hex"); } while (this.leases.has(id));
-    const lease: SessionListLease = { id, clientID, scope, archived, generationKey: source.generation, sessionCount: source.count, byteCount, listRevision: source.listRevision, expiresAt: now + (this.options.leaseTTLms ?? 30_000), lastAccess: now };
+    const lease: SessionListLease = { id, clientID, scope, archived, generationKey: source.generation, sessionCount: source.count, extraBytes, listRevision: source.listRevision, expiresAt: now + (this.options.leaseTTLms ?? 30_000), lastAccess: now };
     this.leases.set(id, lease);
     return { sessions: page, listRevision: source.listRevision, projectionToken: source.projectionToken, nextCursor: this.cursor(lease, page.length), ...count };
   }
@@ -127,16 +130,17 @@ export class SessionListPaginationStore {
     return { sessions, listRevision: lease.listRevision, projectionToken: generation.source.projectionToken, ...(nextOffset < lease.sessionCount ? { nextCursor: this.cursor(lease, nextOffset) } : {}) };
   }
 
-  private validateSource(source: SessionListPageSource, limit: number): void {
+  private validateSource(source: SessionListPageSource, limit: number): number {
     const maximumSessions = Math.min(this.options.maxSessionsPerLease ?? 25_000, this.options.maxTotalSessions ?? 50_000);
-    const maximumBytes = Math.min(this.options.maxBytesPerLease ?? 4 * 1_024 * 1_024, this.options.maxTotalBytes ?? 8 * 1_024 * 1_024);
+    const extraBytes = Math.max(0, source.compactByteEstimate - source.count * COMPACT_BYTES_PER_ROW);
     if (!Number.isSafeInteger(limit) || limit <= 0
       || !source.generation || !source.projectionToken || Buffer.byteLength(source.projectionToken) > 512
       || !Number.isSafeInteger(source.listRevision) || source.listRevision < 0
       || !Number.isSafeInteger(source.count) || source.count < 0 || source.count > maximumSessions
-      || !Number.isSafeInteger(source.compactByteEstimate) || source.compactByteEstimate < 0 || source.compactByteEstimate > maximumBytes) {
+      || !Number.isSafeInteger(source.compactByteEstimate) || source.compactByteEstimate < 0 || extraBytes > MAX_EXTRA_BYTES_PER_LEASE) {
       throw new GatewayError("busy", "The session catalog is too large for one bounded traversal", true);
     }
+    return extraBytes;
   }
 
   private async hydratePage(source: SessionListPageSource, offset: number, limit: number): Promise<SessionSummary[]> {
@@ -146,23 +150,14 @@ export class SessionListPaginationStore {
       || new Set(sessions.map((session) => session.id)).size !== sessions.length) {
       throw new GatewayError("busy", "The session catalog page source is inconsistent", true);
     }
-    this.validateCatalogBudget(sessions);
-    return sessions.map((session) => Object.freeze({ ...session }));
-  }
-
-  private validateCatalogBudget(sessions: readonly SessionSummary[], maximumBytes?: number): number {
-    const maxBytes = maximumBytes ?? Math.min(
-      this.options.maxBytesPerLease ?? 4 * 1_024 * 1_024,
-      this.options.maxTotalBytes ?? 8 * 1_024 * 1_024,
-    );
     let byteCount = 0;
     for (const session of sessions) {
       byteCount += Buffer.byteLength(JSON.stringify(session));
-      if (byteCount > maxBytes) {
+      if (byteCount > MAX_PAGE_BYTES) {
         throw new GatewayError("busy", "The session catalog is too large for one bounded traversal", true);
       }
     }
-    return byteCount;
+    return sessions.map((session) => Object.freeze({ ...session }));
   }
 
   private cursor(lease: SessionListLease, offset: number): string {
@@ -200,20 +195,19 @@ export class SessionListPaginationStore {
     }
   }
 
-  private evictForCapacity(clientID: string, incomingSessionCount: number, incomingBytes: number): void {
+  private evictForCapacity(clientID: string, incomingSessionCount: number, incomingExtraBytes: number): void {
     const maxLeases = this.options.maxLeases ?? 16;
     const maxLeasesPerClient = this.options.maxLeasesPerClient ?? 2;
     const maxTotalSessions = this.options.maxTotalSessions ?? 50_000;
-    const maxTotalBytes = this.options.maxTotalBytes ?? 8 * 1_024 * 1_024;
     let retainedSessions = [...this.leases.values()]
       .reduce((total, lease) => total + lease.sessionCount, 0);
-    let retainedBytes = [...this.leases.values()]
-      .reduce((total, lease) => total + lease.byteCount, 0);
+    let retainedExtraBytes = [...this.leases.values()]
+      .reduce((total, lease) => total + lease.extraBytes, 0);
     let clientLeaseCount = [...this.leases.values()].filter((lease) => lease.clientID === clientID).length;
     while (this.leases.size >= maxLeases
       || clientLeaseCount >= maxLeasesPerClient
       || retainedSessions + incomingSessionCount > maxTotalSessions
-      || retainedBytes + incomingBytes > maxTotalBytes) {
+      || retainedExtraBytes + incomingExtraBytes > 2 * MAX_EXTRA_BYTES_PER_LEASE) {
       const clientOverLimit = clientLeaseCount >= maxLeasesPerClient;
       let oldest: SessionListLease | undefined;
       for (const lease of this.leases.values()) {
@@ -223,9 +217,10 @@ export class SessionListPaginationStore {
       if (!oldest) break;
       this.leases.delete(oldest.id);
       retainedSessions -= oldest.sessionCount;
-      retainedBytes -= oldest.byteCount;
+      retainedExtraBytes -= oldest.extraBytes;
       if (oldest.clientID === clientID) clientLeaseCount -= 1;
     }
+    this.pruneGenerations();
   }
 
   private now(): number {
