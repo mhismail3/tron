@@ -63,7 +63,9 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   ordered settle/retire eligibility and refusal policy. Native retirement retains the
   canonical map, identity, busy, lease and disposal checks; recovery reads that authority.
 - **Chapter evidence.** Home owns live/cold size and entry measurements and
-  durable-conversation checks. Native ports provide only current runtime and
+  durable-conversation checks. If the active chapter's immediate predecessor has
+  no verifiable nonempty regular file, `home.status` reports `unavailable` / `inspect-record` rather
+  than offering another designation. Native ports provide only current runtime and
   canonical path reads; cold measurement fences the finite file cut by size,
   time and identity, and publication requires an untorn conversation branch.
 - **Workspace.** `<tronHome>/state/home/workspace` (`0700`, empty) is recorded **untrusted**.
