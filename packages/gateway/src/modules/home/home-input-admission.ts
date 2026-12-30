@@ -14,7 +14,7 @@ export function homeInputAdmission(owner: HomeOwner, diagnostic?: (record: HomeT
     admit: (sessionId, operationId, delivery, append, envelope) => owner.admitTaskResults(sessionId, operationId, delivery, append, envelope),
     steer: (sessionId, operationId, append, envelope) => owner.steerTaskResults(sessionId, operationId, append, envelope),
     release: (taskId, operationId, eventId) => owner.releaseWakeTrigger(taskId, operationId, eventId),
-    settle: (sessionId, operationId) => owner.settleTaskResults(sessionId, operationId),
+    settle: (sessionId, operationId, failedWake) => owner.settleTaskResults(sessionId, operationId, failedWake),
     committed: (sessionId, operationId) => owner.commitTriggerSources(sessionId, operationId),
     envelope: context => homeInputEnvelope(context, owner),
     finished: (startedAt, delivery) => {

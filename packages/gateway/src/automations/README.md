@@ -67,6 +67,15 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   inputs join one recovery batch. A singleton uses a hidden native resume input, bound to
   the existing canonical message before acknowledging it, rather than appending it twice.
   The execution chapter and operation bind only at actual admission, not while queued.
+- **Failure notice.** For a live scheduled wake with attributed firings and a proven agent
+  error, Home can receive one separate gateway notice. It names the count and up to four
+  automation/run ID pairs, never names, prompt text, replies or errors. It grants no authority,
+  verifies no effect and does not requeue work. It is a single in-memory slot for the original
+  Home, enable generation, route generation and chapter. A memory pause holds the notice;
+  disabling Home invalidates it even if re-enabled in the same chapter. Attempted admission
+  consumes it. Restart, rollover, cancellation or insufficient headroom can lose this hint.
+  User turns, Stop, missing terminal evidence and inputs steered into a running turn
+  (including a notice) never create notices.
 - **Expiry and pause.** Optional `provenance.expiresAt` applies to every automation;
   create definitions and `schedule create` accept `expiresAt`. Existing provenance
   loads unchanged. Expired definitions are shown as expired, contribute no

@@ -54,6 +54,8 @@ order on the K3 host; native frames do not select product modules or keep anothe
 
 - `context-delivery.ts`: canonical inbox delivery; Run owns terminal decisions and writes.
   Pure parsing/folding and encoded bounds live in [Receipts](../receipts/README.md).
+  Only a persisted `homeWake` terminal of `failed` with `agent-error` signals a failed wake to
+  input settlement. Stop, preflight errors, limited and uncertain outcomes do not.
   Settings wakes bind the admitted input and use `gateway:settings` attribution.
   Home selects outcomes through its bounded, cancellable input envelope for both user
   turns and wakes; the native before-agent-start hook selects only ordinary requesters.
