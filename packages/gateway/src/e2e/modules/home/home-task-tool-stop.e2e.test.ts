@@ -67,7 +67,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(seen[4]).toContain("Check-in saved");
     if (readOnly) expect(seen[5]).toContain("0");
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
-  }, 30_000);
+  });
 
   it("abandons the stuck call after the grace, settles the task as stopped and resumes it in place", async () => {
     const f = await fixture();
