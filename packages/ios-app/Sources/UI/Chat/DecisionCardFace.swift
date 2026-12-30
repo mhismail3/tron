@@ -5,6 +5,32 @@ import TronMobileCore
 enum DecisionPresentation {
     static let cornerRadius: CGFloat = 18
 
+    static func prose(_ text: String) -> Text {
+        guard text.range(of: "https://", options: .caseInsensitive) != nil else { return Text(text) }
+        let links = #/(?i)\[([^\[\]\n]+)\]\((https:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\)|\bhttps:\/\/(?:[^\s()<>"`]|\([^\s()<>]*\))+/#
+        var result = AttributedString()
+        var start = text.startIndex
+        for match in text.matches(of: links) {
+            var target = match.2 ?? match.0
+            if match.2 == nil {
+                while let last = target.last, ".,;:!?‘’“”']".contains(last) { target = target.dropLast() }
+            }
+            guard let url = URL(string: String(target), encodingInvalidCharacters: false),
+                  url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, let host = url.host,
+                  (1...65535).contains(url.port ?? 443),
+                  host.wholeMatch(of: #/[a-zA-Z0-9.-]+/#) != nil else { continue }
+            result += AttributedString(text[start..<match.range.lowerBound])
+            let destination = host + (url.port.map { ":\($0)" } ?? "")
+            var link = AttributedString(match.1.map { "\($0) (\(destination))" } ?? String(target))
+            link.link = url
+            link.underlineStyle = .single
+            result += link
+            start = match.2 == nil ? target.endIndex : match.range.upperBound
+        }
+        result += AttributedString(text[start...])
+        return Text(result)
+    }
+
     @MainActor static func cardShape(fitted: Bool) -> AnyShape {
         guard fitted, TronSheetStage.isEnabled else { return TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fitted) }
         let bottom = TronSheetStage.surfaceBottomRadius(minimum: cornerRadius)
@@ -171,6 +197,10 @@ struct DecisionCardFace: View {
     let onSubmit: () -> Void
     let onOpenCard: () -> Void
     @FocusState private var noteFocused: Bool
+    private var showsSteps: Bool {
+        decision.steps?.isEmpty == false && !DecisionPresentation.invitation(decision) && !DecisionPresentation.cardBacked(decision)
+    }
+
     private static let indicatorWidth: CGFloat = 22
     private static let indicatorSpacing: CGFloat = 10
 
@@ -178,12 +208,12 @@ struct DecisionCardFace: View {
         VStack(alignment: .leading, spacing: 9) {
             meta
             DecisionWaitingBadge(decision: decision)
-            Text(decision.question)
+            DecisionPresentation.prose(decision.question)
                 .font(TronTypography.headline)
                 .foregroundStyle(Color.tronPrimary)
                 .accessibilityAddTraits(.isHeader)
             if !decision.context.isEmpty {
-                Text(decision.context)
+                DecisionPresentation.prose(decision.context)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3))
                     .foregroundStyle(Color.tronPrimary)
             }
@@ -202,6 +232,21 @@ struct DecisionCardFace: View {
                 .disabled(decision.state != .open)
                 .accessibilityIdentifier("decision-open-card-\(decision.id)")
             } else {
+                if showsSteps {
+                    Label("View steps", systemImage: "list.number")
+                        .font(TronTypography.buttonSM)
+                        .foregroundStyle(Color.tronAccent)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .background(Color.tronAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onInfo)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("View steps")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onInfo() }
+                        .accessibilityIdentifier("decision-info-\(decision.id)")
+                }
                 VStack(spacing: 8) {
                     ForEach(decision.options, id: \.id) { option in optionRow(option) }
                 }
@@ -241,18 +286,20 @@ struct DecisionCardFace: View {
             if let age = TronListTime.short(iso: decision.createdAt) {
                 Text(age).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted)
             }
-            Button(action: onInfo) {
-                Image(systemName: "info.circle")
-                    .font(TronTypography.sans(size: 18))
-                    .foregroundStyle(Color.tronPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if !showsSteps {
+                Button(action: onInfo) {
+                    Image(systemName: "info.circle")
+                        .font(TronTypography.sans(size: 18))
+                        .foregroundStyle(Color.tronPrimary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -12)
+                .padding(.trailing, -10)
+                .accessibilityLabel("Details")
+                .accessibilityIdentifier("decision-info-\(decision.id)")
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, -12)
-            .padding(.trailing, -10)
-            .accessibilityLabel("Details")
-            .accessibilityIdentifier("decision-info-\(decision.id)")
         }
     }
 
@@ -353,11 +400,11 @@ struct DecisionBlocksLine: View {
 
     var body: some View {
         if decision.waitingTask != nil {
-            Label(decision.blocks.text, systemImage: "pause.circle")
+            Label { DecisionPresentation.prose(decision.blocks.text) } icon: { Image(systemName: "pause.circle") }
                 .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                 .foregroundStyle(Color.tronAmber)
         } else {
-            Text("Blocks: \(decision.blocks.text)")
+            DecisionPresentation.prose("Blocks: \(decision.blocks.text)")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3))
                 .foregroundStyle(Color.tronPrimary)
         }
