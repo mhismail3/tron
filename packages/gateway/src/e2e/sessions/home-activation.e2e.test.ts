@@ -1016,9 +1016,9 @@ describe("Tron Home activations end to end", () => {
         await Promise.resolve();
         expect(events).toEqual([]);
         release();
-        expect(await awaitsWithin(mutation, "mutation settlement")).toBe("accepted");
+        expect(await awaitsWithin(mutation, "mutation settlement")).toBe(kind === "delete" ? "conflict" : "accepted");
         await awaitsWithin(seal, "seal after mutation");
-        expect(events).toEqual(["mutation-settled", "seal-commit"]);
+        expect(events).toEqual([kind === "delete" ? "mutation-refused" : "mutation-settled", "seal-commit"]);
       } else {
         seal = homeOwnerOf(f.registry).chapterQuiescent(slot.id);
         await awaitsWithin(reached, "seal commit barrier");
@@ -1029,8 +1029,7 @@ describe("Tron Home activations end to end", () => {
         expect(events).toEqual(["seal-commit", "mutation-refused"]);
       }
       expect(homeOwnerOf(f.registry).chapterStateFor(slot.id).sealed).toBe(true);
-      if (kind !== "delete" || order === "seal-first") expect(await readFile(path, "utf8")).toBe(bytes);
-      else await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(path, "utf8")).toBe(bytes);
       expect(registry.sessionMutations.has(slot.id)).toBe(false);
       report.cases.push({ case: `registry-${kind}-${order}`, events, serializerRetired: true });
     } finally {
@@ -1364,6 +1363,8 @@ describe("Tron Home activations end to end", () => {
         recovery: { action: "resume-memory" }, paused: true,
       });
       await homeOwnerOf(f.registry).disable();
+      await expect(f.service.invoke(client, "session.delete", { commandId: "delete-disabled-home", sessionId: slot.id }))
+        .rejects.toMatchObject({ code: "conflict" });
       await homeOwnerOf(f.registry).designate({}, () => MODEL);
       await restart(f);
       expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ paused: true });
