@@ -108,8 +108,6 @@ enum DecisionPresentation {
         }
     }
 
-    static func submitID(_ id: String) -> String { "decision-submit-\(id)" }
-
     static func answerTag(reversed: Bool, recommended: Bool) -> String {
         reversed ? "Reversed" : recommended ? "Recommended" : "Override"
     }
@@ -192,6 +190,7 @@ struct DecisionCardFace: View {
     @Binding var note: String
     let selection: String?
     let swipe: Double
+    let stackFront: Bool
     let onInfo: () -> Void
     let onSelect: (DecisionOption) -> Void
     let onSubmit: () -> Void
@@ -257,6 +256,7 @@ struct DecisionCardFace: View {
                         TextField("Add a note", text: $note, axis: .vertical)
                             .font(TronTypography.sans(size: TronTypography.sizeBody))
                             .focused($noteFocused)
+                            .id(stackFront)
                             .accessibilityIdentifier("decision-note-\(decision.id)")
                     }
                     .padding(12)
@@ -332,7 +332,7 @@ struct DecisionCardFace: View {
         }
         .buttonStyle(.plain)
         .disabled(submitting)
-        .id(DecisionPresentation.submitID(decision.id))
+        .preference(key: DecisionEditingSubmit.self, value: noteFocused)
         .accessibilityIdentifier("decision-submit-\(decision.id)")
     }
 

@@ -68,6 +68,7 @@ Manage Session, Home's chat and sheets, New Session and session history.
   **View steps** opens the numbered instructions above the recommendation and summary. HTTPS links in
   questions, context and Details prose open separately from answering; labeled links show their destination
   host. Option controls stay selection-only; their prose links are in Details. Commands stay literal.
+  In Decisions and the chat Decision sheet, revealing Submit while editing follows the padded end of the card through size changes until a manual scroll. A card moved to the back gives up note focus but keeps its draft.
   The same open card’s Details in chat and Decision Center can show **View Mac window** for a
   resolved native window entry. A tap presents Computer above Details without switching chats,
   answering the card or granting input. A stale tap reports an unavailable source in place.

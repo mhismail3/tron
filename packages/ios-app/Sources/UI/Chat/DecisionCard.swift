@@ -82,7 +82,7 @@ struct DecisionCard: View {
     var body: some View {
         DecisionSurface(height: stackHeight) {
             VStack(alignment: .leading, spacing: 9) {
-                DecisionCardFace(decision: decision, submitting: submitting, note: $note, selection: selection, swipe: progress,
+                DecisionCardFace(decision: decision, submitting: submitting, note: $note, selection: selection, swipe: progress, stackFront: swipe != nil,
                     onInfo: { details = decision },
                     onSelect: { option in
                         selection = selection == option.id ? nil : option.id
@@ -193,6 +193,32 @@ struct DecisionCard: View {
     }
 }
 
+struct DecisionEditingSubmit: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+struct DecisionScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+    @PresentationState private var position = ScrollPosition()
+
+    var body: some View {
+        ScrollView {
+            content.tronSheetContentInsets(top: 2)
+        }
+        .scrollPosition($position)
+        .defaultScrollAnchor(position.edge == .bottom ? .bottom : nil, for: .sizeChanges)
+        .onPreferenceChange(DecisionEditingSubmit.self) { editing in
+            if editing { position.scrollTo(edge: .bottom) }
+            else { position = ScrollPosition() }
+        }
+        .tronScrollEdgeChrome()
+    }
+}
+
 struct DecisionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -203,22 +229,17 @@ struct DecisionSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let decision {
-                            DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
-                        } else if let failure {
-                            TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronAccent)
-                        } else {
-                            TronSheetLoadingState(label: "Loading decision…")
-                        }
+            DecisionScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let decision {
+                        DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
+                    } else if let failure {
+                        TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronAccent)
+                    } else {
+                        TronSheetLoadingState(label: "Loading decision…")
                     }
-                    .tronSheetContentInsets(top: 2)
                 }
-                .onChange(of: note) { proxy.scrollTo(DecisionPresentation.submitID(decisionID), anchor: .bottom) }
             }
-            .tronScrollEdgeChrome()
             .tronNavigationTitle("Decision")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

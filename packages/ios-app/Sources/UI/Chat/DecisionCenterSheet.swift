@@ -15,21 +15,14 @@ struct DecisionCenterSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let failure = failure ?? model.decisionQueue.failure {
-                            Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError)
-                        }
-                        stack
+            DecisionScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let failure = failure ?? model.decisionQueue.failure {
+                        Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError)
                     }
-                    .tronSheetContentInsets(top: 2)
-                }
-                .onChange(of: notes) {
-                    if let front = model.decisionQueue.stacked.first { proxy.scrollTo(DecisionPresentation.submitID(front.id), anchor: .bottom) }
+                    stack
                 }
             }
-            .tronScrollEdgeChrome()
             .tronNavigationTitle("Decisions")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
