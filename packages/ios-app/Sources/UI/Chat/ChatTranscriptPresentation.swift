@@ -1356,6 +1356,17 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
                   let data = item.customData.map(JSONValue.init)?.objectValue,
                   let message = data["message"]?.stringValue,
                   !message.isEmpty else { return nil }
+            if item.customType == "tron.extension-notification.v1",
+               item.semantic?.origin.kind == .extension,
+               item.semantic?.origin.title == "Builtin Mcp",
+               data["tone"]?.stringValue == "warning",
+               let warning = ChatMCPWarning.copy(for: message) {
+                return ChatNotificationPresentation(
+                    id: "notification-\(item.id)", semanticID: item.id,
+                    icon: "bell.badge.fill", title: warning.title, detail: nil,
+                    body: warning.body, tone: .warning, material: .glass
+                )
+            }
             let severity: String
             var tone: ChatNotificationTone
             switch data["tone"]?.stringValue {
