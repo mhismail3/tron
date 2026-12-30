@@ -1056,6 +1056,24 @@ describe("Tron Home activations end to end", () => {
     report.cases.push({ case: "registry-mutation-failure-recovery", unread: true, serializerRetired: true });
   });
 
+  it("does not report a replacement Home ready without its required sealed predecessor", async () => {
+    const f = await fixture("missing-predecessor");
+    disposals.push(async () => { f.service.dispose(); await f.receipts.dispose(); await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
+    const old = await designateHome(f, "first-designation");
+    f.faux.setResponses([fauxAssistantMessage("original reply")]);
+    await old.prompt("original turn");
+    await waitUntil(() => !old.isBusy);
+    await rm(old.sessionFile!);
+    await restart(f);
+    const status = () => f.service.invoke(client, "home.status", {});
+    expect(await status()).toMatchObject({ phase: "missing-session", recovery: { action: "designate" } });
+    const replacement = await designateHome(f, "second-designation");
+    expect(await status()).toMatchObject({
+      phase: "unavailable", sessionId: replacement.id, sessionPresent: true,
+      readiness: { ready: false, gaps: ["previous-chapter-unavailable"] }, recovery: { action: "inspect-record" },
+    });
+  });
+
   it("recovers a durable reservation after restart and routes the next activation to one successor", async () => {
     const f = await fixture("reserved-crash-recovery");
     disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });

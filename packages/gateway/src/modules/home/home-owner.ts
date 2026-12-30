@@ -21,7 +21,7 @@ import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
 import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
-import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
@@ -809,19 +809,26 @@ export class HomeOwner {
     const activeMetrics = sessionPresent && currentChapter.state === "active"
       ? await this.options.sessions.chapterMetrics(currentChapter.sessionId)
       : undefined;
+    const previous = record.enabled && activeMetrics ? record.chapters.at(-2) : undefined;
+    const previousUnavailable = previous !== undefined && !await this.options.runtimes.sessionFile(previous.sessionId)
+      .then(path => path ? lstat(path) : undefined)
+      .then(info => info?.isFile() && info.size > 0, () => false);
     const gaps: string[] = [];
+    if (previousUnavailable) gaps.push("previous-chapter-unavailable");
     if (!record.enabled) gaps.push("disabled");
     if (!sessionPresent) gaps.push("session-missing");
     const paused = Boolean(record.memory?.paused);
     if (paused) gaps.push("memory-paused");
     const recovery: HomeStatus["recovery"] = !record.enabled || !sessionPresent
       ? { action: "designate", ...(!sessionPresent ? { reason: "Home session is missing" } : {}) }
-      : paused ? { action: "resume-memory", reason: "memory-paused" } : { action: "none" };
+      : previousUnavailable ? { action: "inspect-record", reason: "The previous Home chapter is unavailable" }
+        : paused ? { action: "resume-memory", reason: "memory-paused" } : { action: "none" };
     const ready = gaps.length === 0;
     const phase: HomeStatus["phase"] = !record.enabled ? "disabled"
-      : record.chapters.at(-1)!.state === "reserved" || record.chapters.at(-1)!.state === "materializing" ? "rollover-pending"
+      : currentChapter.state === "reserved" || currentChapter.state === "materializing" ? "rollover-pending"
         : !sessionPresent ? "missing-session"
-          : activation.available && activation.activationOpen ? "active" : paused ? "paused" : "ready";
+          : previousUnavailable ? "unavailable"
+            : activation.available && activation.activationOpen ? "active" : paused ? "paused" : "ready";
     return {
       taskRecovery, hostPressure, workers, phase, activation, readiness: { ready, gaps }, recovery,
       available: true,
