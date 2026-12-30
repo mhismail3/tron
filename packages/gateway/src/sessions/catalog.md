@@ -110,7 +110,12 @@ without changing `listRevision`.
 Each traversal is one disposable materialization: every page shares `listRevision` and
 an opaque cursor bound to connection, scope, filter, materialization, offset and
 revision; leases expire after 30 s or at disconnect, with per-client and global row and
-byte quotas. Additions and removals advance `listRevision`. An uncursored list may send
+byte quotas. Each hydrated page is capped at 4 MiB before the independent wire limit.
+Compact sources budget two 1 KiB text fields and 512 bytes of metadata per row, plus
+4 MiB of headroom per traversal and 8 MiB across traversals. Up to 25,000 rows per
+lease and 50,000 across leases bound the retained estimate even for different revisions.
+Eviction releases the last reference to an unused generation in the same admission.
+Additions and removals advance `listRevision`. An uncursored list may send
 its retained token (runtime epoch plus page-source generation: `listRevision`, row
 facts, the scope and archive filter, archive revision and a projection generation
 covering summaries and attention); an equal token gets `notModified: true`. Each scope
