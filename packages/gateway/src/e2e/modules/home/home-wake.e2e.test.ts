@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { BlobStore } from "../../../sessions/blob-store.js";
 import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
-import { disposeFixtures, dispatch, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, dispatch, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -191,15 +191,20 @@ describe("Home wakes on its own task results (#749)", () => {
       fauxAssistantMessage("", { stopReason: "error", errorMessage: "Subscription usage limit reached: fixture-private-provider-detail" }),
       fauxAssistantMessage("Provider limit noted; work outcome remains unknown"),
     ]);
-    const run = await dispatch(f, "limited-no-report");
+    const run = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, {
+      taskId: "limited-no-report", intent: "Finite work", target: f.cwd,
+      model: { provider: f.model.provider, id: TASK_REASONING_MODEL_ID }, reason: "Keep Home available when the worker model is limited",
+    });
     await run.completion;
     await waitAcknowledged(f, run.taskId);
     const home = await f.registry.acquire(f.home.sessionId);
-    const delivered = results(home.canonicalSessionEntries() as Entry[])[0] as Entry & { content: string; details: { terminalEvidence: unknown; resultRef: unknown } };
-    expect(delivered.content).toContain("No accepted report. Outcome: unknown (no-report; provider-usage-limit)");
-    expect(delivered.content).not.toContain("fixture-private-provider-detail");
-    expect(delivered.details).toMatchObject({ resultRef: null, terminalEvidence: { outcome: "unknown", reason: "no-report", failureCause: "provider-usage-limit" } });
-    checkinEvidence.push({ case: "provider-failure-delivery", delivered });
+    const entries = results(home.canonicalSessionEntries() as Entry[]);
+    expect(entries).toMatchObject([{
+      content: expect.stringContaining("No accepted report. Outcome: unknown (no-report; provider-usage-limit)"),
+      details: { taskId: run.taskId, resultRef: null, terminalEvidence: { outcome: "unknown", reason: "no-report", failureCause: "provider-usage-limit" } },
+    }]);
+    expect(JSON.stringify(entries)).not.toContain("fixture-private-provider-detail");
+    checkinEvidence.push({ case: "provider-failure-delivery", delivered: entries[0] });
   });
 
   it("wakes an idle Home on a settled result, and Home replies with no user message", async () => {
