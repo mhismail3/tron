@@ -2,10 +2,10 @@ import { Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import type { DecisionDelivery } from "./decision-delivery.js";
 
-const DESCRIPTION = "Message Home or another running task without waiting; it never blocks you and carries no authority. "
-  + "to \"home\": a progress note, a finding, or an objective question Home can settle (Home answers with a steer into your task if it needs to). "
-  + "to a taskId: coordinate with another running task (a shared file, a finished dependency); it arrives as a steer in that worker's turn. "
-  + "One undelivered message to Home at a time. Questions only the maintainer can answer are decisions (decision post), not messages.";
+const DESCRIPTION = "Nonblocking; no authority. Use checkin for routine progress and report for results. "
+  + "Messaging \"home\" wakes Home. Send what needs action before your report, e.g. an urgent correction, a ready dependency or a freed lane that unblocks work. Home can steer you. "
+  + "One undelivered message to Home at a time. To coordinate with a running worker, use its taskId; it receives a steer. "
+  + "For decisions use decision post: audience home for objective questions, maintainer for owner-only calls.";
 
 export function messageTool(delivery: () => DecisionDelivery, taskId: string): ToolDefinition {
   return {

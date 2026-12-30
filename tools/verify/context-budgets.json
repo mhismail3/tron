@@ -16,7 +16,7 @@
   "packages/gateway/src/kernel/tasks/child-tool.ts": 1682,
   "packages/gateway/src/kernel/tasks/task-operations.ts": 3812,
   "packages/gateway/src/modules/decisions/decision-tool.ts": 3179,
-  "packages/gateway/src/modules/decisions/message-tool.ts": 627,
+  "packages/gateway/src/modules/decisions/message-tool.ts": 604,
   "packages/gateway/src/modules/decisions/module.ts": 326,
   "packages/gateway/src/modules/home/home-module.ts": 522,
   "packages/gateway/src/modules/home/home-profile-tool.ts": 4496,

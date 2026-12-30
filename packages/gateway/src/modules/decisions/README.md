@@ -64,8 +64,9 @@ iPhone, and whose answers wake whoever waits.
   post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
 - `message-tool.ts`: the `message` tool, in task worker sessions only: `{to: "home" | <taskId>, text}`,
-  never blocking and never carrying authority; `details` carries a readable `recipient`, `delivery` and, for a task, its `task` id for the iPhone sheet. To Home it is held by the delivery outbox as an
-  attributed trigger (`from: worker; kind: message; authority: none`) and wakes Home like an ask; one
+  nonblocking and without authority. `details` carries a readable `recipient`, `delivery` and, for a task, its `task` id for the iPhone sheet.
+  Unlike a routine `checkin`, a message to Home wakes it for coordination needed before `report`.
+  The delivery outbox holds it as an attributed trigger (`from: worker; kind: message; authority: none`); one
   undelivered message per task and `MESSAGES_HELD` in all, released once its text is in Home's canonical file. To a
   task it is a gateway steer into that running worker (`from: worker`, authority none), refused when the
   task has no live worker. Home answers with `task steer`. Messages are in memory: one lost to a
