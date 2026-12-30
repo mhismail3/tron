@@ -117,6 +117,7 @@ export class RunWorkOwner {
 
   public retainedOperationWorkIDs(): Set<string> {
     return new Set([
+      this.reservedWorkerStart,
       this.operations.activeOperationId,
       this.operations.operation?.id,
       this.operations.pendingPrompt?.id,
