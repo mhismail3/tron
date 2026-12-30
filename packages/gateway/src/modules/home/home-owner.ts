@@ -11,6 +11,7 @@ import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
+import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView } from "./home-outcome.js";
 import { HomeChapterMaterializer } from "./home-chapter-materialization.js";
 import { TaskStore, TaskStoreError } from "../../kernel/tasks/task-store.js";
 import { readHomeTaskMetrics } from "./home-task-metrics.js";
@@ -265,6 +266,16 @@ export class HomeOwner {
     }
     if (action === "metrics") return readHomeTaskMetrics(this.tasks.store, record.homeId, request);
     if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm);
+    if (action === "outcome") {
+      const slot = this.options.runtimes.liveRuntime(sessionId);
+      if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
+      const item = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), request, sessionId);
+      if ((item.taskId || item.decisionId) && !await this.outcomeWaiting(item))
+        throw new GatewayError("conflict", "Outcome requires a live Home worker or open decision posted by Home");
+      signal?.throwIfAborted();
+      await slot.persistCanonicalCustomEntry(HOME_OUTCOME, item, item.receiptId);
+      return { finish: item.finish, disposition: item.disposition, ...(item.disposition === "done" ? {} : { outcomeRef: item.receiptId }) };
+    }
     if (action === "list" || (action === "status" && request.taskId === undefined)) {
       const catalog = await owner.controlCatalog(request.limit ?? 20).catch(error => {
         if (error instanceof TaskStoreError && error.code === "not-initialized") return { tasks: [], counts: { active: 0, finished: 0 }, more: false };
@@ -369,6 +380,16 @@ export class HomeOwner {
     const row = await this.tasks.controlRow(task);
     return { taskId: task.taskId, sessionId: task.sessionId, operationId: task.operationId, state: row.state,
       ...(task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId }) };
+  }
+
+  private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }): Promise<boolean> {
+    if (item.decisionId && item.poster) return this.options.decisionWait?.(item.decisionId, item.poster) === "open";
+    if (!item.taskId) return false;
+    const task = await this.tasks.store.read(item.taskId);
+    if (!task || task.homeId !== this.record?.homeId) return false;
+    const successor = task.lifecycle === "terminal" && await this.continuation(task);
+    const current = successor ? await this.tasks.store.read(successor) : task;
+    return current?.homeId === this.record?.homeId && current?.lifecycle === "active";
   }
 
   private async continuation(task: import("../../kernel/tasks/task-store.js").TaskRecord): Promise<string | undefined> {
@@ -979,6 +1000,11 @@ export class HomeOwner {
     let policy = this.policies.get(sessionId);
     if (!policy) {
       policy = new HomeRequestPolicy({
+        outcomes: () => outcomeView(openOutcomes(this.options.runtimes.liveRuntime(sessionId)?.canonicalSessionEntries() ?? []),
+          item => this.outcomeWaiting(item).catch(error => {
+            if (error instanceof TaskStoreError) return undefined;
+            throw error;
+          })),
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
         prepareSystemPrompt: (activation) => {
           this.reviewApprovals(sessionId);

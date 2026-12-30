@@ -15,6 +15,7 @@ export const HOME_TASK_ACTIONS = {
   stop: { required: ["taskId"], optional: ["operationId"], effect: "stop the running worker, keeping its session, worktree and commits", rows: ["running"] },
   resume: { required: ["taskId"], optional: ["text", "operationId"], effect: "continue the settled worker in place and return the new taskId; never delegate a replacement", rows: ["settled with a session"] },
   rename: { required: ["taskId", "title"], optional: [], effect: "rename the worker's session", rows: ["running", "settled with a session"] },
+  outcome: { required: ["disposition", "text"], optional: ["finish", "outcomeRef", "taskId", "decisionId"], effect: "declare a multi-step finish before the first handoff (finish), then account for its return (latest outcomeRef instead). Not needed for standalone work. Each independent finish has its own ref. Only done closes it" },
   checkpoint: { required: [], optional: [], effect: "prepare a Replace of the Mac app: it names the blockers and sends nothing, or asks the maintainer to start it" },
 } as const satisfies Record<string, TaskActionSpec>;
 

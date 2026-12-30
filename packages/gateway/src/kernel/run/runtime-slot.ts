@@ -1378,7 +1378,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           finishTurn: finishTurn => async (turn, signal) => {
             const decision = await finishTurn?.(turn, signal) ?? undefined;
             if (decision?.action === "end" || signal?.aborted || turn.message.stopReason === "aborted" || turn.message.stopReason === "error") return decision;
-            return await this.steerHomeInputs(created.session, signal) ? { action: "continue" } : decision;
+            if (await this.steerHomeInputs(created.session, signal)) return { action: "continue" };
+            if (!decision && turn.message.stopReason === "stop" && !this.lifecycle.isDraining && !created.session.agent.hasQueuedMessages()
+              && await homeRequestPolicy.correctReturn(created.session, signal)) return { action: "continue" };
+            return decision;
           },
         } : {}),
         ...(taskWorker ? {
