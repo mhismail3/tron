@@ -98,7 +98,7 @@ describe("Home wakes on its own task results (#749)", () => {
     expect(requests).toHaveLength(3);
     expect(f.faux.state.callCount).toBe(8);
     expect(results(restarted.canonicalSessionEntries() as Entry[])).toHaveLength(1);
-  }, 30_000);
+  });
 
   it("uses shared file and shell tools alike on maintainer turns and result wakes", async () => {
     const f = await fixture();
@@ -573,7 +573,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     expect(refs()).toHaveLength(3);
     expect(f.faux.state.callCount).toBe(7);
     await expect(owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "done", outcomeRef: original, text: "Stale" })).rejects.toThrow("already changed");
-  }, 30_000);
+  });
 
   it("parks on a decision for Home, wakes Home with it, and Home's answer releases the worker under the same task; a parked wait is no stall", async () => {
     const f = await fixture();
