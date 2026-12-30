@@ -537,8 +537,10 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       boundary.answer = answer;
       const clicks = (await f.calls()).filter(call => call.tool === "click").length;
       await f.turn([window(`before-${answer}`), click(`sent-${answer}`, "s00000001:0"), window(`after-${answer}`)]);
-      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : "cause and effect unknown");
-      expect(JSON.stringify(f.result(`sent-${answer}`).content), answer).not.toMatch(/tron-cua-|not json|0xff|zero/u);
+      const sent = JSON.stringify(f.result(`sent-${answer}`).content);
+      expect(sent, answer).toContain(answer === "oversized" ? "Cua output exceeds bounds" : "cause and effect unknown");
+      expect(sent, answer).not.toMatch(/tron-cua-|not json|0xff|zero|observe before acting again/u);
+      expect(sent, answer).toContain("Cua execution is unresolved");
       expect(JSON.stringify(f.result(`after-${answer}`).content), answer).toContain("Cua execution is unresolved");
       expect((await f.calls()).filter(call => call.tool === "click").length, answer).toBe(clicks + 1);
       boundary.answer = "";
@@ -581,6 +583,9 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       { exit: 1, body: { code: "typed_output_mismatch", execution_state: "unknown", tool: "launch_app", detail: "fixture" }, settles: false, shows: "Effect is not verified" },
       { exit: 1, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: true, window_ready: false } }, settles: false, shows: "Effect is not verified" },
       { exit: 1, body: { error: "LAUNCH_CALLBACK_TIMEOUT", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
+      { exit: 0, body: { status: "completed" }, settles: false, shows: "Effect is not verified" },
+      { exit: 0, body: { code: "unexpected_driver_failure" }, settles: false, shows: "Effect is not verified" },
+      { exit: 0, body: { pid: 4242, launch_state: { requested: true, process_running: true }, execution_state: "unknown" }, settles: false, shows: "Effect is not verified" },
       { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator" }, settles: false, shows: "Effect is not verified" },
       { exit: 0, body: { pid: 4242, bundle_id: "com.apple.calculator", launch_state: { requested: true, process_running: false, window_ready: false } }, settles: false, shows: "Effect is not verified" },
     ];

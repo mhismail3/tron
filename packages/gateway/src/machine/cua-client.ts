@@ -67,18 +67,22 @@ function driverObject(call: DriverReply, operation: string): Record<string, unkn
 
 const NOT_LAUNCHED = new Set(["APP_NOT_INSTALLED", "APP_NAME_AMBIGUOUS", "FILE_NOT_FOUND", "PROTECTED_HOST_ENTRYPOINT"]);
 
-function launchOutcome(call: DriverReply, object: Record<string, unknown>): "completed" | "refused" | undefined {
+function launchOutcome(call: DriverReply, object: Record<string, unknown>): CuaComputerResult["status"] {
+  if (object.execution_state === "unknown") return "outcomeUnknown";
   const state = object.launch_state;
-  if (!call.failed && object.error === undefined && typeof object.pid === "number" && object.pid > 0 && typeof state === "object" && state !== null
+  if (!call.failed && object.error === undefined && typeof object.pid === "number" && Number.isSafeInteger(object.pid) && object.pid > 0 && typeof state === "object" && state !== null
     && (state as { requested?: unknown }).requested === true && (state as { process_running?: unknown }).process_running === true) return "completed";
   if (call.failed && state === undefined && typeof object.error === "string" && NOT_LAUNCHED.has(object.error)) return "refused";
-  return undefined;
+  return "outcomeUnknown";
 }
 
 function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation: string) {
   const object = driverObject(call, operation);
-  const launch = operation === "launch_app" ? launchOutcome(call, object) : undefined;
-  if (launch) return { status: launch, terminal: true, output: launch === "completed" ? object : { operation, code: object.error }, endpointGeneration };
+  if (operation === "launch_app") {
+    const status = launchOutcome(call, object);
+    const output = status === "completed" ? object : status === "refused" ? { operation, code: object.error } : { operation };
+    return { status, terminal: status !== "outcomeUnknown", output, endpointGeneration };
+  }
   const refused = object.status === "refused" || object.status === "background_unavailable" || object.effect === "refused" || object.refusal !== undefined
     || (typeof object.code === "string" && object.activated !== true && object.effect !== "confirmed" && object.status !== "completed");
   const affirmative = object.effect === "confirmed" || object.activated === true || object.success === true
@@ -338,7 +342,7 @@ export class CuaComputerClient {
       this.invalidateObservation();
       await this.activity.release();
       if (error instanceof ConsoleUnavailableError) throw error;
-      throw new Error(`Computer operation unavailable or uncertain; observe before acting again. ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Computer operation unavailable or uncertain. ${error instanceof Error ? error.message : String(error)}`);
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
   }
 
@@ -352,10 +356,11 @@ export class CuaComputerClient {
           : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; nothing was sent`
           : "Computer driver unavailable or incompatible; nothing was sent");
       }
-      throw new Error(error.failure === "aborted" ? "Computer operation interrupted; it may have completed. Do not replay it"
+      const reason = error.failure === "aborted" ? "Computer operation interrupted; it may have completed"
         : error.failure === "deadline" ? `Cua driver gave no answer within ${deadline / 1000} s; the effect is unknown`
-        : error.failure === "oversized" ? "Cua output exceeds bounds; cause and effect unknown. Do not replay input"
-        : "Computer driver failed; cause and effect unknown. Do not replay input");
+        : error.failure === "oversized" ? "Cua output exceeds bounds; cause and effect unknown"
+        : "Computer driver failed; cause and effect unknown";
+      throw new Error(token ? `${reason}. Cua execution is unresolved. Do not replay input. Observe only after execution ends.` : reason);
     }
   }
 

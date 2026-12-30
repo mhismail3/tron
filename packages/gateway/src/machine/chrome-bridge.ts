@@ -59,7 +59,7 @@ export class ChromeBridge {
   private readonly sockets = new Set<Socket>();
   private readonly pending = new Map<string, {
     resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout;
-    token: string | undefined; signal: AbortSignal | undefined;
+    op: string; token: string | undefined; signal: AbortSignal | undefined;
   }>();
 
   private readonly server: Server;
@@ -115,7 +115,7 @@ export class ChromeBridge {
       const data = framed({ id, op, args, ...(token ? { track: true } : {}) });
       if (token) this.settlement.claim(token);
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Chrome gave no answer within ${REQUEST_DEADLINE_MS / 1000} s; the effect is unknown`)); }, REQUEST_DEADLINE_MS);
-      this.pending.set(id, { resolve, reject, timer, token: token ?? recovery, signal });
+      this.pending.set(id, { op, resolve, reject, timer, token: token ?? recovery, signal });
       peer.socket.write(data);
     });
   }
@@ -196,6 +196,10 @@ export class ChromeBridge {
         } else if (reply.id === "version") return refuse("duplicate version reply");
         if (this.peer?.socket !== socket) return;
         const id = reply.id;
+        if (typeof id === "string" && reply.ok === true && this.pending.get(id)?.op === "tabs"
+          && (!Array.isArray(reply.result) || !reply.result.every(tab => Number.isSafeInteger(tab?.tab) && tab.tab >= 0))) {
+          reply = { id, ok: false, error: "Invalid Chrome tab list" };
+        }
         const terminal = typeof id === "string" && id !== "version" &&
           ((reply.ok === true && reply.result !== null && typeof reply.result === "object") || (reply.ok === false && typeof reply.error === "string"));
         const key = terminal ? id : (id === undefined || id === "version") ? reply.retired : undefined;

@@ -246,7 +246,8 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
 - Cua: the daemon's tool result is rendered as the pinned CLI renders it (`cli.rs`, `run_call`).
   A failure before the `call` line is written (connection, identity or version mismatch, abort)
   sent nothing and releases the claim; a missing, garbled, dropped or oversized answer after it
-  leaves the claim.
+  leaves the claim. The tool reports unresolved execution on a lost input reply;
+  wait for retirement before observing through Cua.
   A recognized terminal reply can still describe an indeterminate **effect**.
   `launch_app` is not a published action-result tool in the pinned driver, so its reply has no
   `effect`: a positive `pid` with `launch_state.requested` and `process_running` both true is a
@@ -255,7 +256,7 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   launch reply keeps the claim, including a failed or timed-out launch and a helper failure the
   driver only reports as "not known to have been requested". After a completed launch with URLs,
   arguments or a new instance, the daemon may keep demoting the launched app for up to about 8 s.
-  A missing or malformed reply or unknown execution state leaves the claim.
+  Unknown execution overrides even a positive launch result.
   `end_session` is not proof: in [0.76.7](https://github.com/trycua/cua/blob/7c2380af8973b8359ef0691e505696370fcb0272/libs/cua-driver/rust/crates/cua-driver-core/src/tool.rs#L2857-L2923)
   a worker can retain a lease after lifecycle dispatch ends. Without a terminal
   reply, the signed endpoint's daemon must be gone (signal zero returns ESRCH; a claim records it in
@@ -268,7 +269,8 @@ Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
   lost, or the CLI identity was never recorded before a crash, only a verified
   change of Mac boot session retires local execution. No manual row deletion.
 - After lost execution is retired, a **new** successful Chrome tab list/page read
-  or Cua window/desktop observation must precede further input. Resolve the
+  or Cua window/desktop observation must precede further input. A tab list may be empty;
+  every listed tab must have a nonnegative integer ID. Resolve the
   original effect separately at the target. Never replay uncertain input.
   This is not isolation from other same-user processes or other Gateway homes.
 
