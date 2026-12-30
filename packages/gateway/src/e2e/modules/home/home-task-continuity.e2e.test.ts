@@ -1,4 +1,5 @@
 import { childTasksOf, displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { DeviceEventInbox } from "../../../modules/iphone/device-events.js";
 import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -550,10 +551,14 @@ describe("resuming a stopped Home worker in place", () => {
 });
 
 describe("workers stopped by a Mac app replacement (#984)", () => {
-  it("stops a running worker through the orchestrator's real task-stop path and resumes it in place from the replacement", async () => {
-    const f = await fixture();
+  it("returns a busy checkpoint to Home once, but stops and resumes a worker for manual Replace", async () => {
+    let events: DeviceEventInbox;
+    const f = await fixture(false, undefined, undefined, { triggerSources: () => events ? [events] : [] });
+    const home = homeOwnerOf(f.registry);
+    events = new DeviceEventInbox(() => home.triggerRoute(), () => home.notifyTrigger(), id => f.registry.sessionFile(id));
+    await home.resumeMemory();
     const announced: Array<{ from: string; to: string; rolledBack: boolean; released: readonly string[] }> = [];
-    const { port } = await listen(f, { homeTriggers: { versionChanged: change => {
+    const { port } = await listen(f, { homeTriggers: { replaceRefused: events.replaceRefused.bind(events), versionChanged: change => {
       if (announced.push(change) === 1) throw new Error("Tron Home is not enabled; nothing received this event");
       return "event";
     } } });
@@ -582,9 +587,9 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
     await waitFor(async () => parkedTurns === 2 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision?.startsWith("dc-")), "parked worker lists its open wait");
     const running = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "replace-worker", intent: "Long work", target: f.cwd });
     await waitFor(() => entered.count === 1, "worker turn");
-    const operation = randomUUID();
-    const store = join(f.root, ".tron-maintenance", "replace");
-    const drain = await promisify(execFile)("/usr/bin/python3", ["-c", `
+    const drainWorkers = async (operation: string, checkpoint: boolean) => {
+      const store = join(f.root, ".tron-maintenance", "replace");
+      const drain = await promisify(execFile)("/usr/bin/python3", ["-c", `
 import json, sys
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
@@ -593,22 +598,47 @@ from tron_mac_replace_journal import Journal, write_json_atomic
 from tron_mac_replace_platform import MacPlatform
 class Fixture(MacPlatform):
     port = int(sys.argv[3])
+    drain_settle_timeout = 0
+    def quit_app(self, log): raise AssertionError('unexpected Quit')
+    def offline_blocker(self): return 'fixture running'
     def token(self): return json.loads((Path(sys.argv[4]) / 'state/local-auth.json').read_text())['bearerToken']
     def node(self): return Path(sys.argv[5]), Path(sys.argv[6])
     def protocol(self): return int(sys.argv[7])
     def gateway_pid(self): return int(sys.argv[9])
 store, operation = Path(sys.argv[2]), sys.argv[8]
-journal = Journal.create(store / operation, operation, 'full', 'fixture', {'root': '.', 'revision': '0' * 40, 'fromRevision': '1' * 40})
+source = {'root': '.', 'revision': '0' * 40, 'fromRevision': '1' * 40}
+if sys.argv[10] == 'true': source['homeCheckpoint'] = True
+journal = Journal.create(store / operation, operation, 'full', 'fixture', source)
 write_json_atomic(store / 'current.json', {'id': operation})
-journal.start_step('drain-workers')
-stopped = Runner(Fixture(), journal).stop_workers()
-journal.finish_step('drain-workers', f'stopped {len(stopped)}')
-journal.settle('succeeded')
+runner = Runner(Fixture(store.parents[1]), journal)
+if source.get('homeCheckpoint'):
+    journal.data['steps'] = [step for step in journal.data['steps'] if step['name'] in ('drain-workers', 'stop-gateway')]
+    runner.run_locked()
+    runner.notify()
+    stopped = journal.data['workers']
+else:
+    journal.start_step('drain-workers')
+    stopped = runner.stop_workers()
+    journal.finish_step('drain-workers', f'stopped {len(stopped)}')
+    journal.settle('succeeded')
 print(json.dumps([task['taskId'] for task in stopped]))
 `, join(REPO, "scripts"), store, String(port), f.tronHome, process.execPath, join(REPO, "packages/gateway/node_modules"),
-      String((await import("../../../version.js")).PROTOCOL_VERSION), operation, String(process.pid)], { encoding: "utf8" });
-    expect(drain.stderr).toBe("");
-    expect(JSON.parse(drain.stdout)).toEqual(["replace-worker"]);
+        String((await import("../../../version.js")).PROTOCOL_VERSION), operation, String(process.pid), String(checkpoint)], { encoding: "utf8" });
+      expect(drain.stderr).toBe("");
+      return JSON.parse(drain.stdout);
+    };
+    const checkpoint = randomUUID();
+    expect(await drainWorkers(checkpoint, true)).toEqual([]);
+    expect(await home.taskStatus(running.taskId)).toMatchObject({ lifecycle: "active", stopIntent: null });
+    expect(f.registry.administrativeWorkRegistry.isAdmissionOpen).toBe(true);
+    const slot = await f.registry.acquire(f.home.sessionId);
+    const refusals = () => slot.canonicalSessionEntries().filter(entry => entry.type === "custom_message" && entry.customType === "tron.home-trigger.v1");
+    await waitFor(() => refusals().length > 0 && !slot.isBusy, "Home receives the busy checkpoint");
+    expect(refusals()).toMatchObject([{ content: expect.stringContaining(checkpoint), details: { trigger: { kind: "gateway", title: "gateway.replace-refused" } } }]);
+    expect(announced).toEqual([]);
+    await home.pauseMemory();
+    const operation = randomUUID();
+    expect(await drainWorkers(operation, false)).toEqual(["replace-worker"]);
     expect(await running.completion).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
     expect(await homeOwnerOf(f.registry).taskStatus("parked-worker")).toMatchObject({ lifecycle: "active", operationId: parked.operationId });
     expect(f.registry.administrativeDrainSnapshot().blockers.filter(blocker => blocker.sessionId === parked.sessionId)).toEqual([]);

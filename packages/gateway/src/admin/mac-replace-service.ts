@@ -22,6 +22,7 @@ interface MacReplaceDependencies {
   notify?: (input: { sourceId: string; message: string }) => Promise<string>;
   latestWorkerTask?: (sessionId: string) => Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined>;
   resumeTask?: (input: { taskId: string; operationId: string; text: string }) => Promise<JsonValue>;
+  replaceRefused?: (operationId: string, attempt: number) => void;
   versionChanged?: (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => Promise<void>;
   environment?: NodeJS.ProcessEnv;
 }
@@ -109,20 +110,31 @@ export class MacReplaceService {
     return { startable: this.startable, ...(await this.script(["--plan", "--json"], 60_000)) } as JsonValue;
   }
 
-  async start(clientProtocol: number, expected: { revision: string; migrations: string[] }): Promise<JsonValue> {
+  async start(clientProtocol: number, expected: { revision: string; migrations: string[] }, origin: "home" | "manual"): Promise<JsonValue> {
     if (!this.startable) throw new GatewayError("unsupported", "Only the supervised Stable Gateway can replace the Mac app");
-    return (await this.script(["--start", "--json", "--client-protocol", String(clientProtocol), "--expect", JSON.stringify(expected)], 120_000)) as JsonValue;
+    return (await this.script(["--start", "--json", ...(origin === "home" ? ["--home-checkpoint"] : []), "--client-protocol", String(clientProtocol), "--expect", JSON.stringify(expected)], 120_000)) as JsonValue;
   }
 
-  async complete(operationId: string): Promise<JsonValue> {
+  async complete(operationId: string, localCommandId?: string): Promise<JsonValue> {
     const journal = await this.journal();
     if (!journal || journal.id !== operationId) throw new GatewayError("not_found", "No such Mac replacement");
     if (!TERMINAL.has(String(journal.state))) throw new GatewayError("conflict", "The Mac replacement has not settled");
-    const state = this.dependencies.notify
-      ? await this.dependencies.notify({ sourceId: `mac-replace:${operationId}:${String(journal.attempt)}`, message: resultMessage(journal) })
-      : "unavailable";
-    await this.announce(journal).catch(() => {});
-    return { state };
+    const { attempt } = journal;
+    const sourceId = `mac-replace:${operationId}:${String(attempt)}`;
+    const busy = journal.state === "failed" && (journal.source as Record<string, JsonValue>)?.homeCheckpoint === true
+      && typeof attempt === "number" && journal.busyAttempt === attempt;
+    if (busy && localCommandId !== sourceId) throw new GatewayError("conflict", "Wrong checkpoint attempt");
+    try {
+      const state = await this.dependencies.notify?.({ sourceId, message: resultMessage(journal) }) ?? "unavailable";
+      if (!busy) await this.announce(journal).catch(() => {});
+      return { state };
+    } finally {
+      if (busy && !this.announced.has(sourceId)) {
+        if (!this.dependencies.replaceRefused) throw new GatewayError("unsupported", "Home is unavailable");
+        this.dependencies.replaceRefused(operationId, attempt);
+        this.announced.add(sourceId);
+      }
+    }
   }
 
   private async announce(journal: Record<string, JsonValue>): Promise<void> {

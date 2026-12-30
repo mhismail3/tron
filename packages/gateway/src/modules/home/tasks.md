@@ -105,8 +105,9 @@ task ID, operation and worker slot.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
   with the wait as `detail`; resume continues it as usual. `tasks.list` rows carry a running
-  worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker, and the Mac replacement
-  stops only active workers without one, leaving parked workers for the drain. After a Mac replacement settles at a new
+  worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker.
+  Manual Mac replacement stops active workers without a wait. A Home checkpoint stops none.
+  After a Mac replacement settles at a new
   revision, `mac.replace.complete` resumes in place every Home task whose latest record settled
   `wait-drained` (`HomeOwner.releaseParkedWorkers`) and hands Home one attributed
   `gateway.version-changed` trigger naming from, to, migrations and the released tasks; a
@@ -295,6 +296,9 @@ Holds and pending dependencies need no update. Both checks also list running
 workers. If a parked worker is running again or a dependency has finished at
 the tap, Home must resolve the blocker and request fresh approval. Neither
 check spends a reminder. Workers can still resume after the tap, before drain.
+If the pre-drain wait times out, `gateway.replace-refused` returns the operation and
+attempt to Home independently of worker results. It neither retries nor resumes tasks.
+A zero-blocker sample does not reserve the Gateway against later work.
 
 Home's canonical branch owns these receipts. Chapter creation carries just open
 receipts and their reminder state. The activation frame presents them as data.

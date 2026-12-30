@@ -43,12 +43,17 @@ export class DeviceEventInbox implements InputTriggerInbox {
       migrations: [...change.migrations], released: [...change.released] });
   }
 
-  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string, inbound: InboundEvent): string {
+  replaceRefused(operationId: string, attempt: number): void {
+    this.hold("gateway", "mac-replace", "gateway.replace-refused",
+      `Replace ${operationId}, attempt ${attempt}, refused: Gateway work was still active. Nothing was stopped or swapped. A new checkpoint requires fresh approval.`);
+  }
+
+  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string, inbound?: InboundEvent): string {
     if (!this.route()?.enabled) throw new GatewayError("conflict", "Tron Home is not enabled; nothing received this event");
     if (this.held.length >= MAXIMUM_PENDING) throw new GatewayError("busy", `Home has too many undelivered ${kind === "device" ? "iPhone " : ""}events`, true);
     const id = randomUUID();
     this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
-      details: { eventId: `${kind}:${id}`, trigger: { kind, sourceId, eventId: id, title }, inbound } });
+      details: { eventId: `${kind}:${id}`, trigger: { kind, sourceId, eventId: id, title }, ...(inbound ? { inbound } : {}) } });
     this.changed();
     this.wake();
     return id;

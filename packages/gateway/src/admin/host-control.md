@@ -91,6 +91,12 @@ runs nothing; an accepted new grant is consumed once for the same project/full-w
 scope and the continuation's exact brief. The response receipt belongs to Home,
 not the worker session being resumed.
 
+Only the internal Home checkpoint start selects `--home-checkpoint`. The runner records
+`source.homeCheckpoint`, omits worker Stops, and marks a pre-drain timeout with `busyAttempt`.
+For that failed attempt only, `mac.replace.complete` requires the local runner's receipt key
+`mac-replace:<operation>:<attempt>` and publishes `gateway.replace-refused` through the
+[Home trigger inbox](../modules/iphone/README.md). This is not a version change.
+
 ## iPhone install and device labels
 
 - `ios-device-install.v3`. Bind once from the Mac:
