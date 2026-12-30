@@ -1,7 +1,7 @@
 import type { ExtensionFactory } from "../../kernel/pi/coding-agent.js";
 import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import { GatewayError } from "../../errors.js";
-import type { TaskDispatchRequest } from "../../kernel/tasks/task-operations.js";
+import type { TaskControlRow, TaskDispatchRequest } from "../../kernel/tasks/task-operations.js";
 import type { HomeTaskHandle } from "./home-task-worker-choice.js";
 import { homeProfileTurnState, type HomeProfileChangeAccess } from "./home-profile.js";
 import { PROFILE_AREAS_SECTION } from "./home-profile-hierarchy.js";
@@ -75,6 +75,19 @@ export async function homeSystemPrompt(knowledge: () => ProfileStore | undefined
   return { rules: text, profile: PROFILE_AREAS_SECTION, profileNotes: profile.notes, turn: profile.text };
 }
 
+function taskListText(result: unknown): string {
+  const list = result as { tasks: TaskControlRow[] };
+  const tasks = list.tasks.map(row => ({
+    ...row,
+    checkins: row.checkins.map(checkin => {
+      const { taskId, sessionId, operationId, ...rest } = checkin;
+      return taskId && sessionId && operationId && taskId === row.taskId && sessionId === row.sessionId && operationId === row.operationId
+        ? { ...rest, inheritsTaskSessionOperationIds: true } : checkin;
+    }),
+  }));
+  return JSON.stringify({ ...list, tasks });
+}
+
 export function createTronHomeExtension(
   delegate: (request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
   task: (request: unknown, confirm?: ConfirmChange, signal?: AbortSignal) => Promise<unknown>,
@@ -103,7 +116,8 @@ export function createTronHomeExtension(
     pi.registerTool({ name: "task", label: "Task", annotations: { openWorldHint: false }, description: HOME_TASK_TOOL_DESCRIPTION,
       parameters: HOME_TASK_TOOL_PARAMETERS, executionMode: "sequential", execute: async (_id, request, signal, _update, context) => {
         const result = await task(request, nativeChangeConfirmer(context, requestChange, signal), signal);
-        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        const text = request.action === "list" ? taskListText(result) : JSON.stringify(result);
+        return { content: [{ type: "text", text }], details: result };
       },
     });
     pi.on("cache_warming_decision", () => ({ action: "stop" }));

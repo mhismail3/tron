@@ -235,6 +235,8 @@ next startup; it is not treated as a successful cleanup.
   `resume`, `rename`) acts only on its own identity and generation; refusals name the
   state and action to use (`home.task.control`). Rename writes the canonical session name.
   `list` and `status` add Home's [host reading](../../../docs/host-load.md#homes-host-reading).
+  In `list` JSON text only, check-in `inheritsTaskSessionOperationIds: true` replaces a complete task, session and
+  operation ID triple identical to its row's. Tool details retain the full check-ins.
 - `task {action:"providers", refs?}` defaults to the Home worker queue in order or the live
   Home model. Use 1–16 distinct provider IDs or provider/model refs (first slash, ≤421
   characters); `["*"]` alone discovers configured, custom and queued IDs and counts without
