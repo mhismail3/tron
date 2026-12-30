@@ -100,6 +100,34 @@ describe("Home wakes on its own task results (#749)", () => {
     expect(results(restarted.canonicalSessionEntries() as Entry[])).toHaveLength(1);
   });
 
+  it.each(["shutdown", "stop"])("bounds correction recovery after %s during the correction request", async mode => {
+    const f = await fixture();
+    await configure(f);
+    const home = () => f.registry.acquire(f.home.sessionId);
+    const open = fauxAssistantMessage([fauxToolCall("task", { action: "outcome", disposition: "direct", finish: "Deliver inventory", text: "Verify totals" })], { stopReason: "toolUse" });
+    const interrupt = async (responses: Parameters<typeof f.faux.setResponses>[0]) => {
+      const slot = await home();
+      const expected = f.faux.state.callCount + responses.length + 1;
+      f.faux.setResponses([...responses, untilStopped("interrupted")]);
+      await slot.prompt("Status");
+      await waitFor(() => f.faux.state.callCount === expected || slot.snapshot().configurationBlocker === null, "correction or idle");
+      expect(f.faux.state.callCount).toBe(expected);
+      if (mode === "stop") await slot.abort("agent");
+      f.registry = await f.restart();
+      expect(f.faux.state.callCount).toBe(expected);
+    };
+    await interrupt([open, fauxAssistantMessage("Noted")]);
+    if (mode === "shutdown") await interrupt([fauxAssistantMessage("Back")]);
+    const final = await home();
+    const calls = f.faux.state.callCount;
+    f.faux.setResponses([fauxAssistantMessage("Another answer"), fauxAssistantMessage("Unexpected correction")]);
+    await final.prompt("Another question");
+    await waitFor(() => final.snapshot().configurationBlocker === null, "ordinary reply settled");
+    expect(f.faux.state.callCount).toBe(calls + 1);
+    expect(final.canonicalSessionEntries().filter(entry => entry.type === "custom_message" && entry.customType === "tron.home-return.v1"))
+      .toHaveLength(mode === "shutdown" ? 2 : 1);
+  });
+
   it("uses shared file and shell tools alike on maintainer turns and result wakes", async () => {
     const f = await fixture();
     await configure(f);
