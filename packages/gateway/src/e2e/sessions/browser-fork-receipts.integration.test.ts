@@ -110,11 +110,13 @@ describe("packaged agent-browser receipts", () => {
     let sockets: string;
     let registry: RuntimeRegistry, slot: Awaited<ReturnType<RuntimeRegistry["create"]>>;
     let cli: (...args: string[]) => Promise<any>, step: (id:string,args:string[],fresh?:boolean)=>Promise<any>;
-    let call: (id:string,name:string,params:Record<string,unknown>)=>Promise<any>;
+    let call: (id:string,name:string,params:Record<string,unknown>,session?:typeof slot)=>Promise<any>;
     let createRegistry: ()=>Promise<RuntimeRegistry>;
     let model: ReturnType<ReturnType<typeof fauxProvider>["getModel"]>;
     const cookie=randomUUID(), receipts:string[]=[], timing:number[]=[];
     let site: ReturnType<typeof createServer>;
+    const pending = Promise.withResolvers<ServerResponse>();
+    let attempts = 0;
     const chromeCommand = async (url: string) => {
       const launch = JSON.parse(await readFile(join(agentDir, "browser", "profile.launches", `${new URL(url).port}.json`), "utf8"));
       return execFileSync("/bin/ps", ["-ww", "-o", "command=", "-p", String(launch.pid)], { encoding: "utf8" });
@@ -134,6 +136,11 @@ describe("packaged agent-browser receipts", () => {
     site=createServer((request,response)=>{
       const url=new URL(request.url!, "http://127.0.0.1");
       if(url.pathname==="/login"){response.setHeader("Set-Cookie",`fixture=${cookie}; HttpOnly; Path=/`);response.end("<title>login granted</title>");return;}
+      if (url.pathname === "/pending") {
+        if (++attempts === 1) pending.resolve(response);
+        else response.end("unexpected replay");
+        return;
+      }
       if(url.pathname==="/editor"){response.end("<title>editor</title><input id=i value=old><div id=c contenteditable=true>old</div>");return;}
       if(url.pathname!=="/protected"){response.writeHead(404);response.end();return;}
       if(request.headers.cookie!==`fixture=${cookie}`){response.writeHead(401);response.end("<title>NOT AUTHENTICATED</title>");return;}
@@ -153,11 +160,11 @@ describe("packaged agent-browser receipts", () => {
     };
     registry=await createRegistry();
     slot=await registry.create(cwd);model=faux.getModel();await slot.setModel(model.provider,model.id);
-    call=async(id,name,params)=>{
+    call=async(id,name,params,session=slot)=>{
       faux.setResponses([fauxAssistantMessage([fauxToolCall(name,params,{id})],{stopReason:"toolUse"}),fauxAssistantMessage("done")]);
-      await slot.prompt("Operate only on the isolated fixture");
-      await waitFor(()=>!slot.isBusy && toolResult(slot,id)!==undefined, id);
-      return toolResult(slot,id);
+      await session.prompt("Operate only on the isolated fixture");
+      await waitFor(()=>!session.isBusy && toolResult(session,id)!==undefined, id);
+      return toolResult(session,id);
     };
     step=(id,args,fresh=false)=>call(id,"agent_browser",{args,...(fresh?{sessionMode:"fresh"}:{})});
       expect(await step("login",["open",base+"/login"],true)).toMatchObject({isError:false});
@@ -168,8 +175,47 @@ describe("packaged agent-browser receipts", () => {
       sockets=opened.details.managedSessionSocketDir;
       expect(typeof sockets).toBe("string");
     });
+    it("keeps each chat on its own implicit target when a neighbor opens and closes", async () => {
+      const chat = async () => {
+        const session = await registry.create(cwd);
+        await session.setModel(model.provider, model.id);
+        return async (...args: string[]) => {
+          const result = await call(randomUUID(), "agent_browser", { args }, session);
+          expect(result.isError).toBe(false);
+          return result.details.data;
+        };
+      };
+      const a = await chat(), b = await chat();
+      await a("open", base + "/editor");
+      expect((await b("get", "url")).url).toBe("about:blank");
+      await b("open", base + "/login");
+      expect((await a("get", "url")).url).toBe(base + "/editor");
+      await a("close");
+      expect((await b("get", "url")).url).toBe(base + "/login");
+      await b("close");
+    });
+    it("checks the original session after a navigation timeout without replaying or reading a busy page", async () => {
+      const url = base + "/pending";
+      const navigation = call("pending-open", "agent_browser", { args: ["open", url], timeoutMs: 2000 });
+      const response = await awaitsWithin(pending.promise, "navigation reached the fixture");
+      try {
+        const result = await navigation;
+        const args = ["--session", result.details.sessionName, "session", "info"];
+        expect(result).toMatchObject({ isError: true, details: { nextActions: [{ params: { args } }] } });
+        expect(await step("pending-info", args)).toMatchObject({ isError: true, details: { code: "not_sent" } });
+        expect(await step("pending-read", ["get", "url"])).toMatchObject({
+          isError: true, details: { error: expect.stringContaining("not sent") },
+        });
+        response.end("<title>late response</title>");
+        await waitFor(async () => (await step(randomUUID(), args)).details?.data?.active, "original session admits status");
+        expect(await step("pending-url", ["get", "url"])).toMatchObject({ isError: false, details: { data: { url } } });
+        expect(await step("pending-title", ["get", "title"])).toMatchObject({ isError: false, details: { data: { title: "late response" } } });
+        expect(attempts).toBe(1);
+      } finally { if (!response.writableEnded) response.end(); }
+    });
     it("binds explicit managed answers to one opening even when the same dialog immediately replaces it", async () => {
-      expect(await step("dialog-open", ["open",base+"/editor"])).toMatchObject({isError:false});
+      const original = await step("dialog-open", ["open",base+"/editor"]);
+      expect(original).toMatchObject({isError:false});
       const interrupted = await step("dialog-trigger", ["eval", "document.title='first';alert('same');document.title+=' second';alert('same');document.title+=' done'"]);
       expect(interrupted.isError).toBe(true);
       expect(JSON.stringify(interrupted)).toContain("do not replay");
@@ -187,7 +233,9 @@ describe("packaged agent-browser receipts", () => {
       const first = await inspect("dialog-first");
       expect(await step("dialog-tab", ["tab","new",base+"/login"])).toMatchObject({isError:false});
       expect(await step("dialog-wrong-tab", ["dialog","accept",first])).toMatchObject({isError:true});
-      expect(await step("dialog-return", ["tab","close"])).toMatchObject({isError:false});
+      expect(await step("dialog-close", ["tab","close"])).toMatchObject({isError:false});
+      expect(await step("dialog-lost", ["dialog","status"])).toMatchObject({isError:true,details:{failureCategory:"tab-gone"}});
+      expect(await step("dialog-return", ["tab",original.details.data.targetId])).toMatchObject({isError:false});
       expect(await inspect("dialog-original")).toBe(first);
       expect(await step("dialog-missing", ["dialog","accept"])).toMatchObject({isError:true});
       expect(await step("dialog-answer", ["dialog","dismiss",first])).toMatchObject({isError:false});

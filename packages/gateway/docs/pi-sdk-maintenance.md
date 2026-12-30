@@ -190,6 +190,12 @@ action. A parked confirmation cannot cross child invocations. The managed daemon
 `inspect` before launch and disables independent streaming. Gateway read-only viewing uses a
 separate CDP connection.
 
+When a managed navigation hits the wrapper watchdog, check the named session with the returned
+`session info` action. Bare `session info` can inspect a different session. An outstanding dispatch
+refuses even this check with `not_sent`; wait, do not replay. An active daemon does not prove the
+page loaded or responds. Verify the intended URL before inspecting page content. Neither `close`
+nor a fresh CLI is a way to interrupt the outstanding command.
+
 A Chrome dialog has no causal command ID. A stopped script can open one during a later dispatch,
 so the managed engine never auto-answers, even for alerts and beforeunload. On the intended tab run
 `dialog status`, then, only for an authorized response, `dialog accept <dialogId> [text]` or

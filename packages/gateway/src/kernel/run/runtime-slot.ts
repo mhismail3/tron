@@ -1202,6 +1202,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         this.browserLoad = load;
         return {
           workerSessionId: this.homeTaskWorkerState === "none" ? undefined : sessionManager.getSessionId(),
+          targetSession: profile.chapter ? "tron-home" : "tron-chat-" + createHash("sha256").update(sessionManager.getSessionId()).digest("hex").slice(0, 20),
           turnSignal: () => load.turn.signal,
           taskStopSignal: sessionContext.taskStopSignal,
           begin: (method, cancellation) => {
