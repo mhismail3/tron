@@ -617,6 +617,69 @@ describe("typed changes and exact native acceptance", () => {
     expect(result("ready")).toMatchObject({ message: { isError: false, details: { ready: true, started: true, text: copy } } });
   });
 
+  it.each(["before", "during"])("requires a fresh disposition for work ready %s Replace approval", async when => {
+    let starts = 0;
+    const f = await fixture(false, undefined, undefined, { delivery: {
+      plan: async () => ({ path: "full", reason: "Signed", revision: "b".repeat(40), iphoneBuild: { id: "build", page: "https://fixture.invalid/" } }),
+      start: async () => ++starts,
+    } });
+    await releaseHome(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const task = (input: Record<string, unknown>, id: string) => fauxToolCall("task", input, { id });
+    const checkpoint = (id: string) => task({ action: "checkpoint" }, id);
+    const result = (id: string) => home.canonicalSessionEntries().flatMap(entry =>
+      entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id ? [entry.message.details] : [])[0];
+    const service = settingsService(f);
+    const card = () => home.snapshot().extensionPresentation.pendingInteractions[0];
+    const approve = async (change: ExtensionInteraction) => {
+      if (change.method !== "change") throw new Error("Expected a change card");
+      await service.invoke(phone, "extension.respond", { commandId: `replace-card-${++sequence}`, sessionId: home.id, interactionId: change.id,
+        hostEpoch: change.hostEpoch, presentationRevision: change.presentationRevision, value: { digest: change.review.digest, approved: true } });
+    };
+    let decisionId: string | undefined;
+    if (when === "during") {
+      f.faux.setResponses([fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "release", category: "scope", pattern: "one-off",
+        title: "Release", question: "Which branch?", context: "Both are ready", recommended: "main", why: "Current", blocks: { text: "Build" },
+        options: [{ id: "main", label: "Main", consequence: "Ship main" }, { id: "release", label: "Release", consequence: "Ship release" }] }, { id: "select" })],
+        { stopReason: "toolUse" }), fauxAssistantMessage("Waiting")]);
+      await home.prompt("Ask about delivery");
+      await waitFor(() => !home.isBusy, "decision posted");
+      decisionId = (result("select") as { id: string }).id;
+    }
+    const { outcomeRef } = await homeOwnerOf(f.registry).taskTool(home.id, { action: "outcome", finish: "Verify delivery", text: "Choose branch",
+      ...(decisionId ? { disposition: "wait", decisionId } : { disposition: "direct" }) }) as { outcomeRef: string };
+    if (when === "before") {
+      f.faux.setResponses([fauxAssistantMessage("Waiting"), fauxAssistantMessage("Still waiting")]);
+      await home.prompt("Review outstanding work");
+      await waitFor(() => !home.isBusy, "prior turn settled");
+      expect(home.canonicalSessionEntries()).toContainEqual(expect.objectContaining({ customType: "tron.home-return.v1", details: [outcomeRef] }));
+    }
+    f.faux.setResponses([fauxAssistantMessage([checkpoint("check")], { stopReason: "toolUse" }), fauxAssistantMessage("Noted"), fauxAssistantMessage("Ready")]);
+    const checking = home.prompt("Prepare delivery");
+    if (decisionId) {
+      const pending = await waitFor(card, "waiting on approval");
+      await f.registry.moduleHost.rpc("decision.answer")!.handle({ id: decisionId, revision: 1, commandId: decisionId, optionId: "main" },
+        { client: "phone", identity: "maintainer", isLocal: false });
+      await approve(pending);
+    } else {
+      await waitFor(() => card() || result("check"), "checkpoint response");
+      expect(card()).toBeUndefined();
+      expect(f.notifications.filter(item => String(item.sourceId).startsWith("replace-ready:"))).toEqual([]);
+    }
+    await checking;
+    await waitFor(() => !home.isBusy, "checkpoint blocked");
+    expect(starts).toBe(0);
+    expect(result("check")).toMatchObject({ ready: false, blockers: [expect.stringContaining(outcomeRef)] });
+    f.faux.setResponses([fauxAssistantMessage([task({ action: "outcome", outcomeRef, disposition: "direct", text: "Replace then verify" }, "direct"),
+      checkpoint("retry")], { stopReason: "toolUse" }), fauxAssistantMessage("Started"), fauxAssistantMessage("Noted")]);
+    const retry = home.prompt("Verify after Replace");
+    const fresh = await waitFor(card, "fresh approval");
+    expect(starts).toBe(0);
+    await approve(fresh);
+    await retry;
+    expect(starts).toBe(1);
+  });
+
   it("applies a reversible routine edit in its original real tool turn without any approval reader or form", async () => {
     const f = await fixture();
     await releaseHome(f.registry);
