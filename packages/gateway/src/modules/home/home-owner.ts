@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
 import { GatewayError } from "../../errors.js";
+import { ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
 
 import type { TronWorkspace } from "../../workspace/tron-workspace.js";
@@ -97,6 +98,7 @@ export interface HomeOwnerOptions {
   agentDir: string;
   trust: TrustService;
   sessions: HomeSessionPort;
+  modelQueue?: ModelQueueOwner | undefined;
   runtimes: SessionOperations;
   diagnostic?: HomeDiagnostic;
   workspace: TronWorkspace;
@@ -146,6 +148,8 @@ export class HomeOwner {
   readonly materializer: HomeChapterMaterializer;
   private readonly inbox: WakeInboxOwner;
   private wakeRequested = false;
+  private wakeReset: NodeJS.Timeout | undefined;
+  private restoreLimits = true;
   private wakeDrain: Promise<void> | undefined;
   private disposed = false;
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
@@ -603,6 +607,16 @@ export class HomeOwner {
     if (wakePush.Rewake(by === "user", this.lastWakeDelivered)) this.requestWake();
   }
 
+  private scheduleWakeReset(at?: number): void {
+    clearTimeout(this.wakeReset);
+    this.wakeReset = undefined;
+    if (this.disposed || at === undefined) return;
+    this.wakeReset = setTimeout(() => {
+      if (Date.now() < at) this.scheduleWakeReset(at);
+      else this.requestWake();
+    }, Math.min(2_147_483_647, Math.max(0, at - Date.now()))).unref();
+  }
+
   private requestWake(): void {
     if (this.disposed) return;
     this.wakeRequested = true;
@@ -628,12 +642,27 @@ export class HomeOwner {
     if (this.unavailable || !record) return "done";
     const sessionId = homeSessionId(record);
     const wake = this.options.sessions.wakeHome(sessionId);
-    const tasks = await this.inboxAvailable() && (await this.inbox.pendingTasks(record.homeId)).length > 0;
+    const ready = await this.inboxAvailable();
+    const pending = ready ? await this.inbox.pendingTasks(record.homeId) : [];
+    if (ready && this.restoreLimits && this.options.modelQueue) {
+      this.restoreLimits = false;
+      for (const task of pending) {
+        if (task.terminalEvidence?.failureCause !== "provider-usage-limit" || !task.sessionId) continue;
+        const id = task.terminalEvidence.entryIds.at(-1);
+        const entries = await this.options.runtimes.readTaskEvidence(task.sessionId).catch(() => []);
+        const last = entries.find(entry => entry.id === id);
+        if (last?.type === "message" && last.message.role === "assistant" && last.message.stopReason === "error") {
+          this.options.modelQueue.restoreUsageLimit(last.message, Date.parse(last.timestamp));
+        }
+      }
+    }
+    const tasks = pending.length > 0;
     const route = this.wakeRoute();
     const triggers = route && this.options.triggerSources?.().some(source => source.pending(route, "wake"));
     const refusal = !tasks && !triggers ? "eligible"
       : this.reservedChapter(sessionId) === undefined && !(await this.options.runtimes.sessionPresent(sessionId)) ? "unavailable" : await this.homeRefusal(record) ?? "eligible";
     const start = wakePush.WakeStart(tasks, !!triggers, refusal);
+    this.scheduleWakeReset();
     if (start.$ !== "attempt") {
       this.lastWakeDelivered = false;
       if (start.$ === "idle" || refusal === "eligible") return "done";
@@ -646,6 +675,7 @@ export class HomeOwner {
       if (this.reservedChapter(sessionId)) { await this.materializer.materialize(sessionId); await this.materializer.assertAttempt(sessionId); }
       attempt = (await wake()).delivered ? "delivered" : "undelivered";
     } catch (error) {
+      if (error instanceof ModelQueueExhausted && error.role === "home") this.scheduleWakeReset(error.retryAt);
       attempt = error instanceof GatewayError && error.code === "busy" ? "busy" : "failed";
     }
     const end = wakePush.WakeEnd(attempt, tasks);
@@ -1225,6 +1255,7 @@ export class HomeOwner {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.scheduleWakeReset();
     this.policies.clear();
     this.tasks.disposeTimers();
     await this.tasks.commands.dispose();

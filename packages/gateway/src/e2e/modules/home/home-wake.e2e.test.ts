@@ -6,7 +6,8 @@ import { BlobStore } from "../../../sessions/blob-store.js";
 import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
 import { disposeFixtures, dispatch, fixture, reportCall, releaseHome, TASK_REASONING_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
-import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { homeOwnerOf, queueOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { setModelQueue } from "../../../../test-support/settings-dependencies.js";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../../../kernel/receipts/delivery-tags.js";
 import { INVOCATION_RECEIPT_TYPE } from "../../../kernel/receipts/invocation-receipts.js";
@@ -184,6 +185,56 @@ describe("Home wakes on its own task results (#749)", () => {
     await waitFor(() => home.snapshot().configurationBlocker === null, "next user turn settled");
     expect(await readFile(path, "utf8")).toBe("next maintainer");
   }, 30_000);
+  it.each(["live", "restart", "fallback"])("drains a shared usage-limit result once at the first known reset without new input (%s)", async mode => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      const f = await fixture();
+      await configure(f);
+      const home = await f.registry.acquire(f.home.sessionId);
+      f.faux.setResponses([fauxAssistantMessage("Ready")]);
+      await home.prompt("Begin");
+      await waitFor(() => home.snapshot().configurationBlocker === null, "Home persisted");
+      const reset = Date.now() + 300_000;
+      const fallback = mode === "fallback";
+      if (fallback) {
+        const other = `${f.model.provider}/${TASK_REASONING_MODEL_ID}`;
+        await setModelQueue({ registry: f.registry, agentDir: f.agentDir, tronHome: f.tronHome, trust: f.trust, modelRuntime: f.gateway },
+          "worker", [`${f.model.provider}/${f.model.id}`, other]);
+        queueOwnerOf(f.registry)!.recordUsageLimit("worker", other, `Usage limit reached resets_at=${reset}`);
+      }
+      const requests: string[] = [];
+      f.faux.setResponses([
+        fauxAssistantMessage("", { stopReason: "error", errorMessage: `Subscription usage limit reached: fixture-private-provider-detail resets_at=${fallback ? reset + 300_000 : reset}` }),
+        context => { requests.push(JSON.stringify(context.messages)); return fauxAssistantMessage("Limit noted"); },
+      ]);
+      const run = await dispatch(f, "shared-limit");
+      await run.completion;
+      const refusals = () => f.signals.filter(row => row.outcome === "wake" && row.reason === "failed").length;
+      await waitFor(async () => (await settledTask(f, run.taskId)).wake?.push === "decided", "shared model refused");
+      const pending = await settledTask(f, run.taskId);
+      expect(pending.wake).toMatchObject({ state: "pending", delivery: null });
+      if (mode === "restart") {
+        f.registry = await f.restart();
+        await waitFor(() => refusals() === 2, "recovered Home still limited");
+      }
+      expect(f.faux.state.callCount).toBe(2);
+      vi.advanceTimersByTime(reset - Date.now());
+      await waitAcknowledged(f, run.taskId);
+      const recovered = await f.registry.acquire(f.home.sessionId);
+      await waitFor(() => recovered.snapshot().configurationBlocker === null, "recovered wake settled");
+      vi.advanceTimersByTime(600_000);
+      const entries = recovered.canonicalSessionEntries() as Entry[];
+      expect(results(entries)).toMatchObject([{ details: { eventId: pending.wake!.eventId, resultRef: null,
+        terminalEvidence: { outcome: "unknown", reason: "no-report", failureCause: "provider-usage-limit" } } }]);
+      expect(userMessages(entries)).toHaveLength(1);
+      expect(f.notifications.filter(input => input.kind === "waiting")).toHaveLength(1);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toContain("provider-usage-limit");
+      expect(JSON.stringify([requests, entries, f.notifications])).not.toContain("fixture-private-provider-detail");
+      expect(f.faux.state.callCount).toBe(3);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("delivers a known provider usage limit without inventing a report or exposing provider text", async () => {
     const f = await fixture();
     await configure(f);

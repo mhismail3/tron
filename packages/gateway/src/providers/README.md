@@ -182,7 +182,12 @@ failures. OpenCode Go's usage endpoint retains its distinct entitlement/auth/oth
   thinking settings and their recorded source) and the live subagent queue availability
   to the turn frame. Briefs carry only the task.
 - Home checks its configured chat model at prompt and wake admission, then uses
-  [the worker queue](../../docs/settings-contract.md) for fallback. The Home extension
+  [the worker queue](../../docs/settings-contract.md) for fallback. Exhaustion carries the
+  earliest known reset across those choices to the Home scheduler. Local backoff
+  estimates are not reset signals. A cached full window crossing its reset needs a
+  fresh reading; a deadline alone never makes a model eligible. Home's fallback
+  record keeps the usage-limit classification, not another session's provider text.
+  The Home extension
   advances immediately after Pi exhausts retries; its failed set lasts until
   `agent_settled`. Its `tron.model-queue` entries carry role `home`, so they never
   override a worker choice or the next Home activation.

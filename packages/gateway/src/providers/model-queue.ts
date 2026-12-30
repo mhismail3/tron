@@ -68,7 +68,7 @@ function validSpend(value: unknown): value is Spend {
 
 export function modelSpendPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-spend.json"); }
 
-interface QueueAvailability { role: ModelQueueRole; models: QueueModelState[] }
+interface QueueAvailability { role: ModelQueueRole; models: QueueModelState[]; retryAt?: number }
 
 export type ModelQueueRecord =
   | { event: "model-queue.usage-failed"; code: ModelUsageLedgerError["code"] }
@@ -87,7 +87,7 @@ export interface ModelQueueOptions {
 export class ModelQueueExhausted extends GatewayError {
   readonly limited: boolean;
 
-  constructor(readonly role: ModelQueueRole | "home", readonly models: QueueModelState[]) {
+  constructor(readonly role: ModelQueueRole | "home", readonly models: QueueModelState[], readonly retryAt?: number) {
     super("conflict", exhaustedText(role, models), false, { role, models });
     this.limited = models.some(entry => !entry.available && isUsageLimitReason(entry.reason));
   }
@@ -100,7 +100,7 @@ export async function admitQueueModel(queue: ModelQueueOwner | undefined, role: 
 }
 
 export class ModelQueueOwner {
-  private readonly records = new Map<string, { reason: string; until: number }>();
+  private readonly records = new Map<string, NonNullable<ReturnType<typeof usageLimitSkip>>>();
   private readonly now: () => number;
   private readonly usageLedger: ModelUsageLedger;
   private spend: Promise<Record<string, Spend>> | undefined;
@@ -118,19 +118,15 @@ export class ModelQueueOwner {
   queue(role: ModelQueueRole, scope?: "home"): Promise<readonly string[]> { return this.options.queue(role, scope); }
 
   async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<QueueAvailability> {
-    const models = await this.states(role, signal, selected, admitUnguarded);
-    return { role, models: models.map(({ until: _until, ...entry }) => entry) };
-  }
-
-  private async states(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[], admitUnguarded = false): Promise<Array<QueueModelState & { until?: number }>> {
     const queue = selected ?? await this.options.queue(role);
-    const usage = new Map<string, Promise<{ reason: string; until?: number } | undefined>>();
+    const usage = new Map<string, Promise<Skip | undefined>>();
     const at = this.now();
     const usageSkip = (provider: string) => {
       if (!usage.has(provider)) usage.set(provider, this.usageSkip(provider, at, signal));
       return usage.get(provider)!;
     };
-    return Promise.all(queue.map(async (model) => {
+    let retryAt: number | undefined;
+    const models = await Promise.all(queue.map(async (model) => {
       const ref = splitModelRef(model);
       const registered = ref ? this.options.runtime.getModel(ref.provider, ref.id) : undefined;
       const skip = !ref || !registered ? { reason: "not registered" }
@@ -138,8 +134,10 @@ export class ModelQueueOwner {
           : !admitUnguarded && isUnguardedModel(registered) ? { reason: "runs its own tools outside Tron's guards" }
           : !await this.hasAuth(ref.provider) ? { reason: "no credentials" }
             : this.recordFor(model, at) ?? await usageSkip(ref.provider);
-      return skip ? { model, available: false, ...skip } : { model, available: true };
+      if (skip?.until !== undefined && (retryAt === undefined || skip.until < retryAt)) retryAt = skip.until;
+      return skip ? { model, available: false, reason: skip.reason } : { model, available: true };
     }));
+    return { role, models, ...(retryAt !== undefined ? { retryAt } : {}) };
   }
 
   async select(role: ModelQueueRole, signal?: AbortSignal): Promise<{ model: Model<Api>; availability: QueueAvailability }> {
@@ -221,10 +219,18 @@ export class ModelQueueOwner {
     try { return await this.options.runtime.checkAuth(provider) !== undefined; } catch { return false; }
   }
 
-  private recordFor(model: string, at: number): { reason: string; until: number } | undefined {
+  restoreUsageLimit(message: AssistantMessage, recordedAt: number): void {
+    const skip = usageLimitSkip(message.errorMessage ?? "", recordedAt);
+    if (!skip?.known || skip.until <= this.now()) return;
+    const model = `${message.provider}/${message.model}`;
+    if ((this.records.get(model)?.until ?? 0) < skip.until) this.records.set(model, { ...skip, reason: usageLimitReason("usage limit") });
+  }
+
+  private recordFor(model: string, at: number): Skip | undefined {
     const record = this.records.get(model);
-    if (record && record.until <= at) this.records.delete(model);
-    return record && record.until > at ? record : undefined;
+    if (!record) return;
+    if (record.until > at) return record.known ? record : { reason: record.reason };
+    this.records.delete(model);
   }
 
   private async usageSkip(provider: string, at: number, signal?: AbortSignal): Promise<Skip | undefined> {
@@ -233,6 +239,11 @@ export class ModelQueueOwner {
       try { return (await this.options.usage.read(this.options.runtime, provider, signal, fresh)).providers[0]; } catch { return undefined; }
     };
     let snapshot = await read(false);
+    const sampled = Date.parse(snapshot?.updatedAt ?? "");
+    if (snapshot?.windows.some(window => {
+      const reset = Date.parse(window.resetsAt ?? "");
+      return sampled < reset && reset <= at && (window.usedPercent ?? 0) >= 100;
+    })) snapshot = await read(true);
     let usage = classifyUsage(snapshot, billing, at);
     if (!usage.reading) return usage.skip;
     const limit = (await this.options.dailySpendCents?.().catch(() => undefined))?.[provider];

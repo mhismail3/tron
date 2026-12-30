@@ -92,6 +92,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
     };
     owner = new HomeOwner({
       tronHome: composition.tronHome, agentDir: composition.agentDir, trust: composition.trust, history,
+      modelQueue: composition.modelQueue,
       ...(composition.triggerSources ? { triggerSources: composition.triggerSources } : {}),
       ...(composition.decisionWait ? { decisionWait: composition.decisionWait } : {}),
       ...(composition.decisionWaitChanged ? { decisionWaitChanged: composition.decisionWaitChanged } : {}),
