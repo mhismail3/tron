@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { GatewayError } from "../../errors.js";
+import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
 import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { HomeTaskToolRequest } from "./tron-home-extension.js";
 
@@ -20,9 +21,30 @@ type Outcome = {
 
 const bounded = (text: unknown): text is string => typeof text === "string" && !!text.trim() && [...text].length <= 240;
 
+function disposedDuringReturn(entries: readonly FileEntry[], index: number): boolean {
+  let binding;
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = entries[i]!;
+    if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
+    binding = parseInvocationReceipt(entry.data);
+    break;
+  }
+  if (binding?.receiptKind !== "binding") return false;
+  for (let i = index + 1; i < entries.length; i++) {
+    const entry = entries[i]!;
+    if (entry.type === "message" && !(entry.message.role === "assistant" && entry.message.stopReason === "aborted")) return false;
+    if (entry.type === "custom_message") return false;
+    if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
+    const terminal = parseInvocationReceipt(entry.data);
+    return terminal?.receiptKind === "terminal" && terminal.lifecycle === "outcomeUnknown" && terminal.errorCode === "runtime-disposed"
+      && terminal.invocationId === binding.invocationId;
+  }
+  return false;
+}
+
 export function openOutcomes(entries: readonly FileEntry[]): Outcome[] {
   const open = new Map<string, Outcome>();
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     if (entry.type === "custom" && entry.customType === HOME_OUTCOME) {
       const item = entry.data as Outcome;
       if (!bounded(item?.receiptId) || !bounded(item.finish) || !bounded(item.text)
@@ -34,9 +56,10 @@ export function openOutcomes(entries: readonly FileEntry[]): Outcome[] {
       if (item.disposition !== "done") open.set(item.receiptId, { ...item });
     }
     if (entry.type === "custom_message" && entry.customType === HOME_RETURN && Array.isArray(entry.details)) {
+      const interrupted = disposedDuringReturn(entries, index);
       for (const ref of entry.details) {
         const item = open.get(ref);
-        if (item) item.reminded = true;
+        if (item) item.reminded = item.reminded !== undefined || !interrupted;
       }
     }
   }

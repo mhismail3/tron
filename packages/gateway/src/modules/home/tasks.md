@@ -281,9 +281,13 @@ Only an explicit `done` closes it. Each independent finish has its own reference
 Home's canonical branch owns these receipts. Chapter creation carries just open
 receipts and their reminder state. The activation frame presents them as data.
 After steers and before an ordinary stop, a missing disposition for ready work
-gets one in-turn correction at most, once per reference. Ignoring it, Stop, a
-crash or Replace leaves open work visible on the next real activation. There is
-no wake, replay, extra authority, or change to inbox acknowledgement. Standalone
+gets at most one in-turn correction per activation. The first correction spends
+the reference unless the same bound invocation ends `outcomeUnknown` with
+`runtime-disposed` before a reply. Only then is `reminded` false rather than
+absent (untried) or true (spent). The next genuine activation can correct that
+still-ready reference once more, even across chapters. Stop during correction,
+a completed reply or uncertain attribution never rearms it. Open work stays
+visible. No wake, replay, extra authority or inbox acknowledgement change. Standalone
 work needs no declaration; the Gateway cannot detect an omitted declaration or
 verify a claim of completion.
 
