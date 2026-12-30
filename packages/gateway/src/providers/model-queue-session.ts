@@ -4,7 +4,6 @@ import type { ModelRuntimePolicy, SessionContext } from "../kernel/host/module-h
 import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
 import { ModelQueueExhausted, type ModelQueueOwner } from "./model-queue.js";
-import { upstreamErrorInfo } from "../util/upstream-error.js";
 import { createModelQueueExtension, MODEL_QUEUE_ENTRY, subagentModelsText, usageLimitReason } from "./model-queue-extension.js";
 
 export async function admitHomeModel(queue: ModelQueueOwner | undefined, configured: ModelRef, session?: AgentSession) {
@@ -18,9 +17,7 @@ export async function admitHomeModel(queue: ModelQueueOwner | undefined, configu
   const next = models.find(entry => entry.available);
   if (!next) throw new ModelQueueExhausted("home", [choice, ...models],
     first.retryAt === undefined ? retryAt : Math.min(first.retryAt, retryAt ?? Infinity));
-  const prefix = usageLimitReason("");
-  const reason = choice.reason?.startsWith(prefix)
-    ? usageLimitReason(String(upstreamErrorInfo(choice.reason.slice(prefix.length), configured.provider).httpStatus ?? "quota")) : choice.reason;
+  const reason = choice.reason?.replace(/^usage-limit error: (429\b)?.*/u, (_, status = "usage limit") => usageLimitReason(status));
   session?.sessionManager.appendCustomEntry(MODEL_QUEUE_ENTRY, { role: "home", skipped: primary, reason, next: next.model });
   return splitModelRef(next.model)!;
 }
