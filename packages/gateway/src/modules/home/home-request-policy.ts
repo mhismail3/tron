@@ -370,7 +370,7 @@ export class HomeRequestPolicy {
       if (occurrences !== 1) {
         throw this.refuse(
           "stream-nonce",
-          `the activation view carried the nonce ${occurrences} times after the context handlers, expected once`,
+          `nonce count after handlers: ${occurrences}, expected 1`,
           activation,
         );
       }
@@ -388,7 +388,7 @@ export class HomeRequestPolicy {
       if (occurrences !== 1) {
         throw this.refuse(
           "stream-nonce",
-          `the outgoing request carried the activation nonce ${occurrences} times instead of once`,
+          `outgoing nonce count: ${occurrences}, expected 1`,
         );
       }
       const expected = this.expectedDigest;
@@ -460,7 +460,7 @@ export class HomeRequestPolicy {
     if (!ready.length || signal?.aborted || activation.cancellation.signal.aborted || session.agent.hasQueuedMessages()) return false;
     activation.corrected = true;
     await session.sendCustomMessage({ customType: HOME_RETURN, display: false, details: ready,
-      content: injectedText("Disposition missing for ready Home outcomeRef(s): " + ready.join(", ") + ". Only task outcome records a disposition; a worker result does not close the finish.", "gateway", "reminder", "none") }, { triggerTurn: true });
+      content: injectedText("Disposition missing. Ready outcomeRef: " + ready.join(", ") + ". Only task outcome done closes it.", "gateway", "reminder", "none") }, { triggerTurn: true });
     return true;
   }
 
