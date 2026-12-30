@@ -125,6 +125,13 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   follow `nextOffset` until null). This uses the same session-ownership check as `show`
   and the shared host byte pager used by task reports; it never reads the current mutable
   definition in place of the firing snapshot. Home’s canonical trigger text remains whole.
+  For a Home firing only, each page includes `home.delivery` (`attributed` for durable receipt-backed
+  success, otherwise `unconfirmed`), `home.turn` and `home.effects` (`unverified`). The turn belongs
+  to the original chapter and operation, shared by a batch. Its invocation terminal can prove
+  `failed` or `interrupted`; a completed terminal also needs an assistant stop (`completed`) or
+  length limit (`limited`) after the input and binding, before that terminal. Missing, unresolved
+  or ambiguous evidence is `unknown`. This read exposes no Home response, never replays work and
+  does not change the delivery ledger, list or RPCs.
   Composition supplies the canonical receipt owner's existing mutation operation;
   this tool owns no receipt lane or completion policy. `update`, `delete`, `runNow` and
   `resolve` require `expectedRevision`; `pause` and `enable` apply at the current revision when

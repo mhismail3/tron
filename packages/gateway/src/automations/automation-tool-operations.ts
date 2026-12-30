@@ -147,7 +147,10 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
       if (request.runId !== undefined) {
         const run = this.service.runGet(automation.id, request.runId);
         const text = run.actionSnapshot.kind === "sessionPrompt" ? run.actionSnapshot.text : run.actionSnapshot.message;
-        const page = { automationId: automation.id, runId: run.runId, ...utf8Page(text, "schedule show", request.offset, request.limit) };
+        const attributed = run.state === "succeeded" && !run.resolution;
+        const page = { automationId: automation.id, runId: run.runId, ...utf8Page(text, "schedule show", request.offset, request.limit),
+          ...(run.targetSnapshot.kind === "home" ? { home: { delivery: attributed ? "attributed" : "unconfirmed",
+            turn: attributed ? await this.service.homeTurn(run) : "unknown", effects: "unverified" } } : {}) };
         return result(JSON.stringify(page), page);
       }
       if (request.offset !== undefined || request.limit !== undefined) throw new GatewayError("invalid_request", "schedule show: runId is required for text pages");

@@ -92,6 +92,7 @@ it("real Gateway: retains each Home automation firing while paused, batches on r
     expect(last.isError).not.toBe(true);
     const page = JSON.parse(last.content.flatMap(part => part.type === "text" ? [part.text] : []).join(""));
     expect(page.automationId).toBe(automationId); expect(page.runId).toBe(runIds[0]);
+    expect(page.home).toEqual({ delivery: "attributed", turn: "unknown", effects: "unverified" });
     expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(4096);
     pages.push(page.text);
     if (page.nextOffset !== null) {
@@ -207,6 +208,34 @@ async function preparedGateway(extra: Partial<LockGatewayOptions> = {}) {
   };
   return { gateway, phone, create, fire, sessionId: designated.result.sessionId as string };
 }
+
+it("schedule show separates attributed Home batches from their turn outcomes across restart", async () => {
+  const { gateway, phone, create, fire, sessionId } = await preparedGateway();
+  const checks: Array<{ automationId: string; runId: string; turn: string }> = [];
+  for (const turn of ["failed", "limited", "completed"] as const) {
+    const automation = await create(turn);
+    expect((await phone.request("home.pauseMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+    const runIds = [await fire(automation), await fire(automation)];
+    gateway.script([() => fauxAssistantMessage("Private Home response", turn === "failed" ? { stopReason: "error", errorMessage: "Fixture failure" }
+      : { stopReason: turn === "limited" ? "length" : "stop" })]);
+    expect((await phone.request("home.resumeMemory", { commandId: gateway.commandId() })).ok).toBe(true);
+    await waitFor(async () => (await phone.request("automation.run.get", { automationId: automation.id, runId: runIds[1] })).result.state === "succeeded", "second firing attributed");
+    await gateway.settled(sessionId);
+    for (const runId of runIds) checks.push({ automationId: automation.id, runId, turn });
+  }
+  await stopForCrashCut(gateway);
+  const cold = await recoverCrashCut(gateway.root);
+  const client = await cold.connect("inspect");
+  cold.script([() => fauxAssistantMessage(checks.map(({ automationId, runId }) => fauxToolCall("schedule", { action: "show", automationId, runId })), { stopReason: "toolUse" }),
+    () => fauxAssistantMessage("Inspected.")]);
+  expect((await client.request("home.prompt", { commandId: cold.commandId(), text: "Inspect runs." })).ok).toBe(true);
+  await cold.settled(sessionId);
+  const pages = (await cold.registry.acquire(sessionId)).canonicalSessionEntries().flatMap(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "schedule"
+    ? [JSON.parse(entry.message.content.map(part => part.type === "text" ? part.text : "").join(""))] : []);
+  expect(pages).toHaveLength(checks.length);
+  for (const { runId, turn } of checks) expect(pages.find(page => page.runId === runId)?.home).toEqual({ delivery: "attributed", turn, effects: "unverified" });
+  expect(cold.record().providerRequests).toHaveLength(2);
+});
 
 it("real Gateway: Home pauses and enables at the current revision, and a refused revision names the current one (#2698)", async () => {
   const { gateway, phone, create, sessionId } = await preparedGateway();
