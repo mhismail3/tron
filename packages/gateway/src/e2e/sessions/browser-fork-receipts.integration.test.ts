@@ -115,6 +115,10 @@ describe("packaged agent-browser receipts", () => {
     let model: ReturnType<ReturnType<typeof fauxProvider>["getModel"]>;
     const cookie=randomUUID(), receipts:string[]=[], timing:number[]=[];
     let site: ReturnType<typeof createServer>;
+    const chromeCommand = async (url: string) => {
+      const launch = JSON.parse(await readFile(join(agentDir, "browser", "profile.launches", `${new URL(url).port}.json`), "utf8"));
+      return execFileSync("/bin/ps", ["-ww", "-o", "command=", "-p", String(launch.pid)], { encoding: "utf8" });
+    };
     beforeAll(async () => {
     root = await mkdtemp("/tmp/ob-");
     agentDir = join(root,"agent"); cwd = join(root,"workspace"); control = join(root,"control");
@@ -160,8 +164,7 @@ describe("packaged agent-browser receipts", () => {
       const opened=await step("endpoint",["get","cdp-url"]);
       expect(opened).toMatchObject({isError:false});
       endpoint=opened.details.data.cdpUrl;
-      const launch=JSON.parse(await readFile(join(agentDir,"browser","profile.launches",`${new URL(endpoint).port}.json`),"utf8"));
-      expect(execFileSync("/bin/ps",["-o","command=","-p",String(launch.pid)],{encoding:"utf8"})).toMatch(/--disable-backgrounding-occluded-windows.*--disable-renderer-backgrounding.*--disable-background-timer-throttling/);
+      expect(await chromeCommand(endpoint)).toMatch(/--disable-backgrounding-occluded-windows.*--disable-renderer-backgrounding.*--disable-background-timer-throttling/);
       sockets=opened.details.managedSessionSocketDir;
       expect(typeof sockets).toBe("string");
     });
@@ -250,6 +253,21 @@ describe("packaged agent-browser receipts", () => {
       expect(timing.every(ms=>ms<2000)).toBe(true);
       expect(receipts).toHaveLength(21);
       expect(receipts.at(-1)).toBe(nonce);
+    });
+    it("refuses a headed switch on a live headless root and launches a fresh headed root after close", async () => {
+      expect(await step("before-switch", ["open", base + "/editor"])).toMatchObject({ isError: false });
+      const nonce = randomUUID();
+      const request = ["--headed", "open", base + "/protected?nonce=" + nonce];
+      const refused = await step("incompatible", request, true);
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toContain("already headless");
+      expect(receipts).not.toContain(nonce);
+      expect(await step("unchanged", ["get", "title"])).toMatchObject({ details: { data: { title: "editor" } } });
+      await closeNative(agentDir, sockets);
+      expect(await step("headed", request, true)).toMatchObject({ isError: false });
+      const opened = await step("headed-endpoint", ["get", "cdp-url"]);
+      expect(await chromeCommand(opened.details.data.cdpUrl)).not.toContain("--headless");
+      expect(await step("headed-title", ["get", "title"])).toMatchObject({ details: { data: { title: "AUTH " + nonce } } });
     });
     it("records an isolated external Chrome producer before generic connect and cleans its retired profile", async () => {
       const prepared=await step("producer-prepare",["owned-launch","prepare"]);
