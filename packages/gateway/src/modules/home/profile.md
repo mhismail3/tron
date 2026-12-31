@@ -83,7 +83,8 @@ Home may retire its own unconfirmed proposals with a reason. Retiring another
 author's or confirmed note, and content refinements, require the shared native
 `change` card (`SemanticUIBroker.requestChange` via `nativeChangeConfirmer`).
 Originals stay unchanged until its exact tap. Cards expire after `CHANGE_REVIEW_TTL_MS`; their
-digest binds source revisions and exact before/after values. Supersede previews
+digest binds source revisions and exact before/after values, with the same trimmed text as storage.
+The store checks that the superseded revision is still active inside the creation transaction. Supersede previews
 include the old note's status and replacement text, kind, confirmation, placement
 and source. Stale/expired cards refuse, never become publication retries.
 
