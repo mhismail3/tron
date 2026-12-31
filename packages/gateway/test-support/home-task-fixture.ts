@@ -74,12 +74,7 @@ export async function fixture(codemode = false, contextWindow?: number, models?:
   await gateway.refresh({ allowNetwork: false });
   const sdkSettings: Record<string, unknown> = { defaultProvider: model.provider, defaultModel: model.id };
   if (contextWindow) sdkSettings.compaction = { enabled: false, reserveTokens: 1024, keepRecentTokens: 0 };
-  if (codemode) {
-    sdkSettings.defaultTools = ["+codemode"];
-    const extensionDir = join(cwd, ".pi", "extensions");
-    await mkdir(extensionDir, { recursive: true });
-    await writeFile(join(extensionDir, "codemode.ts"), `import { createCodemodeExtension } from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-coding-agent"))}; export default createCodemodeExtension({ mode: "on" });`);
-  }
+  if (codemode) sdkSettings.defaultTools = ["+codemode"];
   await writeFile(join(agentDir, "settings.json"), JSON.stringify(sdkSettings));
   const trust = new TrustService(agentDir);
   await trust.set(cwd, true);

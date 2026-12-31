@@ -282,6 +282,17 @@ next startup; it is not treated as a successful cleanup.
     retry, direct or nested. Only recorded attempts are tracked. If a file isn't
     regular, leave it unresolved and report progress instead of reading a pipe or
     repeating a delivery.
+  - MCP and file-loaded extension tools run through their registered execute
+    callback, not a tool-name or read-only hint check. Before dispatch, the worker
+    records `tron-home-task-tool` with a digest of owner, registered name and
+    canonical validated arguments. A successful return before cancellation closes
+    its own entry. Pre-dispatch refusals never run the callback. Ordinary file
+    overrides with a target retain the file guard alone.
+    After resume, an unconfirmed external call prevents the same request and final
+    reporting. Distinct observations can inform a progress report but cannot prove
+    settlement. Return progress with the outstanding finding to Home; neither a
+    read nor a check-in releases this fence, even for a purported read-only call.
+    Existing native and first-party execution owners are unchanged.
   - For a command inspect independently with a different shell command or `read`.
     For a file use `read` on the target without a limit. Start at line one and follow
     all continuation offsets. The file identity, size and change and modification

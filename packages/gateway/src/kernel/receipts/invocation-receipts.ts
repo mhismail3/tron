@@ -116,7 +116,7 @@ function validResources(value: unknown, source: unknown, name: unknown, argument
   return valid && seen.size === value.length && first?.source === source && first?.name === name;
 }
 
-function canonicalJSON(value: unknown): string {
+export function canonicalJSON(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.keys(value as Record<string, unknown>).sort().map(key => `${JSON.stringify(key)}:${canonicalJSON((value as Record<string, unknown>)[key])}`).join(",")}}`;

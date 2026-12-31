@@ -27,7 +27,7 @@ export function createCoreModule(services: () => CoreModuleServices): ModuleDesc
       return { hooks: {
         operatingContext: tronContext,
         commonCore: core,
-        extensionAdmission: (base, browserLiveView, guidance) => attributeExtensions(base, browserLiveView, { requireTronAskUser: true, guidance }),
+        extensionAdmission: (base, browserLiveView, guidance, dispatch) => attributeExtensions(base, browserLiveView, { requireTronAskUser: true, guidance, dispatch }),
       }, extension: () => {
         const owners = services();
         return createTronCoreExtension(workspace, core, owners.connections);

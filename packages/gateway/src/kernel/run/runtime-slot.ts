@@ -1260,7 +1260,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           ...profile.resources,
           extensionFactories,
           extensionsOverride: (base) => this.dependencies.modules.policy("extensionAdmission")!(base,
-            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration), guidance),
+            this.dependencies.modules.policy("toolResultProjection")?.().beginBrowserLoad(sessionManager.getSessionId(), this.runtimeGeneration), guidance,
+            this.ownedTurns.worker ? (owner, name, input) => this.ownedTurns.worker?.beginTool(sessionManager, owner, name, input) : undefined),
         },
         resourceLoaderReloadOptions: this.resourceReloadOptions,
       });
