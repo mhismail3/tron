@@ -32,6 +32,7 @@ GATEWAY_TESTS = [
     'src/e2e/modules/home/home-task-tool-interrupt.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-race.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-stop.e2e.test.ts',
+    'src/e2e/modules/home/home-task-tool-stop-extension.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-wire.e2e.test.ts',
     'src/e2e/modules/home/home.lock.integration.test.ts',
     'src/e2e/protocol/protocol.wire.lock.integration.test.ts',
