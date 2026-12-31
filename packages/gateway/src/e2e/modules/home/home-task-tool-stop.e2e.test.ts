@@ -50,11 +50,11 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
         : await readFile(file, "utf8") === "x", "shell started");
       await home.stopTask({ taskId: run.taskId, operationId: run.operationId });
       expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "interrupted" });
+      await writeFile(join(f.cwd, "released"), "");
     }
     const entries = (await f.registry.acquire(run.sessionId)).canonicalSessionEntries();
     expect(JSON.stringify(entries.filter(entry => entry.type === "custom"))).not.toContain("DO_NOT_ECHO");
     const owner = homeOwnerOf(await f.restart());
-    if (!timer) await writeFile(join(f.cwd, "released"), "");
     const seen: string[] = [];
     const last = (context: Context) => {
       const reply = context.messages.findLast(message => message.role === "toolResult");

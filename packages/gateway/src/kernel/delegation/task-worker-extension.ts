@@ -26,7 +26,7 @@ export function createHomeTaskWorkerExtension(input: {
     pi.on("tool_result", (event, ctx) => {
       if (input.childTools()) return;
       const shell = event.toolName === "bash";
-      const launch = shell ? input.shellLaunch(event.input) : undefined;
+      const launch = input.shellLaunch(event.input);
       if (event.parentToolCallId) {
         const completed = nested.get(event.input);
         const exited = shell && Number.isInteger((event.structuredContent as { exit_code?: number } | undefined)?.exit_code);
