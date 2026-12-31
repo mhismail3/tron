@@ -10,7 +10,7 @@ export const HOME_RETURN = "tron.home-return.v1";
 export type Finding = { id: string; text: string };
 type Outcome = {
   findings?: Finding[];
-  resolved?: HomeTaskToolRequest["resolve"];
+  resolved?: NonNullable<HomeTaskToolRequest["resolve"]>;
   receiptId: string;
   finish: string;
   text: string;
