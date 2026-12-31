@@ -3,6 +3,32 @@ import { createServer } from "node:http";
 
 const page = (title, body, script = "") => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}${script ? `<script>${script}</script>` : ""}</body></html>`;
 
+function watchReplacement() {
+  const trial = new URLSearchParams(location.search).get("trial");
+  if (!trial) return;
+  const marker = "Bench Form " + trial + " " + crypto.randomUUID();
+  document.title = marker;
+  const field = document.getElementById("prefilled"), other = document.getElementById("name");
+  let selected = false, typed = "", invalid = field.value !== "old value" || other.value !== "";
+  const intended = (event) => event.isTrusted && event.target === field && document.activeElement === field;
+  addEventListener("keydown", (event) => {
+    if (!event.metaKey || event.code !== "KeyA") return;
+    if (!intended(event) || event.repeat || selected) invalid = true;
+    selected = true;
+  }, true);
+  addEventListener("input", (event) => {
+    const value = field.value;
+    if (!selected || !intended(event) || !value.startsWith(typed) || value === typed || !"fg value".startsWith(value)) invalid = true;
+    typed = value;
+  }, true);
+  window.replacement = () => {
+    if (document.title !== marker || invalid || other.value !== "" || field.value !== (typed || "old value")) return "invalid";
+    if (!selected) return "ready";
+    if (typed) return typed === "fg value" ? "replaced" : "partial";
+    return document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length ? "selected" : "invalid";
+  };
+}
+
 const FORM = page("Bench Form", `
 <h1>Bench Form</h1>
 <label>Name <input id="name" aria-label="Name" autocomplete="off"></label><br>
@@ -14,7 +40,8 @@ const FORM = page("Bench Form", `
 <a id="dl" href="/download/bench.txt" download>Download</a>
 <a id="newtab" href="/tab2.html" target="_blank">Open tab</a><br>
 <button id="confirm" type="button">Confirm</button> <span id="dialogresult"></span>`,
-`document.getElementById("inc").onclick=()=>{const c=document.getElementById("count");c.textContent=String(Number(c.textContent)+1)};
+`(${watchReplacement})();
+document.getElementById("inc").onclick=()=>{const c=document.getElementById("count");c.textContent=String(Number(c.textContent)+1)};
 document.getElementById("file").onchange=(e)=>{const f=e.target.files[0];document.getElementById("fileinfo").textContent=f?f.name+":"+f.size:""};
 document.getElementById("confirm").onclick=()=>{document.getElementById("dialogresult").textContent=confirm("Continue?")?"confirmed":"cancelled"};`);
 
