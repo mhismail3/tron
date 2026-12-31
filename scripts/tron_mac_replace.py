@@ -37,6 +37,7 @@ import zipfile
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'tools/home-layout')]
 import home_layout  # noqa: E402
+from tron_mac_reinstall import manifest_digest, tree_manifest
 from tron_mac_replace_journal import Journal, TERMINAL_STATES, describe, now, private_mkdir, write_json_atomic  # noqa: E402
 from tron_mac_replace_platform import Failure, MacPlatform, capture, git, git_succeeds  # noqa: E402
 from tron_mac_replace_rpc import RpcError  # noqa: E402
@@ -145,6 +146,17 @@ def channel_present(path):
     if not stat.S_ISDIR(mode):
         raise Failure(f'invalid Stable payload channel: {path}')
     return True
+
+
+def channel_digest(path):
+    return manifest_digest(tree_manifest(path)) if channel_present(path) else None
+
+
+def verify_channel(swap, path):
+    if 'previousApp' not in swap and 'retiredChannel' not in swap:
+        return
+    if 'channelDigest' not in swap or channel_digest(path) != swap['channelDigest']:
+        raise Failure(f'original Stable payload selection changed or unverified: {path}')
 
 
 class Runner:
@@ -413,7 +425,8 @@ class Runner:
             retired = operation / f'retired-stable-payloads-{self.data["attempt"]}'
             if channel_present(retired):
                 raise Failure(f'swap backup destination already exists: {retired}')
-            if channel_present(channel):
+            swap['channelDigest'] = channel_digest(channel)
+            if swap['channelDigest'] is not None:
                 swap['retiredChannel'] = str(retired)
             swap['previousApp'] = str(previous)
             self.journal.save()
@@ -607,6 +620,7 @@ class Runner:
                     raise Failure('previous Stable payload channel is missing')
                 if saved and active and not swap.get('installed'):
                     raise Failure('both Stable payload channel locations are occupied before installation')
+                verify_channel(swap, retired if saved else channel)
                 if saved_app:
                     if platform.installed.exists():
                         os.rename(platform.installed, private_mkdir(operation / f'failed-app-{attempt}') / KEPT_APP_NAME)
@@ -629,6 +643,7 @@ class Runner:
                     restored.append(name)
             if restored:
                 self.journal.note(f'rollback: restored migrations {", ".join(restored)}')
+            verify_channel(swap, channel)
             platform.launch_app(log)
             detail = self.wait_healthy('rollback', platform.start_timeout)
             from_revision = self.data['source'].get('fromRevision')
@@ -814,6 +829,7 @@ def stage_runner(platform, journal):
     runtime = private_mkdir(journal.directory / 'runner')
     root, revision = journal.data['source']['root'], journal.data['source']['revision']
     for path in (*(f'scripts/tron_mac_replace{part}.py' for part in ('', '_journal', '_platform', '_rpc')), 'scripts/tron_rebuild_lock.py',
+                 'scripts/tron_mac_reinstall.py', 'scripts/process/process_group.py',
                  *(f'scripts/{name}' for name in platform.runner_files()), 'tools/home-layout/home_layout.py', home_layout.REGISTRY):
         result = subprocess.run(['/usr/bin/git', '-C', root, 'cat-file', 'blob', f'{revision}:{path}'], capture_output=True, timeout=60)
         if result.returncode != 0:
