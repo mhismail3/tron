@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import WebSocket from "ws";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
@@ -37,13 +37,29 @@ describe("gateway/protocol wire contract locks", () => {
     gateways.push(gateway);
     const declared = JSON.parse(await readFile(resolve(REPOSITORY, "config", "GatewayProtocol.json"), "utf8")) as { protocolVersion: number };
     const accepted = await handshake(gateway, declared.protocolVersion);
-    const info = await (await gateway.connect("phone")).request("system.info", {});
+    const phone = await gateway.connect("phone");
+    const info = await phone.request("system.info", {});
     expect(accepted.frames[0]).toMatchObject(identity);
     expect(info.ok).toBe(true);
     expect(info.result).toMatchObject(identity);
     const limits = (info.result as { limits: unknown }).limits;
     expect(Protocol.decodeGatewayLimits(limits)).toEqual(limits);
     expect((accepted.frames[0] as { limits?: unknown }).limits).toEqual(limits);
+    expect(info.result).not.toHaveProperty("sessionReady");
+    const probe = { verifySession: true };
+    expect((await phone.request("system.info", probe)).error?.code).toBe("auth_required");
+    const local = await gateway.connect("verify", { local: true });
+    const pins = resolve(gateway.tronHome, "cache/context-pins");
+    await mkdir(resolve(gateway.tronHome, "cache"), { recursive: true });
+    await writeFile(pins, "blocked", { flag: "wx" });
+    expect((await local.request("system.info", probe)).ok).toBe(false);
+    expect((await local.request("system.info", {})).result).toMatchObject(identity);
+    await unlink(pins);
+    expect(await local.request("system.info", probe)).toMatchObject({ ok: true, result: { ...identity, sessionReady: true } });
+    expect(await readdir(pins)).toEqual([]);
+    expect(gateway.registry.runtimeEntries()).toHaveLength(0);
+    expect(await gateway.registry.list("all")).toHaveLength(0);
+    expect(gateway.record().providerRequests).toHaveLength(0);
   });
 
   it("protocol 15: handshake, refusal and the method shapes clients use", async () => {

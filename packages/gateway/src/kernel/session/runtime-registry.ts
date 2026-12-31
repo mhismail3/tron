@@ -9,11 +9,12 @@ import type { KernelLifecycleObserver, TaskLedgerPolicy } from "../host/kernel-l
 import { createHash, randomUUID } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { mkdirSync, realpathSync } from "node:fs";
-import { lstat, open, realpath, rename, rm, stat } from "node:fs/promises";
+import { lstat, mkdtempDisposable, open, realpath, rename, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import {
-  type ModelRuntime,
+  ModelRuntime,
   parseSessionEntries,
   SessionManager,
   type FileEntry,
@@ -44,7 +45,7 @@ import {
 import { QueuedWorkGate } from "../../util/queued-work-gate.js";
 import { currentRequestSpan, RequestSpanLane, stage } from "../../util/request-span.js";
 import type { ResourceRecorder, ResourceRuntimeEntry } from "../../util/resource-recorder.js";
-import type { TrustService } from "../resources/trust-service.js";
+import { TrustService } from "../resources/trust-service.js";
 import { BlobStore } from "../../sessions/blob-store.js";
 import {
   SESSION_EXPORT_MAX_ITEM_BYTES,
@@ -418,6 +419,7 @@ export class RuntimeRegistry implements SessionOperations {
   private drainFingerprint = "";
   private shutdownState: "active" | "shuttingDown" | "disposed" = "active";
   private disposalPromise: Promise<void> | undefined;
+  private verifyingSession = false;
   private blobsDisposed = false;
   private exportsDisposed = false;
   private workspaceDisposed = false;
@@ -2019,6 +2021,38 @@ export class RuntimeRegistry implements SessionOperations {
     const value = (key: string) => (resolution.keys.find(row => row.key === key)?.value as string[] | undefined) ?? [];
     const own = value(keys[0]!);
     return own.length > 0 || role !== "background" ? own : value(keys[1]!);
+  }
+
+  async verifySession(check: (slot: RuntimeSlot, sessionId: string) => void): Promise<void> {
+    if (this.verifyingSession) throw new GatewayError("busy", "Session verification is already running");
+    const finish = this.beginSlotAdmission();
+    this.verifyingSession = true;
+    try {
+      await using directory = await mkdtempDisposable(join(tmpdir(), "tron-verify-"));
+      const manager = SessionManager.inMemory(directory.path);
+      const sessionId = manager.getSessionId();
+      await this.pinContext(manager);
+      const agentDir = join(directory.path, "agent");
+      const quiet = () => {};
+      const unexpected = async () => { throw new Error("Unexpected verification session activity"); };
+      let timedOut = false;
+      const slot = await RuntimeSlot.create(manager, {
+        ...this.dependencies(), agentDir, trust: new TrustService(agentDir), settings: () => undefined,
+        createModelRuntime: () => ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: null,
+          modelsStorePath: join(agentDir, "models-store.json"), refreshOnCreate: false }),
+        runtimeDisposalTimedOut: () => { timedOut = true; },
+      }, { broadcast: quiet, changed: quiet, summaryChanged: quiet, settled: quiet,
+        assistantResponseCompleted: unexpected, rekey: unexpected }, false);
+      try {
+        check(slot, sessionId);
+      } finally {
+        await slot.dispose();
+      }
+      if (timedOut) throw new Error("Session verification did not finish disposal");
+    } finally {
+      this.verifyingSession = false;
+      finish();
+    }
   }
 
   async create(cwdInput: string, profile: string = ORDINARY_SESSION_PROFILE.name, taskWorker?: import("../delegation/task-report.js").HomeTaskReportOwner, integration?: SessionIntegration): Promise<RuntimeSlot> {

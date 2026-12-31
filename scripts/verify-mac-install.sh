@@ -364,24 +364,33 @@ authenticated_system_info() {
   [[ "$(uname -m)" == x86_64 ]] && node_runtime="$STABLE_PAYLOAD_ROOT/runtime/node-x64"
   url_host="$host"; [[ "$url_host" == *:* ]] && url_host="[$url_host]"
   NODE_PATH="$STABLE_PAYLOAD_ROOT/app/node_modules" VERIFY_URL="ws://$url_host:9847/v1/socket" VERIFY_TOKEN="$token" \
-    VERIFY_PROTOCOL_VERSION="$APP_PROTOCOL_VERSION" VERIFY_MIN_PROTOCOL_VERSION="$APP_MIN_PROTOCOL_VERSION" \
+    VERIFY_PROTOCOL_VERSION="$APP_PROTOCOL_VERSION" VERIFY_MIN_PROTOCOL_VERSION="$APP_MIN_PROTOCOL_VERSION" VERIFY_SESSION="$REQUIRE_BUNDLED" \
     "$node_runtime" <<'NODE' 2>/dev/null
 const WebSocket = require("ws");
 const ws = new WebSocket(process.env.VERIFY_URL, { headers: { authorization: `Bearer ${process.env.VERIFY_TOKEN}` }, perMessageDeflate: false });
-const timer = setTimeout(() => { ws.terminate(); process.exit(2); }, 3000);
-const requestId = "verify-mac-system-info";
+const verifySession = process.env.VERIFY_SESSION === "true";
+const requestId = require("node:crypto").randomUUID();
+const timer = setTimeout(() => ws.terminate(), verifySession ? 15000 : 3000);
+let requested = false, response;
 const protocolVersion = Number(process.env.VERIFY_PROTOCOL_VERSION);
 const minProtocolVersion = Number(process.env.VERIFY_MIN_PROTOCOL_VERSION);
 ws.on("open", () => ws.send(JSON.stringify({ type: "hello", protocolVersion, minProtocolVersion })));
 ws.on("message", raw => {
   let frame; try { frame = JSON.parse(raw.toString()); } catch { return; }
-  if (frame.type === "hello") ws.send(JSON.stringify({ type: "request", id: requestId, method: "system.info", params: {} }));
-  if (frame.type === "response" && frame.id === requestId) {
-    clearTimeout(timer); if (frame.ok !== true) process.exit(3);
-    process.stdout.write(JSON.stringify(frame.result)); ws.close();
+  if (frame?.type === "hello" && !requested) {
+    requested = true;
+    ws.send(JSON.stringify({ type: "request", id: requestId, method: "system.info", params: verifySession ? { verifySession } : {} }));
+  }
+  if (requested && frame?.type === "response" && !response) {
+    response = frame;
+    ws.terminate();
   }
 });
-ws.on("error", () => { clearTimeout(timer); process.exit(4); });
+ws.on("error", () => ws.terminate());
+ws.on("close", () => {
+  clearTimeout(timer);
+  if (requested) process.stdout.write(JSON.stringify(response?.id === requestId && response.ok === true ? response.result ?? null : null));
+});
 NODE
 }
 
@@ -432,20 +441,23 @@ check_owner() {
     info="$(authenticated_system_info "$host" || true)"
     [[ -n "$info" ]] && break
   done <<< "$listeners"
-  INFO="$info" CHANNEL=stable FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" python3 - <<'PY'
+  INFO="$info" CHANNEL=stable FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" \
+    VERIFY_SESSION="$REQUIRE_BUNDLED" PROTOCOL="$APP_PROTOCOL_VERSION" python3 - <<'PY'
 import json, os, sys
 try:
     value=json.loads(os.environ["INFO"])
     ok=value.get("gatewayChannel")==os.environ["CHANNEL"] \
         and value.get("buildFingerprint")==os.environ["FINGERPRINT"] \
         and value.get("sourceRevision")==os.environ["REVISION"] \
-        and value.get("runtimeEpoch")==os.environ["EPOCH"]
+        and value.get("runtimeEpoch")==os.environ["EPOCH"] \
+        and (os.environ["VERIFY_SESSION"]!="true" or (value.get("sessionReady") is True and value.get("protocolVersion")==int(os.environ["PROTOCOL"])))
 except Exception: ok=False
 sys.exit(0 if ok else 1)
 PY
   [[ $? -eq 0 ]] \
     && pass "com.tron.server authenticated system.info matches selected payload and channel on $host" \
-    || fail "com.tron.server authenticated system.info identity/channel mismatch on listening host $host"
+    || { fail "com.tron.server identity or required session readiness unverified on $host"; return; }
+  if [[ "$REQUIRE_BUNDLED" == true ]]; then pass "com.tron.server verified an isolated session snapshot"; fi
 }
 
 check_owner

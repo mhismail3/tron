@@ -33,6 +33,12 @@ After checking both engine pins against source and loading the host browser exte
 the signed app's native Node loads its Gateway
 entry point and uses its own protocol client to create and open the same session on loopback.
 The probe has a disposable home, offline Pi, no prompt and a 60-second deadline.
+After the swap, the selected revision’s `--require-bundled` verifier requires a fresh authenticated
+[`system.info` session proof](../packages/gateway/src/transport/protocol.md#hello-and-identity) from
+the running Gateway on the same connection as its identity (15 seconds). A missing or failed proof
+fails Verify before the rollback window closes. The operation’s `logs/verify.log` records the isolated
+session snapshot pass. Rollback checks the previous Gateway’s identity without requiring the new proof.
+The quick source update does not run the bundled verifier.
 Manual reinstall requires successful Quit and writer quiescence before
 confirmation; Finder replacement and launch remain operator actions.
 
