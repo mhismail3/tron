@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { dispatch, disposeFixtures, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
-import { bindTaskCommandScope, readProcessTable, reapTaskCommandScope, recordTaskCommandGroup, settleTaskCommandScope, taskCommandProcesses, taskCommandRoot } from "../../../kernel/run/task-command-scope.js";
+import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { waitFor } from "../../../../test-support/wait-for.js";
+import { bindTaskCommandScope, readProcessTable, reapTaskCommandScope, recordTaskCommandGroup, settleTaskCommandScope, taskCommandProcesses, taskCommandRoot, taskCommandScopeState } from "../../../kernel/run/task-command-scope.js";
 
 function processTerminal(pid: number): boolean {
   const state = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8", timeout: 2_000 }).stdout.trim();
@@ -20,6 +22,66 @@ afterEach(async () => {
 });
 
 describe("Home task command scope", () => {
+  it("lets a current binding override a stale settled marker when reporting unconfirmed cleanup", async () => {
+    const root = join(tmpdir(), `tron-scope-state-${process.pid}`);
+    await rm(root, { recursive: true, force: true });
+    try {
+      const scope = bindTaskCommandScope("session-a", "task-a", root);
+      expect(settleTaskCommandScope(scope, "task-a")).toBe(true);
+      expect(taskCommandScopeState("session-a", root)).toEqual({ present: true, settled: "task-a" });
+      bindTaskCommandScope("session-a", "task-b", root);
+      expect(taskCommandScopeState("session-a", root), "a resumed binding is not confirmed by the earlier settlement").toEqual({ present: true });
+      await rm(scope.directory, { recursive: true });
+      expect(taskCommandScopeState("session-a", root)).toEqual({ present: false });
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  it("keeps a linked Home finish open while a settled task's commands are not confirmed stopped", async () => {
+    const f = await fixture();
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    f.faux.setResponses([fauxAssistantMessage("Ready")]);
+    await home.prompt("Ready?");
+    await waitFor(() => !home.isBusy, "Home idle");
+    const count = join(f.cwd, "count"), go = join(f.cwd, "go"), shim = join(f.cwd, "shim");
+    await mkdir(shim);
+    await writeFile(join(shim, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+    const path = process.env.PATH;
+    const restorePath = () => { if (path === undefined) delete process.env.PATH; else process.env.PATH = path; };
+    process.env.PATH = `${shim}:${path}`;
+    try {
+      const start = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Append once", text: "Run" }) as { outcomeRef: string };
+      f.faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("bash", { command: `printf x >> count; (while [ ! -e go ]; do sleep 0.05; done; printf y >> count) >/dev/null 2>&1 &` }, { id: "leave" })], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("report", { resultId: "appended", outcome: "final", text: "Appended", evidence: ["exit 0"], findings: [] })], { stopReason: "toolUse" }),
+      ]);
+      const run = await owner.handoff(home.id, start.outcomeRef, undefined, () => dispatch(f));
+      expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final" });
+      expect(f.signals).toContainEqual(expect.objectContaining({ event: "home.task.command-reap", action: "settle", outcome: "refused", reason: "process-table-unreadable" }));
+      const close = { action: "outcome", disposition: "done", outcomeRef: run.outcomeRef!, text: "Appended" } as const;
+      await expect(owner.taskTool(home.id, close)).rejects.toThrow(`${run.sessionId}#~`);
+      const registry = await f.restart();
+      const cold = homeOwnerOf(registry);
+      await registry.acquire(home.id);
+      await expect(cold.taskTool(home.id, close), "the open cleanup survives a restart").rejects.toThrow(`${run.sessionId}#~`);
+      expect(await readFile(count, "utf8")).toBe("x");
+      const moved = await cold.taskTool(home.id, { action: "outcome", disposition: "direct", outcomeRef: run.outcomeRef!, text: "Wait for cleanup" }) as { outcomeRef: string };
+      const scopeDirectory = join(taskCommandRoot(), run.sessionId);
+      await chmod(scopeDirectory, 0o000);
+      try {
+        await expect(cold.taskTool(home.id, { ...close, outcomeRef: moved.outcomeRef }), "an unreadable scope keeps the carried finding").rejects.toThrow(`${run.sessionId}#~`);
+      } finally { await chmod(scopeDirectory, 0o700); }
+      restorePath();
+      await writeFile(go, "");
+      await waitFor(async () => await readFile(count, "utf8") === "xy" || undefined, "the surviving writer finished");
+      await (cold as unknown as { tasks: { commands: { sweep(): Promise<void> } } }).tasks.commands.sweep();
+      expect(existsSync(join(taskCommandRoot(), run.sessionId))).toBe(false);
+      await expect(cold.taskTool(home.id, { ...close, outcomeRef: moved.outcomeRef }), "confirmed cleanup releases the carried finish").resolves.toMatchObject({ disposition: "done" });
+    } finally {
+      restorePath();
+      await writeFile(go, "").catch(() => {});
+      await waitFor(async () => (await readFile(count, "utf8").catch(() => "y")).includes("y") || undefined, "the writer released");
+    }
+  });
   it("settling a task kills the detached descendants its commands left and removes their temp files (#2209)", async () => {
     const f = await fixture();
     const backgroundPid = join(f.cwd, "background.pid");
