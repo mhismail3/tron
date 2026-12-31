@@ -128,7 +128,11 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   and delegated-worker facts: Home mutates without confirmation, delegated workers
   (including their subagents) cannot mutate, and ordinary sessions need a UI
   confirmation on every turn, automation-originated included, and are refused without a UI. A trigger grants no approval authority. Paired credentials are machine-administrator
-  credentials, so any paired client may manage any automation. Read-only `show` with
+  credentials, so any paired client may manage any automation. In Home, `show` with only
+  `automationId` lists scheduled times and run IDs for retained Home firings, newest recorded
+  first. It uses the firing’s target, not the current definition, and adds no action text or
+  inferred outcome. History holds at most 64 terminal runs and can shrink under the record
+  byte limit. Read-only `show` with
   `automationId` and `runId` returns the immutable run snapshot’s prompt or notification
   text as model-visible JSON pages (`offset`/`limit` in UTF-8 bytes, maximum 4096;
   follow `nextOffset` until null). This uses the same session-ownership check as `show`
