@@ -164,6 +164,15 @@ class Runner:
         return self.journal.step_log(step)
 
     def run(self):
+        if self.data.get('state') in ('rolled-back', 'rollback-failed'):
+            return 1
+        rollback = self.data.get('rollback')
+        if rollback and rollback['state'] == 'running' and not self.swap_pending():
+            rollback.update(state='failed', endedAt=now(), detail=(
+                'Rollback interrupted after restoring the app files. Migration restore and Gateway health are unconfirmed. '
+                f'Inspect {self.journal.directory} and migration backups before manual recovery; no restore was retried.'))
+            self.journal.settle('rollback-failed')
+            return 1
         try:
             with RebuildLock(self.platform.maintenance / 'rebuild.lock') as fd:
                 self.platform.rebuild_fds = (fd,)
@@ -912,13 +921,13 @@ class store_lock:
 
 
 def run_operation(platform, operation):
-    journal = Journal(platform.store / operation).load()
+    journal = Journal(platform.store / operation)
     lock = os.open(journal.directory / 'runner.lock', os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return 0
-    code = Runner(platform, journal).run()
+    code = Runner(platform, journal.load()).run()
     retire_own_runner(operation)
     return code
 
