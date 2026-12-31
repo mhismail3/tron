@@ -65,7 +65,7 @@ export function childTool(children: () => ChildTasks, parentSessionId: () => str
         case "review": {
           if (Object.keys(request).some(key => key !== "action" && key !== "intent" && key !== "model")) throw new GatewayError("invalid_request", "review takes intent, model");
           const result = await tasks.review(parent, required(request, "intent"), signal, model && `${model.provider}/${model.id}`);
-          text = result.text;
+          text = `On ${result.model}:\n\n${result.text}`;
           details = { model: result.model };
           break;
         }
