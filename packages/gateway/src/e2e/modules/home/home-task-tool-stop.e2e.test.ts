@@ -144,7 +144,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
 
-  for (const mode of ["abandoned", "late", "acknowledged"]) it(`resumes in place after Stop: ${mode} extension call`, async () => {
+  for (const mode of ["abandoned", "late", "acknowledged", "failed", "thrown"]) it(`resumes in place after Stop: ${mode} extension call`, async () => {
     const f = await fixture(true);
     const extensionDir = join(f.cwd, ".pi", "extensions");
     const count = join(f.cwd, "count");
@@ -158,21 +158,24 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
             await appendFile(${JSON.stringify(count)}, "x");
             if ("${mode}" === "abandoned") return new Promise(() => {});
             if ("${mode}" === "late" && !signal.aborted) await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
-            return { content: [{ type: "text", text: "Appended" }] };
+            if ("${mode}" === "thrown") throw new Error("Lookup failed");
+            const failed = "${mode}" === "failed";
+            return { isError: failed, content: [{ type: "text", text: failed ? "Lookup failed" : "Appended" }] };
           } });
       }`);
     const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
     const send = (nested: boolean) => nested ? call("codemode", { code: 'return await tools.hang({key:"private-fixture"})' })
       : call("hang", { key: "private-fixture" });
-    let acknowledged = false;
+    const acknowledged = mode === "acknowledged" || mode === "failed";
+    let received = false;
     f.faux.setResponses([send(mode === "late"), (ctx: Context, options) => {
-      acknowledged = ctx.messages.some(m => m.role === "toolResult" && m.toolName === "hang" && !m.isError);
+      received = ctx.messages.some(m => m.role === "toolResult" && m.toolName === "hang" && m.isError === (mode !== "acknowledged"));
       return new Promise<never>((_, reject) => options?.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
     }]);
     const run = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "hung", intent: "Finite work", target: f.cwd });
     const worker = await f.registry.acquire(run.sessionId!);
     await waitFor(async () => worker.snapshot().phase === "running" && await readFile(count, "utf8") === "x"
-      && (mode !== "acknowledged" || acknowledged), "the worker performed the effect");
+      && (mode === "abandoned" || mode === "late" || received), "the worker performed the effect");
     const started = Date.now();
     expect(await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "stop", taskId: "hung" })).toMatchObject({ accepted: true, taskId: "hung" });
     const stopMs = Date.now() - started;
@@ -206,7 +209,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     const result = await owner.taskResult(resumed.taskId);
     expect(resumedText).toMatch(/Skip the stuck tool/u);
     expect(await readFile(count, "utf8")).toBe("x");
-    if (mode === "acknowledged") expect(result.terminalEvidence).toMatchObject({ outcome: "final" });
+    if (acknowledged) expect(result.terminalEvidence).toMatchObject({ outcome: "final" });
     else {
       expect(ref).toBeTruthy();
       expect(errors).toEqual(["report", mode === "late" ? "hang" : "codemode", "checkin"]);

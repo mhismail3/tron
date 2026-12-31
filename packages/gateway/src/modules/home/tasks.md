@@ -285,8 +285,9 @@ next startup; it is not treated as a successful cleanup.
   - MCP and file-loaded extension tools run through their registered execute
     callback, not a tool-name or read-only hint check. Before dispatch, the worker
     records `tron-home-task-tool` with a digest of owner, registered name and
-    canonical validated arguments. A successful return before cancellation closes
-    its own entry. Pre-dispatch refusals never run the callback. Ordinary file
+    canonical validated arguments. A returned result before cancellation, including
+    a reported error, closes its own entry. A throw may mean transport loss and
+    stays open. Pre-dispatch refusals never run the callback. Ordinary file
     overrides with a target retain the file guard alone.
     After resume, an unconfirmed external call prevents the same request and final
     reporting. Distinct observations can inform a progress report but cannot prove

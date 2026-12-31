@@ -75,7 +75,7 @@ function admitTool(state: RegistrationAdmission, name: string, registered: Regis
   const execute = ownCallback(async (...args: Parameters<ToolDefinition["execute"]>) => {
     const complete = state.dispatch?.(state.owner().id, name, args[1]);
     const result = await definition.execute(...args);
-    if (!result.isError && !args[2]?.aborted) complete?.();
+    if (!args[2]?.aborted) complete?.();
     if (!state.browserLiveView) return result;
     return state.browserLiveView.observeResult({
       owner: state.owner(),
