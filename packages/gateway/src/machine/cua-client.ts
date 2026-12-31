@@ -96,6 +96,11 @@ function parseCuaOutput(call: DriverReply, endpointGeneration: string, operation
   return { status, terminal, output: status === "completed" ? object : failureDetail(operation, object), endpointGeneration };
 }
 
+function hasWindowContent(output: Record<string, unknown>): boolean {
+  return [output.tree_markdown, output.tree_diff].some(text => typeof text === "string" && text.trim() !== "")
+    || [output.elements, output.observations].some(rows => Array.isArray(rows) && rows.some(row => typeof row?.role === "string" && row.role.trim() !== ""));
+}
+
 function publicHelp(text: string, tool: string): string {
   const marker = text.lastIndexOf("\ninput_schema:\n");
   if (marker < 0) throw new Error("Unrecognized computer help");
@@ -318,12 +323,21 @@ export class CuaComputerClient {
             || width > 8192 || height > 8192 || width * height > 32_000_000 || width !== output.screenshot_width || height !== output.screenshot_height) throw new Error("Invalid computer PNG dimensions");
           image = { type: "image", data: bytes.toString("base64"), mimeType: "image/png" };
         } finally { await file.close(); }
-        delete output.screenshot_file_path;
       }
       if (directory) { await rm(directory, { recursive: true, force: true }); directory = undefined; }
       signal?.throwIfAborted();
       if (this.closed) throw new Error("Computer session ended before publication");
       if (IMAGES.has(tool)) {
+        delete output.screenshot_file_path;
+        if (!image) {
+          if (tool === "get_desktop_state" || args.include_accessibility_tree === false) throw new Error("No usable screenshot was returned");
+          delete output.capture_id;
+          if (screenshot) output.screenshot_frame_valid = false;
+          if (!hasWindowContent(output)) {
+            if (typeof args.query === "string" && args.query.trim() && output.filtered_element_count === 0 && typeof output.element_count === "number" && output.element_count > 0) return result;
+            throw new Error("No usable window tree or screenshot was returned");
+          }
+        }
         this.observed = true;
         if (image && typeof output.capture_id === "string" && output.capture_id) {
           this.clickCapture = { id: output.capture_id, desktop: tool === "get_desktop_state" };

@@ -123,6 +123,10 @@ The iPhone pins the private host identity at enrollment
   `close()` gives up after 10 s. Help strips the reserved
   fields from the driver schema; driver and adapter staleness both say
   `stale_element_token`. An element token must name the snapshot of the latest window observation (`<snapshot_id>:<row>`, as the driver's default markdown tree prints it). Actions need fresh observations from the same load.
+  A desktop observation requires a screenshot. A window needs pixels or accessibility content
+  (Markdown, a tree diff, elements or display-only rows). An empty filtered result from a
+  populated tree reports no match without enabling input or settling recovery. If window pixels
+  are unavailable, usable accessibility content survives without a capture ID.
   Pixel `click` requires the latest admitted PNG's `capture_id` and coordinates in its
   encoded pixels. The ID precedes large trees in bounded output. Chrome forwards the
   ID from the same window observation it uses to scale page points; neither caller
