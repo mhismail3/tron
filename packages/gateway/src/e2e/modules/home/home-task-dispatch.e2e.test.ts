@@ -700,6 +700,41 @@ describe("Home task cold reconciliation", () => {
     expect(action?.kind).toBe("shell");
     expect(actionWarning(action)).toMatch(cut ? /^Unknown effect .*no retry\/final/u : /^Interrupted shell .*reconcile/u);
   });
+  it.each(["cut after one result", "all answered", "interrupted", "nested cut", "sequential reuse", "mixed tools answered", "nested parent id reused later", "reconciled before marker",
+    "mixed tools file interrupted", "mixed tools file interrupted first", "mixed tools shell interrupted"] as const)("never lets one result settle another call that shares its provider call id: %s", shape => {
+    const manager = SessionManager.inMemory("/work");
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "first" });
+    const shell = (c: string, id = "shared") => fauxToolCall("bash", { command: `printf ${c} >> count` }, { id });
+    const result = (tool: string, details?: object) => manager.appendMessage({ role: "toolResult", toolCallId: "shared", toolName: tool, content: [{ type: "text", text: "ok" }],
+      isError: false, ...(details ? { details } : {}), timestamp: Date.now() });
+    const turn = (calls: ReturnType<typeof fauxToolCall>[]) => manager.appendMessage(fauxAssistantMessage(calls, { stopReason: "toolUse" }));
+    const write = fauxToolCall("write", { path: "/work/b", content: "b" }, { id: "shared" });
+    const script = (n: string) => fauxToolCall("codemode", { code: `await tools.bash({command:'printf ${n} >> count'})` }, { id: "shared" });
+    const batch = turn(shape === "nested cut" ? [script("a"), script("b")] : shape === "nested parent id reused later" ? [script("a")] : shape.startsWith("mixed tools") ? [shell("a"), write] : [shell("a"), shell("b")]);
+    if (shape === "nested cut" || shape === "nested parent id reused later") manager.appendCustomEntry(NESTED_BASH, { target: createHash("sha256").update("printf b >> count").digest("hex"), parent: "shared" });
+    if (shape === "mixed tools file interrupted first") result("write", { fileInterrupted: true });
+    else result(shape === "nested cut" || shape === "nested parent id reused later" ? "codemode" : "bash",
+      shape === "interrupted" || shape === "reconciled before marker" || shape === "mixed tools shell interrupted" ? { shellInterrupted: true } : undefined);
+    if (shape === "mixed tools file interrupted") result("write", { fileInterrupted: true });
+    if (shape === "mixed tools file interrupted first") result("bash");
+    if (shape === "mixed tools shell interrupted") result("write");
+    if (shape === "nested parent id reused later") turn([shell("c")]);
+    if (shape === "reconciled before marker") for (const ref of [`${batch}.0`, `${batch}.1`]) manager.appendMessage({ role: "toolResult", toolCallId: `check-${ref}`, toolName: "checkin",
+      content: [{ type: "text", text: "ok" }], isError: false, details: { reconciled: ref }, timestamp: Date.now() });
+    if (shape === "interrupted") expect([...pendingActions(manager.getBranch(), "/work").keys()]).toEqual([`${batch}.0`, `${batch}.1`]);
+    if (shape === "all answered") result("bash");
+    if (shape === "mixed tools answered") result("write");
+    if (shape === "sequential reuse") { result("bash"); turn([shell("c")]); result("bash"); }
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "second" });
+    const pending = [...pendingActions(manager.getBranch(), "/work").values()];
+    if (shape === "cut after one result" || shape === "interrupted") expect(pending.map(action => [action.ref, actionWarning(action).startsWith("Unknown effect")]))
+      .toEqual([[`${batch}.0`, true], [`${batch}.1`, true]]);
+    else if (shape === "nested cut") expect(pending.map(action => actionWarning(action).startsWith("Unknown effect"))).toEqual([true]);
+    else if (shape.startsWith("mixed tools") && shape !== "mixed tools answered") expect(pending.map(action => [action.ref, action.kind]))
+      .toEqual([[shape === "mixed tools shell interrupted" ? `${batch}.0` : `${batch}.1`, shape === "mixed tools shell interrupted" ? "shell" : "file"]]);
+    else if (shape === "nested parent id reused later") expect(pending.map(action => actionWarning(action).startsWith("Interrupted shell"))).toEqual([false, true]);
+    else expect(pending).toEqual([]);
+  });
   it.each(["later batch", "same batch"] as const)("keeps an observed nested shell interruption reconcilable when an unrelated call in a %s loses its runtime", where => {
     const digest = (command: string) => createHash("sha256").update(command).digest("hex");
     const manager = SessionManager.inMemory("/work");
