@@ -324,7 +324,16 @@ successors. IDs are `taskId#1`, `taskId#2`, etc. Omission creates one report
 review item. Unverifiable evidence creates a distinct `taskId#?` recovery item
 so an ordinary finding ID cannot clear it. The Gateway cannot extract work
 from prose or verify an all-clear.
-Standalone work adds no link. A later empty report clears nothing.
+Standalone work adds no link. Empty reports never clear declared findings.
+
+Each linked worker session has at most one recovery finding (`sessionId#!`).
+A missing report, nonfinal empty list or unacknowledged effect at the verified
+report cut requires recovery. A pending effect is separate from listed work:
+resolving that work does not verify the effect. The reducer closes each operation
+at its report or the next worker marker; a later acknowledgment does not rewrite
+an earlier report. Resolve recovery with evidence of verification or supersession,
+or resume that worker for reconciliation and a verified final with no pending
+effects. Such a final retires only that session's recovery finding.
 Unresolved items carry on the same finish through updates, handoffs and chapter
 changes. The frame and outcome results show the first eight and total outstanding.
 Use `resolve: [{id, evidence}]` on the latest outcomeRef for findings completed

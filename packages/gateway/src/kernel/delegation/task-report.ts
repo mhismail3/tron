@@ -48,16 +48,29 @@ export async function fileVersion(path: string): Promise<string | undefined> {
   }
 }
 
-export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<string, Action> {
+export function pendingActions(entries: readonly FileEntry[], cwd: string, throughReport?: string): Map<string, Action> {
   const pending = new Map<string, Action>();
   const active = new Map<string, Action>();
   const recorded = new Map<string, Action>();
+  const refused = new Set<string>();
+  let batch: FileEntry | undefined;
   let started = false;
   for (const entry of entries) {
-    if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
+    if (entry.type === "custom" && (entry.customType === HOME_TASK_MARKER || entry.customType === HOME_TASK_REPORT)) {
+      if (entry.customType === HOME_TASK_REPORT && batch?.type === "message" && batch.message.role === "assistant") {
+        const calls = batch.message.content;
+        const seal = calls.findIndex(part => part.type === "toolCall" && part.name === "report" && !refused.has(part.id)
+          && part.arguments.resultId === (entry.data as HomeTaskReport | null)?.resultId);
+        if (seal >= 0) for (let i = seal + 1; i < calls.length; i++) {
+          const part = calls[i]!;
+          if (part.type === "toolCall" && active.get(part.id)?.ref === `${batch.id}.${i}`) active.delete(part.id);
+        }
+      }
+      batch = undefined;
       for (const action of active.values()) pending.set(action.ref,
         action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
       for (const action of recorded.values()) pending.set(action.ref, action);
+      if (entry.id === throughReport) break;
       active.clear();
       recorded.clear();
       started = true;
@@ -74,6 +87,8 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<
     if (entry.type !== "message") continue;
     const message = entry.message;
     if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
+      batch = entry;
+      refused.clear();
       message.content.forEach((part, index) => {
         if (part.type !== "toolCall") return;
         const ref = `${entry.id}.${index}`;
@@ -85,6 +100,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<
         }
       });
     } else if (message.role === "toolResult") {
+      if (message.toolName === "report" && message.isError) refused.add(message.toolCallId);
       const details = message.details as { shellInterrupted?: boolean; fileInterrupted?: boolean; reconciled?: string } | undefined;
       if ((message.toolName === "bash" && !details?.shellInterrupted)
         || ((message.toolName === "write" || message.toolName === "edit") && !details?.fileInterrupted)) active.delete(message.toolCallId);

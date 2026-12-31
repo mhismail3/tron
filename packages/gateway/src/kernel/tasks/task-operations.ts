@@ -21,7 +21,7 @@ const TASK_GRANT_USE_MS = 60_000;
 import { TASK_TITLE_CHARACTERS, TaskStore, oneLineTitle, taskTitle, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
 import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
-import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
+import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, pendingActions, type HomeTaskReport } from "../delegation/task-report.js";
 import type { FixedSetting, TaskModelQueues } from "../settings/tool-contract.js";
 import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, HomeTaskSummary, HomeTaskWaitFor, InboundEvent } from "../../protocol/types.js";
 import { inboundSummary } from "../../protocol/inbound-envelope.js";
@@ -1193,7 +1193,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     return (await this.resultWithReport(taskId)).task;
   }
 
-  async resultWithReport(taskId: string): Promise<{ task: TaskRecord<P>; report?: HomeTaskReport }> {
+  async resultWithReport(taskId: string): Promise<{ task: TaskRecord<P>; report?: HomeTaskReport; pendingAction?: string | undefined }> {
     await this.assertAvailable();
     let task = await this.store.read(taskId).catch(error => {
       if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
@@ -1217,7 +1217,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const ref = task.reportRef;
       if (!evidence || evidence.entryId !== ref.entryId || evidence.report.resultId !== ref.resultId
         || evidence.report.sessionId !== ref.sessionId || reportDigest(evidence.report) !== ref.digest) throw new GatewayError("conflict", "Task report reference is missing or contradictory");
-      return { task, report: evidence.report };
+      const { target } = task;
+      return { task, report: evidence.report, get pendingAction() {
+        return pendingActions(entries, target, ref.entryId).values().next().value?.ref;
+      } };
     }
     return { task };
   }
