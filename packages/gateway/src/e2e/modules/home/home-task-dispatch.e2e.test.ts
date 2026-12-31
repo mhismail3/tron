@@ -17,7 +17,7 @@ import { UploadStore } from "../../../machine/upload-store.js";
 import { EpisodicMemoryError } from "../../../errors.js";
 import { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 import { RunOperations } from "../../../kernel/run/run-operations.js";
-import { HOME_TASK_MARKER } from "../../../kernel/delegation/task-report.js";
+import { HOME_TASK_MARKER, NESTED_BASH } from "../../../kernel/delegation/task-report.js";
 import { RunMarkerStore } from "../../../kernel/run/run-markers.js";
 import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegation/worker-control.js";
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
@@ -2266,6 +2266,33 @@ describe("Home task production dispatch", () => {
     await waitFor(() => homeCalls === 3, "wake request for the settled result");
     evidence.push({ case: "production-delegate", taskOutcome: "final", homeRequests: homeCalls });
   }, 20_000);
+  it("keeps an unacknowledged effect separate from listed progress until a reconciled final", async () => {
+    const f = await fixture(true);
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
+    const start = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Append once", text: "Run" }) as { outcomeRef: string };
+    f.faux.setResponses([
+      call("codemode", { code: 'return await tools.bash({command:"printf x >> count; exec tail -f /dev/null", timeout:1})' }),
+      call("report", { resultId: "partial", outcome: "progress", text: "Uncertain", findings: ["Docs"], evidence: [] }),
+    ]);
+    const run = await owner.handoff(home.id, start.outcomeRef, undefined, () => dispatch(f));
+    expect((await run.completion).terminalEvidence?.outcome).toBe("progress");
+    const effect = (await f.registry.readTaskEvidence(run.sessionId)).find(entry => entry.type === "custom" && entry.customType === NESTED_BASH)!;
+    const update = { action: "outcome", outcomeRef: run.outcomeRef, text: "Docs checked",
+      resolve: [{ id: run.taskId + "#1", evidence: "Published" }] };
+    await expect(owner.taskTool(home.id, { ...update, disposition: "done" })).rejects.toThrow(effect.id);
+    const direct = await owner.taskTool(home.id, { ...update, disposition: "direct" }) as { outcomeRef: string };
+    f.faux.setResponses([
+      call("read", { path: "count" }),
+      call("checkin", { step: "Inspect", done: "One byte", next: "Finish", reconcile: effect.id }),
+      call("report", { resultId: "verified", outcome: "final", text: "Checked", findings: [], evidence: ["One byte"] }),
+    ]);
+    const resumed = await owner.taskTool(home.id, { action: "resume", parent: direct.outcomeRef, taskId: run.taskId }) as { taskId: string; outcomeRef: string };
+    await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "inspection");
+    expect(await readFile(join(f.cwd, "count"), "utf8")).toBe("x");
+    await owner.taskTool(home.id, { action: "outcome", disposition: "done", outcomeRef: resumed.outcomeRef, text: "Verified" });
+  });
   it("keeps report findings through a narrower resume and direct work even if settlement precedes the link", async () => {
     const f = await fixture();
     const owner = homeOwnerOf(f.registry);
