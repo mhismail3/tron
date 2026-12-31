@@ -167,6 +167,22 @@ def verify_kept_app(platform, swap, path, log):
         raise Failure(f'kept app identity changed or unverified: {path}')
 
 
+def rollback_runtime_identity(platform, channel):
+    if (channel / 'current.json').is_symlink():
+        raise Failure('original Stable selection is not a regular file')
+    payload = platform.active_payload()
+    manifest = payload / 'manifest.json'
+    if (payload != platform.bundled_gateway(platform.installed) and not payload.is_relative_to(channel / 'versions')
+            or manifest.resolve() != manifest or not manifest.is_file()):
+        raise Failure('restored Gateway payload manifest is not in the verified role')
+    value = json.loads(manifest.read_text())
+    expected = {'sourceRevision': value['sourceRevision'], 'buildFingerprint': value['payloadFingerprint'],
+                'runtimeEpoch': value['runtimeEpoch']}
+    if not all(isinstance(field, str) and field for field in expected.values()):
+        raise Failure('restored Gateway payload identity is incomplete')
+    return expected
+
+
 class Runner:
     def __init__(self, platform, journal):
         self.platform, self.journal = platform, journal
@@ -524,18 +540,31 @@ class Runner:
             self.journal.note(f'migration {name} ran; to restore, stop Tron and run: {restore}')
         return detail
 
-    def wait_healthy(self, step, timeout):
+    def wait_healthy(self, step, timeout, expected=None):
         deadline, last = time.monotonic() + timeout, None
         while time.monotonic() < deadline:
             try:
                 info = self.platform.system_info()
+                if expected is not None:
+                    for key, value in expected.items():
+                        if info.get(key) != value:
+                            raise Failure(f'restored Gateway loaded a different {key} than the verified payload')
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    recovery = self.platform.rpc('home.status', timeout=min(10, remaining)).get('taskRecovery', {})
+                    if recovery.get('available') is not True:
+                        if recovery.get('reason') == 'not-started':
+                            raise RpcError('busy', 'restored Gateway is still loading its Home tasks')
+                        raise Failure('restored Gateway cannot recover Home tasks')
                 return f'Gateway {str(info.get("sourceRevision", "?"))[:9]} answering on protocol {info.get("protocolVersion")}'
             except (RpcError, OSError, ValueError, KeyError) as error:
                 if str(error) != last:
                     self.journal.progress(step, f'waiting for the Gateway: {error}')
                     last = str(error)
-            time.sleep(3)
-        raise Failure(f'the Gateway did not answer within {timeout}s ({last})')
+            time.sleep(min(3, max(0, deadline - time.monotonic())))
+        condition = 'answer' if expected is None else 'recover the verified payload and Home tasks'
+        raise Failure(f'the Gateway did not {condition} within {timeout}s ({last})')
 
     def step_verify(self):
         info = self.platform.system_info()
@@ -672,14 +701,14 @@ class Runner:
             try:
                 verify_channel(swap, channel)
                 verify_kept_app(platform, swap, platform.installed, log)
+                expected = rollback_runtime_identity(platform, channel)
+                from_revision = self.data['source'].get('fromRevision')
+                if from_revision and expected['sourceRevision'] != from_revision:
+                    raise Failure('restored Gateway payload revision differs from the original running revision')
             finally:
                 os.close(lock)
             platform.launch_app(log)
-            detail = self.wait_healthy('rollback', platform.start_timeout)
-            from_revision = self.data['source'].get('fromRevision')
-            info = platform.system_info()
-            if from_revision and info.get('sourceRevision') != from_revision:
-                raise Failure(f'restored Gateway reports {info.get("sourceRevision")}, expected {from_revision}')
+            detail = self.wait_healthy('rollback', platform.start_timeout, expected)
             self.data['rollback'] = {'state': 'restored', 'endedAt': now(),
                                      'detail': f'previous app restored; {detail}; '
                                                + (f'migrations restored: {", ".join(restored)}; ' if restored else '')

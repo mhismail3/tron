@@ -167,6 +167,8 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 revision="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sourceRevision"])' "$here/Resources/Gateway/manifest.json")"
 [[ -e "$FIXTURE_ROOT/fail-start-$revision" ]] && { echo "fixture: refusing to start $revision" >&2; exit 1; }
 export TRON_GATEWAY_SOURCE_REVISION="$revision"
+export TRON_GATEWAY_BUILD_FINGERPRINT="$revision"
+export TRON_GATEWAY_RUNTIME_EPOCH="$revision"
 # The fixture payload root names this bundle; the Gateway runs from the
 # repository build, so the payload-runtime contract stays inactive.
 export TRON_GATEWAY_PAYLOAD_ROOT="$here/Resources/Gateway"
@@ -187,7 +189,8 @@ def make_app(app, revision, lock, config):
     repo = Path(config['repo'])
     protocol, minimum = replace.source_protocol(repo)
     (gateway / 'manifest.json').write_text(json.dumps({'sourceRevision': revision, 'protocolVersion': str(protocol),
-                                                       'minProtocolVersion': str(minimum)}))
+                                                       'minProtocolVersion': str(minimum), 'payloadFingerprint': revision,
+                                                       'runtimeEpoch': revision}))
     (gateway / 'app/package-lock.json').write_bytes(lock)
     (gateway / 'app/dist').mkdir()
     (gateway / 'app/dist/index.js').write_text('// fixture payload placeholder\n')
@@ -1116,13 +1119,25 @@ def channel_recovery(root, runtime, record):
             return None
 
         def launch_app(self, log):
-            if self.home.name not in ('absent', 'external-active'):
+            if self.home.name not in served:
                 raise AtLaunch
             with (self.maintenance / 'lock').open('rb') as lease:
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
         def system_info(self):
-            return json.loads((self.active_payload() / 'manifest.json').read_bytes())
+            manifest = json.loads((self.active_payload() / 'manifest.json').read_bytes())
+            return {**manifest, 'buildFingerprint': manifest['payloadFingerprint'],
+                    'runtimeEpoch': 'wrong-epoch' if self.home.name == 'wrong-epoch' else manifest['runtimeEpoch']}
+
+        def rpc(self, method, params=None, timeout=10):
+            assert method == 'home.status'
+            if self.home.name == 'tasks-warming':
+                self.home_calls = getattr(self, 'home_calls', 0) + 1
+                if self.home_calls == 1:
+                    return {'taskRecovery': {'available': False, 'reason': 'not-started'}}
+                if self.home_calls == 2:
+                    raise replace.RpcError('timeout', 'fixture Home recovery still running')
+            return {'taskRecovery': {'available': self.home.name != 'tasks-unavailable'}}
 
         def codesign_identity(self, app, log=None):
             return {**super().codesign_identity(app, log), 'team': 'fixture-team'}
@@ -1141,7 +1156,9 @@ def channel_recovery(root, runtime, record):
         assert substitute['team'] == original_role['team'] and substitute['cdhash'] != original_role['cdhash']
         assert manifest_sha(platform, path) == original_role['bundledManifestSha256']
 
-    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed', 'absent', 'external-active', 'appeared', 'substituted',
+    bundled = ('absent', 'wrong-epoch', 'tasks-unavailable', 'tasks-warming')
+    served = (*bundled, 'external-active')
+    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed', *served, 'appeared', 'substituted',
                 'app-substituted', 'missing-binding', 'restored-substituted'):
         platform = Offline(root / cut)
         platform.installed = platform.home / 'Tron.app'
@@ -1151,21 +1168,22 @@ def channel_recovery(root, runtime, record):
         channel = platform.stable_channel()
         platform.tron_home.mkdir()
         selection = channel / 'current.json'
-        if cut not in ('absent', 'appeared', 'app-substituted', 'missing-binding', 'restored-substituted'):
+        if cut not in (*bundled, 'appeared', 'app-substituted', 'missing-binding', 'restored-substituted'):
             channel.mkdir(parents=True)
             selection.write_text('{"version":"original"}')
             selected = channel.stat().st_ino
         if cut == 'external-active':
             version = channel / 'versions/original'
             version.mkdir(parents=True)
-            (version / 'manifest.json').write_text(json.dumps({'sourceRevision': 'c' * 40, 'protocolVersion': 24}))
+            (version / 'manifest.json').write_text(json.dumps({'sourceRevision': 'c' * 40, 'protocolVersion': 24,
+                                                                'payloadFingerprint': 'f' * 64, 'runtimeEpoch': 'external'}))
         operation = platform.store / 'fixture'
         journal = replace.Journal.create(operation, 'fixture', 'full', 'fixture',
                                          {'revision': 'a' * 40, 'fromRevision': ('c' if cut == 'external-active' else 'b') * 40})
         journal.begin_attempt({'pid': os.getpid()})
         retired = operation / 'retired-stable-payloads-1'
         runner = replace.Runner(platform, journal)
-        if cut in ('blocked', 'installed', 'absent', 'external-active', 'appeared', 'substituted', 'app-substituted',
+        if cut in ('blocked', 'installed', *served, 'appeared', 'substituted', 'app-substituted',
                    'missing-binding', 'restored-substituted'):
             shutil.copytree(runtime, operation / 'runner')
             candidate = platform.home / 'candidate.app'
@@ -1269,6 +1287,14 @@ def channel_recovery(root, runtime, record):
                 record(data['state'] == 'rolled-back' and platform.installed.stat().st_ino == original
                        and channel.stat().st_ino == selected and platform.system_info()['sourceRevision'] == 'c' * 40,
                        'external-active: restores the exact app and a different selected external revision, then launches')
+            elif cut == 'tasks-warming':
+                record(data['state'] == 'rolled-back' and getattr(platform, 'home_calls', 0) == 3,
+                       'tasks-warming: temporary not-started and timeout wait for Home before settling')
+            elif cut in ('wrong-epoch', 'tasks-unavailable'):
+                refusal = 'different runtimeEpoch' if cut == 'wrong-epoch' else 'cannot recover Home tasks'
+                record(data['state'] == 'rollback-failed' and refusal in data['rollback']['detail']
+                       and data['swap']['previousAppIdentity'] == original_role and not channel.exists(),
+                       f'{cut}: the same revision does not prove a healthy kept rollback')
             else:
                 record(cut in ('both', 'missing') and data['state'] == 'rollback-failed',
                        f'{cut}: ambiguous retirement refuses launch')
@@ -1422,7 +1448,13 @@ def migrations_journey():
                     self.launched.append((tron / 'state/settings/gateway.json').read_text())
 
                 def system_info(self):
-                    return {'sourceRevision': 'a' * 40}
+                    manifest = json.loads((self.active_payload() / 'manifest.json').read_bytes())
+                    return {'sourceRevision': manifest['sourceRevision'], 'buildFingerprint': manifest['payloadFingerprint'],
+                            'runtimeEpoch': manifest['runtimeEpoch']}
+
+                def rpc(self, method, params=None, timeout=10):
+                    assert method == 'home.status'
+                    return {'taskRecovery': {'available': True}}
 
             platform = Platform()
             make_app(platform.installed, revision, (REPO / 'packages/gateway/package-lock.json').read_bytes(), {'repo': str(REPO)})

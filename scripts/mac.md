@@ -37,7 +37,8 @@ After the swap, the selected revision’s `--require-bundled` verifier requires 
 [`system.info` session proof](../packages/gateway/src/transport/protocol.md#hello-and-identity) from
 the running Gateway on the same connection as its identity (15 seconds). A missing or failed proof
 fails Verify before the rollback window closes. The operation’s `logs/verify.log` records the isolated
-session snapshot pass. Rollback checks the previous Gateway’s identity without requiring the new proof.
+session snapshot pass. Rollback compares the running Gateway’s revision, fingerprint and epoch
+with the restored selection’s manifest and requires Home task recovery to be available.
 The quick source update does not run the bundled verifier.
 On macOS, Stable deployment and launcher selection enter through Reinstall's
 `~/.tron-maintenance/lock`. Deployment takes its channel operation lease before
@@ -71,8 +72,8 @@ confirmation; Finder replacement and launch remain operator actions.
   checks both original roles before moving either and again after migration restores, before
   relaunch. Missing bindings, different signed apps and changed channel contents stop recovery;
   an old journal is never backfilled from what happens to be on disk. With a verified retired
-  channel, a failed install’s new channel is kept separately. This binds offline selection,
-  not the identity of the running process.
+  channel, a failed install’s new channel is kept separately. The expected payload identity
+  is read while those roles are still verified, before releasing maintenance for relaunch.
 - The runner reads the journal under its operation lock. If rollback cleared the swap
   but did not settle, migration restoration and Gateway health are uncertain. Resume
   records `rollback-failed` for manual recovery, without replaying a restore or starting
