@@ -74,7 +74,7 @@ export function createHomeTaskWorkerExtension(input: {
         const target = event.toolName === "write" || event.toolName === "edit" ? file : digest;
         if (event.parentToolCallId && target) {
           if (Buffer.byteLength(target) > 4096) return { block: true, reason: "File path too long" };
-          const attempt = { target };
+          const attempt = { target, parent: event.parentToolCallId };
           pi.appendEntry(digest ? NESTED_BASH : NESTED_FILE, attempt);
           const entry = ctx.sessionManager.getLeafEntry();
           if (entry?.type !== "custom" || entry.data !== attempt) return { block: true, reason: "Unverified attempt" };

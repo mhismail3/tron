@@ -277,9 +277,13 @@ next startup; it is not treated as a successful cleanup.
     calls use the interrupted result; nested calls retain their open attempt.
     The process owner distinguishes preflight rejection from timeout by validated
     invocation, not from the output text. Announced calls alone do not block a live report.
+  - A shell call still unanswered when the next operation marker begins (direct, or nested
+    under its own still-unanswered parent call) lost its runtime, so nothing observed it end. It is an
+    unconfirmed external effect: no matching retry or final, and no check-in releases it.
+    The worker reports progress with the finding; Home resolves it with evidence.
   - Before nested execution the worker appends a canonical `tron-home-task-file`
     for `write` or `edit` (resolved path ≤4096 bytes, no content) or `tron-home-task-bash`
-    for `bash` (SHA-256 of the exact command, no command copy). A successful inner
+    for `bash` (SHA-256 of the exact command, no command copy), each with its parent call ID. A successful inner
     result, preflight shell refusal or structured exit code (including nonzero) closes its own
     entry ID. Pi passes the same validated input object to both hooks; parent scripts,
     call IDs, error text and capped nested summaries are not proof.
