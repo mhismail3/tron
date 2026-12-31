@@ -266,16 +266,21 @@ next startup; it is not treated as a successful cleanup.
 - Interrupt aborts only in-flight tool calls (bash: SIGINT, SIGTERM, SIGKILL 5 s apart, abandoned
   after 15 s) and queues `text` as steering. Stop persists `stopIntent`, aborts and joins the
   root prompt; an orphan active task is reconciled from its file at once.
-- On explicit resume a Home worker sees an opaque reference for an earlier top-level
-  bash call with no result or an error marked during session cancellation. Neither an
-  identical command nor a final report can proceed while the corresponding reference
-  is pending. Inspect independently with a different shell command or `read`, then
-  send `checkin` alone with `reconcile` set to the reference and `done` explaining the
-  finding. Only an immediately preceding successful inspection in this operation
-  qualifies. A later resume retains unresolved references; progress,
-  blockers and Stop remain available. This guards accidental exact repeats, not equivalent
-  commands or effects inside other tools. Relevance, safe retry and authority are separate
-  judgments. An ordinary failure or an in-place Interrupt is not session cancellation.
+- On explicit resume an earlier top-level `bash`, `write` or `edit` with no result or an
+  error marked during session cancellation blocks final and the identical command or
+  either file mutation at that target. Ordinary failures and in-place Interrupt are
+  not session cancellation. Progress, blockers and Stop remain available.
+  - For a command inspect independently with a different shell command or `read`.
+    For a file use `read` on the target without a limit. Start at line one and follow
+    all continuation offsets. The file identity, size and change and modification
+    times must match across pages and at reconciliation. A failed read counts only
+    for absence observed before the read and again at reconciliation. If a line cannot
+    be paged or the state is uncertain, report progress instead.
+  - Immediately after inspection send `checkin` alone with `reconcile` set to the
+    opaque reference and `done` explaining the finding. Unresolved references
+    survive later resumes. This guards accidental repeats, not equivalent shell
+    commands, nested original calls or every filesystem alias. A check-in neither
+    authorizes a retry nor makes a later write atomic with the inspection.
 - `home.reconfirmPermissions` and revocations are maintainer-only and receipted.
 
 ## Home outcome returns

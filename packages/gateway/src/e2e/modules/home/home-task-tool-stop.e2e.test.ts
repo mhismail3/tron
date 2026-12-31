@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -66,6 +66,69 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(seen.join("")).not.toContain("DO_NOT_ECHO");
     expect(seen[4]).toContain("Check-in saved");
     if (readOnly) expect(seen[5]).toContain("0");
+    expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
+  });
+
+  for (const tool of ["write", "edit"] as const) it(`protects a changed target on cold resume after Stop interrupts ${tool}`, async () => {
+    const f = await fixture();
+    const file = join(f.cwd, "target");
+    const extensions = join(f.cwd, ".pi", "extensions");
+    const barrier = join(extensions, "hold.ts");
+    await mkdir(extensions, { recursive: true });
+    await writeFile(file, "old");
+    await writeFile(barrier, `import { access, readFile, writeFile, mkdir } from "node:fs/promises";
+      import { ${tool === "edit" ? "createEditToolDefinition" : "createWriteToolDefinition"} as make } from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-coding-agent"))};
+      export default function(pi) {
+        let stopped;
+        pi.on("tool_call", (event, ctx) => {
+          if (event.toolName === "${tool}") stopped = new Promise(resolve => ctx.signal.addEventListener("abort", resolve, { once: true }));
+        });
+        pi.registerTool(make(${JSON.stringify(f.cwd)}, { operations: {
+          access, readFile, mkdir: dir => mkdir(dir, { recursive: true }),
+          writeFile: async (path, content) => { await writeFile(path, content); await stopped; }
+        }}));
+      }`);
+    const call = (id: string, name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args, { id })], { stopReason: "toolUse" });
+    const change = tool === "write" ? { content: "new" } : { edits: [{ oldText: "old", newText: "new" }] };
+    f.faux.setResponses([call("first", tool, { path: "./target", ...change })]);
+    const home = homeOwnerOf(f.registry);
+    const run = await home.dispatchTask(f.home.sessionId, { taskId: "files", intent: "Finite work", target: f.cwd });
+    await waitFor(async () => await readFile(file, "utf8") === "new", "file mutation before acknowledgment");
+    await home.stopTask({ taskId: run.taskId, operationId: run.operationId });
+    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "interrupted" });
+    await rm(barrier);
+    await writeFile(file, "old + intervening");
+    const owner = homeOwnerOf(await f.restart());
+    let ref: string | undefined;
+    let afterRetry = "";
+    const errors: string[] = [];
+    const observe = (next: () => ReturnType<typeof call> | Promise<ReturnType<typeof call>>) => async (ctx: Context) => {
+      const last = ctx.messages.findLast(message => message.role === "toolResult");
+      if (last?.isError) errors.push(last.toolCallId);
+      ref ??= /Interrupted file ([\w.-]+)/u.exec(JSON.stringify(last?.content))?.[1];
+      return next();
+    };
+    const reconcile = (id: string) => call(id, "checkin", { step: "Verify", done: "Checked target", next: "Finish", reconcile: ref });
+    f.faux.setResponses([
+      call("repeat", tool, { path: file, ...change }),
+      observe(async () => {
+        afterRetry = await readFile(file, "utf8");
+        return fauxAssistantMessage([reportCall("early")], { stopReason: "toolUse" });
+      }),
+      observe(() => call("inspect", "read", { path: "target" })),
+      observe(async () => {
+        await writeFile(file, "old + replacement");
+        return reconcile("stale");
+      }),
+      observe(() => call("fresh", "read", { path: file })),
+      observe(() => reconcile("checked")),
+      observe(() => fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })),
+    ]);
+    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: run.taskId }) as { taskId: string; sessionId: string };
+    expect(resumed.sessionId).toBe(run.sessionId);
+    await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "reconciled worker");
+    expect(afterRetry).toBe("old + intervening");
+    expect(errors).toEqual(["repeat", "call-early", "stale"]);
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
 

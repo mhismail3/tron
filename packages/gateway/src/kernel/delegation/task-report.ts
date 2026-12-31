@@ -1,3 +1,6 @@
+import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
+import { piPath } from "../pi/adapters.js";
 import { Type } from "../pi/ai.js";
 import type { FileEntry, ToolDefinition } from "../pi/coding-agent.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
@@ -14,17 +17,34 @@ export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[]
   return { index, run: entries.slice(index + 1, next < 0 ? undefined : next) };
 }
 
-export function shellWarning(ref?: string): string {
-  return ref ? `Interrupted shell ${ref}: before retry or final, verify by independent read or bash inspection, then send checkin alone (reconcile: "${ref}", done: finding). No new authority. If unsure report progress.` : "No pending shell reference for this inspection.";
+interface Action { ref: string; kind: "shell" | "file"; target: string }
+export function actionWarning(action?: Action): string {
+  if (!action) return "No pending inspection.";
+  const inspect = action.kind === "shell" ? "independent read or bash inspection" : "read target (no limit; follow offsets)";
+  return `Interrupted ${action.kind} ${action.ref}: before retry or final, ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding). No new authority. If unsure report progress.`;
 }
 
-export function pendingShell(entries: readonly FileEntry[]): Map<string, string> {
-  const pending = new Map<string, string>();
-  const active = new Map<string, { ref: string; command: string }>();
+export function fileTarget(cwd: string, path: unknown): string | undefined {
+  if (typeof path !== "string") return;
+  try { return resolve(cwd, piPath(path)); } catch { return; }
+}
+
+export async function fileVersion(path: string): Promise<string | undefined> {
+  try {
+    const info = await stat(path, { bigint: true });
+    if (info.isFile()) return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+  }
+}
+
+export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<string, Action> {
+  const pending = new Map<string, Action>();
+  const active = new Map<string, Action>();
   let started = false;
   for (const entry of entries) {
     if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
-      for (const { ref, command } of active.values()) pending.set(ref, command);
+      for (const action of active.values()) pending.set(action.ref, action);
       active.clear();
       started = true;
     }
@@ -32,12 +52,19 @@ export function pendingShell(entries: readonly FileEntry[]): Map<string, string>
     const message = entry.message;
     if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
       message.content.forEach((part, index) => {
-        if (part.type === "toolCall" && part.name === "bash" && typeof part.arguments.command === "string")
-          active.set(part.id, { ref: `${entry.id}.${index}`, command: part.arguments.command });
+        if (part.type !== "toolCall") return;
+        const ref = `${entry.id}.${index}`;
+        if (part.name === "bash" && typeof part.arguments.command === "string")
+          active.set(part.id, { ref, kind: "shell", target: part.arguments.command });
+        if (part.name === "write" || part.name === "edit") {
+          const target = fileTarget(cwd, part.arguments.path);
+          if (target) active.set(part.id, { ref, kind: "file", target });
+        }
       });
     } else if (message.role === "toolResult") {
-      const details = message.details as { shellInterrupted?: boolean; reconciled?: string } | undefined;
-      if (message.toolName === "bash" && !details?.shellInterrupted) active.delete(message.toolCallId);
+      const details = message.details as { shellInterrupted?: boolean; fileInterrupted?: boolean; reconciled?: string } | undefined;
+      if ((message.toolName === "bash" && !details?.shellInterrupted)
+        || ((message.toolName === "write" || message.toolName === "edit") && !details?.fileInterrupted)) active.delete(message.toolCallId);
       if (message.toolName === "checkin" && !message.isError && details?.reconciled) pending.delete(details.reconciled);
     }
   }
@@ -221,15 +248,18 @@ export class HomeTaskReportOwner {
         const request = parseHomeTaskCheckinRequest(fields);
         if (reconcile !== undefined) {
           const entries = ctx.sessionManager.getBranch();
-          const pending = pendingShell(entries);
+          const pending = pendingActions(entries, ctx.cwd);
+          const action = typeof reconcile === "string" ? pending.get(reconcile) : undefined;
           const turn = entries.findLast(entry => entry.type === "message" && entry.message.role === "assistant");
           const calls = turn?.type === "message" && turn.message.role === "assistant" ? turn.message.content.filter(part => part.type === "toolCall") : [];
           const last = entries.findLast(entry => (entry.type === "message" && entry.message.role === "toolResult")
             || (entry.type === "custom" && entry.customType === HOME_TASK_MARKER));
-          if (typeof reconcile !== "string" || !pending.has(reconcile)
-            || calls.length !== 1 || calls[0]?.id !== id
-            || last?.type !== "message" || last.message.role !== "toolResult" || last.message.isError
-            || !["read", "bash"].includes(last.message.toolName)) throw new Error(shellWarning(pending.keys().next().value));
+          const result = last?.type === "message" && last.message.role === "toolResult" ? last.message : undefined;
+          const read = (result?.details as { fileInspection?: { ref: string; version: string } } | undefined)?.fileInspection;
+          if (!action || calls.length !== 1 || calls[0]?.id !== id || !result || (action.kind === "shell"
+            ? result.isError || !["read", "bash"].includes(result.toolName)
+            : result.toolName !== "read" || read?.ref !== action.ref || read.version !== await fileVersion(action.target)))
+            throw new Error(actionWarning(action ?? pending.values().next().value));
         }
         const { checkin, reply } = await this.mutex.run(async () => {
           if (operationId() !== this.identity.operationId || !this.acceptsSteering || this.signal.aborted || !this.checkin) throw new Error("Check-in refused: task operation is stale, stopping or sealed");

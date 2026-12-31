@@ -1,8 +1,7 @@
 import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { canonical, piPath } from "../kernel/pi/adapters.js";
 import { promisify } from "node:util";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { getAgentDir, type ExtensionFactory } from "../kernel/pi/coding-agent.js";
@@ -28,19 +27,6 @@ const REFUSAL = {
 };
 
 type Command = { words: string[]; writes: string[] };
-
-function canonical(path: string): string {
-  try { return realpathSync.native(path); }
-  catch { return dirname(path) === path ? path : join(canonical(dirname(path)), basename(path)); }
-}
-
-export function piPath(raw: string): string {
-  let path = raw.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, " ");
-  if (path.startsWith("@")) path = path.slice(1);
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
-  return /^file:\/\//u.test(path) ? fileURLToPath(path) : path;
-}
 
 function configFile(raw: string, cwd: string, readOnly: boolean): boolean {
   let target: string;

@@ -1,5 +1,6 @@
+import { canonical } from "../pi/adapters.js";
 import type { ExtensionFactory } from "../pi/coding-agent.js";
-import { pendingShell, shellWarning } from "./task-report.js";
+import { actionWarning, fileTarget, fileVersion, pendingActions } from "./task-report.js";
 import { contextPin } from "../resources/context-files.js";
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work; do the work directly or report back.";
@@ -15,20 +16,46 @@ export function createHomeTaskWorkerExtension(input: {
     pi.on("session_start", () => { if (!input.childTools()) pi.setActiveTools([...new Set([...pi.getActiveTools(), "checkin", "message", "report"])]); });
     pi.on("before_agent_start", async (event, ctx) => {
       if (input.childTools()) return;
-      const first = pendingShell(ctx.sessionManager.getBranch()).keys().next().value;
+      const first = pendingActions(ctx.sessionManager.getBranch(), ctx.cwd).values().next().value;
       const contract = await input.contract(contextPin(ctx.sessionManager.getEntries()));
-      event.systemPromptOptions.sections.task = first ? `${contract}\n${shellWarning(first)}` : contract;
+      event.systemPromptOptions.sections.task = first ? `${contract}\n${actionWarning(first)}` : contract;
     });
+    let page: { ref: string; version: string; offset: number; call?: string } | undefined;
     pi.on("tool_result", (event, ctx) => {
-      if (!input.childTools() && event.toolName === "bash" && !event.parentToolCallId && event.isError && ctx.signal?.aborted)
-        return { details: { ...event.details as object, shellInterrupted: true } };
+      if (input.childTools() || event.parentToolCallId) return;
+      if (event.isError && ctx.signal?.aborted) {
+        if (event.toolName === "bash") return { details: { ...event.details as object, shellInterrupted: true } };
+        if (event.toolName === "write" || event.toolName === "edit") return { details: { ...event.details as object, fileInterrupted: true } };
+      }
+      if (event.toolName !== "read" || page?.call !== event.toolCallId) return;
+      const { ref, version, offset } = page;
+      page = undefined;
+      if (ctx.signal?.aborted || event.isError !== (version === "missing") || event.content.some(part => part.type !== "text")) return;
+      const cut = (event.details as { truncation?: { outputLines: number } } | undefined)?.truncation;
+      if (cut) {
+        if (cut.outputLines > 0) page = { ref, version, offset: offset + cut.outputLines };
+      } else return { details: { ...event.details as object, fileInspection: { ref, version } } };
     });
     pi.on("tool_call", async (event, ctx) => {
       if (input.reportSealed()) return { block: true, reason: HOME_TASK_SEALED_REASON };
       if (input.childTools()?.includes(event.toolName) === false) return { block: true, reason: "Tool unavailable" };
-      if (!input.childTools() && (event.toolName === "bash" || event.toolName === "report" && event.input.outcome === "final")) {
-        for (const [ref, command] of pendingShell(ctx.sessionManager.getBranch())) {
-          if (event.toolName === "report" || event.input.command === command) return { block: true, reason: shellWarning(ref) };
+      if (!input.childTools() && (["read", "write", "edit", "bash"].includes(event.toolName)
+        || event.toolName === "report" && event.input.outcome === "final")) {
+        const file = "path" in event.input ? fileTarget(ctx.cwd, event.input.path) : undefined;
+        for (const action of pendingActions(ctx.sessionManager.getBranch(), ctx.cwd).values()) {
+          if (event.toolName === "report") return { block: true, reason: actionWarning(action) };
+          if (action.kind === "shell") {
+            if (event.toolName === "bash" && event.input.command === action.target) return { block: true, reason: actionWarning(action) };
+            continue;
+          }
+          if (!file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
+          if (event.toolName !== "read") return { block: true, reason: actionWarning(action) };
+          if (event.parentToolCallId || event.input.limit != null) break;
+          const offset = event.input.offset ?? 1;
+          const version = await fileVersion(action.target);
+          if (version && (offset === 1 || page?.ref === action.ref && !page.call && page.version === version && page.offset === offset))
+            page = { ref: action.ref, version, offset: Number(offset), call: event.toolCallId };
+          break;
         }
       }
       if (event.toolName !== "schedule") return;
