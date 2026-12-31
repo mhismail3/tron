@@ -2266,6 +2266,31 @@ describe("Home task production dispatch", () => {
     await waitFor(() => homeCalls === 3, "wake request for the settled result");
     evidence.push({ case: "production-delegate", taskOutcome: "final", homeRequests: homeCalls });
   }, 20_000);
+  it("keeps report findings through a narrower resume and direct work even if settlement precedes the link", async () => {
+    const f = await fixture();
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const start = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Close all gaps", text: "Audit" }) as { outcomeRef: string };
+    const report = (id: string, findings: string[]) => fauxAssistantMessage([fauxToolCall("report", {
+      resultId: id, outcome: "final", text: id, evidence: [], findings,
+    })], { stopReason: "toolUse" });
+    f.faux.setResponses([report("audit", ["Timeout", "Browser proof"]), report("timeout", [])]);
+    const first = await owner.handoff(home.id, start.outcomeRef, undefined, async () => {
+      const worker = await dispatch(f);
+      await worker.completion;
+      return worker;
+    });
+    const resumed = await owner.taskTool(home.id, { action: "resume", parent: first.outcomeRef!, taskId: first.taskId, text: "Timeout only" }) as { taskId: string; outcomeRef: string };
+    await waitFor(async () => (await owner.taskResult(resumed.taskId)).terminalEvidence?.outcome === "final", "timeout fix");
+    const { outcomeRef } = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", outcomeRef: resumed.outcomeRef,
+      text: "Verify batch" }) as { outcomeRef: string };
+    const done = { action: "outcome", disposition: "done", outcomeRef, text: "All patches verified" } as const;
+    await expect(owner.taskTool(home.id, done)).rejects.toThrow("Browser proof");
+    await owner.taskTool(home.id, { ...done, resolve: [
+      { id: first.taskId + "#1", evidence: "Timeout retested" }, { id: first.taskId + "#2", evidence: "Browser action verified" },
+    ] });
+    expect(openOutcomes(home.canonicalSessionEntries())).toHaveLength(0);
+  });
   it("keeps an admitted worker bound if Stop arrives before the handoff returns", async () => {
     const f = await fixture();
     const owner = homeOwnerOf(f.registry);
@@ -2281,6 +2306,11 @@ describe("Home task production dispatch", () => {
     await admitted.completion;
     expect(openOutcomes(home.canonicalSessionEntries())).toMatchObject([{ previous: outcomeRef, receiptId: admitted.outcomeRef,
       finish: "Verify delivery", disposition: "transfer", taskId: admitted.taskId }]);
+    const update = { action: "outcome", disposition: "done", outcomeRef: admitted.outcomeRef!, text: "Checked" } as const;
+    await expect(owner.taskTool(home.id, update)).rejects.toThrow(admitted.taskId + "#1");
+    await rm((await f.registry.sessionFile(admitted.sessionId))!);
+    await expect(owner.taskTool(home.id, update)).rejects.toThrow(admitted.taskId + "#?");
+    await expect(owner.taskTool(home.id, { ...update, disposition: "hold", text: "Recover evidence" })).resolves.toMatchObject({ outstanding: 1 });
   });
   it.each(["authorize", "restore-epoch", "create-worker"] as const)("Stop ends a Home turn held in delegate dispatch at %s and settles the task", async stage => {
     const f = await fixture();

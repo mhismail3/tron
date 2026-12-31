@@ -183,7 +183,9 @@ task operations record pending intent, authorize the snapshot, create the worker
 
 - `report`: `resultId`, `outcome` (`progress`, `final`; `needs-input` is only the Gateway's settlement
   of an open wait, and stays readable on records and reports written before), `text` (≤ 64 KiB),
-  `evidence` (≤ 64 strings of 4,096 bytes; ≤ 128 KiB). It appends one immutable
+  `evidence` (≤ 64 strings of 4,096 bytes) and optional `findings` (up to eight outstanding
+  actions of 1–240 characters each; `[]` declares none). The whole request is ≤ 128 KiB.
+  It appends one immutable
   `tron-home-task-report` and requests the exact Stop; duplicates reuse it.
 - A plain stop with no report, live child or queued input gets one hidden
   `tron.home-task-report-reminder.v1`; a second is `unknown:no-report`.
@@ -293,6 +295,20 @@ worker; `wait` requires an open decision posted by any chapter of this Home. A d
 ending makes the outcome ready, not done. `hold` stays visible without a reminder.
 Only an explicit `done` closes it. Each independent finish has its own reference
 (up to eight open); a wait identifies one blocking dependency, not all work.
+
+While the linked worker is live, its transfer cannot be replaced. Each linked
+finish inherits the verified reports' findings from that task and its resumed
+successors. IDs are `taskId#1`, `taskId#2`, etc. Omission creates one report
+review item. Unverifiable evidence creates a distinct `taskId#?` recovery item
+so an ordinary finding ID cannot clear it. The Gateway cannot extract work
+from prose or verify an all-clear.
+Standalone work adds no link. A later empty report clears nothing.
+Unresolved items carry on the same finish through updates, handoffs and chapter
+changes. The frame and outcome results show the first eight and total outstanding.
+Use `resolve: [{id, evidence}]` on the latest outcomeRef for findings completed
+or superseded (up to eight per update, 240 characters of evidence each). Use
+`direct` to continue in batches. A failed `done` saves nothing, returns pending
+work and does not reset a spent correction or schedule a wake.
 
 Home's model calls to `delegate` and `task resume` require `parent`: `standalone`
 for a self-contained job, otherwise a ready outcomeRef. Admission transfers that

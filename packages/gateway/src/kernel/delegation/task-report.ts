@@ -83,6 +83,7 @@ interface HomeTaskReportRequest {
   outcome: "progress" | "final";
   text: string;
   evidence: string[];
+  findings?: string[];
 }
 export interface HomeTaskReport extends HomeTaskWorkerIdentity, Omit<HomeTaskReportRequest, "outcome"> {
   outcome: HomeTaskReportRequest["outcome"] | "needs-input";
@@ -96,30 +97,33 @@ const PARAMETERS = Type.Object({
   outcome: Type.Union([Type.Literal("progress"), Type.Literal("final")]),
   text: Type.String({ minLength: 1, maxLength: 65536 }),
   evidence: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 64 }),
+  findings: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 240 }), { maxItems: 8, description: "Outstanding actions; [] if none. Omission requires review." })),
 }, { additionalProperties: false });
 
 function admit(value: unknown, outcomes: readonly string[] = ["progress", "final"]): HomeTaskReportRequest {
   const request = value as HomeTaskReportRequest;
-  if (!request || typeof request !== "object" || Object.keys(request).sort().join(",") !== "evidence,outcome,resultId,text"
+  if (!request || typeof request !== "object" || Object.keys(request).some(key => !Object.hasOwn(PARAMETERS.properties, key))
+    || (request.findings !== undefined && (!Array.isArray(request.findings) || request.findings.length > 8
+      || request.findings.some(item => typeof item !== "string" || !item.trim() || item.includes("\0") || [...item].length > 240)))
     || typeof request.resultId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(request.resultId)
     || !outcomes.includes(request.outcome)
     || typeof request.text !== "string" || request.text.length === 0 || request.text.includes("\0") || Buffer.byteLength(request.text) > 65536
     || !Array.isArray(request.evidence) || request.evidence.length > 64
     || request.evidence.some(item => typeof item !== "string" || item.length === 0 || item.includes("\0") || Buffer.byteLength(item) > 4096)
     || Buffer.byteLength(JSON.stringify(request)) > 128 * 1024) throw new Error("Invalid task report");
-  return { resultId: request.resultId, outcome: request.outcome, text: request.text, evidence: [...request.evidence] };
+  return { resultId: request.resultId, outcome: request.outcome, text: request.text, evidence: [...request.evidence],
+    ...(request.findings ? { findings: [...request.findings] } : {}) };
 }
 
 export function parseHomeTaskReport(value: unknown): HomeTaskReport {
   const report = value as HomeTaskReport;
-  const identityKeys = ["version", "taskId", "homeId", "generation", "operationId", "receiptId", "sessionId", "acceptedAt"];
   if (!report || typeof report !== "object" || Array.isArray(report)
-    || Object.keys(report).sort().join(",") !== [...identityKeys, "resultId", "outcome", "text", "evidence"].sort().join(",")
     || report.version !== 1
     || !Number.isSafeInteger(report.generation) || report.generation < 1
     || [report.taskId, report.homeId, report.operationId, report.sessionId].some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(id))
     || report.receiptId !== `report:${report.operationId}` || typeof report.acceptedAt !== "string" || !Number.isFinite(Date.parse(report.acceptedAt))) throw new Error("Invalid canonical task report");
-  admit({ resultId: report.resultId, outcome: report.outcome as HomeTaskReportRequest["outcome"], text: report.text, evidence: report.evidence }, ["progress", "needs-input", "final"]);
+  const { version, taskId, homeId, generation, operationId, receiptId, sessionId, acceptedAt, ...payload } = report;
+  admit(payload, ["progress", "needs-input", "final"]);
   return report;
 }
 
@@ -272,7 +276,7 @@ export class HomeTaskReportOwner {
 
   tool(sessionId: () => string, operationId: () => string | undefined,
     append: (report: HomeTaskReport) => Promise<string>): ToolDefinition {
-    return { name: "report", label: "Report", annotations: { openWorldHint: false }, description: "Seal the task's explicit immutable result with acceptance evidence. Ends this task immediately; do no work afterwards. Refused while a child this task started is still running: wait for it or stop it first.",
+    return { name: "report", label: "Report", annotations: { openWorldHint: false }, description: "Seal immutable result with evidence. Ends this task immediately; do no work afterwards. Refused with running children: wait for or stop them first.",
       parameters: PARAMETERS, executionMode: "sequential",
       execute: async (_id, request) => {
         const entryId = await this.accept(sessionId(), operationId(), request, append);

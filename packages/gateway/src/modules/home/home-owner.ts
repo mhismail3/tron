@@ -11,9 +11,9 @@ import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView } from "./home-outcome.js";
+import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView, outstanding, type Finding } from "./home-outcome.js";
 import { HomeChapterMaterializer } from "./home-chapter-materialization.js";
-import { TaskStore, TaskStoreError } from "../../kernel/tasks/task-store.js";
+import { TaskStore, TaskStoreError, type TaskRecord } from "../../kernel/tasks/task-store.js";
 import { readHomeTaskMetrics } from "./home-task-metrics.js";
 import { TaskAuthorization } from "../../kernel/tasks/task-authorization.js";
 import { TaskOperations, successorTaskId, type TaskControlRow, type TaskDiagnostic, type TaskPolicy, type TaskDispatchRequest, type TaskGrantApproval, type TaskResumeRequest } from "../../kernel/tasks/task-operations.js";
@@ -255,11 +255,12 @@ export class HomeOwner {
     const slot = this.options.runtimes.liveRuntime(sessionId);
     const open = openOutcomes(slot?.canonicalSessionEntries() ?? []);
     const item = open.find(entry => entry.receiptId === parent);
-    if (!slot || !item || item.disposition === "hold" || await this.outcomeWaiting(item))
+    const returned: Finding[] = [];
+    if (!slot || !item || item.disposition === "hold" || await this.outcomeWaiting(item, returned))
       throw new GatewayError("conflict", "Use a ready outcomeRef as parent, or standalone for a self-contained job");
     signal?.throwIfAborted();
     const handle = await start();
-    const transfer = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), { action: "outcome", outcomeRef: parent, disposition: "transfer", taskId: handle.taskId, text: item.text }, sessionId);
+    const transfer = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), { action: "outcome", outcomeRef: parent, disposition: "transfer", taskId: handle.taskId, text: item.text }, sessionId, returned);
     await slot.persistCanonicalCustomEntry(HOME_OUTCOME, transfer, transfer.receiptId);
     return { ...handle, outcomeRef: transfer.receiptId };
   }
@@ -289,12 +290,22 @@ export class HomeOwner {
     if (action === "outcome") {
       const slot = this.options.runtimes.liveRuntime(sessionId);
       if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
-      const item = outcomeReceipt(openOutcomes(slot.canonicalSessionEntries()), request, sessionId);
-      if ((item.taskId || item.decisionId) && !await this.outcomeWaiting(item))
-        throw new GatewayError("conflict", "Outcome requires a live Home worker or open decision posted by Home");
+      const open = openOutcomes(slot.canonicalSessionEntries());
+      const previous = open.find(item => item.receiptId === request.outcomeRef);
+      const returned: Finding[] = [];
+      if (previous?.taskId && await this.outcomeWaiting(previous, returned))
+        throw new GatewayError("conflict", "Transferred worker is still active. Wait for its report before changing this outcome.");
+      const item = outcomeReceipt(open, request, sessionId, returned);
+      if (item.taskId) {
+        const worker = await this.outcomeWorker(item.taskId);
+        if (worker?.lifecycle !== "active") throw new GatewayError("conflict", "Outcome requires a live Home worker");
+        item.taskId = worker.taskId;
+      }
+      if (item.decisionId && !await this.outcomeWaiting(item))
+        throw new GatewayError("conflict", "Outcome requires an open decision posted by Home");
       signal?.throwIfAborted();
       await slot.persistCanonicalCustomEntry(HOME_OUTCOME, item, item.receiptId);
-      return { finish: item.finish, disposition: item.disposition, ...(item.disposition === "done" ? {} : { outcomeRef: item.receiptId }) };
+      return { finish: item.finish, disposition: item.disposition, ...(item.disposition === "done" ? {} : { outcomeRef: item.receiptId, ...outstanding(item.findings) }) };
     }
     if (action === "list" || (action === "status" && request.taskId === undefined)) {
       const catalog = await owner.controlCatalog(request.limit ?? 20).catch(error => {
@@ -315,7 +326,7 @@ export class HomeOwner {
         + "Call {\"action\":\"list\"} for your tasks.", false, { taskId, similar }));
     }
     if (named.homeId !== record.homeId) throw refuse(new GatewayError("conflict", `task ${action}: "${taskId}" belongs to another Home`), "home-generation-changed");
-    if (action === "status") return { control: withRowActions(await owner.controlRow(named, await this.continuation(named))), ...await this.taskStatus(taskId), host: owner.hostReading() };
+    if (action === "status") return { control: withRowActions(await owner.controlRow(named, (await this.continuation(named))?.taskId)), ...await this.taskStatus(taskId), host: owner.hostReading() };
     if (action === "transcript") {
       if (!named.sessionId) throw new GatewayError("not_found", "Task has no worker session");
       const binding = this.routeBinding();
@@ -330,8 +341,7 @@ export class HomeOwner {
       const { text } = await this.immutableTaskReport(taskId);
       return { taskId: named.taskId, ...utf8Page(text, "task report", request.offset, request.limit) };
     }
-    const continuedAs = await this.continuation(named);
-    const task = continuedAs ? (await this.tasks.store.read(continuedAs)) ?? named : named;
+    const task = await this.continuation(named) ?? named;
     const row = withRowActions(await owner.controlRow(task));
     const resolved = task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId };
     const state = `"${task.taskId}" is ${row.state}${row.outcome ? ` (${row.outcome}${row.reason ? `: ${row.reason}` : ""}${row.detail ? `, ${row.detail}` : ""})` : ""}`;
@@ -344,8 +354,8 @@ export class HomeOwner {
     if (request.operationId !== undefined && request.operationId !== row.operationId) {
       throw refuse(new GatewayError("conflict", `task ${action}: operationId guard ${JSON.stringify(request.operationId)} does not match ${state} with operation ${JSON.stringify(row.operationId)}. Omit operationId to act on the current operation.`, false, { ...row, ...resolved }), "operation-guard-mismatch");
     }
-    if (action === "resume" && continuedAs && request.operationId === undefined)
-      throw new GatewayError("conflict", `Already resumed; use current taskId "${continuedAs}" to resume again`);
+    if (action === "resume" && task !== named && request.operationId === undefined)
+      throw new GatewayError("conflict", `Already resumed; use current taskId "${task.taskId}" to resume again`);
     const operationId = row.operationId!;
     try {
       if (action === "resume") {
@@ -394,8 +404,7 @@ export class HomeOwner {
         + "Call task {\"action\":\"list\"} for your tasks.", false, { taskId, similar });
     }
     if (named.homeId !== record.homeId) throw new GatewayError("conflict", `settings: task "${taskId}" belongs to another Home`);
-    const continuedAs = await this.continuation(named);
-    const task = continuedAs ? (await this.tasks.store.read(continuedAs)) ?? named : named;
+    const task = await this.continuation(named) ?? named;
     if (purpose === "change" && task.generation !== record.generation) {
       throw new GatewayError("conflict", "settings: Home was re-designated after this task started; its worker belongs to the earlier Home generation");
     }
@@ -405,24 +414,40 @@ export class HomeOwner {
       ...(task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId }) };
   }
 
-  private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }): Promise<boolean> {
+  private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }, returned?: Finding[]): Promise<boolean> {
     if (item.decisionId && item.poster) return this.options.decisionWait?.(item.decisionId, item.poster) === "open";
     if (!item.taskId) return false;
-    const task = await this.tasks.store.read(item.taskId);
-    if (!task || task.homeId !== this.record?.homeId) return false;
-    const successor = task.lifecycle === "terminal" && await this.continuation(task);
-    const current = successor ? await this.tasks.store.read(successor) : task;
-    return current?.homeId === this.record?.homeId && current?.lifecycle === "active";
+    const worker = await this.outcomeWorker(item.taskId, returned);
+    return !!worker && worker.lifecycle !== "terminal";
   }
 
-  private async continuation(task: import("../../kernel/tasks/task-store.js").TaskRecord): Promise<string | undefined> {
-    let current: string | undefined;
+  private async outcomeWorker(taskId: string, returned?: Finding[]) {
+    const task = await this.tasks.store.read(taskId);
+    if (!task || task.homeId !== this.record?.homeId) return undefined;
+    return task.lifecycle === "terminal" ? await this.continuation(task, returned) ?? task : task;
+  }
+
+  private async collectFindings(task: TaskRecord, returned: Finding[]): Promise<void> {
+    if (!task.reportRef) return;
+    const result = await this.tasks.resultWithReport(task.taskId).catch(() => undefined);
+    if (!result?.report) {
+      returned.push({ id: task.taskId + "#?", text: "Report unverifiable. Recover its findings or document supersession." });
+      return;
+    }
+    const findings = result.report.findings ?? ["Review task report for outstanding work"];
+    findings.forEach((text, i) => returned.push({ id: task.taskId + "#" + (i + 1), text }));
+  }
+
+  private async continuation(task: TaskRecord, returned?: Finding[]): Promise<TaskRecord | undefined> {
+    let current: TaskRecord | undefined;
+    if (returned) await this.collectFindings(task, returned);
     for (let id = task.taskId; ;) {
       let next: string;
       try { next = successorTaskId(id); } catch { break; }
       const successor = await this.tasks.store.read(next);
-      if (!successor?.resumes) break;
-      if (successor.lifecycle !== "terminal" || successor.operationId !== null) current = successor.taskId;
+      if (!successor?.resumes || successor.homeId !== task.homeId) break;
+      if (returned) await this.collectFindings(successor, returned);
+      if (successor.lifecycle !== "terminal" || successor.operationId !== null) current = successor;
       id = next;
     }
     return current;
@@ -549,13 +574,10 @@ export class HomeOwner {
     await (await this.taskOwner()).validateWorkerMarker(sessionId, marker);
   }
 
-  private async immutableTaskReport(taskId: string): Promise<{ task: import("../../kernel/tasks/task-store.js").TaskRecord; title: string; text: string }> {
-    const task = await this.tasks.result(taskId);
-    const report = task.reportRef;
-    const entries = report && task.sessionId ? await this.options.runtimes.readTaskEvidence(task.sessionId, { appendStable: true }) : [];
-    const entry = report && entries.find(entry => entry.id === report.entryId);
+  private async immutableTaskReport(taskId: string): Promise<{ task: TaskRecord; title: string; text: string }> {
+    const { task, report } = await this.tasks.resultWithReport(taskId);
     return { task, title: (await this.tasks.display(task)).title,
-      text: entry?.type === "custom" ? JSON.stringify(entry.data) : JSON.stringify({ evidence: task.terminalEvidence, spend: task.spend }) };
+      text: JSON.stringify(report ?? { evidence: task.terminalEvidence, spend: task.spend }) };
   }
 
   async taskList(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal) {
@@ -1118,7 +1140,7 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         outcomes: () => outcomeView(openOutcomes(this.options.runtimes.liveRuntime(sessionId)?.canonicalSessionEntries() ?? []),
-          item => this.outcomeWaiting(item).catch(error => {
+          (item, returned) => this.outcomeWaiting(item, returned).catch(error => {
             if (error instanceof TaskStoreError) return undefined;
             throw error;
           })),

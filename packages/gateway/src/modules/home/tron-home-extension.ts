@@ -15,16 +15,18 @@ import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/ho
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
 import { OUTCOME_DISPOSITIONS } from "./home-outcome.js";
 
-export type HomeTaskToolRequest = { parent?: string; disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
+export type HomeTaskToolRequest = { resolve?: { id: string; evidence: string }[]; parent?: string; disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
 
-const parent = Type.String({ minLength: 1, maxLength: 36, description: "Delegate/resume: ready outcomeRef to transfer, or standalone if this worker is the whole job." });
+const parent = Type.String({ minLength: 1, maxLength: 36, description: "Delegate/resume: ready outcomeRef or standalone for a whole job." });
 
 const HOME_TASK_TOOL_PARAMETERS = Type.Object({
   parent: Type.Optional(parent),
   action: StringEnum(HOME_TASK_TOOL_ACTIONS, { description: `${HOME_TASK_TOOL_ACTIONS.join(" | ")}.` }),
+  resolve: Type.Optional(Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 162 }), evidence: Type.String({ minLength: 1, maxLength: 240 }) }, { additionalProperties: false }),
+    { minItems: 1, maxItems: 8, description: "Proof per finding met or superseded." })),
   disposition: Type.Optional(StringEnum(OUTCOME_DISPOSITIONS, { description: "Work here, transfer to live taskId, wait on decisionId, explicitly hold, or confirm finish." })),
-  finish: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Open: original goal, not this step." })),
-  outcomeRef: Type.Optional(Type.String({ format: "uuid", description: "Update: latest ref from frame or result." })),
+  finish: Type.Optional(Type.String({ minLength: 1, maxLength: 240, description: "Original goal, not step." })),
+  outcomeRef: Type.Optional(Type.String({ format: "uuid", description: "Latest ref from frame or result." })),
   decisionId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Open Home decision's full ID." })),
   refs: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 421 }), { minItems: 1, maxItems: 16, uniqueItems: true, description: "Provider or provider/model; * alone lists configured providers. Default: worker queue or Home model." })),
   taskId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Task ID from delegate or list." })),

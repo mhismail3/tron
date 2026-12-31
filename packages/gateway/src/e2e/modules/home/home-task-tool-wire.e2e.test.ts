@@ -200,7 +200,7 @@ describe("Home's task tool on the wire (#961)", () => {
     const work = { taskId: "wire-worker", title: "Wire worker", intent: "Finite work", target: f.cwd,
       model: { provider: f.model.provider, id: f.model.id }, reason: "The scripted worker model" };
     expect((await homeCalls("delegate", work)).isError).toBe(true);
-    expect(Object.keys(schema.properties).sort()).toEqual(["action", "decisionId", "disposition", "finish", "from", "limit", "offset", "operationId", "outcomeRef", "parent", "refs", "taskId", "text", "title", "to"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["action", "decisionId", "disposition", "finish", "from", "limit", "offset", "operationId", "outcomeRef", "parent", "refs", "resolve", "taskId", "text", "title", "to"]);
     const delegated = await homeCalls("delegate", { ...work, parent: "standalone" });
     expect(delegated.isError, delegated.text).toBe(false);
     const listed = await homeCalls("task", { action: "status" });
