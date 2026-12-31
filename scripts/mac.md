@@ -78,7 +78,8 @@ confirmation; Finder replacement and launch remain operator actions.
   but did not settle, migration restoration and Gateway health are uncertain. Resume
   records `rollback-failed` for manual recovery, without replaying a restore or starting
   another attempt.
-- Finish removes only the active pointer after verification, retaining recovery bytes.
+- Replace retains a superseded operation's journal until its owned cleanup succeeds, so a later prune can retry refused paths. It leaves the current rollback set and unrelated archives alone.
+- Reinstall finish removes only the active pointer after verification, retaining recovery bytes.
 - Fixture tests never establish approval for a live install, restart or data migration.
 
 ## Verify

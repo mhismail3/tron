@@ -1011,7 +1011,14 @@ def retention_journey():
                 (operation / 'previous-app-1/Tron.app.kept').mkdir(parents=True)
             (older / 'state-snapshot-1/.git').write_text(f'gitdir: {old_build / ".git"}\n')
             (older / 'partial-state-snapshot-2').mkdir()
-            (foreign / 'knowledge-cutover-1').mkdir()
+            unrelated = foreign / 'knowledge-cutover-1'
+            sealed(unrelated)
+            receipt = foreign / 'journal.json'
+            receipt_bytes = receipt.read_bytes()
+            receipt_inode = receipt.stat().st_ino
+            absent = store / 'receipt-only-op'
+            absent.mkdir()
+            (absent / 'journal.json').write_text('{}')
             locked = foreign / 'failed-app-2'
             locked.mkdir()
             (locked / 'flagged').write_text('')
@@ -1032,13 +1039,26 @@ def retention_journey():
             record((current_build / 'Gateway/app/dist/index.js').is_file(), 'the installed build is kept')
             record(not older.exists() and 'git worktree remove failed' not in notes,
                    'an older rollback copy is removed without treating a copied .git file as a worktree')
-            record(sorted(p.name for p in foreign.iterdir()) == ['failed-app-2', 'knowledge-cutover-1'],
-                   f'another tool\'s archive in an older operation is kept: {sorted(p.name for p in foreign.iterdir())}')
+            record(sorted(p.name for p in foreign.iterdir()) == ['failed-app-2', 'journal.json', 'knowledge-cutover-1'],
+                   f'partial cleanup retains only the refused payload, its receipt, and an unrelated archive: {sorted(p.name for p in foreign.iterdir())}')
+            record(receipt.is_file() and receipt.read_bytes() == receipt_bytes and receipt.stat().st_ino == receipt_inode,
+                   'a real cleanup refusal preserves the original receipt for rediscovery')
+            record(not absent.exists(), 'a receipt with already absent payloads is retired')
             record(sorted(p.name for p in current.iterdir()) == ['journal.json', 'journal.log', 'logs', 'previous-app-1',
                                                                   'retired-stable-payloads-1'],
                    'this operation keeps its previous app and payloads and drops its snapshot when no migration ran')
             record('prune: ' in notes and 'failed-app-2' in notes,
                    'an undeletable path is reported in the journal, not swallowed')
+            replace.Runner(runner.platform, replace.Journal(current).load()).prune()
+            record(not locked.exists() and not receipt.exists(),
+                   'a fresh prune after unlocking removes the remaining payload and then retires the receipt')
+            replace.Runner(runner.platform, replace.Journal(current).load()).prune()
+            record(sorted(p.name for p in foreign.iterdir()) == ['knowledge-cutover-1']
+                   and (unrelated / 'app/dist/index.js').read_text() == 'payload'
+                   and (current / 'retired-stable-payloads-1/app/dist/index.js').read_text() == 'payload'
+                   and (current / 'previous-app-1/Tron.app.kept').is_dir()
+                   and (current_build / 'Gateway/app/dist/index.js').read_text() == 'payload',
+                   'another prune leaves the unrelated archive and current rollback set and build intact')
             (store / 'builds').chmod(0)
             try:
                 runner.prune()

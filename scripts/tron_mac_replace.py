@@ -791,7 +791,7 @@ def format_age(seconds):
     return f'{seconds // 3600}h {seconds % 3600 // 60}m'
 
 
-OPERATION_FILES = {'journal.json', 'journal.log', 'logs', 'runner', 'runner.lock', 'runner.out', 'runner.plist'}
+OPERATION_FILES = {'journal.log', 'logs', 'runner', 'runner.lock', 'runner.out', 'runner.plist'}
 SNAPSHOT = re.compile(r'(partial-)?state-snapshot-\d+')
 ROLLBACK_SET = re.compile(rf'{SNAPSHOT.pattern}|(previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
 
@@ -808,11 +808,16 @@ def prune_store(platform, operation, revision, migrations):
     snapshots = [] if migrations else [entry for entry in sorted(operation.iterdir()) if SNAPSHOT.fullmatch(entry.name)]
     operations = [other for other in sorted(platform.store.iterdir())
                   if other != operation and not other.is_symlink() and (other / 'journal.json').is_file()]
-    copies = [entry for other in operations for entry in sorted(other.iterdir())
-              if entry.name in OPERATION_FILES or ROLLBACK_SET.fullmatch(entry.name)]
     failures = [failure for path in targets for failure in remove_tree(path)]
-    failures += [failure for path in snapshots + copies for failure in remove_tree(path, worktree=False)]
+    failures += [failure for path in snapshots for failure in remove_tree(path, worktree=False)]
     for other in operations:
+        copies = [entry for entry in sorted(other.iterdir())
+                  if entry.name in OPERATION_FILES or ROLLBACK_SET.fullmatch(entry.name)]
+        refused = [failure for path in copies for failure in remove_tree(path, worktree=False)]
+        if refused:
+            failures += refused
+            continue
+        failures += remove_tree(other / 'journal.json', worktree=False)
         with contextlib.suppress(OSError):
             other.rmdir()
     return failures
