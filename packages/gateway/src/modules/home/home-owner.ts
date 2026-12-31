@@ -460,8 +460,7 @@ export class HomeOwner {
       return;
     }
     const findings = result.report.findings ?? ["Review task report for outstanding work"];
-    const action = result.pendingAction;
-    if (action) add(recovery, `Verify all unknown effects including ${action} or document supersession.`);
+    if (result.pendingAction) add(recovery, `Verify unknown effects in task ${task.taskId} (check task transcript) or document supersession.`);
     else if (result.report.outcome === "final" && task.terminalEvidence?.outcome === "final") returned.delete(recovery);
     else if (!findings.length) add(recovery, `Incomplete result for ${task.taskId}. Verify or document supersession.`);
     findings.forEach((text, i) => add(task.taskId + "#" + (i + 1), text));

@@ -2421,7 +2421,7 @@ describe("Home task production dispatch", () => {
     const effect = (await f.registry.readTaskEvidence(run.sessionId)).find(entry => entry.type === "custom" && entry.customType === NESTED_BASH)!;
     const update = { action: "outcome", outcomeRef: run.outcomeRef, text: "Docs checked",
       resolve: [{ id: run.taskId + "#1", evidence: "Published" }] };
-    await expect(owner.taskTool(home.id, { ...update, disposition: "done" })).rejects.toThrow(effect.id);
+    await expect(owner.taskTool(home.id, { ...update, disposition: "done" })).rejects.toThrow(`Verify unknown effects in task ${run.taskId} (check task transcript)`);
     const direct = await owner.taskTool(home.id, { ...update, disposition: "direct" }) as { outcomeRef: string };
     f.faux.setResponses([
       call("read", { path: "count" }),

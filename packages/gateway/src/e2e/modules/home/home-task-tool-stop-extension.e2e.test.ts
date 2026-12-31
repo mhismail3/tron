@@ -21,6 +21,55 @@ const lastUser = (context: Context) => {
 };
 
 describe("Stop and resume of a worker interrupted in an extension tool (#961)", () => {
+  it("points Home to the worker task transcript for unconfirmed calls after a restart and two resumes, without inputs", async () => {
+    const f = await fixture(true);
+    const extensionDir = join(f.cwd, ".pi", "extensions");
+    const count = join(f.cwd, "count");
+    await mkdir(extensionDir, { recursive: true });
+    await writeFile(count, "");
+    await writeFile(join(extensionDir, "hang.ts"), `import { appendFile } from "node:fs/promises";
+      export default function (pi) {
+        pi.registerTool({ name: "hang", label: "Hang", description: "Append once", parameters: { type: "object", properties: { key: { type: "string" } } },
+          async execute(_id, _params, signal) { await appendFile(${JSON.stringify(count)}, "x");
+            await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+            return { content: [{ type: "text", text: "Appended" }] }; } });
+      }`);
+    const owner = homeOwnerOf(f.registry);
+    const home = await f.registry.acquire(f.home.sessionId);
+    f.faux.setResponses([fauxAssistantMessage("Ready")]);
+    await home.prompt("Begin");
+    await waitFor(() => home.snapshot().configurationBlocker === null || undefined, "Home idle");
+    const start = await owner.taskTool(f.home.sessionId, { action: "outcome", disposition: "direct", finish: "Send three", text: "Run" }) as { outcomeRef: string };
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("hang", { key: "secret-a" }), fauxToolCall("hang", { key: "secret-b" }),
+      fauxToolCall("codemode", { code: 'return await tools.hang({key:"secret-c"})' })], { stopReason: "toolUse" })]);
+    const run = await owner.handoff(f.home.sessionId, start.outcomeRef, undefined, () => owner.dispatchTask(f.home.sessionId, { taskId: "twice", intent: "Finite work", target: f.cwd }));
+    await waitFor(async () => await readFile(count, "utf8") === "xxx" || undefined, "three effects started");
+    const cold = await f.restart();
+    await cold.acquire(f.home.sessionId);
+    const restarted = homeOwnerOf(cold);
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("report", { resultId: "unsure", outcome: "progress", text: "Effects unconfirmed", findings: ["Verify at the destination"], evidence: ["No reply"] })], { stopReason: "toolUse" })]);
+    const resumed = await restarted.taskTool(f.home.sessionId, { action: "resume", parent: run.outcomeRef!, taskId: "twice" }) as { taskId: string; outcomeRef: string };
+    await waitFor(async () => (await restarted.taskStatus(resumed.taskId)).lifecycle === "terminal", "resumed settling");
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("report", { resultId: "still", outcome: "progress", text: "Still unconfirmed", findings: ["Verify at the destination"], evidence: ["No reply"] })], { stopReason: "toolUse" })]);
+    const again = await restarted.taskTool(f.home.sessionId, { action: "resume", parent: resumed.outcomeRef, taskId: resumed.taskId }) as { taskId: string; outcomeRef: string };
+    await waitFor(async () => (await restarted.taskStatus(again.taskId)).lifecycle === "terminal", "second resume settling");
+    const close = (resolve?: Array<{ id: string; evidence: string }>) => restarted.taskTool(f.home.sessionId, { action: "outcome", disposition: "done", outcomeRef: again.outcomeRef, text: "Sent", ...(resolve ? { resolve } : {}) });
+    const refusal = await close().then(() => "closed", (error: Error) => error.message);
+    expect(refusal).toContain(`Verify unknown effects in task ${again.taskId} (check task transcript)`);
+    expect(refusal).not.toContain("secret");
+    let transcript = "";
+    for (let offset: number | null = 0; offset !== null;) {
+      const page = await restarted.taskTool(f.home.sessionId, { action: "transcript", taskId: again.taskId, offset }) as { text: string; nextOffset: number | null };
+      transcript += page.text;
+      offset = page.nextOffset;
+    }
+    expect(transcript.match(/\[call hang /gu)).toHaveLength(2);
+    expect(transcript).toContain("[call codemode ");
+    expect(await readFile(count, "utf8")).toBe("xxx");
+    const ids = [...refusal.matchAll(/"id":"([^"]+)"/gu)].map(match => match[1]!);
+    await expect(close(ids.map(id => ({ id, evidence: "Destination shows each of the three appends once" })))).resolves.toMatchObject({ disposition: "done" });
+  });
+
   for (const mode of ["abandoned", "late", "acknowledged", "failed", "thrown"]) it(`resumes in place after Stop: ${mode} extension call`, async () => {
     const f = await fixture(true);
     const extensionDir = join(f.cwd, ".pi", "extensions");

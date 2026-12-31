@@ -281,6 +281,9 @@ next startup; it is not treated as a successful cleanup.
     under its own still-unanswered parent call) lost its runtime, so nothing observed it end. It is an
     unconfirmed external effect: no matching retry or final, and no check-in releases it.
     The worker reports progress with the finding; Home resolves it with evidence.
+  - Home's recovery finding names the task whose `task transcript` to check for the unconfirmed
+    calls, not any call: provider call IDs are not unique, so naming one would be a guess. The
+    transcript is bounded and honours context edits, so it may not show every call.
   - Direct calls are tracked by their position in the turn, never by the provider's call ID. A
     result names its call's ID and tool, so calls sharing both are indistinguishable: such calls
     stay open until every one has a result, an interruption marks all of them at once, and a
