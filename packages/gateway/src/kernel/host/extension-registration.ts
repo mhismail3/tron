@@ -5,7 +5,9 @@ import { adaptedExtensionEventHandler, adaptedToolDefinition, adaptMcpAuthComman
 import type { ExtensionOwner } from "../../protocol/types.js";
 import type { BrowserResultObservation } from "../projection/tool-result.js";
 
-export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation, guidance?: ReadonlyMap<string, readonly string[]>) => LoadExtensionsResult;
+export type ToolDispatch = (owner: string, name: string, input: unknown) => (() => void) | undefined;
+export type ExtensionAdmission = (base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation,
+  guidance?: ReadonlyMap<string, readonly string[]>, dispatch?: ToolDispatch) => LoadExtensionsResult;
 
 type ExtensionHandlerList = Parameters<Extension["handlers"]["set"]>[1];
 type ExtensionShortcutKey = Parameters<Extension["shortcuts"]["set"]>[0];
@@ -44,6 +46,7 @@ interface RegistrationAdmission {
   extension: Extension;
   owner: () => ExtensionOwner;
   assertToolName: (name: string) => void;
+  dispatch?: ToolDispatch | undefined;
   browserLiveView?: BrowserResultObservation;
   guidance?: ReadonlyMap<string, readonly string[]>;
 }
@@ -70,7 +73,9 @@ function admitTool(state: RegistrationAdmission, name: string, registered: Regis
   const definition = { ...adapted, ...(guidance ? { promptGuidelines: (adapted.promptGuidelines ?? []).concat(guidance) } : {}),
     ...(namespace ? { namespace: { ...adapted.namespace!, instructions: [adapted.namespace!.instructions ?? "", ...namespace].filter(Boolean).join("\n") } } : {}) };
   const execute = ownCallback(async (...args: Parameters<ToolDefinition["execute"]>) => {
+    const complete = state.dispatch?.(state.owner().id, name, args[1]);
     const result = await definition.execute(...args);
+    if (!args[2]?.aborted) complete?.();
     if (!state.browserLiveView) return result;
     return state.browserLiveView.observeResult({
       owner: state.owner(),
@@ -129,8 +134,8 @@ function admitMarkdownTransformer(state: RegistrationAdmission, registration: Ma
 }
 
 export function installExtensionRegistration(extension: Extension, owner: () => ExtensionOwner,
-  assertToolName: (name: string) => void, browserLiveView?: BrowserResultObservation, guidance?: ReadonlyMap<string, readonly string[]>): void {
-  const state: RegistrationAdmission = { extension, owner, assertToolName, ...(browserLiveView ? { browserLiveView } : {}), ...(guidance ? { guidance } : {}) };
+  assertToolName: (name: string) => void, browserLiveView?: BrowserResultObservation, guidance?: ReadonlyMap<string, readonly string[]>, dispatch?: ToolDispatch): void {
+  const state: RegistrationAdmission = { extension, owner, assertToolName, dispatch, ...(browserLiveView ? { browserLiveView } : {}), ...(guidance ? { guidance } : {}) };
   extension.handlers = new RegistrationMap<string, ExtensionHandlerList>(
     (event, handlers) => admitHandlers(state, event, handlers), extension.handlers);
   extension.tools = new RegistrationMap<string, RegisteredTool>(

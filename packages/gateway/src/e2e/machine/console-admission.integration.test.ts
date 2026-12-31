@@ -220,7 +220,7 @@ async function fixture() {
   await slot.setModel(model.provider, model.id);
   const result = (id: string) => slot.snapshot().transcript.find((item: any) => item.kind === "message" && item.role === "toolResult" && item.toolCallId === id) as any;
   return {
-    slot, result, registry,
+    slot, result, registry, faux, model,
     lockAlerts: () => alerts.filter(alert => /locked|asleep/u.test(`${alert.title} ${alert.message}`)).length,
     root,
     mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions" | "missing" | "partial") => writeFile(join(root, "mode"), value),
@@ -235,7 +235,7 @@ async function fixture() {
     },
     turn: async (calls: Array<[string, string, Record<string, unknown>]>) => {
       faux.setResponses([
-        fauxAssistantMessage(calls.map(([id, name, args]) => fauxToolCall(name, args, { id })), { stopReason: "toolUse" }),
+        toolMessage(...calls),
         fauxAssistantMessage("complete"),
       ]);
       const started = performance.now();
@@ -246,6 +246,8 @@ async function fixture() {
   };
 }
 
+const toolMessage = (...calls: Array<[string, string, Record<string, unknown>]>) =>
+  fauxAssistantMessage(calls.map(([id, name, args]) => fauxToolCall(name, args, { id })), { stopReason: "toolUse" });
 const window = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }];
 const click = (id: string, element_token: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "click", arguments: { element_token, pid: 1, window_id: 2 } }];
 const seenAt = (id: string, pid: number): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid, window_id: 2, include_screenshot: false } }];
@@ -736,6 +738,20 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([window("launchd"), handTo("unsigned", 1)]);
     expect(JSON.stringify(f.result("unsigned").content)).toContain("no verifiable bundle identity");
     await f.mode(`app:${finder}`);
+    const peer = await f.registry.create(f.root);
+    await peer.setModel(f.model.provider, f.model.id);
+    const before = (await f.calls()).length;
+    f.faux.setResponses([toolMessage(seenAt("prior", finder)), async () => {
+      await peer.prompt("Inspect the fixture window");
+      await waitFor(() => !peer.isBusy, "the intervening load");
+      return toolMessage(handTo("superseded", finder));
+    }, toolMessage(seenAt("peer", finder)), fauxAssistantMessage("done"), fauxAssistantMessage("done")]);
+    await f.slot.prompt("Offer the fixture window");
+    await waitFor(() => !f.slot.isBusy || f.slot.toolExecutions.get("superseded")?.partialResult, "refusal or offer");
+    const calls = (await f.calls()).slice(before);
+    expect(new Set(calls.filter(call => call.tool === "get_window_state").map(call => call.session)).size).toBe(2);
+    expect(calls.some(call => call.tool === "list_windows")).toBe(false);
+    expect(JSON.stringify(f.result("superseded").content)).toContain("latest get_window_state");
     const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
     const phone = { client: "phone-connection", identity: "phone", isLocal: false };
     const sessionId = f.slot.id;

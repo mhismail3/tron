@@ -1,7 +1,7 @@
-import { basename, extname } from "node:path";
+import { basename, extname, isAbsolute } from "node:path";
 import type { Extension, LoadExtensionsResult } from "../kernel/pi/coding-agent.js";
 import { AUDITED_ASK_USER_PACKAGE } from "../kernel/host/extension-adapters.js";
-import { installExtensionRegistration, producerIdentity } from "../kernel/host/extension-registration.js";
+import { installExtensionRegistration, producerIdentity, type ToolDispatch } from "../kernel/host/extension-registration.js";
 import type { ExtensionOwner } from "../protocol/types.js";
 import { GatewayError } from "../errors.js";
 import type { BrowserResultObservation } from "../kernel/projection/tool-result.js";
@@ -106,12 +106,13 @@ function validateReservedCapabilities(base: LoadExtensionsResult, options?: { re
 }
 
 export function attributeExtensions(base: LoadExtensionsResult, browserLiveView?: BrowserResultObservation,
-  options?: { requireTronAskUser?: boolean; guidance?: ReadonlyMap<string, readonly string[]> | undefined }): LoadExtensionsResult {
+  options?: { requireTronAskUser?: boolean; dispatch?: ToolDispatch | undefined; guidance?: ReadonlyMap<string, readonly string[]> | undefined }): LoadExtensionsResult {
   validateReservedCapabilities(base, options);
   const requireTronAskUser = options?.requireTronAskUser === true;
   for (const extension of base.extensions) installExtensionRegistration(extension,
     () => extensionOwnerFor(extension),
     name => assertAdmissibleToolName(extension, name, requireTronAskUser),
-    browserLiveView, options?.guidance);
+    browserLiveView, options?.guidance,
+    extension.path === "builtin:mcp" || isAbsolute(extension.resolvedPath) ? options?.dispatch : undefined);
   return base;
 }

@@ -3,7 +3,8 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { piPath } from "../pi/adapters.js";
 import { Type } from "../pi/ai.js";
-import type { FileEntry, ToolDefinition } from "../pi/coding-agent.js";
+import type { FileEntry, SessionManager, ToolDefinition } from "../pi/coding-agent.js";
+import { canonicalJSON } from "../receipts/invocation-receipts.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { HOME_TASK_CHECKIN_PARAMETERS, parseHomeTaskCheckinRequest } from "./task-checkin.js";
 import type { HomeTaskCheckin, HomeTaskCheckinRequest, HomeTaskWaitFor } from "../../protocol/types.js";
@@ -12,6 +13,7 @@ export const HOME_TASK_MARKER = "tron-home-task";
 export const HOME_TASK_REPORT = "tron-home-task-report";
 export const NESTED_FILE = "tron-home-task-file";
 export const NESTED_BASH = "tron-home-task-bash";
+const EXTERNAL = "tron-home-task-tool";
 export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[], operationId: string): { index: number; run: T[] } {
   const isMarker = (entry: T) => entry.type === "custom" && entry.customType === HOME_TASK_MARKER;
   const index = entries.findIndex(entry => isMarker(entry) && (entry as { data?: { operationId?: unknown } }).data?.operationId === operationId);
@@ -20,11 +22,12 @@ export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[]
   return { index, run: entries.slice(index + 1, next < 0 ? undefined : next) };
 }
 
-interface Action { ref: string; kind: "shell" | "file"; target: string }
+interface Action { ref: string; kind: "shell" | "file" | "external"; target: string }
 export function actionWarning(action?: Action): string {
-  if (!action) return "No pending inspection.";
+  if (!action) return "Nothing pending.";
+  if (action.kind === "external") return `Unknown effect ${action.ref}: no retry/final. Report progress with finding.`;
   const inspect = action.kind === "shell" ? "independent read or bash inspection" : "read target (no limit; follow offsets)";
-  return `Interrupted ${action.kind} ${action.ref}: before retry or final, ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding). No new authority. If unsure report progress.`;
+  return `Interrupted ${action.kind} ${action.ref}: ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding) before retry/final. No new authority. Unsure? Report progress.`;
 }
 
 export function shellTarget(command: string): string {
@@ -48,7 +51,7 @@ export async function fileVersion(path: string): Promise<string | undefined> {
 export function pendingActions(entries: readonly FileEntry[], cwd: string, throughReport?: string): Map<string, Action> {
   const pending = new Map<string, Action>();
   const active = new Map<string, Action>();
-  const nested = new Map<string, Action>();
+  const recorded = new Map<string, Action>();
   const refused = new Set<string>();
   let batch: FileEntry | undefined;
   let started = false;
@@ -66,17 +69,20 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
       batch = undefined;
       for (const action of active.values()) pending.set(action.ref,
         action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
-      for (const action of nested.values()) pending.set(action.ref, action);
+      for (const action of recorded.values()) pending.set(action.ref, action);
       if (entry.id === throughReport) break;
       active.clear();
-      nested.clear();
+      recorded.clear();
       started = true;
     }
     if (!started) continue;
-    if (entry.type === "custom" && (entry.customType === NESTED_FILE || entry.customType === NESTED_BASH)) {
+    if (entry.type === "custom" && (entry.customType === NESTED_FILE || entry.customType === NESTED_BASH || entry.customType === EXTERNAL)) {
       const data = entry.data as { target: string } | { completed: string };
-      if ("completed" in data) nested.delete(data.completed);
-      else nested.set(entry.id, { ref: entry.id, kind: entry.customType === NESTED_BASH ? "shell" : "file", target: data.target });
+      if ("completed" in data) recorded.delete(data.completed);
+      else {
+        const kind = entry.customType === NESTED_BASH ? "shell" : entry.customType === NESTED_FILE ? "file" : "external";
+        recorded.set(entry.id, { ref: entry.id, kind, target: data.target });
+      }
     }
     if (entry.type !== "message") continue;
     const message = entry.message;
@@ -101,6 +107,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
       if (message.toolName === "checkin" && !message.isError && details?.reconciled) pending.delete(details.reconciled);
     }
   }
+  for (const action of recorded.values()) if (action.kind === "external") pending.set(action.ref, action);
   return pending;
 }
 
@@ -276,9 +283,21 @@ export class HomeTaskReportOwner {
     });
   }
 
+  beginTool(manager: SessionManager, owner: string, name: string, input: unknown): (() => void) | undefined {
+    if (this.child || (name === "write" || name === "edit") && fileTarget(manager.getCwd(), (input as { path?: unknown }).path)) return;
+    if (!this.acceptsSteering || this.signal.aborted) throw new Error("Worker stopped");
+    const target = createHash("sha256").update(canonicalJSON([owner, name, input])).digest("hex");
+    for (const action of pendingActions(manager.getBranch(), manager.getCwd()).values())
+      if (action.kind === "external" && action.target === target) throw new Error(actionWarning(action));
+    const completed = manager.appendCustomEntry(EXTERNAL, { target });
+    return () => {
+      if (this.acceptsSteering && !this.signal.aborted) manager.appendCustomEntry(EXTERNAL, { completed });
+    };
+  }
+
   checkinTool(sessionId: () => string, operationId: () => string | undefined): ToolDefinition {
     return { name: "checkin", label: "Check in", annotations: { openWorldHint: false },
-      description: "Send Home durable milestones (no wake). Post a decision for answers. Mark heavy start/done around heavy work. waitFor parks until decision answer/withdrawal/expiry, task settlement/heavy-done or heavy capacity. End your turn after parking; the answer or release starts the next.",
+      description: "Send Home durable milestones (no wake). Post decisions for answers. Mark heavy start/done. waitFor parks until decision answer/withdrawal/expiry, task settlement/heavy-done or heavy capacity. End your turn when parked; release starts the next.",
       parameters: HOME_TASK_CHECKIN_PARAMETERS, executionMode: "sequential",
       execute: async (id, value, _signal, _update, ctx) => {
         const { reconcile, ...fields } = value as Record<string, unknown>;
@@ -293,7 +312,7 @@ export class HomeTaskReportOwner {
             || (entry.type === "custom" && entry.customType === HOME_TASK_MARKER));
           const result = last?.type === "message" && last.message.role === "toolResult" ? last.message : undefined;
           const read = (result?.details as { fileInspection?: { ref: string; version: string } } | undefined)?.fileInspection;
-          if (!action || calls.length !== 1 || calls[0]?.id !== id || !result || (action.kind === "shell"
+          if (!action || action.kind === "external" || calls.length !== 1 || calls[0]?.id !== id || !result || (action.kind === "shell"
             ? result.isError || !["read", "bash"].includes(result.toolName)
             : result.toolName !== "read" || read?.ref !== action.ref || read.version !== await fileVersion(action.target)))
             throw new Error(actionWarning(action ?? pending.values().next().value));
