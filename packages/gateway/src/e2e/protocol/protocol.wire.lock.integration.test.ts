@@ -52,7 +52,9 @@ describe("gateway/protocol wire contract locks", () => {
     const pins = resolve(gateway.tronHome, "cache/context-pins");
     await mkdir(resolve(gateway.tronHome, "cache"), { recursive: true });
     await writeFile(pins, "blocked", { flag: "wx" });
-    expect((await local.request("system.info", probe)).ok).toBe(false);
+    const blocked = await local.request("system.info", probe);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toEqual({ code: "conflict", message: "Tron couldn’t load the instructions saved for this chat.", retryable: false });
     expect((await local.request("system.info", {})).result).toMatchObject(identity);
     await unlink(pins);
     expect(await local.request("system.info", probe)).toMatchObject({ ok: true, result: { ...identity, sessionReady: true } });
