@@ -160,7 +160,8 @@ async function fixture() {
   if (tool === 'start_session') return console.log(JSON.stringify({ active: true, revived: modeled && revived }));
   if (modeled && tool === 'click' && args.capture_id && !String(args.capture_id).startsWith('g' + session.gen + '-')) { console.log(JSON.stringify({ code: 'capture_not_found', effect: 'refused', hint: 'captures belong to one session' })); process.exit(1); }
   if (modeled && tool === 'scroll' && !session.context) { console.log(JSON.stringify({ code: 'screenshot_context_missing', reason: 'window_never_read', pid: args.pid, window_id: args.window_id, hint: 'screenshots are session scoped' })); process.exit(1); }
-  if (modeled && (tool === 'click' || tool === 'scroll')) return console.log(JSON.stringify({ path: 'cgevent', verified: false, effect: 'unverifiable' }));
+  if (modeled && (tool === 'click' || tool === 'scroll')) return console.log(JSON.stringify(mode.endsWith(':unknown:sessions')
+    ? { path: 'cgevent', verified: false, effect: 'unverifiable' } : { effect: 'confirmed', verified: true }));
   if (tool === 'end_session') return console.log(JSON.stringify({ active: false }));
   await fs.writeFile(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args, argv: process.argv.slice(2) }));
   if (mode === 'hold' || (mode === 'holdClick' && tool === 'click')) await fs.readFile(${JSON.stringify(release)});
@@ -779,11 +780,11 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(boundary.links[1]).toEqual(["hello", "automationEndpoint", "automationEndpoint", "stop"]);
   });
 
-  it("checks hand-off windows without session activation, refuses a stale tap or scroll after a session sweep as not sent, and recovers once with a fresh frame", async () => {
+  it.each(["unknown", "confirmed"])("checks hand-off windows without session activation: %s input after takeover", async effect => {
     const f = await fixture();
     const finder = await runningFinder();
     expect(finder, "this test needs a logged-in GUI session: it hands off a window of the running Finder").toBeGreaterThan(1);
-    await (f.mode as (value: string) => Promise<void>)(`app:${finder}:sessions`);
+    await (f.mode as (value: string) => Promise<void>)(`app:${finder}:${effect}:sessions`);
     const rpc = (method: string) => f.registry.moduleHost!.rpc(method)!;
     const phone = { client: "phone-connection", identity: "phone", isLocal: false };
     const sessionId = f.slot.id;
@@ -794,9 +795,23 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const frame = () => rpc("computer.handoff.frame").handle({ controlId }, phone) as Promise<{ capture: string }>;
     const input = (commandId: string, value: Record<string, unknown>) => rpc("computer.handoff.input").handle({ commandId, controlId, input: value }, phone);
     let shown = await frame();
-    expect(await input("tap-1", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
-    shown = await frame();
+    const tap = { kind: "tap", capture: shown.capture, x: 1, y: 1 };
+    const denied = "does not have control";
+    await expect(rpc("computer.handoff.input").handle({ commandId: "peer", controlId, input: tap }, { ...phone, identity: "peer" })).rejects.toThrow(denied);
     const agent = (await f.calls()).find(call => call.tool === "get_window_state")!.session;
+    const writes = async () => (await f.calls()).filter(call => call.session !== agent && (call.tool === "click" || call.tool === "scroll")).map(call => call.tool);
+    expect(await writes()).toEqual([]);
+    if (effect === "unknown") {
+      expect(await input("tap-1", tap)).toEqual({ outcome: "outcomeUnknown" });
+      await turn;
+      expect(JSON.stringify(f.result("hand").content)).toContain("without Hand Back (unverified)");
+      await expect(frame()).rejects.toThrow(denied);
+      await expect(input("retired", tap)).rejects.toThrow(denied);
+      expect(await writes()).toEqual(["click"]);
+      return;
+    }
+    expect(await input("tap-1", tap)).toEqual({ outcome: "completed" });
+    shown = await frame();
     const phoneCalls = (await f.calls()).filter(call => call.session !== agent);
     expect(phoneCalls.filter(call => call.tool === "start_session")).toHaveLength(phoneCalls.filter(call => call.tool === "get_window_state").length);
     expect(phoneCalls.filter(call => call.tool === "list_windows").length).toBeGreaterThan(0);
@@ -804,15 +819,14 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await expect(input("tap-stale", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toMatchObject(notSent);
     shown = await frame();
     expect(shown.capture.startsWith("g2-")).toBe(true);
-    expect(await input("tap-fresh", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "outcomeUnknown" });
+    expect(await input("tap-fresh", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).toEqual({ outcome: "completed" });
     await expect(input("tap-again", { kind: "tap", capture: shown.capture, x: 1, y: 1 })).rejects.toThrow();
     shown = await frame();
     await f.sweep();
     await expect(input("scroll-stale", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).rejects.toMatchObject(notSent);
     shown = await frame();
-    expect(await input("scroll-fresh", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).toEqual({ outcome: "outcomeUnknown" });
-    const dispatched = (await f.calls()).filter(call => call.session !== agent && (call.tool === "click" || call.tool === "scroll")).map(call => call.tool);
-    expect(dispatched).toEqual(["click", "click", "click", "scroll", "scroll"]);
+    expect(await input("scroll-fresh", { kind: "scroll", capture: shown.capture, x: 1, y: 1, dx: 0, dy: 3 })).toEqual({ outcome: "completed" });
+    expect(await writes()).toEqual(["click", "click", "click", "scroll", "scroll"]);
     await rpc("computer.handoff.end").handle({ commandId: "sweep-end", controlId, reason: "stop" }, phone);
     await turn;
     expect(JSON.stringify(f.result("hand").content)).toContain("without Hand Back (stop)");
