@@ -1097,6 +1097,72 @@ SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gate
                     'workspace/tmp/task/scratch.txt')
 
 
+def channel_recovery(root, runtime, record):
+    class AtLaunch(BaseException):
+        pass
+
+    class Offline(MacPlatform):
+        def app_running(self):
+            return False
+
+        def offline_blocker(self):
+            return None
+
+        def launch_app(self, log):
+            raise AtLaunch
+
+    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed'):
+        platform = Offline(root / cut)
+        platform.installed = platform.home / 'Tron.app'
+        platform.installed.mkdir(parents=True)
+        original = platform.installed.stat().st_ino
+        channel = platform.stable_channel()
+        channel.mkdir(parents=True)
+        selection = channel / 'current.json'
+        selection.write_text('{"version":"original"}')
+        selected = channel.stat().st_ino
+        operation = platform.store / 'fixture'
+        journal = replace.Journal.create(operation, 'fixture', 'full', 'fixture', {'revision': 'a' * 40})
+        journal.begin_attempt({'pid': os.getpid()})
+        retired = operation / 'retired-stable-payloads-1'
+        runner = replace.Runner(platform, journal)
+        if cut in ('blocked', 'installed'):
+            shutil.copytree(runtime, operation / 'runner')
+            candidate = platform.home / 'candidate'
+            candidate.mkdir()
+            journal.data['artifact'] = {'path': str(candidate)}
+            if cut == 'blocked':
+                (operation / 'previous-app-1').touch()
+                try:
+                    runner.step_swap_app()
+                except FileExistsError:
+                    pass
+                else:
+                    raise AssertionError('a blocked backup must stop the swap')
+            else:
+                runner.step_swap_app()
+                record(retired.stat().st_ino == selected and not channel.exists()
+                       and platform.installed.stat().st_ino != original, 'successful swap retires the original channel')
+        else:
+            journal.data['swap']['retiredChannel'] = str(retired)
+            journal.save()
+            if cut != 'intent':
+                channel.rename(retired)
+            if cut == 'both':
+                channel.mkdir()
+            if cut == 'missing':
+                retired.rename(operation / 'elsewhere')
+        try:
+            replace.Runner(platform, journal.load()).recover()
+        except AtLaunch:
+            record(cut not in ('both', 'missing') and platform.installed.stat().st_ino == original
+                   and channel.is_dir() and channel.stat().st_ino == selected and selection.read_text() == '{"version":"original"}',
+                   f'{cut}: original app and selection restored before launch')
+        else:
+            record(cut in ('both', 'missing') and journal.load().data['state'] == 'rollback-failed',
+                   f'{cut}: ambiguous retirement refuses launch')
+
+
 def snapshot_journey():
     """The swap's rollback point holds what the Tron-home registry backs up and every unknown path; the
     staged runner makes it alone, from its private copy of the registry and its reader, staged from the
@@ -1171,6 +1237,7 @@ def snapshot_journey():
             second = operation / 'state-snapshot-2'
             record(result.returncode == 0 and (second / SNAPSHOT_KEPT[0]).is_file() and not (second / 'state/stale').exists()
                    and not interrupted.exists(), f'an interrupted snapshot is rebuilt whole: {result.stderr.strip()}')
+            channel_recovery(root / 'swap', runtime, record)
             (runtime / 'tron-home-layout.json').write_text(json.dumps({'version': 1, 'paths': {}}))
             result = snapshot(3)
             record(result.returncode != 0 and 'Tron-home registry' in result.stderr

@@ -50,7 +50,10 @@ confirmation; Finder replacement and launch remain operator actions.
   including credential clients and their background daemons, never receive it.
 - No replacement or activation instruction after a stale source or corrupt backup.
 - An interrupted offline window rechecks its persisted inventory in a new process.
-- Retired payload selection and predecessor evidence retain their original owner.
+- Full Replace journals both backup destinations before moving the Stable channel or app.
+  Failure and resume restore the original channel even if only its retirement was journaled.
+  A missing or ambiguous channel stops rollback before relaunch. After installation the failed
+  app’s new channel is kept separately when restoring the original.
 - Finish removes only the active pointer after verification, retaining recovery bytes.
 - Fixture tests never establish approval for a live install, restart or data migration.
 
@@ -68,7 +71,7 @@ Results, including failures, go to `test-results/mac-reinstall/report.json`.
 under the launchd PATH; `--quit-only` compiles a standalone AppKit fixture using the
 production nonce-bound handoff and termination owners; `--rpc-only` also runs the
 runner loop against a Gateway reporting a drain blocker; `--snapshot-only` has the
-staged runner clone a fixture home and checks the home registry's selection; `--launch-services-only`
+staged runner clone a fixture home and checks the home registry's selection and interrupted channel retirement; `--launch-services-only`
 swaps a uniquely identified fixture app under `~/Library/Caches` (Launch Services
 ignores temporary directories) and checks the kept copy is unlaunchable. The full replacement suite
 also builds a private Gateway and swaps a fixture app under its own launchd jobs;
