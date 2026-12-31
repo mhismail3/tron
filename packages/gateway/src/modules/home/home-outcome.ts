@@ -3,13 +3,14 @@ import { GatewayError } from "../../errors.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
 import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { HomeTaskToolRequest } from "./tron-home-extension.js";
+import { taskCommandScopeState } from "../../kernel/run/task-command-scope.js";
 
 export const OUTCOME_DISPOSITIONS = ["direct", "transfer", "wait", "hold", "done"] as const;
 export const HOME_OUTCOME = "tron.home-outcome.v1";
 export const HOME_RETURN = "tron.home-return.v1";
 type Finding = { id: string; text: string };
 export function pendingFindings(item?: Outcome) {
-  return new Map(item?.findings?.map(f => [f.id, f]));
+  return new Map(item?.findings?.filter(f => !f.id.endsWith("#~") || taskCommandScopeState(f.id.slice(0, -2)).present).map(f => [f.id, f]));
 }
 export type Findings = ReturnType<typeof pendingFindings>;
 type Outcome = {

@@ -20,6 +20,7 @@ import { TaskOperations, successorTaskId, type TaskControlRow, type TaskDiagnost
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
+import { taskCommandScopeState } from "../../kernel/run/task-command-scope.js";
 import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
 import { chmod, lstat, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -431,6 +432,10 @@ export class HomeOwner {
     if (task.lifecycle !== "terminal" || !task.sessionId) return;
     const recovery = task.sessionId + "#!";
     const add = (id: string, text: string) => returned.set(id, { id, text });
+    const cleanup = task.sessionId + "#~";
+    const scope = taskCommandScopeState(task.sessionId);
+    if (scope.present && (scope.settled === undefined || scope.settled === task.taskId)) add(cleanup, `Commands from ${task.taskId} are not confirmed stopped. Wait for cleanup or verify at the destination.`);
+    else if (!scope.present) returned.delete(cleanup);
     if (!task.reportRef) {
       add(recovery, `No report for ${task.taskId}. Verify effects or document supersession.`);
       return;

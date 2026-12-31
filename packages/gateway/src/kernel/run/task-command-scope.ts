@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { lstat, open, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import { dirname, join } from "node:path";
@@ -55,6 +55,15 @@ function readMarker(scope: TaskCommandScope, name: string): string | undefined {
 }
 
 function taskCommandScopeBinding(scope: TaskCommandScope): string | undefined { return readMarker(scope, BOUND); }
+
+export function taskCommandScopeState(sessionId: string, root = taskCommandRoot()): { present: boolean; settled?: string } {
+  const scope = taskCommandScopeOf(sessionId, root);
+  if (!scope) return { present: false };
+  try { lstatSync(scope.directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return { present: false }; }
+  if (existsSync(join(scope.directory, BOUND))) return { present: true };
+  const settled = readMarker(scope, SETTLED);
+  return settled ? { present: true, settled } : { present: true };
+}
 
 export function settleTaskCommandScope(scope: TaskCommandScope, taskId: string): boolean {
   if (taskCommandScopeBinding(scope) !== taskId) return false;

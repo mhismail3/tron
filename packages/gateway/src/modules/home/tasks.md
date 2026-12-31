@@ -343,6 +343,12 @@ at its report or the next worker marker; a later acknowledgment does not rewrite
 an earlier report. Resolve recovery with evidence of verification or supersession,
 or resume that worker for reconciliation and a verified final with no pending
 effects. Such a final retires only that session's recovery finding.
+While a session's command scope directory still exists (its settlement reap was refused,
+for example an unreadable process table or survivors, or a newer binding has not settled
+cleanly), the session also carries `sessionId#~`. A current binding overrides an older
+settled marker, and an unreadable marker keeps the finding. It disappears only when the
+directory is gone (a confirmed reap), or when Home resolves it with destination evidence.
+It never signals and never reads recorded process IDs.
 Unresolved items carry on the same finish through updates, handoffs and chapter
 changes. The frame and outcome results show the first eight and total outstanding.
 Use `resolve: [{id, evidence}]` on the latest outcomeRef for findings completed
