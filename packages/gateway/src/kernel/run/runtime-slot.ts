@@ -1238,6 +1238,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               refused: reason => this.dependencies.homeTaskDiagnostic?.({ event: "home.task.producer-refused",
                 taskHash: createHash("sha256").update(this.ownedTurns.worker!.identity.taskId).digest("hex").slice(0, 16), reason }),
               reportSealed: () => this.ownedTurns.worker!.reportSealed,
+              shellLaunch: input => this.directBashProcesses?.launches.get(input),
               contract: this.dependencies.taskContract,
               childTools: () => this.ownedTurns.worker?.child ? this.ownedTurns.worker.childTools : undefined,
             }) }] : []),

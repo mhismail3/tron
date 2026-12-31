@@ -272,14 +272,19 @@ next startup; it is not treated as a successful cleanup.
   error marked during session cancellation blocks final and the identical command or
   either file mutation at that target. Ordinary failures and in-place Interrupt are
   not session cancellation. Progress, blockers and Stop remain available.
+  - When a launched shell hits its process deadline, the worker must inspect
+    before final or the same command, immediately and across resumes. Direct
+    calls use the interrupted result; nested calls retain their open attempt.
+    The process owner distinguishes preflight rejection from timeout by validated
+    invocation, not from the output text. Announced calls alone do not block a live report.
   - Before nested execution the worker appends a canonical `tron-home-task-file`
     for `write` or `edit` (resolved path ≤4096 bytes, no content) or `tron-home-task-bash`
     for `bash` (SHA-256 of the exact command, no command copy). A successful inner
-    result or a structured shell exit code, including nonzero, closes only its own
+    result, preflight shell refusal or structured exit code (including nonzero) closes its own
     entry ID. Pi passes the same validated input object to both hooks; parent scripts,
     call IDs, error text and capped nested summaries are not proof.
-    On later resume unclosed attempts require inspection before final or a matching
-    retry, direct or nested. Only recorded attempts are tracked. If a file isn't
+    Unclosed attempts require inspection before final or a matching retry, direct
+    or nested: immediately for shell calls, on resume for files. Only recorded attempts are tracked. If a file isn't
     regular, leave it unresolved and report progress instead of reading a pipe or
     repeating a delivery.
   - MCP and file-loaded extension tools run through their registered execute

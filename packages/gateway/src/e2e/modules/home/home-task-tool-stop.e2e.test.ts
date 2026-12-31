@@ -22,28 +22,39 @@ const lastUser = (context: Context) => {
 };
 
 describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", () => {
-  for (const source of ["read", "append", "nested append"]) it(`reconciles an interrupted shell ${source} across cold resume`, async () => {
+  for (const source of ["read", "append", "nested append", "timeout", "nested timeout"]) it(`reconciles an interrupted shell ${source} across cold resume`, async () => {
     const readOnly = source === "read";
     const f = await fixture(true);
     const file = join(f.cwd, "count");
     await writeFile(file, "");
     const command = `secret=DO_NOT_ECHO; ${readOnly ? "wc -c < count" : "printf x >> count"}; test -f released || exec tail -f /dev/null`;
-    const shell = (id: string, script = command) => fauxAssistantMessage([fauxToolCall("bash", { command: script }, { id })], { stopReason: "toolUse" });
+    const timer = source.endsWith("timeout");
+    const args = (id: string, script: string) => id === "first" && timer ? { command: script, timeout: 1 } : { command: script };
+    const shell = (id: string, script = command) => fauxAssistantMessage([fauxToolCall("bash", args(id, script), { id })], { stopReason: "toolUse" });
     const claim = () => fauxAssistantMessage([reportCall("done")], { stopReason: "toolUse" });
     const nested = (id: string) => fauxAssistantMessage([fauxToolCall("codemode", {
-      code: `await tools.bash({command:"exit 7"}); return await tools.bash({command:${JSON.stringify(command)}})`,
+      code: `await tools.bash({command:"exit 7"}); return await tools.bash(${JSON.stringify(args(id, command))})`,
     }, { id })], { stopReason: "toolUse" });
-    f.faux.setResponses([source === "nested append" ? nested("first") : shell("first")]);
+    const first = source.startsWith("nested") ? nested("first") : shell("first");
+    f.faux.setResponses(timer ? [
+      first, async () => { await writeFile(join(f.cwd, "released"), ""); return shell("live"); },
+      nested("live-nested"), claim(), fauxAssistantMessage([fauxToolCall("report", {
+        resultId: "open", outcome: "progress", text: "Inspect before retry", evidence: [], findings: [],
+      })], { stopReason: "toolUse" }),
+    ] : [first]);
     const home = homeOwnerOf(f.registry);
     const run = await home.dispatchTask(f.home.sessionId, { taskId: "shell", intent: "Finite work", target: f.cwd });
-    await waitFor(async () => readOnly ? !!await readFile(taskCommandScopeOf(run.sessionId)!.groups, "utf8").catch(() => "")
-      : await readFile(file, "utf8") === "x", "shell started");
-    await home.stopTask({ taskId: run.taskId, operationId: run.operationId });
-    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "interrupted" });
+    if (timer) expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "progress" });
+    else {
+      await waitFor(async () => readOnly ? !!await readFile(taskCommandScopeOf(run.sessionId)!.groups, "utf8").catch(() => "")
+        : await readFile(file, "utf8") === "x", "shell started");
+      await home.stopTask({ taskId: run.taskId, operationId: run.operationId });
+      expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "interrupted" });
+      await writeFile(join(f.cwd, "released"), "");
+    }
     const entries = (await f.registry.acquire(run.sessionId)).canonicalSessionEntries();
     expect(JSON.stringify(entries.filter(entry => entry.type === "custom"))).not.toContain("DO_NOT_ECHO");
     const owner = homeOwnerOf(await f.restart());
-    await writeFile(join(f.cwd, "released"), "");
     const seen: string[] = [];
     const last = (context: Context) => {
       const reply = context.messages.findLast(message => message.role === "toolResult");
@@ -221,5 +232,5 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
       expect(result).toMatchObject({ terminalEvidence: { outcome: "progress" }, reportRef: { resultId: "blocked" } });
     }
     if (mode === "abandoned") evidence.push({ case: "stop-abandons-tool-ignoring-cancellation", stopMs, resumed: resumed.taskId, sessionId: resumed.sessionId });
-  }, 60_000);
+  });
 });
