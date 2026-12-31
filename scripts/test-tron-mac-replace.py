@@ -39,11 +39,14 @@ Migrations only: --migrations-only (writes test-results/mac-replace-migrations-e
 start-up migrations and takes the full path, the start journals their restore commands, a rollback restores them).
 The full command runs every journey.
 """
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -1113,30 +1116,61 @@ def channel_recovery(root, runtime, record):
             return None
 
         def launch_app(self, log):
-            raise AtLaunch
+            if self.home.name not in ('absent', 'external-active'):
+                raise AtLaunch
+            with (self.maintenance / 'lock').open('rb') as lease:
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed', 'absent', 'appeared', 'substituted'):
+        def system_info(self):
+            return json.loads((self.active_payload() / 'manifest.json').read_bytes())
+
+        def codesign_identity(self, app, log=None):
+            return {**super().codesign_identity(app, log), 'team': 'fixture-team'}
+
+    def signed_app(path, revision):
+        make_app(path, revision, b'{}', {'repo': str(REPO)})
+
+    def manifest_sha(platform, app):
+        return hashlib.sha256((platform.bundled_gateway(app) / 'manifest.json').read_bytes()).hexdigest()
+
+    def signed_substitute(platform, path, original_role):
+        signed_app(path, 'b' * 40)
+        (path / 'Contents/Resources/fixture-substitution').write_text('different signed app')
+        subprocess.run(['/usr/bin/codesign', '-s', '-', '--force', '--deep', path], check=True, capture_output=True)
+        substitute = platform.codesign_identity(path)
+        assert substitute['team'] == original_role['team'] and substitute['cdhash'] != original_role['cdhash']
+        assert manifest_sha(platform, path) == original_role['bundledManifestSha256']
+
+    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed', 'absent', 'external-active', 'appeared', 'substituted',
+                'app-substituted', 'missing-binding', 'restored-substituted'):
         platform = Offline(root / cut)
         platform.installed = platform.home / 'Tron.app'
-        platform.installed.mkdir(parents=True)
+        signed_app(platform.installed, 'b' * 40)
         original = platform.installed.stat().st_ino
+        original_role = {**platform.codesign_identity(platform.installed), 'bundledManifestSha256': manifest_sha(platform, platform.installed)}
         channel = platform.stable_channel()
         platform.tron_home.mkdir()
         selection = channel / 'current.json'
-        if cut not in ('absent', 'appeared'):
+        if cut not in ('absent', 'appeared', 'app-substituted', 'missing-binding', 'restored-substituted'):
             channel.mkdir(parents=True)
             selection.write_text('{"version":"original"}')
             selected = channel.stat().st_ino
+        if cut == 'external-active':
+            version = channel / 'versions/original'
+            version.mkdir(parents=True)
+            (version / 'manifest.json').write_text(json.dumps({'sourceRevision': 'c' * 40, 'protocolVersion': 24}))
         operation = platform.store / 'fixture'
-        journal = replace.Journal.create(operation, 'fixture', 'full', 'fixture', {'revision': 'a' * 40})
+        journal = replace.Journal.create(operation, 'fixture', 'full', 'fixture',
+                                         {'revision': 'a' * 40, 'fromRevision': ('c' if cut == 'external-active' else 'b') * 40})
         journal.begin_attempt({'pid': os.getpid()})
         retired = operation / 'retired-stable-payloads-1'
         runner = replace.Runner(platform, journal)
-        if cut in ('blocked', 'installed', 'absent', 'appeared', 'substituted'):
+        if cut in ('blocked', 'installed', 'absent', 'external-active', 'appeared', 'substituted', 'app-substituted',
+                   'missing-binding', 'restored-substituted'):
             shutil.copytree(runtime, operation / 'runner')
-            candidate = platform.home / 'candidate'
-            candidate.mkdir()
-            journal.data['artifact'] = {'path': str(candidate)}
+            candidate = platform.home / 'candidate.app'
+            signed_app(candidate, 'a' * 40)
+            journal.data['artifact'] = {'path': str(candidate), **platform.codesign_identity(candidate)}
             if cut == 'blocked':
                 (operation / 'previous-app-1').touch()
                 try:
@@ -1151,7 +1185,8 @@ def channel_recovery(root, runtime, record):
                     record(retired.stat().st_ino == selected and not channel.exists()
                            and platform.installed.stat().st_ino != original, 'successful swap retires the original channel')
         else:
-            journal.data['swap'].update(retiredChannel=str(retired), channelDigest=manifest_digest(tree_manifest(channel)))
+            journal.data['swap'].update(retiredChannel=str(retired), channelDigest=manifest_digest(tree_manifest(channel)),
+                                        previousApp=str(operation / 'previous-app-1/Tron.app.kept'), previousAppIdentity=original_role)
             journal.save()
             if cut != 'intent':
                 channel.rename(retired)
@@ -1160,6 +1195,38 @@ def channel_recovery(root, runtime, record):
             if cut == 'missing':
                 retired.rename(operation / 'elsewhere')
         try:
+            if cut in ('app-substituted', 'missing-binding'):
+                previous = Path(journal.data['swap']['previousApp'])
+                if cut == 'app-substituted':
+                    previous.rename(operation / 'original.app')
+                    signed_substitute(platform, previous, original_role)
+                else:
+                    journal.data['swap'].pop('previousAppIdentity', None)
+                    journal.save()
+                installed = platform.installed.stat().st_ino
+                kept = previous.stat().st_ino
+                result = replace.Runner(platform, journal.load()).run()
+                refused = journal.load().data
+                record(result == 1 and refused['state'] == 'rollback-failed' and 'kept app identity' in refused['rollback']['detail']
+                       and platform.installed.stat().st_ino == installed and previous.stat().st_ino == kept and not channel.exists(),
+                       f'{cut}: restart refuses to adopt an unbound app, preserving both roles without launch')
+                continue
+            if cut == 'restored-substituted':
+                alternate, restored = operation / 'alternate.app', operation / 'restored.app'
+                signed_substitute(platform, alternate, original_role)
+                installed = shlex.quote(str(platform.installed))
+                restore = f'mv {installed} {shlex.quote(str(restored))} && mv {shlex.quote(str(alternate))} {installed}'
+                migration = platform.tron_home / 'state/migrations/fixture'
+                migration.mkdir(parents=True)
+                (migration / 'manifest.json').write_text(json.dumps({'restore': restore}))
+                journal.data['migrations'] = ['fixture']
+                journal.save()
+                replace.Runner(platform, journal.load()).recover()
+                refused = journal.load().data
+                record(refused['state'] == 'rollback-failed' and 'kept app identity' in refused['rollback']['detail']
+                       and refused['swap'].get('previousAppIdentity') == original_role and restored.stat().st_ino == original,
+                       'restored-substituted: changed restored app refuses launch and retains the exact rollback evidence')
+                continue
             if cut in ('appeared', 'substituted'):
                 if cut == 'appeared':
                     channel.mkdir(parents=True)
@@ -1174,8 +1241,8 @@ def channel_recovery(root, runtime, record):
                 continue
             replace.Runner(platform, journal.load()).recover()
         except AtLaunch:
-            if cut in ('appeared', 'substituted'):
-                record(False, f'{cut}: launched an unexpected selection')
+            if cut in ('appeared', 'substituted', 'app-substituted', 'missing-binding', 'restored-substituted'):
+                record(False, f'{cut}: launched an unexpected app or selection')
                 continue
             restored = not channel.exists() if cut == 'absent' else (
                 channel.is_dir() and channel.stat().st_ino == selected and selection.read_text() == '{"version":"original"}')
@@ -1194,8 +1261,17 @@ def channel_recovery(root, runtime, record):
                     record(retry == 1 and again['state'] == 'rollback-failed' and again['attempt'] == 1
                            and again['rollback'] == data['rollback'], 'a second runner preserves the refusal and recovery detail')
         else:
-            record(cut in ('both', 'missing') and journal.load().data['state'] == 'rollback-failed',
-                   f'{cut}: ambiguous retirement refuses launch')
+            data = journal.load().data
+            if cut == 'absent':
+                record(data['state'] == 'rolled-back' and platform.installed.stat().st_ino == original and not channel.exists(),
+                       'absent: exact kept app restores with no external selection and launches after releasing maintenance')
+            elif cut == 'external-active':
+                record(data['state'] == 'rolled-back' and platform.installed.stat().st_ino == original
+                       and channel.stat().st_ino == selected and platform.system_info()['sourceRevision'] == 'c' * 40,
+                       'external-active: restores the exact app and a different selected external revision, then launches')
+            else:
+                record(cut in ('both', 'missing') and data['state'] == 'rollback-failed',
+                       f'{cut}: ambiguous retirement refuses launch')
 
 
 def snapshot_journey():
