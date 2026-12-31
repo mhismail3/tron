@@ -36,8 +36,15 @@ symlinks, wrong ownership and invalid lifecycle evidence are preserved and refus
 never repaired automatically. A safe existing root is adopted without scanning or
 changing its contents; child folders are created only when needed by their owner.
 
-The service holds the refreshed cooperative `proper-lockfile` lock on
-`state/workspace-state` until disposal; crashed locks expire through that protocol.
+The service owns `state/workspace-state` with the same mechanism as the agent-runtime lock,
+but on its own home-scoped directory. On macOS it takes a nonblocking exclusive kernel lock
+on that directory and, unless `state/workspace-state.lock` is the exact witness (single-link,
+owner-owned regular file, mode `0600`, bytes `tron-workspace-lock-v1\n`), also the refreshed
+cooperative `proper-lockfile` heartbeat there, whose crashed locks expire after 60 s; a
+compromised heartbeat makes the workspace unavailable and drops the kernel lock too. A marked
+root is kernel-only: a paused owner stays exclusive, a crashed one is replaced at once, and
+heartbeat-only builds cannot take it. An unknown witness refuses as an unsafe directory. The
+Gateway never creates the witness; backups skip it, so a restored home is unmarked.
 Initialization evidence is `initialized.json`; each feature uses its own strict
 `<feature>-initialized.json`. Secure bounded reads and durable
 atomic publication protect these Gateway records, not arbitrary skill files.

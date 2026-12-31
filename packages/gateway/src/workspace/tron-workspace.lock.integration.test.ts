@@ -1,4 +1,6 @@
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -114,4 +116,42 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   await writeFile(root, "", { mode: 0o700 });
   expect(await availability(open()), "a regular file in place of the root is unsafe").toEqual({ describe: unavailable("unavailable"), causes: ["unsafe-directory"] });
   expect(await markers(), "no unavailable owner rewrote a marker").toEqual(withInvalid);
+});
+
+it.runIf(process.platform === "darwin")("an exact workspace witness keeps a paused holder exclusive and admits a crash successor at once", async () => {
+  const home = join(await realpath(await mkdtemp(join(tmpdir(), "tron-workspace-witness-"))), "home");
+  onTestFinished(() => rm(join(home, ".."), { recursive: true, force: true }));
+  const state = join(home, "state", "workspace-state");
+  const witness = `${state}.lock`;
+  const opened: TronWorkspace[] = [];
+  onTestFinished(async () => { for (const workspace of opened) await workspace.dispose().catch(() => {}); });
+  const availability = async () => {
+    const causes: TronWorkspaceUnavailableCause[] = [];
+    const workspace = new TronWorkspace(home, { unavailable: (cause) => causes.push(cause) });
+    opened.push(workspace);
+    return { reason: (await workspace.describe()).reason ?? "available", causes };
+  };
+  const first = await availability();
+  expect(first).toEqual({ reason: "available", causes: [] });
+  for (const workspace of opened.splice(0)) await workspace.dispose();
+  await writeFile(witness, "tron-workspace-lock-v1\n", { flag: "wx", mode: 0o600 });
+  const holder = () => {
+    const child = spawn(process.execPath, ["-e", `const fs = require("node:fs"); fs.openSync(${JSON.stringify(state)}, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | 0x20); console.log("held"); process.stdin.resume();`], { stdio: ["pipe", "pipe", "inherit"] });
+    onTestFinished(() => { child.kill("SIGKILL"); });
+    return new Promise<typeof child>((resolve) => child.stdout!.once("data", () => resolve(child)));
+  };
+  const paused = await holder();
+  paused.kill("SIGSTOP");
+  expect(await availability(), "a paused kernel holder keeps a marked workspace exclusive").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
+  paused.kill("SIGKILL");
+  await once(paused, "exit");
+  expect(await availability(), "a crashed holder leaves no heartbeat to wait out").toEqual({ reason: "available", causes: [] });
+  expect(await availability(), "the live successor excludes a second owner").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
+  for (const workspace of opened.splice(0)) await workspace.dispose();
+  expect(await readFile(witness, "utf8"), "the witness is never rewritten").toBe("tron-workspace-lock-v1\n");
+  await writeFile(witness, "tron-workspace-lock-??\n");
+  expect(await availability(), "an unknown witness refuses before workspace state opens").toEqual({ reason: "unavailable", causes: ["unsafe-directory"] });
+  await rm(witness);
+  await mkdir(witness);
+  expect(await availability(), "an unmarked root keeps the legacy heartbeat until it expires").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
 });

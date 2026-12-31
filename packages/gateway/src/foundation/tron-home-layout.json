@@ -82,7 +82,7 @@
     "state/dev.pid": {"owner": "repo/dev", "class": "scratch"},
     "state/command.lock": {"owner": "repo/dev", "class": "scratch"},
     "logs/dev.log": {"owner": "repo/dev", "class": "log", "prune": {"when": "truncated at each Debug start"}},
-    "state/workspace-state.lock": {"owner": "gateway/workspace", "class": "scratch", "subtree": true, "prune": {"when": "released when its holder exits; stale after 60 s"}},
+    "state/workspace-state.lock": {"owner": "gateway/workspace", "class": "scratch", "subtree": true, "prune": {"when": "heartbeat released when its holder exits, stale after 60 s; an exact witness file is never pruned"}},
     "state/worktrees": {"owner": "gateway/machine", "subtree": true},
     "state/computer-execution": {"owner": "gateway/machine", "class": "keep", "subtree": true, "backup": false, "prune": {"when": "single dispatch retired and any required observation completed"}},
     "state/chrome-bridge": {"owner": "gateway/machine", "class": "rebuild", "subtree": true, "prune": {"when": "rewritten at each Gateway start"}},
