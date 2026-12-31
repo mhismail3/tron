@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { piPath } from "../pi/adapters.js";
@@ -10,6 +11,7 @@ import type { HomeTaskCheckin, HomeTaskCheckinRequest, HomeTaskWaitFor } from ".
 export const HOME_TASK_MARKER = "tron-home-task";
 export const HOME_TASK_REPORT = "tron-home-task-report";
 export const NESTED_FILE = "tron-home-task-file";
+export const NESTED_BASH = "tron-home-task-bash";
 export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[], operationId: string): { index: number; run: T[] } {
   const isMarker = (entry: T) => entry.type === "custom" && entry.customType === HOME_TASK_MARKER;
   const index = entries.findIndex(entry => isMarker(entry) && (entry as { data?: { operationId?: unknown } }).data?.operationId === operationId);
@@ -23,6 +25,10 @@ export function actionWarning(action?: Action): string {
   if (!action) return "No pending inspection.";
   const inspect = action.kind === "shell" ? "independent read or bash inspection" : "read target (no limit; follow offsets)";
   return `Interrupted ${action.kind} ${action.ref}: before retry or final, ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding). No new authority. If unsure report progress.`;
+}
+
+export function shellTarget(command: string): string {
+  return createHash("sha256").update(command).digest("hex");
 }
 
 export function fileTarget(cwd: string, path: unknown): string | undefined {
@@ -46,17 +52,18 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<
   let started = false;
   for (const entry of entries) {
     if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
-      for (const action of active.values()) pending.set(action.ref, action);
+      for (const action of active.values()) pending.set(action.ref,
+        action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
       for (const action of nested.values()) pending.set(action.ref, action);
       active.clear();
       nested.clear();
       started = true;
     }
     if (!started) continue;
-    if (entry.type === "custom" && entry.customType === NESTED_FILE) {
+    if (entry.type === "custom" && (entry.customType === NESTED_FILE || entry.customType === NESTED_BASH)) {
       const data = entry.data as { target: string } | { completed: string };
       if ("completed" in data) nested.delete(data.completed);
-      else nested.set(entry.id, { ref: entry.id, kind: "file", target: data.target });
+      else nested.set(entry.id, { ref: entry.id, kind: entry.customType === NESTED_BASH ? "shell" : "file", target: data.target });
     }
     if (entry.type !== "message") continue;
     const message = entry.message;

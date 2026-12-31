@@ -22,20 +22,26 @@ const lastUser = (context: Context) => {
 };
 
 describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", () => {
-  for (const readOnly of [false, true]) it(`reconciles an interrupted shell ${readOnly ? "read before retry" : "append before final"} across cold resume`, async () => {
-    const f = await fixture();
+  for (const source of ["read", "append", "nested append"]) it(`reconciles an interrupted shell ${source} across cold resume`, async () => {
+    const readOnly = source === "read";
+    const f = await fixture(true);
     const file = join(f.cwd, "count");
     await writeFile(file, "");
     const command = `secret=DO_NOT_ECHO; ${readOnly ? "wc -c < count" : "printf x >> count"}; test -f released || exec tail -f /dev/null`;
     const shell = (id: string, script = command) => fauxAssistantMessage([fauxToolCall("bash", { command: script }, { id })], { stopReason: "toolUse" });
     const claim = () => fauxAssistantMessage([reportCall("done")], { stopReason: "toolUse" });
-    f.faux.setResponses([shell("first")]);
+    const nested = (id: string) => fauxAssistantMessage([fauxToolCall("codemode", {
+      code: `await tools.bash({command:"exit 7"}); return await tools.bash({command:${JSON.stringify(command)}})`,
+    }, { id })], { stopReason: "toolUse" });
+    f.faux.setResponses([source === "nested append" ? nested("first") : shell("first")]);
     const home = homeOwnerOf(f.registry);
     const run = await home.dispatchTask(f.home.sessionId, { taskId: "shell", intent: "Finite work", target: f.cwd });
     await waitFor(async () => readOnly ? !!await readFile(taskCommandScopeOf(run.sessionId)!.groups, "utf8").catch(() => "")
       : await readFile(file, "utf8") === "x", "shell started");
     await home.stopTask({ taskId: run.taskId, operationId: run.operationId });
     expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "interrupted" });
+    const entries = (await f.registry.acquire(run.sessionId)).canonicalSessionEntries();
+    expect(JSON.stringify(entries.filter(entry => entry.type === "custom"))).not.toContain("DO_NOT_ECHO");
     const owner = homeOwnerOf(await f.restart());
     await writeFile(join(f.cwd, "released"), "");
     const seen: string[] = [];
@@ -51,6 +57,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     }, { id })], { stopReason: "toolUse" });
     f.faux.setResponses([
       shell("blind"),
+      (ctx: Context) => { last(ctx); return nested("blind-nested"); },
       (ctx: Context) => { last(ctx); return claim(); },
       (ctx: Context) => { action = /Interrupted shell ([\w.-]+)/u.exec(last(ctx))?.[1] ?? ""; return reconcile("early"); },
       (ctx: Context) => { last(ctx); return shell("inspect", "wc -c < count"); },
@@ -62,10 +69,11 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(resumed.sessionId).toBe(run.sessionId);
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "resumed worker settled");
     expect(await readFile(file, "utf8")).toBe(readOnly ? "" : "x");
-    expect(seen.slice(0, 3)).toEqual([expect.stringContaining("Interrupted shell"), expect.stringContaining("Interrupted shell"), expect.stringContaining("inspection")]);
+    for (const index of [0, 1, 2]) expect(seen[index]).toContain("Interrupted shell");
+    expect(seen[3]).toContain("inspection");
     expect(seen.join("")).not.toContain("DO_NOT_ECHO");
-    expect(seen[4]).toContain("Check-in saved");
-    if (readOnly) expect(seen[5]).toContain("0");
+    expect(seen[5]).toContain("Check-in saved");
+    if (readOnly) expect(seen[6]).toContain("0");
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
 
