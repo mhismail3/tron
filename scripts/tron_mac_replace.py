@@ -472,8 +472,7 @@ class Runner:
         if snapshot.exists():
             raise Failure(f'raw snapshot already exists; preserving it rather than overwriting: {snapshot}')
         paths = staged_registry(operation / 'runner')
-        witness = home_layout.RUNTIME_LOCK_WITNESS
-        has_witness = home_layout.runtime_lock_witness(home / witness)
+        witnesses = home_layout.present_lock_witnesses(home)
         failures = remove_tree(partial, worktree=False) if partial.exists() else []
         if failures:
             raise Failure(f'could not clear an interrupted snapshot: {failures[0]}')
@@ -484,16 +483,16 @@ class Runner:
                 private_mkdir(target)
             elif LIBC.clonefile(os.fsencode(source), os.fsencode(target), CLONE_NOFOLLOW) != 0:
                 raise Failure(f'could not snapshot {source}: {os.strerror(ctypes.get_errno())}')
-        if home_layout.runtime_lock_witness(partial / witness) != has_witness:
-            raise Failure('raw snapshot did not preserve the ownership witness')
+        if home_layout.present_lock_witnesses(partial) != witnesses:
+            raise Failure('raw snapshot did not preserve the ownership witnesses')
         for directory, _children, files in os.walk(partial, followlinks=False):
             os.chmod(directory, 0o700, follow_symlinks=False)
             for name in files:
                 path = Path(directory) / name
                 if stat.S_ISREG(path.lstat().st_mode):
                     os.chmod(path, 0o600, follow_symlinks=False)
-        if home_layout.runtime_lock_witness(home / witness) != has_witness:
-            raise Failure('ownership witness changed while making the raw snapshot')
+        if home_layout.present_lock_witnesses(home) != witnesses:
+            raise Failure('ownership witnesses changed while making the raw snapshot')
         os.rename(partial, snapshot)
         self.data['swap']['snapshot'] = str(snapshot)
         self.journal.save()

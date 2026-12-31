@@ -43,8 +43,9 @@ owner-owned regular file, mode `0600`, bytes `tron-workspace-lock-v1\n`), also t
 cooperative `proper-lockfile` heartbeat there, whose crashed locks expire after 60 s; a
 compromised heartbeat makes the workspace unavailable and drops the kernel lock too. A marked
 root is kernel-only: a paused owner stays exclusive, a crashed one is replaced at once, and
-heartbeat-only builds cannot take it. An unknown witness refuses as an unsafe directory. The
-Gateway never creates the witness; backups skip it, so a restored home is unmarked.
+heartbeat-only builds cannot take it. An invalid witness leaves the workspace unavailable.
+The Gateway never creates the witness. Replace snapshots and Reinstall backups preserve the
+exact file, skip the legacy heartbeat directory and refuse invalid witness entries.
 Initialization evidence is `initialized.json`; each feature uses its own strict
 `<feature>-initialized.json`. Secure bounded reads and durable
 atomic publication protect these Gateway records, not arbitrary skill files.

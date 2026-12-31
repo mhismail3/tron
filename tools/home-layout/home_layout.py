@@ -19,9 +19,7 @@ REGISTRY = "packages/gateway/src/foundation/tron-home-layout.json"
 VERSION = 2
 CLASSES = {"keep", "rebuild", "scratch", "log"}
 PRUNED_CLASSES = {"rebuild", "scratch"}
-RUNTIME_LOCK_WITNESS = Path("agent/.tron-gateway-runtime.lock.lock")
-RUNTIME_LOCK_WITNESS_BYTES = b"tron-agent-runtime-lock-v1\n"
-LOCK_WITNESSES = {RUNTIME_LOCK_WITNESS.as_posix(): RUNTIME_LOCK_WITNESS_BYTES,
+LOCK_WITNESSES = {"agent/.tron-gateway-runtime.lock.lock": b"tron-agent-runtime-lock-v1\n",
                   "state/workspace-state.lock": b"tron-workspace-lock-v1\n"}
 REGISTRY_FIELDS = {"version", "paths"}
 ENTRY_FIELDS = {"owner", "class", "backup", "credential", "container", "subtree", "prune", "type"}
@@ -91,8 +89,8 @@ def backed_up(paths: dict, key: str) -> bool:
 
 
 def backup_decision(paths: dict, relative: str, path: Path, directory: bool) -> str:
-    if relative == RUNTIME_LOCK_WITNESS.as_posix():
-        return "all" if runtime_lock_witness(path) else "none"
+    if relative in LOCK_WITNESSES:
+        return "all" if lock_witness(path, LOCK_WITNESSES[relative]) else "none"
     key, classification = registration(paths, relative)
     if key is None:
         return "all"
@@ -106,8 +104,8 @@ def backup_decision(paths: dict, relative: str, path: Path, directory: bool) -> 
     return "all" if own else "none"
 
 
-def runtime_lock_witness(path: Path) -> bool:
-    return lock_witness(path, RUNTIME_LOCK_WITNESS_BYTES)
+def present_lock_witnesses(home: Path) -> set[str]:
+    return {relative for relative, expected in LOCK_WITNESSES.items() if lock_witness(home / relative, expected)}
 
 
 def lock_witness(path: Path, expected: bytes) -> bool:
