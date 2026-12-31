@@ -127,7 +127,9 @@ The iPhone pins the private host identity at enrollment
   (Markdown, a tree diff, elements or display-only rows). An empty filtered result from a
   populated tree reports no match without enabling input or settling recovery. If window pixels
   are unavailable, usable accessibility content survives without a capture ID.
-  Window keys, typing and scrolling without an element must address the observed PID and window.
+  A row index is not a token. A typed target cannot mix with flat target fields, and desktop
+  scope cannot name a window or an element. Window keys, typing and scrolling without an
+  element must address the observed PID and window.
   A matching PID alone is sent with the observed window ID, never left to Cua's focused-window
   fallback. Desktop input still requires a desktop observation and no window target.
   Pixel `click` requires the latest admitted PNG's `capture_id` and coordinates in its

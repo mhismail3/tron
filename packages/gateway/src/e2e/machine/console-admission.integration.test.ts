@@ -341,9 +341,12 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
       window("b"), ["sibling", "computer", { tool: "hotkey", arguments: { keys: ["cmd", "a"], pid: 1, window_id: 3 } }],
       window("c"), ["foreign", "computer", { tool: "type_text", arguments: { text: "fixture", pid: 3 } }],
       window("d"), ["wheel", "computer", { tool: "scroll", arguments: { direction: "down", target: { kind: "window", pid: 1, window_id: 3 } } }],
-      desktop("screen"), key("mixed", { scope: "desktop", pid: 3 })]);
+      desktop("screen"), key("mixed", { scope: "desktop", pid: 3 }),
+      window("e"), key("index", { pid: 1, snapshot_id: "s00000001", element_index: 0 }),
+      window("f"), key("shadow", { pid: 1, window_id: 2, target: { kind: "window", pid: 3, window_id: 4 }, element_token: "s00000001:0" }),
+      desktop("full-screen"), window("g"), key("conflict", { scope: "desktop", element_token: "s00000001:0" })]);
     expect((await f.calls()).filter(call => !["start_session", "get_window_state", "get_desktop_state"].includes(call.tool))).toEqual([]);
-    for (const id of ["other", "sibling", "foreign", "wheel", "mixed"]) expect(f.result(id).isError).toBe(true);
+    for (const id of ["other", "sibling", "foreign", "wheel", "mixed", "index", "shadow", "conflict"]) expect(f.result(id).isError).toBe(true);
     await f.turn([window("same"), key("pinned", { pid: 1 })]);
     expect(await f.lastCall()).toMatchObject({ tool: "press_key", args: { pid: 1, window_id: 2 } });
     await f.turn([desktop("full"), key("front", { scope: "desktop" })]);
