@@ -154,7 +154,11 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
         return result(JSON.stringify(page), page);
       }
       if (request.offset !== undefined || request.limit !== undefined) throw new GatewayError("invalid_request", "schedule show: runId is required for text pages");
-      return result(`Automation “${automation.name}” is ${automation.activation}.`, { ...automation, ...facts(automation, sessionId) });
+      const runs = this.homeSession(sessionId) ? automation.history.filter(run => run.targetSnapshot.kind === "home").reverse() : [];
+      const lines = [`Automation “${automation.name}” is ${automation.activation}.`];
+      if (runs.length) lines.push("Retained Home runs (scheduledFor runId, newest recorded first):",
+        ...runs.map(run => `${run.scheduledFor} ${run.runId}`));
+      return result(lines.join("\n"), { ...automation, ...facts(automation, sessionId) });
     }
 
     const receiptResult = await this.receipts.execute(
