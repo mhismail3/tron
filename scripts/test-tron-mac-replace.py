@@ -1102,6 +1102,9 @@ def channel_recovery(root, runtime, record):
         pass
 
     class Offline(MacPlatform):
+        def admit(self):
+            raise AssertionError('recovery must not enter preflight')
+
         def app_running(self):
             return False
 
@@ -1158,6 +1161,18 @@ def channel_recovery(root, runtime, record):
             record(cut not in ('both', 'missing') and platform.installed.stat().st_ino == original
                    and channel.is_dir() and channel.stat().st_ino == selected and selection.read_text() == '{"version":"original"}',
                    f'{cut}: original app and selection restored before launch')
+            if cut == 'installed':
+                with replace.RebuildLock(platform.maintenance / 'rebuild.lock'):
+                    refused = replace.Runner(platform, journal.load()).run()
+                data = journal.load().data
+                record(refused == 1 and data['state'] == 'rollback-failed' and data['attempt'] == 1
+                       and data['rollback']['state'] == 'failed' and Path(data['swap']['snapshot']).is_dir(),
+                       'an interrupted rollback at launch cannot lose recovery evidence to a busy rebuild lease')
+                if data['state'] == 'rollback-failed':
+                    retry = replace.Runner(platform, journal.load()).run()
+                    again = journal.load().data
+                    record(retry == 1 and again['state'] == 'rollback-failed' and again['attempt'] == 1
+                           and again['rollback'] == data['rollback'], 'a second runner preserves the refusal and recovery detail')
         else:
             record(cut in ('both', 'missing') and journal.load().data['state'] == 'rollback-failed',
                    f'{cut}: ambiguous retirement refuses launch')

@@ -54,6 +54,10 @@ confirmation; Finder replacement and launch remain operator actions.
   Failure and resume restore the original channel even if only its retirement was journaled.
   A missing or ambiguous channel stops rollback before relaunch. After installation the failed
   app’s new channel is kept separately when restoring the original.
+- The runner reads the journal under its operation lock. If rollback cleared the swap
+  but did not settle, migration restoration and Gateway health are uncertain. Resume
+  records `rollback-failed` for manual recovery, without replaying a restore or starting
+  another attempt.
 - Finish removes only the active pointer after verification, retaining recovery bytes.
 - Fixture tests never establish approval for a live install, restart or data migration.
 
