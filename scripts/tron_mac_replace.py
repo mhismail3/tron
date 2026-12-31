@@ -159,6 +159,14 @@ def verify_channel(swap, path):
         raise Failure(f'original Stable payload selection changed or unverified: {path}')
 
 
+def verify_kept_app(platform, swap, path, log):
+    if 'previousApp' not in swap and 'retiredChannel' not in swap:
+        return
+    expected = swap.get('previousAppIdentity')
+    if not expected or platform.signed_bundled_role(path, log) != expected:
+        raise Failure(f'kept app identity changed or unverified: {path}')
+
+
 class Runner:
     def __init__(self, platform, journal):
         self.platform, self.journal = platform, journal
@@ -413,6 +421,7 @@ class Runner:
     def step_swap_app(self):
         """Snapshot ~/.tron and journal both destinations before retiring either original."""
         platform, swap, operation = self.platform, self.data['swap'], self.journal.directory
+        log = self.log('swap-app')
         lock = self.maintenance_lock()
         try:
             blocker = platform.offline_blocker()
@@ -425,19 +434,24 @@ class Runner:
             retired = operation / f'retired-stable-payloads-{self.data["attempt"]}'
             if channel_present(retired):
                 raise Failure(f'swap backup destination already exists: {retired}')
+            app_identity = platform.signed_bundled_role(platform.installed, log)
+            if app_identity['team'] != self.data['artifact']['team']:
+                raise Failure('kept app identity is not from the verified candidate team')
             swap['channelDigest'] = channel_digest(channel)
             if swap['channelDigest'] is not None:
                 swap['retiredChannel'] = str(retired)
             swap['previousApp'] = str(previous)
+            swap['previousAppIdentity'] = app_identity
             self.journal.save()
             if 'retiredChannel' in swap:
                 os.rename(channel, retired)
             os.rename(platform.installed, previous)
+            verify_kept_app(platform, swap, previous, log)
             staging = platform.installed.with_name('.Tron.app.replacing')
             if staging.exists():
                 shutil.rmtree(staging)
             try:
-                platform.replace_app_bytes(Path(self.data['artifact']['path']), staging, self.log('swap-app'))
+                platform.replace_app_bytes(Path(self.data['artifact']['path']), staging, log)
                 blocker = platform.offline_blocker()
                 if blocker:
                     raise Failure(f'not offline before publishing the app: {blocker}')
@@ -632,6 +646,7 @@ class Runner:
                 if saved and active and not swap.get('installed'):
                     raise Failure('both Stable payload channel locations are occupied before installation')
                 verify_channel(swap, retired if saved else channel)
+                verify_kept_app(platform, swap, previous if saved_app else platform.installed, log)
                 if saved_app:
                     if platform.installed.exists():
                         os.rename(platform.installed, private_mkdir(operation / f'failed-app-{attempt}') / KEPT_APP_NAME)
@@ -644,7 +659,7 @@ class Runner:
                     os.rename(retired, channel)
             finally:
                 os.close(lock)
-            self.data['swap'] = {'snapshot': swap.get('snapshot')}
+            self.data['swap'] = {key: swap[key] for key in ('snapshot', 'previousAppIdentity', 'channelDigest') if key in swap}
             self.journal.save()
             restored = []
             for name in reversed(self.data.get('migrations', [])):
@@ -654,7 +669,12 @@ class Runner:
                     restored.append(name)
             if restored:
                 self.journal.note(f'rollback: restored migrations {", ".join(restored)}')
-            verify_channel(swap, channel)
+            lock = self.maintenance_lock()
+            try:
+                verify_channel(swap, channel)
+                verify_kept_app(platform, swap, platform.installed, log)
+            finally:
+                os.close(lock)
             platform.launch_app(log)
             detail = self.wait_healthy('rollback', platform.start_timeout)
             from_revision = self.data['source'].get('fromRevision')

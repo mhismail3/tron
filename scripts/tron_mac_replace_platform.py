@@ -9,6 +9,7 @@ the Gateway over the authenticated socket its launchd job actually listens on. T
 with a launchd-supervised fixture Gateway; the orchestrator never branches on
 which platform it drives.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -465,6 +466,19 @@ class MacPlatform:
         if not cdhash:
             raise Failure(f'{app} has no code directory hash')
         return {'team': team[1] if team else 'not set', 'cdhash': cdhash[1]}
+
+    def signed_bundled_role(self, app, log):
+        contents = app / 'Contents'
+        manifest = self.bundled_gateway(app) / 'manifest.json'
+        if not manifest.is_file() or manifest.resolve() != manifest:
+            raise Failure(f'kept app identity has no regular bundled manifest: {app}')
+        identity = self.codesign_identity(app, log)
+        digest = hashlib.sha256(manifest.read_bytes())
+        resources = plistlib.loads((contents / '_CodeSignature/CodeResources').read_bytes())
+        seal = resources['files2'].get(manifest.relative_to(contents).as_posix(), {})
+        if seal.get('hash2') != digest.digest():
+            raise Failure(f'kept app identity does not seal the bundled manifest: {app}')
+        return {**identity, 'bundledManifestSha256': digest.hexdigest()}
 
     def verify_artifact(self, app, revision, log):
         identity = self.codesign_identity(app, log)

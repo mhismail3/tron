@@ -66,12 +66,14 @@ confirmation; Finder replacement and launch remain operator actions.
   refuse invalid entries before changing copy modes. Reinstall refuses a frozen
   inventory that omitted a now-present witness. This does not create the witness
   or authorize restoring a whole agent directory.
-- Before either move, full Replace journals both backup destinations and the offline Stable
-  channel inventory digest, or explicit absence. Rollback checks the original at its current
-  location before moving either app or channel and rechecks it after migration restores,
-  before relaunch. A missing binding, changed tree or unexpected channel in place of absence
-  stops recovery. With a verified retired original, a failed install’s new channel is kept
-  separately. This verifies the offline selection, not the identity of the running process.
+- Before either move, full Replace journals both backup destinations, the verified kept app's
+  signing team, CDHash and sealed bundled manifest digest, and the separate Stable channel
+  inventory digest or explicit absence. It checks the kept app after retirement. Rollback
+  checks both original roles before moving either and again after migration restores, before
+  relaunch. Missing bindings, different signed apps and changed channel contents stop recovery;
+  an old journal is never backfilled from what happens to be on disk. With a verified retired
+  channel, a failed install’s new channel is kept separately. This binds offline selection,
+  not the identity of the running process.
 - The runner reads the journal under its operation lock. If rollback cleared the swap
   but did not settle, migration restoration and Gateway health are uncertain. Resume
   records `rollback-failed` for manual recovery, without replaying a restore or starting
