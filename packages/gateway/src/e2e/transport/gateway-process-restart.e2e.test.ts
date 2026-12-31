@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { symlink, utimes, writeFile } from "node:fs/promises";
+import { lstat, readFile, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { RunMarkerStore } from "../../kernel/run/run-markers.js";
@@ -27,6 +27,31 @@ it.runIf(process.platform === "darwin")("a paused Gateway excludes aliases after
   } finally {
     process.kill(gateway.pid(), "SIGKILL");
   }
+});
+
+it.runIf(process.platform === "darwin")("an exact witness keeps a paused owner exclusive and admits its crash successor", async () => {
+  const gateway = await startGatewayProcess();
+  gateways.push(gateway);
+  const witness = join(gateway.agentDir, ".tron-gateway-runtime.lock.lock");
+  const marker = "tron-agent-runtime-lock-v1\n";
+  await gateway.restart({ whileStopped: () => writeFile(witness, marker, { flag: "wx", mode: 0o600 }) });
+  const inode = (await lstat(witness)).ino;
+  const alias = join(gateway.root, "marked-alias");
+  await symlink(gateway.agentDir, alias);
+  process.kill(gateway.pid(), "SIGSTOP");
+  try {
+    await expect(acquireAgentRuntimeLock(alias)).rejects.toThrow("Another Tron Gateway already owns");
+  } finally {
+    process.kill(gateway.pid(), "SIGKILL");
+  }
+  await gateway.restart();
+  expect(await readFile(witness, "utf8")).toBe(marker);
+  expect((await lstat(witness)).ino).toBe(inode);
+
+  const pending = "tron-agent-runtime-lock-??\n";
+  await expect(gateway.restart({ whileStopped: () => writeFile(witness, pending) }))
+    .rejects.toThrow("Invalid runtime ownership witness");
+  expect(await readFile(witness, "utf8")).toBe(pending);
 });
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };
