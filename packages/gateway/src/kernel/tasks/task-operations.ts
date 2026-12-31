@@ -808,14 +808,18 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const op = this.live.get(taskId);
     if (!op || op.operationId !== operationId) return {};
     const slot = this.sessions.liveRuntime(op.sessionId);
-    const entries = slot?.canonicalSessionEntries() ?? [];
-    const span = homeTaskOperationSpan(entries, op.operationId);
-    const last = span.run.at(-1) ?? (span.index < 0 ? undefined : entries[span.index]);
+    const last = this.lastEntry(op);
     const tool = slot ? [...slot.toolExecutions.values()].filter(call => call.status === "running").at(-1) : undefined;
     const waitingFor = op.reports.waiting;
     return { ...(waitingFor ? { waitingFor: structuredClone(waitingFor) } : {}), ...(op.heavy ? { heavy: true as const } : {}),
       ...(last ? { lastEntryAt: last.timestamp } : {}),
       ...(tool ? { runningTool: { name: tool.toolName, startedAt: tool.startedAt } } : {}) };
+  }
+
+  private lastEntry(op: { sessionId: string; operationId: string }) {
+    const entries = this.sessions.liveRuntime(op.sessionId)?.canonicalSessionEntries() ?? [];
+    const span = homeTaskOperationSpan(entries, op.operationId);
+    return span.run.at(-1) ?? (span.index < 0 ? undefined : entries[span.index]);
   }
 
   async sweepStalls(now = Date.now()): Promise<void> {
@@ -830,7 +834,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const tool = [...this.sessions.liveRuntime(op.sessionId)?.toolExecutions.values() ?? []].filter(call => call.status === "running")
         .map(call => `${call.toolCallId}:${call.progressSequence}`).join(",");
       const idleSince = this.liveness.silentSince(op.operationId,
-        { entry: activity.lastEntryAt, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now)
+        { entry: this.lastEntry(op)?.id, toolOutput: tool, checkedInAt: op.checkedInAt, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now)
         .find(at => !op.stalled.has(at));
       if (!idleSince) continue;
       const runningTool = activity.runningTool?.name ?? null;

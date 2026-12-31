@@ -1048,7 +1048,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
   it("wakes Home once when a worker keeps calling tools but sends no check-in for 30 minutes, and a check-in re-arms it (#2998)", async () => {
     const f = await fixture();
     await configure(f);
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const advance = async (minutes: number) => { vi.setSystemTime(Date.now() + minutes * 60_000); await dispatcher(f).sweepStalls(Date.now()); };
       let step = gate();
