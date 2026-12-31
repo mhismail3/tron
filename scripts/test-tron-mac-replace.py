@@ -1273,10 +1273,24 @@ def snapshot_journey():
             record(result.returncode == 0 and (second / SNAPSHOT_KEPT[0]).is_file() and not (second / 'state/stale').exists()
                    and not interrupted.exists(), f'an interrupted snapshot is rebuilt whole: {result.stderr.strip()}')
             channel_recovery(root / 'swap', runtime, record)
-            (runtime / 'tron-home-layout.json').write_text(json.dumps({'version': 1, 'paths': {}}))
+            marker = home / 'agent/.tron-gateway-runtime.lock.lock'
+            shutil.rmtree(marker)
+            witness = b'tron-agent-runtime-lock-v1\n'
+            marker.write_bytes(witness)
+            marker.chmod(0o600)
             result = snapshot(3)
+            copied = operation / 'state-snapshot-3' / marker.relative_to(home)
+            record(result.returncode == 0 and copied.is_file() and copied.read_bytes() == witness
+                   and copied.stat().st_mode & 0o777 == 0o600, 'snapshot retains the exact ownership witness')
+            marker.chmod(0o644)
+            result = snapshot(4)
+            record(result.returncode != 0 and 'invalid ownership witness' in result.stderr
+                   and not (operation / 'state-snapshot-4').exists() and marker.stat().st_mode & 0o777 == 0o644,
+                   'snapshot refuses a malformed ownership witness before normalizing copy modes')
+            (runtime / 'tron-home-layout.json').write_text(json.dumps({'version': 1, 'paths': {}}))
+            result = snapshot(5)
             record(result.returncode != 0 and 'Tron-home registry' in result.stderr
-                   and not any(path.name.endswith('-3') for path in operation.iterdir()),
+                   and not any(path.name.endswith('-5') for path in operation.iterdir()),
                    f'an unreadable registry stops before any clone: {result.stderr.strip()}')
             passed = all(item['pass'] for item in evidence)
     except Exception as error:  # noqa: BLE001 - retain RED evidence as well as GREEN.

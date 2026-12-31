@@ -58,7 +58,7 @@ def fixture_main(root, arguments):
         args = reinstall.parser().parse_args(arguments)
         reinstall.Reinstall(root / 'home', FixturePlatform()).run(args)
         return 0
-    except reinstall.Stop as error:
+    except (reinstall.Stop, reinstall.home_layout.LayoutError) as error:
         print(f'STOP: {error}', file=sys.stderr)
         return 2
 
@@ -209,11 +209,35 @@ class ReinstallWindow(unittest.TestCase):
         (tron / 'state' / 'devices.json').write_text('late writer changed a backed-up record')
         self.cli('--confirm-offline', error='source-changed')
         (tron / 'state' / 'devices.json').write_text('state/devices.json')
+        lock = self.agent / '.tron-gateway-runtime.lock.lock'
+        (lock / 'stale').unlink()
+        lock.rmdir()
+        lock.write_bytes(b'tron-agent-runtime-lock-v1\n')
+        lock.chmod(0o600)
+        self.cli('--confirm-offline', error='source-changed')
+        lock.unlink()
         staged['paths']['state/devices.json']['backup'] = False
         staged_path.write_text(json.dumps(staged))
         self.cli('--confirm-offline', error='layout-registry-digest')
         staged_path.write_text(json.dumps({'version': 1, 'paths': {}}))
         self.cli('--confirm-offline', error='layout-registry')
+
+    def test_ownership_witness_is_validated_before_copy_normalization(self):
+        self.begin()
+        lock = self.agent / '.tron-gateway-runtime.lock.lock'
+        witness = b'tron-agent-runtime-lock-v1\n'
+        lock.write_bytes(witness)
+        lock.chmod(0o644)
+        self.cli('--confirm-offline', error='invalid ownership witness')
+        backup = self.operation() / 'backups/agent' / lock.name
+        self.assertFalse(backup.exists())
+        self.assertEqual(lock.stat().st_mode & 0o777, 0o644)
+        lock.chmod(0o600)
+        self.cli('--confirm-offline')
+        self.assertEqual(backup.read_bytes(), witness)
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+        backup.write_bytes(b'changed witness')
+        self.cli('--confirm-offline', error='invalid ownership witness')
 
     def test_unmigrated_unknown_paths_stay_in_a_local_private_recovery_copy(self):
         tron = self.home / '.tron'

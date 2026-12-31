@@ -50,6 +50,11 @@ confirmation; Finder replacement and launch remain operator actions.
   including credential clients and their background daemons, never receive it.
 - No replacement or activation instruction after a stale source or corrupt backup.
 - An interrupted offline window rechecks its persisted inventory in a new process.
+- Replace snapshots and Reinstall backups skip the legacy runtime lock directory.
+  They preserve only the exact private `tron-agent-runtime-lock-v1` witness file or
+  refuse invalid entries before changing copy modes. Reinstall refuses a frozen
+  inventory that omitted a now-present witness. This does not create the witness
+  or authorize restoring a whole agent directory.
 - Before either move, full Replace journals both backup destinations and the offline Stable
   channel inventory digest, or explicit absence. Rollback checks the original at its current
   location before moving either app or channel and rechecks it after migration restores,
