@@ -2913,7 +2913,7 @@ describe("Session child tasks", () => {
     const intent = "Review add(a,b): return a-b\n@../outside\n/tool_search";
     const pinned = `${f.model.provider}/${f.model.id}`;
     const captures: unknown[] = [];
-    let result = "";
+    let results: string[] = [];
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("child", { action: "review", intent: "Not a packet", tools: "inherit" })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("child", { action: "review", intent })], { stopReason: "toolUse" }),
@@ -2922,19 +2922,15 @@ describe("Session child tasks", () => {
       fauxAssistantMessage([fauxToolCall("child", { action: "review", intent, model: "antigravity-acp/outside" })], { stopReason: "toolUse" }),
       fauxAssistantMessage([fauxToolCall("child", { action: "review", intent, model: pinned })], { stopReason: "toolUse" }),
       context => { captures.push(context); return fauxAssistantMessage("Pinned: subtracts"); },
-      context => { result = JSON.stringify(context.messages.filter(message => message.role === "toolResult")); return fauxAssistantMessage("parent done"); },
+      context => { results = context.messages.flatMap(message => message.role === "toolResult" ? [message.content.map(part => part.type === "text" ? part.text : "").join("")] : []); return fauxAssistantMessage("parent done"); },
     ]);
     await parent.prompt("Parent-only sentinel");
     await waitFor(() => parent.snapshot().phase === "idle", "packet review finished");
     const packet = { messages: [{ role: "system", content: "Review only the supplied material. Return findings as text.", timestamp: 0 },
       { role: "user", content: intent, timestamp: 0 }] };
     expect(captures).toEqual([packet, packet]);
-    expect(result).toContain("review takes intent, model");
-    expect(result).toContain("model is provider/id");
-    expect(result).toContain("Pinned: subtracts");
-    expect(result).toContain(pinned);
-    expect(result).toContain("Subtracts instead of adding");
-    expect(result).toContain(reviewer);
+    expect(results).toEqual(["review takes intent, model", `On ${reviewer}:\n\nSubtracts instead of adding`, "model is provider/id",
+      expect.stringMatching(/^All subagent models are unavailable: antigravity-acp\/outside/u), `On ${pinned}:\n\nPinned: subtracts`]);
     expect(unsafe.state.callCount).toBe(0);
     const ledger = JSON.parse(await readFile(join(f.tronHome, "state/model-usage.json"), "utf8"));
     expect(ledger.records).toMatchObject([{ role: "subagent", caller: { sessionId: parent.id }, model: TASK_REASONING_MODEL_ID },

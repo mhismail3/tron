@@ -56,7 +56,8 @@ the full task contract.
   An optional `model` (provider/id) is the whole queue for that review: if it is unavailable the
   review fails rather than falling back. Otherwise the parent's fixed subagent queue wins over
   global; empty uses its current model, subject to the same queue checks. The model usage ledger attributes the call to the parent. Stop cancels
-  the request. Only complete text is returned; thinking is omitted and tool calls are rejected.
+  the request. Only complete text is returned, prefixed with `On <provider/id>:` naming the model that
+  answered; thinking is omitted and tool calls are rejected.
   The packet and answer remain part of the calling conversation.
 - `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
   last assistant message (outcome `final`, reason `last-message`); children skip the task contract,
