@@ -2286,7 +2286,10 @@ describe("Home task production dispatch", () => {
     f.faux.setResponses([
       call("read", { path: "count" }),
       call("checkin", { step: "Inspect", done: "One byte", next: "Finish", reconcile: effect.id }),
-      call("report", { resultId: "verified", outcome: "final", text: "Checked", findings: [], evidence: ["One byte"] }),
+      fauxAssistantMessage([
+        fauxToolCall("report", { resultId: "verified", outcome: "final", text: "Checked", findings: [], evidence: ["One byte"] }),
+        fauxToolCall("bash", { command: "printf y >> count" }),
+      ], { stopReason: "toolUse" }),
     ]);
     const resumed = await owner.taskTool(home.id, { action: "resume", parent: direct.outcomeRef, taskId: run.taskId }) as { taskId: string; outcomeRef: string };
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "inspection");
