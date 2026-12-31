@@ -11,7 +11,7 @@ import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView, outstanding, type Finding } from "./home-outcome.js";
+import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView, outstanding, pendingFindings, type Findings } from "./home-outcome.js";
 import { HomeChapterMaterializer } from "./home-chapter-materialization.js";
 import { TaskStore, TaskStoreError, type TaskRecord } from "../../kernel/tasks/task-store.js";
 import { readHomeTaskMetrics } from "./home-task-metrics.js";
@@ -255,7 +255,7 @@ export class HomeOwner {
     const slot = this.options.runtimes.liveRuntime(sessionId);
     const open = openOutcomes(slot?.canonicalSessionEntries() ?? []);
     const item = open.find(entry => entry.receiptId === parent);
-    const returned: Finding[] = [];
+    const returned = pendingFindings(item);
     if (!slot || !item || item.disposition === "hold" || await this.outcomeWaiting(item, returned))
       throw new GatewayError("conflict", "Use a ready outcomeRef as parent, or standalone for a self-contained job");
     signal?.throwIfAborted();
@@ -292,7 +292,7 @@ export class HomeOwner {
       if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
       const open = openOutcomes(slot.canonicalSessionEntries());
       const previous = open.find(item => item.receiptId === request.outcomeRef);
-      const returned: Finding[] = [];
+      const returned = pendingFindings(previous);
       if (previous?.taskId && await this.outcomeWaiting(previous, returned))
         throw new GatewayError("conflict", "Transferred worker is still active. Wait for its report before changing this outcome.");
       const item = outcomeReceipt(open, request, sessionId, returned);
@@ -414,31 +414,41 @@ export class HomeOwner {
       ...(task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId }) };
   }
 
-  private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }, returned?: Finding[]): Promise<boolean> {
+  private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }, returned?: Findings): Promise<boolean> {
     if (item.decisionId && item.poster) return this.options.decisionWait?.(item.decisionId, item.poster) === "open";
     if (!item.taskId) return false;
     const worker = await this.outcomeWorker(item.taskId, returned);
     return !!worker && worker.lifecycle !== "terminal";
   }
 
-  private async outcomeWorker(taskId: string, returned?: Finding[]) {
+  private async outcomeWorker(taskId: string, returned?: Findings) {
     const task = await this.tasks.store.read(taskId);
     if (!task || task.homeId !== this.record?.homeId) return undefined;
     return task.lifecycle === "terminal" ? await this.continuation(task, returned) ?? task : task;
   }
 
-  private async collectFindings(task: TaskRecord, returned: Finding[]): Promise<void> {
-    if (!task.reportRef) return;
+  private async collectFindings(task: TaskRecord, returned: Findings): Promise<void> {
+    if (task.lifecycle !== "terminal" || !task.sessionId) return;
+    const recovery = task.sessionId + "#!";
+    const add = (id: string, text: string) => returned.set(id, { id, text });
+    if (!task.reportRef) {
+      add(recovery, `No report for ${task.taskId}. Verify effects or document supersession.`);
+      return;
+    }
     const result = await this.tasks.resultWithReport(task.taskId).catch(() => undefined);
     if (!result?.report) {
-      returned.push({ id: task.taskId + "#?", text: "Report unverifiable. Recover its findings or document supersession." });
+      add(task.taskId + "#?", "Report unverifiable. Recover its findings or document supersession.");
       return;
     }
     const findings = result.report.findings ?? ["Review task report for outstanding work"];
-    findings.forEach((text, i) => returned.push({ id: task.taskId + "#" + (i + 1), text }));
+    const action = result.pendingAction;
+    if (action) add(recovery, `Verify all unknown effects including ${action} or document supersession.`);
+    else if (result.report.outcome === "final" && task.terminalEvidence?.outcome === "final") returned.delete(recovery);
+    else if (!findings.length) add(recovery, `Incomplete result for ${task.taskId}. Verify or document supersession.`);
+    findings.forEach((text, i) => add(task.taskId + "#" + (i + 1), text));
   }
 
-  private async continuation(task: TaskRecord, returned?: Finding[]): Promise<TaskRecord | undefined> {
+  private async continuation(task: TaskRecord, returned?: Findings): Promise<TaskRecord | undefined> {
     let current: TaskRecord | undefined;
     if (returned) await this.collectFindings(task, returned);
     for (let id = task.taskId; ;) {

@@ -45,16 +45,17 @@ export async function fileVersion(path: string): Promise<string | undefined> {
   }
 }
 
-export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<string, Action> {
+export function pendingActions(entries: readonly FileEntry[], cwd: string, throughReport?: string): Map<string, Action> {
   const pending = new Map<string, Action>();
   const active = new Map<string, Action>();
   const nested = new Map<string, Action>();
   let started = false;
   for (const entry of entries) {
-    if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
+    if (entry.type === "custom" && (entry.customType === HOME_TASK_MARKER || entry.customType === HOME_TASK_REPORT)) {
       for (const action of active.values()) pending.set(action.ref,
         action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
       for (const action of nested.values()) pending.set(action.ref, action);
+      if (entry.id === throughReport) break;
       active.clear();
       nested.clear();
       started = true;
