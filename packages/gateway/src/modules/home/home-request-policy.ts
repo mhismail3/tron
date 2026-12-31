@@ -129,7 +129,7 @@ export type HomeRequestRecord =
   };
 
 interface HomeRequestPolicyOptions {
-  outcomes: () => Promise<{ facts: string; ready: string[] }>;
+  outcomes: () => Promise<{ facts: string; ready: string[]; hidden: string[] }>;
   prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
   prepareSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
   previewSystemPrompt: (activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
@@ -162,6 +162,7 @@ interface ActivationState extends HomeActivationIdentity {
   kind: HomeActivationKind;
   startedAt: string;
   system: Promise<HomeSystemPrompt> | undefined;
+  hidden?: Set<string>;
   view: Promise<HomeActivationView> | undefined;
   viewRefusal: HomeRequestPolicyError | undefined;
   unrecorded: boolean;
@@ -456,7 +457,7 @@ export class HomeRequestPolicy {
   async correctReturn(session: AgentSession, signal?: AbortSignal): Promise<boolean> {
     const activation = this.activation;
     if (!activation || activation.corrected || !session.agent.state.tools.some(tool => tool.name === "task")) return false;
-    const { ready } = await this.options.outcomes();
+    const ready = (await this.options.outcomes()).ready.filter(ref => !activation.hidden?.has(ref));
     if (!ready.length || signal?.aborted || activation.cancellation.signal.aborted || session.agent.hasQueuedMessages()) return false;
     activation.corrected = true;
     await session.sendCustomMessage({ customType: HOME_RETURN, display: false, details: ready,
@@ -492,7 +493,7 @@ export class HomeRequestPolicy {
 
   private systemPromptFor(activation: ActivationState): Promise<HomeSystemPrompt> {
     activation.system ??= Promise.all([this.options.prepareSystemPrompt(activation.kind), this.options.outcomes()])
-      .then(([system, { facts }]) => facts ? { ...system, turn: system.turn + "\n" + facts } : system)
+      .then(([system, { facts, hidden }]) => { activation.hidden = new Set(hidden); return facts ? { ...system, turn: system.turn + "\n" + facts } : system; })
       .catch(error => {
         throw this.refuse("system-unavailable", error instanceof Error ? error.message : String(error), activation);
       });

@@ -149,7 +149,7 @@ describe("Home's task tool on the wire (#961)", () => {
     const definition = wire.requests[0]!.tools!.find(tool => tool.name === "task")!;
     const schema = definition.input_schema as { type: string; properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };
     expect(schema.type).toBe("object");
-    expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "providers", "steer", "interrupt", "stop", "resume", "rename", "outcome", "checkpoint"]);
+    expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "providers", "steer", "interrupt", "stop", "resume", "rename", "outcomes", "outcome", "checkpoint"]);
     expect(schema.required).toEqual(["action"]);
     for (const [field, property] of Object.entries(schema.properties)) expect(property.description, field).toBeTruthy();
     for (const action of schema.properties.action!.enum!) expect(definition.description, action).toMatch(new RegExp(`(^| )${action}[ :]`, "u"));

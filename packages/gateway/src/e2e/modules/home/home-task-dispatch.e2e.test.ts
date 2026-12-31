@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type Context, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TaskStore, taskIntentDigest } from "../../../kernel/tasks/task-store.js";
 import { type TaskOperations, successorTaskId, TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../kernel/tasks/task-operations.js";
@@ -612,6 +612,82 @@ describe("Home task bounded backlogs", () => {
 });
 
 describe("Home task cold reconciliation", () => {
+  const refusal = (e: unknown) => e instanceof Error ? e.message.slice(0, 110) : String(e);
+  it("keeps ten open commitments and lists each one with the worker currently following it", async () => {
+    const f = await fixture(true);
+    let owner = homeOwnerOf(f.registry); const homeId = f.home.sessionId;
+    const h = await f.registry.acquire(homeId); f.faux.setResponses([fauxAssistantMessage("ready")]); await h.prompt("hi"); await waitFor(() => !h.isBusy, "idle");
+    const admitted: string[] = []; const refs: string[] = [];
+    for (let i = 1; i <= 10; i++) admitted.push(await owner.taskTool(homeId, { action: "outcome", disposition: "direct", finish: `Objective ${i}`, text: "start" })
+      .then((x: any) => { refs.push(x.outcomeRef); return "ok"; }, refusal));
+    const gates = new Map<string, () => void>();
+    const hold = (key: string) => new Promise<void>(r => gates.set(key, r));
+    const worker = (ctx: Context) => JSON.stringify(ctx.messages);
+    const report = (id: string, outcome: string) => fauxAssistantMessage([fauxToolCall("report", { resultId: id, outcome, text: id, evidence: ["checked"], findings: [] })], { stopReason: "toolUse" });
+    let bTurns = 0;
+    f.faux.setResponses(Array.from({ length: 30 }, () => async (ctx: Context) => {
+      const brief = worker(ctx);
+      if (!brief.includes("This is a finite Home task.")) return fauxAssistantMessage("Noted.");
+      if (brief.includes("Objective one")) return report("a-final", "final");
+      if (brief.includes("Unrelated objective")) return report("u-final", "final");
+      bTurns++;
+      if (bTurns === 1) { await hold("b1"); return report("b-progress", "progress"); }
+      if (bTurns === 2) { await hold("b2"); return report("b-final", "final"); }
+      return fauxAssistantMessage("end");
+    }));
+    const a = await owner.handoff(homeId, refs[0]!, undefined, () => owner.dispatchTask(homeId, { taskId: "a", intent: "Objective one", target: f.cwd }));
+    await waitFor(async () => (await owner.taskStatus(a.taskId)).lifecycle === "terminal", "a settled");
+    const closeA = await owner.taskTool(homeId, { action: "outcome", disposition: "done", outcomeRef: a.outcomeRef!, text: "verified" }).then(() => "done", refusal);
+    const b = await owner.handoff(homeId, refs[1]!, undefined, () => owner.dispatchTask(homeId, { taskId: "b", intent: "Objective two", target: f.cwd }));
+    await waitFor(() => gates.has("b1") || undefined, "b live");
+    const shared = await owner.taskTool(homeId, { action: "outcome", disposition: "transfer", taskId: b.taskId, outcomeRef: refs[2], text: "same worker" }).then((x: any) => x.outcomeRef as string, refusal);
+    gates.get("b1")!();
+    await waitFor(async () => (await owner.taskStatus(b.taskId)).lifecycle === "terminal", "b settled");
+    const b2 = await owner.taskTool(homeId, { action: "resume", parent: b.outcomeRef!, taskId: b.taskId }) as any;
+    await waitFor(() => gates.has("b2") || undefined, "b successor live");
+    const frame = async () => (await (owner.requestPolicyFor(homeId) as any).options.outcomes()).facts as string;
+    const rows = (facts: string) => JSON.parse(facts.slice(facts.indexOf("["), facts.lastIndexOf("]") + 1)) as Array<{ finish: string; taskId?: string; state: string }>;
+    const sharedRow = rows(await frame()).find(r => r.finish === "Objective 3");
+    const falseFinish = await owner.taskTool(homeId, { action: "outcome", disposition: "done", outcomeRef: shared, text: "assume" }).then(() => "ACCEPTED", refusal);
+    const u = await owner.dispatchTask(homeId, { taskId: "u", intent: "Unrelated objective", target: f.cwd });
+    await waitFor(async () => (await owner.taskStatus(u.taskId)).lifecycle === "terminal", "unrelated settled");
+    const unrelated = (await owner.taskStatus(u.taskId)).terminalEvidence?.outcome;
+    gates.get("b2")!();
+    await waitFor(async () => (await owner.taskStatus(b2.taskId)).lifecycle === "terminal", "b successor settled");
+    const registry = await f.restart(); owner = homeOwnerOf(registry); await registry.acquire(homeId);
+    const afterRestart = rows(await frame()).map(r => `${r.finish}:${r.state}`).sort();
+    const duplicate = await owner.taskTool(homeId, { action: "outcome", disposition: "direct", finish: "Objective 5", text: "again" }).then(() => "ACCEPTED", refusal);
+    const long = (i: number) => `Objective ${i}: 北极星 ✳︎ نجم الشمال — ${"multilingual goal text ".repeat(9)}`.slice(0, 240);
+    for (let i = 11; i <= 40; i++) await owner.taskTool(homeId, { action: "outcome", disposition: i % 2 ? "direct" : "hold", finish: long(i), text: long(i) });
+    const view = await (owner.requestPolicyFor(homeId) as any).options.outcomes() as { facts: string; ready: string[] };
+    const shown = rows(view.facts);
+    const pages: Array<{ outcomeRef: string; finish: string; state: string }> = [];
+    for (let offset: number | null = 0; offset !== null;) {
+      const page = await owner.taskTool(homeId, { action: "outcomes", offset, limit: 20 }) as { items: typeof pages; total: number; nextOffset: number | null };
+      pages.push(...page.items); offset = page.nextOffset;
+    }
+    const hiddenHeld = pages.find(row => row.state === "held" && !shown.some(item => item.finish === row.finish))!;
+    const again = await f.restart();
+    const cold = homeOwnerOf(again);
+    await again.acquire(homeId);
+    expect(admitted).toEqual(Array(10).fill("ok"));
+    expect(closeA).toBe("done");
+    expect(sharedRow).toMatchObject({ state: "waiting", taskId: b2.taskId });
+    expect(falseFinish).toContain("still active");
+    expect(unrelated).toBe("final");
+    expect(afterRestart).toHaveLength(9);
+    expect(duplicate).toBe(`Finish already open as outcomeRef ${refs[4]}; update it by outcomeRef`);
+    expect(Buffer.byteLength(view.facts.slice(view.facts.indexOf("["), view.facts.lastIndexOf("]") + 1))).toBeLessThanOrEqual(8_192);
+    expect(view.facts).toMatch(new RegExp(` ${39 - shown.length} more open, by the same priority; page them with task outcomes\\.$`, "u"));
+    expect(shown.slice(0, 24).every(row => row.state === "ready")).toBe(true);
+    expect(view.ready.every(ref => view.facts.includes(ref))).toBe(true);
+    expect(pages).toHaveLength(39);
+    expect(new Set(pages.map(row => row.outcomeRef)).size).toBe(39);
+    expect(pages.filter(row => row.finish.includes("北极星")).map(row => row.finish).sort()).toEqual(Array.from({ length: 30 }, (_, i) => long(i + 11)).sort());
+    await expect(cold.taskTool(homeId, { action: "outcome", disposition: "done", outcomeRef: hiddenHeld.outcomeRef, text: "closed after paging" }), "a hidden finish found by paging closes after a restart")
+      .resolves.toMatchObject({ disposition: "done" });
+  });
+
   it.each([[false, "direct"], [true, "direct"], [false, "nested"], [true, "nested"]] as const)("treats a shell call cut by a lost runtime (%s) as an unknown effect, unlike an observed interruption (%s)", (cut, form) => {
     const manager = SessionManager.inMemory("/work");
     manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "first" });
