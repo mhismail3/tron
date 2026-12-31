@@ -182,6 +182,10 @@ async function fixture() {
     process.exit(1);
   }
   if (mode === 'stale' && tool === 'click') { console.log(JSON.stringify(args.capture_id ? { code: 'capture_target_mismatch', effect: 'refused' } : { status: 'refused', refusal: { code: 'stale_element_token', message: 'element_token is stale' } })); process.exit(1); }
+  if (mode === 'missing' && tool === 'get_desktop_state') return console.log(JSON.stringify({ status: 'completed' }));
+  if (mode === 'missing' && tool === 'get_window_state') return console.log(JSON.stringify({ pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: '',
+    ...(args.query ? { element_count: 3, filtered_element_count: 0 } : { element_count: 0, degraded_reason: 'ax_tree_empty' }) }));
+  if (mode === 'partial' && tool === 'get_window_state') return console.log(JSON.stringify({ pid: 1, window_id: 2, snapshot_id: 's00000001', tree_markdown: '- [0] AXButton', screenshot_frame_valid: false, capture_id: 'stale', degraded_reason: 'px_capture_unavailable' }));
   const app = mode.startsWith('app:') ? Number(mode.split(':')[1]) : 1;
   if (tool === 'list_windows') return console.log(JSON.stringify({ status: 'completed', windows: [{ app_name: 'Fixture Notes', title: 'Untitled', pid: app, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 4, height: 4 }, z_index: 3, layer: 0 }] }));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNwaDgARwzEcQBoUhgBbi01fQAAAABJRU5ErkJggg==', 'base64');
@@ -218,7 +222,7 @@ async function fixture() {
     slot, result, registry,
     lockAlerts: () => alerts.filter(alert => /locked|asleep/u.test(`${alert.title} ${alert.message}`)).length,
     root,
-    mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions") => writeFile(join(root, "mode"), value),
+    mode: (value: "" | "hold" | "holdClick" | "lock" | "stale" | "permissions" | "missing" | "partial") => writeFile(join(root, "mode"), value),
     dispatched: async () => !!await readFile(dispatched).catch(() => false),
     lastCall: async () => JSON.parse(await readFile(dispatched, "utf8")) as { tool: string; args: Record<string, unknown>; argv: string[] },
     release: () => writeFile(release, "released"),
@@ -327,6 +331,26 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect(JSON.stringify(f.result("locked").content)).toContain("nothing was captured or sent");
     expect(JSON.stringify(f.result("locked").content)).not.toContain("uncertain");
     expect((await f.lastCall()).tool).toBe("get_window_state");
+  });
+
+  it("requires pixels or window content before input but preserves usable AX when capture fails", async () => {
+    const f = await fixture();
+    await f.mode("missing");
+    await f.turn([desktop("blank"), ["key", "computer", { tool: "press_key", arguments: { key: "Escape" } }],
+      window("empty"), click("unseen", "s00000001:0"),
+      ["filtered", "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false, query: "absent" } }], click("no-match", "s00000001:0")]);
+    expect((await f.calls()).map(call => call.tool).filter(tool => tool !== "start_session")).toEqual(["get_desktop_state", "get_window_state", "get_window_state"]);
+    expect(JSON.stringify(f.result("filtered").content)).toContain("filtered_element_count");
+    for (const id of ["blank", "empty"]) {
+      expect(f.result(id).isError).toBe(true);
+      expect(JSON.stringify(f.result(id).content)).toContain("No usable");
+    }
+    await f.mode("partial");
+    await f.turn([["partial", "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2 } }], click("ax-input", "s00000001:0")]);
+    expect(JSON.stringify(f.result("partial").content)).toContain("AXButton");
+    expect(JSON.stringify(f.result("partial").content)).not.toContain("capture_id");
+    expect(f.result("ax-input").isError).not.toBe(true);
+    expect((await f.lastCall()).tool).toBe("click");
   });
 
   it("redacts computer failures without treating unknown Automation consent or driver policy as an OS denial", async () => {
