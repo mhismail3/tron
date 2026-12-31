@@ -1,7 +1,7 @@
 import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import lockfile from "proper-lockfile";
 import { GatewayError } from "../errors.js";
+import { acquireRootLock } from "../sessions/agent-runtime-lock.js";
 import type { TronWorkspaceDescriptor } from "../kernel/resources/resource-root.js";
 import { readSecureJson } from "../foundation/secure-json.js";
 import { durableAtomicWriteJson, syncDurably } from "../foundation/durable-json.js";
@@ -17,6 +17,8 @@ function validInitializationRecord(value: unknown): value is { version: 1 } {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).length === 1 && (value as { version?: unknown }).version === 1;
 }
+
+const WORKSPACE = { witness: Buffer.from("tron-workspace-lock-v1\n"), owner: "workspace" };
 
 export class TronWorkspace {
   private home: string;
@@ -79,15 +81,15 @@ export class TronWorkspace {
       const state = tronHomePath(this.home, "state/workspace-state");
       await this.directory(state, true);
       try {
-        this.release = await lockfile.lock(state, {
-          realpath: true, retries: 0, stale: 60_000, update: 10_000,
-          onCompromised: () => {
-            this.failure = "owned_elsewhere";
-            this.unavailable("owned-elsewhere");
-            this.release = undefined;
-          },
+        this.release = await acquireRootLock(state, state, WORKSPACE, () => {
+          this.failure = "owned_elsewhere";
+          this.unavailable("owned-elsewhere");
+          this.release = undefined;
         });
-      } catch { this.failure = "owned_elsewhere"; this.unavailable("owned-elsewhere"); return; }
+      } catch (error) {
+        if (!(error instanceof GatewayError) || (error.details as { occupied?: true } | undefined)?.occupied !== true) throw error;
+        this.failure = "owned_elsewhere"; this.unavailable("owned-elsewhere"); return;
+      }
       const marker = join(state, "initialized.json");
       cause = "invalid-record";
       const read = await readSecureJson<unknown>(marker, 128);

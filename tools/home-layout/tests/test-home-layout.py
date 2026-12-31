@@ -239,6 +239,27 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn("SECRET_SENTINEL", json.dumps(report))
         self.assertEqual(snapshot(self.home, contents_first=False), before)
 
+    def test_exact_lock_witness_files_are_valid_in_scratch_lock_subtrees(self) -> None:
+        paths = {key: dict(value) for key, value in PATHS.items()}
+        paths["state"] = entry(**{"class": "keep"}, container=True)
+        paths["state/workspace-state.lock"] = entry(**{"class": "scratch"}, subtree=True, prune={"when": "released when its holder exits"})
+        self.fixture.write(REGISTRY, registry(paths))
+        (self.home / "state").mkdir()
+        witness = self.home / "state/workspace-state.lock"
+        witness.write_bytes(b"tron-workspace-lock-v1\n")
+        witness.chmod(0o600)
+        code, report = self.audit()
+        self.assertEqual((code, report["findings"]), (0, []))
+        witness.write_bytes(b"tron-workspace-lock-??\n")
+        code, report = self.audit()
+        self.assertEqual(report["findings"], [{"path": "state/workspace-state.lock", "reasons": ["invalid_witness"]}])
+        witness.unlink()
+        (self.home / "state/other.lock").write_bytes(b"tron-workspace-lock-v1\n")
+        paths["state/other.lock"] = entry(**{"class": "scratch"}, subtree=True, prune={"when": "released when its holder exits"})
+        self.fixture.write(REGISTRY, registry(paths))
+        code, report = self.audit()
+        self.assertEqual(report["findings"], [{"path": "state/other.lock", "reasons": ["expected_directory"]}])
+
     def test_rows_carry_class_and_backup_and_an_exposed_credential_is_a_finding(self) -> None:
         (self.home / "gateway").mkdir()
         devices = self.home / "gateway/devices.json"

@@ -21,6 +21,8 @@ CLASSES = {"keep", "rebuild", "scratch", "log"}
 PRUNED_CLASSES = {"rebuild", "scratch"}
 RUNTIME_LOCK_WITNESS = Path("agent/.tron-gateway-runtime.lock.lock")
 RUNTIME_LOCK_WITNESS_BYTES = b"tron-agent-runtime-lock-v1\n"
+LOCK_WITNESSES = {RUNTIME_LOCK_WITNESS.as_posix(): RUNTIME_LOCK_WITNESS_BYTES,
+                  "state/workspace-state.lock": b"tron-workspace-lock-v1\n"}
 REGISTRY_FIELDS = {"version", "paths"}
 ENTRY_FIELDS = {"owner", "class", "backup", "credential", "container", "subtree", "prune", "type"}
 PRUNE_BOUNDS = {"when": str, "maxAge": str, "maxEntries": int, "maxBytes": int, "keepNewest": int}
@@ -105,6 +107,10 @@ def backup_decision(paths: dict, relative: str, path: Path, directory: bool) -> 
 
 
 def runtime_lock_witness(path: Path) -> bool:
+    return lock_witness(path, RUNTIME_LOCK_WITNESS_BYTES)
+
+
+def lock_witness(path: Path, expected: bytes) -> bool:
     try:
         info = path.lstat()
     except (FileNotFoundError, NotADirectoryError):
@@ -118,7 +124,7 @@ def runtime_lock_witness(path: Path) -> bool:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         current = os.fstat(stream.fileno())
-        if (current != info or stream.read(len(RUNTIME_LOCK_WITNESS_BYTES) + 1) != RUNTIME_LOCK_WITNESS_BYTES):
+        if (current != info or stream.read(len(expected) + 1) != expected):
             raise error
     return True
 
@@ -377,6 +383,11 @@ def audit(home: str, max_entries: int, root: Path = ROOT, maintenance: str | Non
                                 reasons.append("expected_symlink")
                         elif row["type"] in ("symlink", "special"):
                             reasons.append("unsafe_type")
+                        elif path in LOCK_WITNESSES and row["type"] != "directory":
+                            try:
+                                lock_witness(Path(report["home"]) / path, LOCK_WITNESSES[path])
+                            except LayoutError:
+                                reasons.append("invalid_witness")
                         elif classification != "delegated" and row["type"] != "directory" and (contract.get("container") or contract.get("subtree")):
                             reasons.append("expected_directory")
                         if contract.get("credential") and classification != "delegated" and stat.S_IMODE(observed.st_mode) & 0o077:
