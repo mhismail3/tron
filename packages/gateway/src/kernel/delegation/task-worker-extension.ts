@@ -58,7 +58,7 @@ export function createHomeTaskWorkerExtension(input: {
           if (!file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
           if (event.toolName !== "read") return { block: true, reason: actionWarning(action) };
           const version = await fileVersion(action.target);
-          if (!version) return { block: true, reason: "Cannot safely read this interrupted target. Report progress." };
+          if (!version) return { block: true, reason: "Unsafe to read" };
           if (event.parentToolCallId || event.input.limit != null) break;
           const offset = event.input.offset ?? 1;
           if (offset === 1 || page?.ref === action.ref && !page.call && page.version === version && page.offset === offset)
@@ -70,7 +70,7 @@ export function createHomeTaskWorkerExtension(input: {
           const attempt = { target: file };
           pi.appendEntry(NESTED_FILE, attempt);
           const entry = ctx.sessionManager.getLeafEntry();
-          if (entry?.type !== "custom" || entry.data !== attempt) return { block: true, reason: "Cannot verify file attempt" };
+          if (entry?.type !== "custom" || entry.data !== attempt) return { block: true, reason: "Unverified attempt" };
           nested.set(event.input, entry.id);
         }
       }
