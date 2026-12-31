@@ -49,9 +49,20 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
   const pending = new Map<string, Action>();
   const active = new Map<string, Action>();
   const nested = new Map<string, Action>();
+  let batch: FileEntry | undefined;
   let started = false;
   for (const entry of entries) {
     if (entry.type === "custom" && (entry.customType === HOME_TASK_MARKER || entry.customType === HOME_TASK_REPORT)) {
+      if (entry.customType === HOME_TASK_REPORT && batch?.type === "message" && batch.message.role === "assistant") {
+        const calls = batch.message.content;
+        const seal = calls.findLastIndex(part => part.type === "toolCall" && part.name === "report"
+          && part.arguments.resultId === (entry.data as HomeTaskReport).resultId);
+        if (seal >= 0) for (let i = seal + 1; i < calls.length; i++) {
+          const part = calls[i]!;
+          if (part.type === "toolCall" && active.get(part.id)?.ref === `${batch.id}.${i}`) active.delete(part.id);
+        }
+      }
+      batch = undefined;
       for (const action of active.values()) pending.set(action.ref,
         action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
       for (const action of nested.values()) pending.set(action.ref, action);
@@ -69,6 +80,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
     if (entry.type !== "message") continue;
     const message = entry.message;
     if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
+      batch = entry;
       message.content.forEach((part, index) => {
         if (part.type !== "toolCall") return;
         const ref = `${entry.id}.${index}`;
