@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { RunMarkerStore } from "../../kernel/run/run-markers.js";
+import { acquireAgentRuntimeLock } from "../../sessions/agent-runtime-lock.js";
 import { startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../test-support/gateway-process.js";
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
@@ -12,6 +13,20 @@ afterAll(async () => {
   const failures = (await Promise.allSettled(gateways.map((gateway) => gateway.dispose())))
     .flatMap((result) => result.status === "rejected" ? [result.reason] : []);
   if (failures.length > 0) throw new AggregateError(failures, "Gateway process disposal failed");
+});
+
+it.runIf(process.platform === "darwin")("a paused Gateway excludes aliases after its heartbeat expires", async () => {
+  const gateway = await startGatewayProcess();
+  gateways.push(gateway);
+  const alias = join(gateway.root, "alias");
+  await symlink(gateway.agentDir, alias);
+  process.kill(gateway.pid(), "SIGSTOP");
+  try {
+    await utimes(join(alias, ".tron-gateway-runtime.lock.lock"), 0, 0);
+    await expect(acquireAgentRuntimeLock(alias)).rejects.toMatchObject({ code: "conflict" });
+  } finally {
+    process.kill(gateway.pid(), "SIGKILL");
+  }
 });
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };
