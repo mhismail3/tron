@@ -10,6 +10,7 @@ APP_ROOT="$TMP/Contents"
 BUNDLE="$APP_ROOT/Resources/Gateway"
 HELPER="$APP_ROOT/Library/LoginItems/Tron Agent.app/Contents/MacOS/tron"
 HASH="$SCRIPT_DIR/hash-gateway-payload.sh"
+read -r PROTOCOL MIN_PROTOCOL < <(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print(p["protocolVersion"],p["minProtocolVersion"])' "$REPO_ROOT/config/GatewayProtocol.json")
 python3 - "$SCRIPT_DIR" <<'PY'
 import json, re, sys
 from pathlib import Path
@@ -83,7 +84,7 @@ make_payload() {
   ln -s ../../app/node_modules/.bin/pi "$root/runtime/bin-arm64/pi"
   ln -s ../../app/node_modules/.bin/pi "$root/runtime/bin-x64/pi"
   fingerprint="$("$HASH" "$root")"
-  printf '{"schema":1,"kind":"tron-gateway-payload","channel":"stable","version":"%s","gatewayVersion":"fixture","protocolVersion":"16","minProtocolVersion":"16","nodeVersion":"fixture","sourceRevision":"0123456789abcdef0123456789abcdef01234567","runtimeEpoch":"%s","payloadFingerprint":"%s","dependencyTreeCoverage":"app/** and runtime/** regular files"}\n' "$version" "$epoch" "$fingerprint" > "$root/manifest.json"
+  printf '{"schema":1,"kind":"tron-gateway-payload","channel":"stable","version":"%s","gatewayVersion":"fixture","protocolVersion":"%s","minProtocolVersion":"%s","nodeVersion":"fixture","sourceRevision":"0123456789abcdef0123456789abcdef01234567","runtimeEpoch":"%s","payloadFingerprint":"%s","dependencyTreeCoverage":"app/** and runtime/** regular files"}\n' "$version" "$PROTOCOL" "$MIN_PROTOCOL" "$epoch" "$fingerprint" > "$root/manifest.json"
   chmod -R a-w "$root"
 }
 
@@ -456,12 +457,27 @@ printf '{"schema":1,"kind":"tron-gateway-pending-attempt","channel":"stable","at
 chmod -R a-w "$TMP/home"
 chmod u+w "$TMP/home/.tron/state/payloads/stable"
 reset_launcher_log
-first_attempt="$(HOME="$TMP/home" "$HELPER" --version)"
 CANDIDATE_REAL="$(cd "$CANDIDATE" && pwd -P)"
-[[ "$first_attempt" == "$CANDIDATE_REAL" ]] || { echo "pending candidate did not receive its first launch: $first_attempt" >&2; exit 1; }
-second_attempt="$(HOME="$TMP/home" "$HELPER" --version)"
 PREVIOUS_REAL="$(cd "$PREVIOUS" && pwd -P)"
-[[ "$second_attempt" == "$PREVIOUS_REAL" ]] || { echo "pending candidate did not roll back on second launch: $second_attempt" >&2; exit 1; }
+python3 - "$HELPER" "$HOME" "$CANDIDATE_REAL" "$PREVIOUS_REAL" <<'PY'
+import fcntl, subprocess, sys
+from pathlib import Path
+helper, home, candidate, previous = sys.argv[1:]
+marker = Path(home) / '.tron/state/payloads/stable/pending-attempt.json'
+original = marker.read_bytes()
+def launch():
+    return subprocess.run([helper, '--version'], capture_output=True, text=True, timeout=10)
+with (Path(home) / '.tron-maintenance/lock').open('rb') as maintenance:
+    fcntl.flock(maintenance, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    blocked = launch()
+    assert blocked.returncode == 75 and 'unavailable during maintenance' in blocked.stderr, blocked
+    assert marker.read_bytes() == original and not blocked.stdout, blocked
+with (marker.parent / '.operation.lock').open('xb') as operation:
+    fcntl.flock(operation, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    for expected in (candidate, previous):
+        result = launch()
+        assert result.returncode == 0 and result.stdout.strip() == expected, (expected, result)
+PY
 python3 - "$LAUNCHER_LOG" "$CANDIDATE_EPOCH" <<'PY'
 import json, sys
 # A candidate that consumed its attempt and then failed leaves one launch

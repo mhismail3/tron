@@ -625,6 +625,25 @@ static int selected_home(char *home, size_t capacity) {
     return snprintf(home, capacity, "%s/%s", homeDirectory, name) >= (int)capacity ? -1 : 0;
 }
 
+static int stable_maintenance_lease(const char *home) {
+    char directory[PATH_MAX], path[PATH_MAX];
+    size_t end = strlen(home);
+    while (end > 1 && home[end - 1] == '/') end--;
+    while (end > 0 && home[end - 1] != '/') end--;
+    if (end == 0 || snprintf(directory, sizeof(directory), "%.*s.tron-maintenance", (int)end, home) >= (int)sizeof(directory)) return -1;
+    if (mkdir(directory, 0700) != 0 && errno != EEXIST) return -1;
+    struct stat info;
+    if (lstat(directory, &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != getuid() || (info.st_mode & 0077) != 0 ||
+        snprintf(path, sizeof(path), "%s/lock", directory) >= (int)sizeof(path)) return -1;
+    int fd = open(path, O_RDONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_EXLOCK | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != getuid() || (info.st_mode & 0077) != 0 || info.st_nlink != 1) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
 static void redirect_supervised_stderr(const char *home) {
     char path[PATH_MAX];
     if (snprintf(path, sizeof(path), "%s/logs/gateway-stderr.log", home) >= (int)sizeof(path)) return;
@@ -995,6 +1014,10 @@ int main(int argc, char **argv) {
     if (strcmp(channel, "stable") != 0 && strcmp(channel, "dev") != 0) {
         fprintf(stderr, "Invalid TRON_GATEWAY_CHANNEL.\n");
         return 78;
+    }
+    if (strcmp(channel, "stable") == 0 && (!homeResolved || stable_maintenance_lease(home) < 0)) {
+        fputs("Tron Stable selection is unavailable during maintenance; retrying without launching.\n", stderr);
+        return 75;
     }
     char admittedChannelRoot[PATH_MAX];
     char deployLogPath[PATH_MAX] = {0};
