@@ -151,6 +151,7 @@ export class DecisionDelivery implements InputTriggerInbox {
     return decision.state === "open" ? "open" : "closed";
   }
   announce(decisionId: string): void { this.store.announce(decisionId); }
+  openCounts() { return this.store.openCounts(); }
   dispose(): void { this.stopped = true; clearTimeout(this.timer); }
 
   sweep(): void {
