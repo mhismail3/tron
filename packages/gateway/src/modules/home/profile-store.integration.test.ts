@@ -45,8 +45,14 @@ it("serializes conflicting writers without a partial file or extra retained edit
   expect(profileFileRecords(file)).toHaveLength(1);
   expect(file.anchors).toEqual([]);
   const before = await readFile(f.path);
+  await expect(f.store.createNote({ commandId: "conflict-stale-replacement", record: { ...draft("Replacement"),
+    relations: [{ type: "supersedes", recordId: original.id, revisionId: original.revisionId }] } })).rejects.toMatchObject({ code: "conflict" });
   await expect(f.store.updateNote({ commandId: "conflict-stale-command", recordId: original.id, expectedRevision: original.revisionId, record: original })).rejects.toThrow(/stale/);
   expect(await readFile(f.path)).toEqual(before);
+  const current = (await f.store.read(original.id))!;
+  const record = { ...draft("Replacement"), relations: [{ type: "supersedes" as const, recordId: current.id, revisionId: current.revisionId }] };
+  await f.store.createNote({ commandId: "replacement-first", record });
+  await expect(f.store.createNote({ commandId: "replacement-second", record })).rejects.toMatchObject({ code: "conflict" });
 });
 
 it("keeps Not now until a new note, never reinstating it through receipt replay or edits", async () => {

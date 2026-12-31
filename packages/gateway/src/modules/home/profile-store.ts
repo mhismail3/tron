@@ -160,7 +160,16 @@ export class ProfileStore {
     return { record, stateRevision: state.file.stateRevision + 1 };
   }
   async createNote(request: ProfileNoteNoteMutationRequest & { recordId?: never }): Promise<ProfileMutationResult> {
-    return this.mutate("knowledge.note.create", request.commandId, request, [], state => this.put(state, { ...request.record, content: storedNoteContent(request.record.content) }));
+    return this.mutate("knowledge.note.create", request.commandId, request, [], state => {
+      for (const link of request.record.relations) {
+        if (link.type !== "supersedes") continue;
+        const rows = this.rows(state), source = rows.find(row => row.id === link.recordId);
+        if (!source || source.revisionId !== link.revisionId || source.retired || rows.some(row => row.supersedes.includes(source.id))) {
+          throw conflict("Profile replacement needs the current active revision");
+        }
+      }
+      return this.put(state, { ...request.record, content: storedNoteContent(request.record.content) });
+    });
   }
   async updateNote(request: ProfileNoteNoteMutationRequest & { recordId: string; expectedRevision: string }): Promise<ProfileMutationResult> {
     return this.mutate("knowledge.note.update", request.commandId, request, [request.recordId], state => {

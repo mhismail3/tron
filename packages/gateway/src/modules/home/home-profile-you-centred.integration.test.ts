@@ -51,11 +51,16 @@ it("supersedes only after an exact tap, preserves placement, and stale approval 
   await expect(response).rejects.toThrow(/changed since this exact/);
   await proposed;
   expect(await f.store.read(original.id)).toEqual(edited);
-  const replacement = homeActivation(f, "Propose a replacement in the same area.", [profileCall({ action: "supersede", id: original.id, kind: "standing-decision", text: "Preserve all unique work and checkpoints.", reason: "Exact replacement reviewed by the maintainer" }, "replacement-approval"), say("The exact replacement was approved.")]);
+  const replacement = homeActivation(f, "Propose a replacement in the same area.", [profileCall({ action: "supersede", id: original.id, kind: "standing-decision", text: "  Preserve all unique work and checkpoints.  ", reason: "Exact replacement reviewed by the maintainer" }, "replacement-approval"), say("The exact replacement was approved.")]);
+  const approved = await waitFor(() => f.slot.snapshot().extensionPresentation.pendingInteractions.find(item => item.method === "change"), "replacement card");
   await (await answerChangeCard(f.service, maintainer, f.slot, true, command("replacement-decision"))).response;
   expect((await replacement).last.messages.find(message => message.role === "toolResult" && message.toolCallId === "replacement-approval")?.details).toMatchObject({ status: "saved", action: "supersede" });
   const notes = (await f.store.list({ kind: "note", scope: "personal" })).records.filter((note): note is Extract<ProfileNoteRecord, { kind: "note" }> => note.kind === "note");
   const successor = notes.find(note => note.id !== original.id)!;
+  expect(successor.content.title).toBe("Preserve all unique work and checkpoints.");
+  expect(JSON.parse(approved.review.items[0]!.exact!)).toMatchObject({
+    revision: edited.revisionId, after: { replacement: { text: successor.content.title } },
+  });
   expect(successor.content.profile).toEqual(original.content.profile);
   expect(successor.relations).toContainEqual({ type: "supersedes", recordId: original.id, revisionId: edited.revisionId });
   recordCase("approval-stale-fence-and-supersede-placement", { unchangedOnStaleApproval: true, successorId: successor.id, pathPreserved: true });

@@ -294,7 +294,14 @@ export class HomeProfileItems {
       if (needsReview) {
         if (!context.reason?.trim()) throw new GatewayError("invalid_request", "An exact profile review requires a reason");
         if (!confirm) throw new GatewayError("invalid_request", "This profile change needs the maintainer's tap on its exact card; original notes remain unchanged");
-        const pinned = requests.map(op => "id" in op ? { ...op, expectedRevision: op.expectedRevision ?? read.items.find(item => item.id === op.id)?.revisionId } : op) as HomeProfileRequest[];
+        const pinned = requests.map(op => {
+          if (!("id" in op)) return op;
+          const refusal = validateProfileOp(op, "maintainer");
+          if (refusal) throw new GatewayError("invalid_request", refusal);
+          const expectedRevision = op.expectedRevision ?? read.items.find(item => item.id === op.id)?.revisionId;
+          if (!expectedRevision) throw new GatewayError("conflict", "Profile changed since this exact edit was proposed");
+          return { ...op, expectedRevision, ...("text" in op && op.text !== undefined ? { text: op.text.trim() } : {}) };
+        });
         const review = profileReview(read, pinned, context.reason);
         const applied = await confirm(review, async () => {
           if (profileReview(await this.read(), pinned, context.reason!).digest !== review.digest) throw new GatewayError("conflict", "The profile changed since this exact card; nothing was applied");
