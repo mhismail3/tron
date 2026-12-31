@@ -56,6 +56,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
   const recorded = new Map<string, Action>();
   const refused = new Set<string>();
   const unanswered = new Set<string>();
+  let calls = new Map<string, Map<string, { refs: string[]; results: number; interrupted: boolean }>>();
   let batch: FileEntry | undefined;
   let started = false;
   for (const entry of entries) {
@@ -66,7 +67,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
           && part.arguments.resultId === (entry.data as HomeTaskReport | null)?.resultId);
         if (seal >= 0) for (let i = seal + 1; i < calls.length; i++) {
           const part = calls[i]!;
-          if (part.type === "toolCall" && active.get(part.id)?.ref === `${batch.id}.${i}`) active.delete(part.id);
+          if (part.type === "toolCall") active.delete(`${batch.id}.${i}`);
         }
       }
       batch = undefined;
@@ -86,7 +87,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
       if ("completed" in data) recorded.delete(data.completed);
       else {
         const kind = entry.customType === NESTED_BASH ? "shell" : entry.customType === NESTED_FILE ? "file" : "external";
-        recorded.set(entry.id, { ref: entry.id, kind, target: data.target, ...(typeof data.parent === "string" ? { parent: data.parent } : {}) });
+        recorded.set(entry.id, { ref: entry.id, kind, target: data.target, ...(typeof data.parent === "string" ? { parent: `${batch?.id}:${data.parent}` } : {}) });
       }
     }
     if (entry.type !== "message") continue;
@@ -94,30 +95,37 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
     if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
       batch = entry;
       refused.clear();
+      calls = new Map();
       message.content.forEach((part, index) => {
         if (part.type !== "toolCall") return;
-        unanswered.add(part.id);
+        unanswered.add(`${entry.id}:${part.id}`);
         const ref = `${entry.id}.${index}`;
+        const named = calls.get(part.id) ?? new Map();
+        calls.set(part.id, named.set(part.name, { refs: [...named.get(part.name)?.refs ?? [], ref], results: 0, interrupted: false }));
         if (part.name === "bash" && typeof part.arguments.command === "string")
-          active.set(part.id, { ref, kind: "shell", target: part.arguments.command });
+          active.set(ref, { ref, kind: "shell", target: part.arguments.command });
         if (part.name === "write" || part.name === "edit") {
           const target = fileTarget(cwd, part.arguments.path);
-          if (target) active.set(part.id, { ref, kind: "file", target });
+          if (target) active.set(ref, { ref, kind: "file", target });
         }
       });
     } else if (message.role === "toolResult") {
-      unanswered.delete(message.toolCallId);
-      if (message.toolName === "report" && message.isError) refused.add(message.toolCallId);
       const details = message.details as { shellInterrupted?: boolean; fileInterrupted?: boolean; reconciled?: string } | undefined;
-      if (message.toolName === "bash") {
-        const action = active.get(message.toolCallId);
-        if (action && details?.shellInterrupted) promote(action);
-        active.delete(message.toolCallId);
+      const named = calls.get(message.toolCallId);
+      const call = named?.get(message.toolName);
+      if (call) {
+        call.results++;
+        call.interrupted ||= details?.shellInterrupted === true || details?.fileInterrupted === true;
+        if (details?.shellInterrupted) for (const ref of call.refs) { const action = active.get(ref); if (action?.kind === "shell") promote(action); }
+        if (call.results >= call.refs.length && (!call.interrupted || call.refs.length === 1) && !details?.fileInterrupted)
+          for (const ref of call.refs) active.delete(ref);
+        if ([...named!.values()].every(group => group.results >= group.refs.length)) unanswered.delete(`${batch?.id}:${message.toolCallId}`);
       }
-      if ((message.toolName === "write" || message.toolName === "edit") && !details?.fileInterrupted) active.delete(message.toolCallId);
+      if (message.toolName === "report" && message.isError) refused.add(message.toolCallId);
       if (message.toolName === "checkin" && !message.isError && details?.reconciled) {
         pending.delete(details.reconciled);
         recorded.delete(details.reconciled);
+        active.delete(details.reconciled);
       }
     }
   }

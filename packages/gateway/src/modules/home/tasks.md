@@ -281,6 +281,10 @@ next startup; it is not treated as a successful cleanup.
     under its own still-unanswered parent call) lost its runtime, so nothing observed it end. It is an
     unconfirmed external effect: no matching retry or final, and no check-in releases it.
     The worker reports progress with the finding; Home resolves it with evidence.
+  - Direct calls are tracked by their position in the turn, never by the provider's call ID. A
+    result names its call's ID and tool, so calls sharing both are indistinguishable: such calls
+    stay open until every one has a result, an interruption marks all of them at once, and a
+    nested parent stays unanswered until then, so a lost runtime leaves them unconfirmed.
   - Before nested execution the worker appends a canonical `tron-home-task-file`
     for `write` or `edit` (resolved path ≤4096 bytes, no content) or `tron-home-task-bash`
     for `bash` (SHA-256 of the exact command, no command copy), each with its parent call ID. A successful inner
