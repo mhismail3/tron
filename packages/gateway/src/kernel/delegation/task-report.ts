@@ -9,6 +9,7 @@ import type { HomeTaskCheckin, HomeTaskCheckinRequest, HomeTaskWaitFor } from ".
 
 export const HOME_TASK_MARKER = "tron-home-task";
 export const HOME_TASK_REPORT = "tron-home-task-report";
+export const NESTED_FILE = "tron-home-task-file";
 export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[], operationId: string): { index: number; run: T[] } {
   const isMarker = (entry: T) => entry.type === "custom" && entry.customType === HOME_TASK_MARKER;
   const index = entries.findIndex(entry => isMarker(entry) && (entry as { data?: { operationId?: unknown } }).data?.operationId === operationId);
@@ -41,14 +42,23 @@ export async function fileVersion(path: string): Promise<string | undefined> {
 export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<string, Action> {
   const pending = new Map<string, Action>();
   const active = new Map<string, Action>();
+  const nested = new Map<string, Action>();
   let started = false;
   for (const entry of entries) {
     if (entry.type === "custom" && entry.customType === HOME_TASK_MARKER) {
       for (const action of active.values()) pending.set(action.ref, action);
+      for (const action of nested.values()) pending.set(action.ref, action);
       active.clear();
+      nested.clear();
       started = true;
     }
-    if (!started || entry.type !== "message") continue;
+    if (!started) continue;
+    if (entry.type === "custom" && entry.customType === NESTED_FILE) {
+      const data = entry.data as { target: string } | { completed: string };
+      if ("completed" in data) nested.delete(data.completed);
+      else nested.set(entry.id, { ref: entry.id, kind: "file", target: data.target });
+    }
+    if (entry.type !== "message") continue;
     const message = entry.message;
     if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
       message.content.forEach((part, index) => {

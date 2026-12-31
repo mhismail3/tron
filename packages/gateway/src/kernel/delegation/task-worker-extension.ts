@@ -1,6 +1,6 @@
 import { canonical } from "../pi/adapters.js";
 import type { ExtensionFactory } from "../pi/coding-agent.js";
-import { actionWarning, fileTarget, fileVersion, pendingActions } from "./task-report.js";
+import { actionWarning, fileTarget, fileVersion, NESTED_FILE, pendingActions } from "./task-report.js";
 import { contextPin } from "../resources/context-files.js";
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work; do the work directly or report back.";
@@ -21,8 +21,14 @@ export function createHomeTaskWorkerExtension(input: {
       event.systemPromptOptions.sections.task = first ? `${contract}\n${actionWarning(first)}` : contract;
     });
     let page: { ref: string; version: string; offset: number; call?: string } | undefined;
+    const nested = new WeakMap<object, string>();
     pi.on("tool_result", (event, ctx) => {
-      if (input.childTools() || event.parentToolCallId) return;
+      if (input.childTools()) return;
+      if (event.parentToolCallId) {
+        const completed = nested.get(event.input);
+        if (completed && !event.isError) pi.appendEntry(NESTED_FILE, { completed });
+        return;
+      }
       if (event.isError && ctx.signal?.aborted) {
         if (event.toolName === "bash") return { details: { ...event.details as object, shellInterrupted: true } };
         if (event.toolName === "write" || event.toolName === "edit") return { details: { ...event.details as object, fileInterrupted: true } };
@@ -43,19 +49,29 @@ export function createHomeTaskWorkerExtension(input: {
         || event.toolName === "report" && event.input.outcome === "final")) {
         const file = "path" in event.input ? fileTarget(ctx.cwd, event.input.path) : undefined;
         for (const action of pendingActions(ctx.sessionManager.getBranch(), ctx.cwd).values()) {
-          if (event.toolName === "report") return { block: true, reason: actionWarning(action) };
+          if (event.toolName === "report") return { block: true, reason: actionWarning(action)
+            + (action.kind === "file" ? ` Target: ${JSON.stringify(action.target)}` : "") };
           if (action.kind === "shell") {
             if (event.toolName === "bash" && event.input.command === action.target) return { block: true, reason: actionWarning(action) };
             continue;
           }
           if (!file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
           if (event.toolName !== "read") return { block: true, reason: actionWarning(action) };
+          const version = await fileVersion(action.target);
+          if (!version) return { block: true, reason: "Unsafe to read" };
           if (event.parentToolCallId || event.input.limit != null) break;
           const offset = event.input.offset ?? 1;
-          const version = await fileVersion(action.target);
-          if (version && (offset === 1 || page?.ref === action.ref && !page.call && page.version === version && page.offset === offset))
+          if (offset === 1 || page?.ref === action.ref && !page.call && page.version === version && page.offset === offset)
             page = { ref: action.ref, version, offset: Number(offset), call: event.toolCallId };
           break;
+        }
+        if (event.parentToolCallId && file && (event.toolName === "write" || event.toolName === "edit")) {
+          if (Buffer.byteLength(file) > 4096) return { block: true, reason: "File path too long" };
+          const attempt = { target: file };
+          pi.appendEntry(NESTED_FILE, attempt);
+          const entry = ctx.sessionManager.getLeafEntry();
+          if (entry?.type !== "custom" || entry.data !== attempt) return { block: true, reason: "Unverified attempt" };
+          nested.set(event.input, entry.id);
         }
       }
       if (event.toolName !== "schedule") return;

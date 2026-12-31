@@ -272,6 +272,14 @@ next startup; it is not treated as a successful cleanup.
   error marked during session cancellation blocks final and the identical command or
   either file mutation at that target. Ordinary failures and in-place Interrupt are
   not session cancellation. Progress, blockers and Stop remain available.
+  - Nested worker `write` and `edit` append a canonical `tron-home-task-file`
+    target before execution (resolved path ≤4096 bytes, no content). Only a positive
+    inner result closes its own entry ID. Pi passes the same validated input object
+    to both hooks; parent scripts, call IDs and capped nested summaries are not proof.
+    On later resume an unclosed attempt, even after an error, needs the same file
+    inspection. This does not backfill old calls. A nonregular target cannot be
+    inspected safely: leave it unresolved and report progress rather than reading
+    a pipe or repeating a delivery.
   - For a command inspect independently with a different shell command or `read`.
     For a file use `read` on the target without a limit. Start at line one and follow
     all continuation offsets. The file identity, size and change and modification
@@ -281,7 +289,7 @@ next startup; it is not treated as a successful cleanup.
   - Immediately after inspection send `checkin` alone with `reconcile` set to the
     opaque reference and `done` explaining the finding. Unresolved references
     survive later resumes. This guards accidental repeats, not equivalent shell
-    commands, nested original calls or every filesystem alias. A check-in neither
+    commands, nested shell calls or every filesystem alias. A check-in neither
     authorizes a retry nor makes a later write atomic with the inspection.
 - `home.reconfirmPermissions` and revocations are maintainer-only and receipted.
 
