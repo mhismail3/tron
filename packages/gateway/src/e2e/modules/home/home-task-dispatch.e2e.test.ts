@@ -2273,7 +2273,7 @@ describe("Home task production dispatch", () => {
     const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
     const start = await owner.taskTool(home.id, { action: "outcome", disposition: "direct", finish: "Append once", text: "Run" }) as { outcomeRef: string };
     f.faux.setResponses([
-      call("codemode", { code: 'return await tools.bash({command:"printf x >> count; exec tail -f /dev/null", timeout:1})' }),
+      call("codemode", { code: 'return await tools.bash({command:"printf x >> count; kill -KILL $$"})' }),
       call("report", { resultId: "partial", outcome: "progress", text: "Uncertain", findings: ["Docs"], evidence: [] }),
     ]);
     const run = await owner.handoff(home.id, start.outcomeRef, undefined, () => dispatch(f));
