@@ -60,6 +60,8 @@ reaches sessions created after it is committed, or a session after its re-pin.
 The latest pin supplies the global `AGENTS.md`, skills and prompts linked into `agent/` by the guidance migration.
 `context-checkout.ts` extracts only those tracked resources (regular files) into a read-only
 `cache/context-pins/<sha>` shared by live runtimes. The last release removes it; first use sweeps crash leftovers.
+Unexpected checkout failures refuse session initialization with a nonretryable conflict. Only the local log
+gets the underlying error. Existing Gateway errors keep their classification.
 Pi discovers the pinned paths before resolving collisions, so a skill body and its relative references come from
 the same commit as its index. Settings, packages, project resources and unlinked files stay live. Without a pin,
 including Home, Pi continues to read disk.

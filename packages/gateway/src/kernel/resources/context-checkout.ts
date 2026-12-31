@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdir, readlink, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { GatewayError } from "../../errors.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { runGit } from "../../util/git-inspection.js";
@@ -20,7 +21,16 @@ export class ContextCheckouts {
 
   constructor(private readonly tronHome: string, private readonly agentDir: string) {}
 
-  async acquire(sha: string) {
+  acquire(sha: string) {
+    return this.checkout(sha).catch((error: unknown) => {
+      if (error instanceof GatewayError) throw error;
+      const failure = new GatewayError("conflict", "Tron couldn’t load the instructions saved for this chat.");
+      failure.cause = error;
+      throw failure;
+    });
+  }
+
+  private async checkout(sha: string) {
     const context = tronHomePath(this.tronHome, "context");
     const cache = tronHomePath(this.tronHome, "cache/context-pins");
     const root = join(cache, sha);
