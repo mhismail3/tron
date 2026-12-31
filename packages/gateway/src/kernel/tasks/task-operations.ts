@@ -1190,6 +1190,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   }
 
   async result(taskId: string): Promise<TaskRecord<P>> {
+    return (await this.resultWithReport(taskId)).task;
+  }
+
+  async resultWithReport(taskId: string): Promise<{ task: TaskRecord<P>; report?: HomeTaskReport }> {
     await this.assertAvailable();
     let task = await this.store.read(taskId).catch(error => {
       if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
@@ -1213,8 +1217,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const ref = task.reportRef;
       if (!evidence || evidence.entryId !== ref.entryId || evidence.report.resultId !== ref.resultId
         || evidence.report.sessionId !== ref.sessionId || reportDigest(evidence.report) !== ref.digest) throw new GatewayError("conflict", "Task report reference is missing or contradictory");
+      return { task, report: evidence.report };
     }
-    return task;
+    return { task };
   }
   private transition(task: TaskRecord<P>, reason: string, errorCode?: string): void {
     this.diagnostic?.({ event: "home.task.transition", taskHash: hash(task.taskId), revision: task.revision,

@@ -460,7 +460,7 @@ export class HomeRequestPolicy {
     if (!ready.length || signal?.aborted || activation.cancellation.signal.aborted || session.agent.hasQueuedMessages()) return false;
     activation.corrected = true;
     await session.sendCustomMessage({ customType: HOME_RETURN, display: false, details: ready,
-      content: injectedText("Disposition missing. Ready outcomeRef: " + ready.join(", ") + ". Only task outcome done closes it.", "gateway", "reminder", "none") }, { triggerTurn: true });
+      content: injectedText("Disposition missing. outcomeRef: " + ready.join(", ") + ". Continue; resolve findings before done.", "gateway", "reminder", "none") }, { triggerTurn: true });
     return true;
   }
 
