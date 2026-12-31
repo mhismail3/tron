@@ -26,7 +26,10 @@ never edit measured results.
 For an isolated Cua candidate, set both `COMPUTER_BENCH_CUA_DRIVER` to its CLI and
 `COMPUTER_BENCH_CUA_SOCKET` to its own daemon socket. The reported CLI version does
 not attest the daemon version; retain the daemon executable identity with the run.
-Without an explicit socket, the adapter uses the installed Native Host socket.
+Foreground delivery requires an explicit `COMPUTER_BENCH_CUA_SOCKET`; other tasks can
+discover a socket. An explicit path selects a daemon, not proof of its identity. The
+signed Gateway verifies the Native Host endpoint and daemon separately; this adapter
+does not run through the Gateway.
 
 Adapters measure the engines directly. The live per-call overhead of the Tron tool
 wrappers is small next to these times but is not part of a run. An adapter that is missing
@@ -65,6 +68,15 @@ attachment or launch admission.
 Cua action changed the frontmost app. `foreground-delivery` runs only with `--foreground`
 and after 120 s without user input, or inside an open Locked use lease: the latest lease line of `LockedUse/audit.log` is `unlocked id=N`, re-read before each foreground action, where a relock, broker start (`serving`), crash recovery (`stale lease`) or `watchdog exited` line closes it. A lease starts only on a locked Mac with no HID input for 10 s and ends on physical input. Otherwise it reports `idle`. Residual: after a broker crash the log still reads `unlocked` until a broker start writes its `stale lease`/`serving` line; the watchdog has already relocked the Mac, so element-tree reads fail as `screen_locked` before any input. `permission-prompt` and `locked-refusal` are listed as not
 measured: a real TCC prompt changes system permissions and refusal needs a locked Mac.
+
+The foreground case loads a fresh marked form in the same Chrome for Testing tab each
+trial. Its URL and window title bind the page to the original PID and window. The
+fixture must observe one trusted Command-A in Prefilled with the entire original value
+selected before typing, then trusted input that grows strictly through prefixes of
+`fg value` to the complete replacement. Other-field edits, duplicates and missing
+evidence fail. The same prior app and its single visible ordinary window must be back
+after both actions. This measures a logical page edit, not physical key counts or
+delivery outside the observed form.
 
 ## Surfaces
 

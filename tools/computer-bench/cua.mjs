@@ -42,11 +42,13 @@ export function cua(options) {
     if (snapshot.background_input?.exact_window?.status === "screen_locked" || /^screen_locked\b/u.test(snapshot.degraded_reason ?? "")) throw new Error("screen_locked: the Mac locked during the run; the driver returns no tree");
     return snapshot;
   }
-  async function token(target, role, label, extra = {}) {
-    const snapshot = await observe(target, { ...(target === chrome?.target ? { query: label } : {}), ...extra });
-    const element = snapshot.elements.find((entry) => entry.role === role && (entry.label === label || entry.title === label || entry.description === label));
-    if (!element) throw new Error(`no ${role} "${label}" in ${snapshot.elements.length} elements`);
-    return element.element_token;
+  async function token(target, role, label) {
+    const snapshot = await observe(target, target === chrome?.target ? { query: label } : {});
+    const matches = snapshot.elements.filter((entry) => entry.role === role && (entry.label === label || entry.title === label || entry.description === label));
+    if (snapshot.pid !== target.pid || snapshot.window_id !== target.window || matches.length !== 1 || !matches[0].element_token?.trim()) {
+      throw new Error(`Expected one bound ${role} "${label}" token`);
+    }
+    return matches[0].element_token;
   }
   async function act(tool, target, args) {
     const before = frontmostApp();
@@ -56,7 +58,7 @@ export function cua(options) {
   }
   const native = () => scratch.target;
   const page = () => chrome.target;
-  const pageValue = (expression) => cdpEvaluate(chrome.port, expression, "/form.html");
+  const pageValue = (expression) => cdpEvaluate(chrome, expression);
   const report = (ok, detail, steps) => ({ ok, detail: `${detail}; claims ${steps.map((step) => step.claim).join(",")}`, stoleFocus: steps.some((step) => step.stoleFocus) });
 
   async function startScratch(ctx) {
@@ -87,7 +89,8 @@ export function cua(options) {
           .map((line) => line.trim()).find((line) => line.includes(`--user-data-dir=${profile}`) && !line.includes("--type="))?.split(" ")[0];
       } catch { return undefined; }
     }, 5000);
-    chrome = { port, pid: Number(pid), launchStoleFocus: before !== frontmostApp() };
+    if (!Number.isSafeInteger(Number(pid)) || Number(pid) <= 1) throw new Error("No fixture browser PID");
+    chrome = { port, pid: Number(pid), url: `${ctx.site.origin}/form.html`, launchStoleFocus: before !== frontmostApp() };
     chrome.target = { pid: chrome.pid, window: await windowFor(chrome.pid, "Bench Form") };
     const warm = performance.now();
     const first = await observe(chrome.target);
@@ -102,16 +105,41 @@ export function cua(options) {
     await waitFor(() => { try { process.kill(chrome.pid, 0); return false; } catch { return true; } }, 5000);
     chrome = undefined;
   }
-  async function resetPage() {
-    await pageValue("location.reload()").catch(() => {});
-    await waitFor(async () => (await pageValue("document.readyState").catch(() => "")) === "complete", 5000);
+  async function resetPage(trial = "") {
+    const url = new URL(chrome.url);
+    url.search = trial ? `?trial=${trial}` : "";
+    await pageValue(`location.replace(${JSON.stringify(url.href)})`).catch(() => {});
+    chrome.url = url.href;
+    if (!await waitFor(async () => (await pageValue("document.readyState").catch(() => "")) === "complete", 5000)) {
+      throw new Error("Fixture document unavailable");
+    }
+  }
+
+  async function visibleWindow(pid) {
+    const rows = (await call("list_windows", { pid })).windows.filter((row) => row.is_on_screen === true && row.layer === 0);
+    if (rows.length !== 1 || rows[0].pid !== pid || !Number.isSafeInteger(rows[0].window_id) || rows[0].window_id <= 0) {
+      throw new Error("Expected one visible fixture or foreground window");
+    }
+    return rows[0];
+  }
+
+  async function foregroundWindow() {
+    const front = frontmostApp();
+    const active = (await call("list_apps")).apps.filter((app) => app.active === true);
+    const pid = active[0]?.pid;
+    if (!front || front === "unknown" || active.length !== 1 || !Number.isSafeInteger(pid) || pid <= 1 || pid === chrome.pid) {
+      throw new Error("Prior foreground app not established");
+    }
+    return `${pid}:${(await visibleWindow(pid)).window_id}:${front}`;
   }
 
   return {
     name: "cua",
     async probe() {
       if (!existsSync(DRIVER)) return { ok: false, reason: `missing ${DRIVER}` };
-      socket = process.env.COMPUTER_BENCH_CUA_SOCKET ?? driverSocket();
+      socket = process.env.COMPUTER_BENCH_CUA_SOCKET;
+      if (!socket && options.foreground && (!options.only || options.only.includes("foreground-delivery"))) return { ok: false, reason: "Foreground testing requires an explicit COMPUTER_BENCH_CUA_SOCKET" };
+      socket ??= driverSocket();
       if (!socket || !existsSync(socket)) return { ok: false, reason: "no configured or Native Host Cua socket is available" };
       const version = (await run(DRIVER, ["--version"], { env: ENV })).stdout.trim();
       try {
@@ -212,17 +240,30 @@ export function cua(options) {
       async "foreground-delivery"() {
         const idle = userIdleSeconds(), lease = lockedUseLease();
         if (!options.foreground || (idle < IDLE_SECONDS && lease === undefined)) return { status: "needs-idle", detail: `foreground input moves focus; runs only with --foreground after ${IDLE_SECONDS}s without user input or inside a Locked use lease (idle ${Math.round(idle)}s)` };
+        const trial = crypto.randomUUID();
+        await resetPage(trial);
         await call("get_desktop_state", { include_screenshot: false }).catch(() => call("get_desktop_state", {}));
-        const held = () => { if (idle < IDLE_SECONDS && lockedUseLease() !== lease) throw new Error(`Locked use lease ${lease} ended; no further foreground input`); };
-        const before = frontmostApp();
-        held();
-        const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), keys: ["cmd", "a"], delivery_mode: "foreground" });
-        held();
-        const type = await act("type_text", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), text: "fg value", delivery_mode: "foreground" });
+        const marker = await pageValue("document.title");
+        if (!marker.startsWith(`Bench Form ${trial} `)) throw new Error("Missing foreground trial marker");
+        const before = await foregroundWindow();
+        const check = async (phase) => {
+          const window = await visibleWindow(chrome.pid);
+          if (window.window_id !== page().window || !window.title.includes(marker)
+            || await pageValue(`document.title === ${JSON.stringify(marker)} && window.replacement()`) !== phase || await foregroundWindow() !== before) {
+            throw new Error(`Foreground fixture did not prove ${phase} and focus restoration`);
+          }
+        };
+        const deliver = async (phase, tool, args) => {
+          const element_token = await token(page(), "AXTextField", "Prefilled");
+          await check(phase);
+          if (idle < IDLE_SECONDS && lockedUseLease() !== lease) throw new Error("Locked use lease ended; no further foreground input");
+          return act(tool, page(), { element_token, ...args, delivery_mode: "foreground" });
+        };
+        const select = await deliver("ready", "hotkey", { keys: ["cmd", "a"] });
+        const type = await deliver("selected", "type_text", { text: "fg value" });
         await delay(300);
-        const value = await pageValue("document.querySelector('#prefilled').value");
-        const restored = frontmostApp() === before;
-        return report(value === "fg value" && restored, `value "${value}", frontmost ${restored ? "restored" : `changed to ${frontmostApp()}`}`, [select, type]);
+        await check("replaced");
+        return report(true, "one replacement, frontmost restored", [select, type]);
       },
     },
   };

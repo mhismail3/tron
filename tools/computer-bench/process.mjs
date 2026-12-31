@@ -46,10 +46,14 @@ export async function waitForCdp(port, timeoutMs = 15_000) {
   throw new Error(`no CDP endpoint on port ${port}`);
 }
 
-export async function cdpEvaluate(port, expression, urlPart = "") {
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const target = targets.find((entry) => entry.type === "page" && entry.url.includes(urlPart));
-  if (!target) throw new Error(`no page target matching ${urlPart}`);
+export async function cdpEvaluate(chrome, expression) {
+  const targets = await (await fetch(`http://127.0.0.1:${chrome.port}/json/list`)).json();
+  const pages = targets.filter((entry) => entry.type === "page");
+  const [target] = pages;
+  if (pages.length !== 1 || !target.id || target.url !== chrome.url || (chrome.tab && target.id !== chrome.tab)) {
+    throw new Error("Expected the original, unique fixture tab and URL");
+  }
+  chrome.tab = target.id;
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error("CDP socket failed")); });
   try {
