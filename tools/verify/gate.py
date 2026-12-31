@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import runpy
@@ -196,6 +197,13 @@ class Gate:
         return 0 if outcome in ('updated', 'checked', 'admitted') else 1
 
 
+def browser_entry_matches(gateway: Path, modules: Path) -> bool:
+    entry = 'dist/extensions/agent-browser/index.js'
+    pin = json.loads((gateway / 'pi-agent-browser-native-patch.json').read_text())
+    installed = modules / 'pi-agent-browser-native' / entry
+    return installed.is_file() and hashlib.sha256(installed.read_bytes()).hexdigest() == pin['installedSha256'][entry]
+
+
 def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
     node = gate.run([str(tree / 'scripts/tron-node')]).stdout.strip()
     if not node:
@@ -205,15 +213,16 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
     lock = modules / '.package-lock.json'
     installed = json.loads(lock.read_text())['packages'] if lock.is_file() else {}
     locked = json.loads((gateway / 'package-lock.json').read_text())['packages']
-    if all(entry.get(field) == (installed.get(name, {}) if name and not entry.get('optional') else entry).get(field)
-           for name, entry in locked.items() for field in ('version', 'integrity', 'resolved')):
+    matches = all(entry.get(field) == (installed.get(name, {}) if name and not entry.get('optional') else entry).get(field)
+                  for name, entry in locked.items() for field in ('version', 'integrity', 'resolved'))
+    if matches and browser_entry_matches(gateway, modules):
         (gateway / 'node_modules').symlink_to(modules)
     else:
         began = time.monotonic()
         result = gate.run([str(Path(node).parent / 'npm'), 'ci', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'], cwd=gateway,
                           env=clean_environment(PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH']))
         gate.steps.append({'name': 'npm-ci', 'seconds': round(time.monotonic() - began, 2), 'code': result.returncode})
-        print(f'gate: installed dependencies differ from the merged lockfile; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
+        print(f'gate: installed dependencies differ from the merged pins; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
         if result.returncode:
             raise Refused(f'npm ci from the merged lockfile failed: {result.stderr.strip()[-500:]}')
     scratch = Path(tempfile.mkdtemp(prefix='tron-gate-home-'))

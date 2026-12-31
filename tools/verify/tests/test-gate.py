@@ -2,6 +2,7 @@
 """The gate updates main only after every check passes inside its deadline, and refuses everything else; its context lint refuses rule text naming a missing skill or saying one rule in two layers."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -160,9 +161,12 @@ class GateTests(unittest.TestCase):
         self.assertEqual((code, ran), (0, [tip]))
         self.assertEqual(git(self.work, 'symbolic-ref', 'HEAD'), before)
 
-    def test_installed_dependencies_that_differ_from_the_merged_lockfile_are_reinstalled_before_the_checks(self) -> None:
+    def test_reuse_requires_matching_merged_lockfile_and_browser_entry(self) -> None:
         root, tree = self.scratch / 'root', self.scratch / 'tree'
-        (root / 'packages/gateway/node_modules').mkdir(parents=True)
+        modules = root / 'packages/gateway/node_modules'
+        entrypoint = 'dist/extensions/agent-browser/index.js'
+        browser = modules / 'pi-agent-browser-native' / entrypoint
+        browser.parent.mkdir(parents=True)
         (tree / 'tools/verify').mkdir(parents=True)
         (tree / 'tools/verify/gate.py').write_text("GATEWAY_TESTS = ['src/merged.test.ts']\nPROCESS_TESTS = []\n")
         (tree / 'packages/gateway/src').mkdir(parents=True)
@@ -171,13 +175,20 @@ class GateTests(unittest.TestCase):
         (tree / 'packages/gateway/package-lock.json').write_text(json.dumps(
             {'packages': {'': {}, 'node_modules/pi': {**entry, 'integrity': 'sha512-new'}}}))
         node = str(self.scratch / 'bin/node')
-        for integrity, reinstalled in (('sha512-old', True), ('sha512-new', False)):
-            (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
+        (tree / 'packages/gateway/pi-agent-browser-native-patch.json').write_text(json.dumps(
+            {'installedSha256': {entrypoint: hashlib.sha256(b'current').hexdigest()}}))
+        for integrity, content, reinstalled in (('sha512-new', None, True), ('sha512-new', b'stale', True),
+                                                ('sha512-old', b'current', True), ('sha512-new', b'current', False)):
+            if content is not None:
+                browser.write_bytes(content)
+            (modules / '.package-lock.json').write_text(json.dumps(
                 {'packages': {'node_modules/pi': {**entry, 'integrity': integrity}}}))
             ran = mock.Mock(root=root, cleanup=[], steps=[])
             ran.run.return_value = subprocess.CompletedProcess([], 0, node + '\n', '')
             with redirect_stdout(io.StringIO()):
                 gate.checks(ran, tree, 'base', 'merged')
+            for path in ran.cleanup:
+                self.addCleanup(shutil.rmtree, path)
             npm = [call for call in ran.run.call_args_list if call.args[0][1:2] == ['ci']]
             self.assertEqual([(call.args[0][0], call.kwargs['cwd']) for call in npm],
                              [(str(self.scratch / 'bin/npm'), tree / 'packages/gateway')] if reinstalled else [])
