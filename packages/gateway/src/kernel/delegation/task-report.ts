@@ -22,10 +22,10 @@ export function homeTaskOperationSpan<T extends FileEntry>(entries: readonly T[]
   return { index, run: entries.slice(index + 1, next < 0 ? undefined : next) };
 }
 
-interface Action { ref: string; kind: "shell" | "file" | "external"; target: string }
+interface Action { ref: string; kind: "shell" | "file" | "external"; target: string; parent?: string; unconfirmed?: true }
 export function actionWarning(action?: Action): string {
   if (!action) return "Nothing pending.";
-  if (action.kind === "external") return `Unknown effect ${action.ref}: no retry/final. Report progress with finding.`;
+  if (action.kind === "external" || action.unconfirmed) return `Unknown effect ${action.ref}: no retry/final. Report progress with finding.`;
   const inspect = action.kind === "shell" ? "independent read or bash inspection" : "read target (no limit; follow offsets)";
   return `Interrupted ${action.kind} ${action.ref}: ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding) before retry/final. No new authority. Unsure? Report progress.`;
 }
@@ -55,6 +55,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
   const active = new Map<string, Action>();
   const recorded = new Map<string, Action>();
   const refused = new Set<string>();
+  const unanswered = new Set<string>();
   let batch: FileEntry | undefined;
   let started = false;
   for (const entry of entries) {
@@ -69,8 +70,11 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
         }
       }
       batch = undefined;
-      for (const action of active.values()) promote(action);
-      for (const action of recorded.values()) pending.set(action.ref, action);
+      const cut = (action: Action, open: boolean) => entry.customType === HOME_TASK_MARKER && action.kind === "shell" && open
+        ? { ...action, unconfirmed: true as const } : action;
+      for (const action of active.values()) promote(cut(action, true));
+      for (const action of recorded.values()) pending.set(action.ref, cut(action, action.parent !== undefined && unanswered.has(action.parent)));
+      unanswered.clear();
       if (entry.id === throughReport) break;
       active.clear();
       recorded.clear();
@@ -78,11 +82,11 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
     }
     if (!started) continue;
     if (entry.type === "custom" && (entry.customType === NESTED_FILE || entry.customType === NESTED_BASH || entry.customType === EXTERNAL)) {
-      const data = entry.data as { target: string } | { completed: string };
+      const data = entry.data as { target: string; parent?: string } | { completed: string };
       if ("completed" in data) recorded.delete(data.completed);
       else {
         const kind = entry.customType === NESTED_BASH ? "shell" : entry.customType === NESTED_FILE ? "file" : "external";
-        recorded.set(entry.id, { ref: entry.id, kind, target: data.target });
+        recorded.set(entry.id, { ref: entry.id, kind, target: data.target, ...(typeof data.parent === "string" ? { parent: data.parent } : {}) });
       }
     }
     if (entry.type !== "message") continue;
@@ -92,6 +96,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
       refused.clear();
       message.content.forEach((part, index) => {
         if (part.type !== "toolCall") return;
+        unanswered.add(part.id);
         const ref = `${entry.id}.${index}`;
         if (part.name === "bash" && typeof part.arguments.command === "string")
           active.set(part.id, { ref, kind: "shell", target: part.arguments.command });
@@ -101,6 +106,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
         }
       });
     } else if (message.role === "toolResult") {
+      unanswered.delete(message.toolCallId);
       if (message.toolName === "report" && message.isError) refused.add(message.toolCallId);
       const details = message.details as { shellInterrupted?: boolean; fileInterrupted?: boolean; reconciled?: string } | undefined;
       if (message.toolName === "bash") {
@@ -320,7 +326,7 @@ export class HomeTaskReportOwner {
             || (entry.type === "custom" && entry.customType === HOME_TASK_MARKER));
           const result = last?.type === "message" && last.message.role === "toolResult" ? last.message : undefined;
           const read = (result?.details as { fileInspection?: { ref: string; version: string } } | undefined)?.fileInspection;
-          if (!action || action.kind === "external" || calls.length !== 1 || calls[0]?.id !== id || !result || (action.kind === "shell"
+          if (!action || action.kind === "external" || action.unconfirmed || calls.length !== 1 || calls[0]?.id !== id || !result || (action.kind === "shell"
             ? result.isError || !["read", "bash"].includes(result.toolName)
             : result.toolName !== "read" || read?.ref !== action.ref || read.version !== await fileVersion(action.target)))
             throw new Error(actionWarning(action ?? pending.values().next().value));

@@ -12,12 +12,12 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TaskStore, taskIntentDigest } from "../../../kernel/tasks/task-store.js";
 import { type TaskOperations, successorTaskId, TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../kernel/tasks/task-operations.js";
 import { HOME_RECENT_MARKER } from "../../../modules/home/home-recent-window.js";
-import { estimateTokens } from "../../../kernel/pi/coding-agent.js";
+import { estimateTokens, SessionManager } from "../../../kernel/pi/coding-agent.js";
 import { UploadStore } from "../../../machine/upload-store.js";
 import { EpisodicMemoryError } from "../../../errors.js";
 import { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 import { RunOperations } from "../../../kernel/run/run-operations.js";
-import { HOME_TASK_MARKER, NESTED_BASH } from "../../../kernel/delegation/task-report.js";
+import { actionWarning, HOME_TASK_MARKER, NESTED_BASH, pendingActions } from "../../../kernel/delegation/task-report.js";
 import { RunMarkerStore } from "../../../kernel/run/run-markers.js";
 import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegation/worker-control.js";
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
@@ -612,6 +612,35 @@ describe("Home task bounded backlogs", () => {
 });
 
 describe("Home task cold reconciliation", () => {
+  it.each([[false, "direct"], [true, "direct"], [false, "nested"], [true, "nested"]] as const)("treats a shell call cut by a lost runtime (%s) as an unknown effect, unlike an observed interruption (%s)", (cut, form) => {
+    const manager = SessionManager.inMemory("/work");
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "first" });
+    manager.appendMessage(fauxAssistantMessage([fauxToolCall(form === "direct" ? "bash" : "codemode", form === "direct" ? { command: "printf x >> count" } : { code: "await tools.bash({command:'printf x >> count'})" }, { id: "call" })], { stopReason: "toolUse" }));
+    if (form === "nested") manager.appendCustomEntry(NESTED_BASH, { target: createHash("sha256").update("printf x >> count").digest("hex"), parent: "call" });
+    if (!cut) manager.appendMessage({ role: "toolResult", toolCallId: "call", toolName: form === "direct" ? "bash" : "codemode", content: [{ type: "text", text: "Command aborted" }],
+      isError: true, ...(form === "direct" ? { details: { shellInterrupted: true } } : {}), timestamp: Date.now() });
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "second" });
+    const [action] = pendingActions(manager.getBranch(), "/work").values();
+    expect(action?.kind).toBe("shell");
+    expect(actionWarning(action)).toMatch(cut ? /^Unknown effect .*no retry\/final/u : /^Interrupted shell .*reconcile/u);
+  });
+  it.each(["later batch", "same batch"] as const)("keeps an observed nested shell interruption reconcilable when an unrelated call in a %s loses its runtime", where => {
+    const digest = (command: string) => createHash("sha256").update(command).digest("hex");
+    const manager = SessionManager.inMemory("/work");
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "first" });
+    const unrelated = fauxToolCall(where === "same batch" ? "bash" : "read", where === "same batch" ? { command: "printf y >> other" } : { path: "count" }, { id: "unrelated" });
+    manager.appendMessage(fauxAssistantMessage([fauxToolCall("codemode", { code: "await tools.bash({command:'printf x >> count'})" }, { id: "script" }),
+      ...(where === "same batch" ? [unrelated] : [])], { stopReason: "toolUse" }));
+    const nested = manager.appendCustomEntry(NESTED_BASH, { target: digest("printf x >> count"), parent: "script" });
+    manager.appendMessage({ role: "toolResult", toolCallId: "script", toolName: "codemode", content: [{ type: "text", text: "Command timed out" }], isError: true, timestamp: Date.now() });
+    if (where === "later batch") manager.appendMessage(fauxAssistantMessage([unrelated], { stopReason: "toolUse" }));
+    manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "second" });
+    const pending = pendingActions(manager.getBranch(), "/work");
+    expect(actionWarning(pending.get(nested))).toMatch(/^Interrupted shell .*reconcile/u);
+    const direct = [...pending.values()].find(action => action.ref !== nested);
+    if (where === "same batch") expect(actionWarning(direct)).toMatch(/^Unknown effect .*no retry\/final/u);
+    else expect(direct).toBeUndefined();
+  });
   it.each(["before-report", "after-report", "after-terminal"])("recovers %s without replay and keeps terminal outbox/authorization", async cut => {
     const f = await fixture();
     const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
