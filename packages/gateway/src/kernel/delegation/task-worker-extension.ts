@@ -1,13 +1,7 @@
-import { realpath } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { canonical } from "../pi/adapters.js";
 import type { ExtensionFactory } from "../pi/coding-agent.js";
 import { actionWarning, fileTarget, fileVersion, pendingActions } from "./task-report.js";
 import { contextPin } from "../resources/context-files.js";
-
-async function canonicalTarget(path: string): Promise<string> {
-  try { return await realpath(path); }
-  catch { return join(await realpath(dirname(path)).catch(() => dirname(path)), basename(path)); }
-}
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work; do the work directly or report back.";
 export const HOME_TASK_SEALED_REASON = "The task report is sealed, so this task has ended; no further work runs.";
@@ -36,10 +30,8 @@ export function createHomeTaskWorkerExtension(input: {
       if (event.toolName !== "read" || page?.call !== event.toolCallId) return;
       const { ref, version, offset } = page;
       page = undefined;
-      const details = event.details as { truncation?: { outputLines: number }; imageUnsupportedByModel?: string } | undefined;
-      if (ctx.signal?.aborted || event.isError !== (version === "missing") || details?.imageUnsupportedByModel
-        || event.content.some(part => part.type !== "text")) return;
-      const cut = details?.truncation;
+      if (ctx.signal?.aborted || event.isError !== (version === "missing") || event.content.some(part => part.type !== "text")) return;
+      const cut = (event.details as { truncation?: { outputLines: number } } | undefined)?.truncation;
       if (cut) {
         if (cut.outputLines > 0) page = { ref, version, offset: offset + cut.outputLines };
       } else return { details: { ...event.details as object, fileInspection: { ref, version } } };
@@ -56,7 +48,7 @@ export function createHomeTaskWorkerExtension(input: {
             if (event.toolName === "bash" && event.input.command === action.target) return { block: true, reason: actionWarning(action) };
             continue;
           }
-          if (!file || (file !== action.target && await canonicalTarget(file) !== await canonicalTarget(action.target))) continue;
+          if (!file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
           if (event.toolName !== "read") return { block: true, reason: actionWarning(action) };
           if (event.parentToolCallId || event.input.limit != null) break;
           const offset = event.input.offset ?? 1;
