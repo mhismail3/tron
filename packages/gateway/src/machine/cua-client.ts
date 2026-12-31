@@ -206,11 +206,22 @@ export class CuaComputerClient {
     if (!observation && arguments_.from_zoom === true) throw new Error("Use the current full-window screenshot, not an unowned zoom context");
     const element = "element_token" in arguments_ || "element_index" in arguments_;
     const desktop = arguments_.scope === "desktop" || target?.kind === "desktop";
+    const mixedTarget = (target && ("scope" in arguments_ || "pid" in arguments_ || "window_id" in arguments_))
+      || (desktop && (pid !== undefined || window !== undefined));
+    if (!element && ["press_key", "hotkey", "type_text", "scroll"].includes(tool)) {
+      if (mixedTarget) throw new Error("Use one window or desktop target");
+      if (!desktop) {
+        const refs = this.windowReferences, pidOnly = !target && !("window_id" in arguments_);
+        if (!refs || pid !== refs.pid || (!pidOnly && window !== refs.window)) {
+          throw new Error("Window input requires the exact observed window; call get_window_state first");
+        }
+        if (pidOnly) arguments_ = { ...arguments_, window_id: refs.window };
+      }
+    }
     if (tool === "click" && (!element || "x" in arguments_ || "y" in arguments_ || "capture_id" in arguments_)) {
       if (element || !this.clickCapture || this.clickCapture.desktop !== desktop || arguments_.capture_id !== this.clickCapture.id
         || typeof arguments_.x !== "number" || typeof arguments_.y !== "number"
-        || (target && ("scope" in arguments_ || "pid" in arguments_ || "window_id" in arguments_))
-        || (desktop && (pid !== undefined || window !== undefined))) {
+        || mixedTarget) {
         throw new Error("Pixel clicks require x,y and capture_id from the latest screenshot of that target; observe again");
       }
     }
