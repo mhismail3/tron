@@ -53,8 +53,9 @@ the full task contract.
   caller. Supply the whole packet (1–65,536 characters); paths are text. Unlike `start` with
   `read-only` (a tool-name list, not a filesystem boundary), the model receives only a fixed
   instruction and the packet. No worker, tools, history, discovery, wake, task ID or resume.
-  The parent's fixed subagent queue wins over global; empty uses its current model, subject to
-  the same queue checks. The model usage ledger attributes the call to the parent. Stop cancels
+  An optional `model` (provider/id) is the whole queue for that review: if it is unavailable the
+  review fails rather than falling back. Otherwise the parent's fixed subagent queue wins over
+  global; empty uses its current model, subject to the same queue checks. The model usage ledger attributes the call to the parent. Stop cancels
   the request. Only complete text is returned; thinking is omitted and tool calls are rejected.
   The packet and answer remain part of the calling conversation.
 - `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
