@@ -69,8 +69,8 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
 
-  for (const tool of ["write", "edit"] as const) it(`protects a changed target on cold resume after Stop interrupts ${tool}`, async () => {
-    const f = await fixture();
+  for (const tool of ["write", "edit"] as const) for (const nested of [false, true]) it(`protects a changed target on cold resume after Stop interrupts ${nested ? "nested" : "direct"} ${tool}`, async () => {
+    const f = await fixture(true);
     const file = join(f.cwd, "target");
     const extensions = join(f.cwd, ".pi", "extensions");
     const barrier = join(extensions, "hold.ts");
@@ -85,12 +85,15 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
         });
         pi.registerTool(make(${JSON.stringify(f.cwd)}, { operations: {
           access, readFile, mkdir: dir => mkdir(dir, { recursive: true }),
-          writeFile: async (path, content) => { await writeFile(path, content); await stopped; }
+          writeFile: async (path, content) => { await writeFile(path, content); if (path.endsWith("/target")) await stopped; }
         }}));
       }`);
     const call = (id: string, name: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(name, args, { id })], { stopReason: "toolUse" });
     const change = tool === "write" ? { content: "new" } : { edits: [{ oldText: "old", newText: "new" }] };
-    f.faux.setResponses([call("first", tool, { path: "./target", ...change })]);
+    const mutate = (id: string, path: string, script: boolean) => script
+      ? call(id, "codemode", { code: `await tools.write({path:"other",content:"x".repeat(9000)}); return await tools.${tool}(${JSON.stringify({ path, ...change })})` })
+      : call(id, tool, { path, ...change });
+    f.faux.setResponses([mutate("first", "./target", nested)]);
     const home = homeOwnerOf(f.registry);
     const run = await home.dispatchTask(f.home.sessionId, { taskId: "files", intent: "Finite work", target: f.cwd });
     await waitFor(async () => await readFile(file, "utf8") === "new", "file mutation before acknowledgment");
@@ -110,7 +113,8 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     };
     const reconcile = (id: string) => call(id, "checkin", { step: "Verify", done: "Checked target", next: "Finish", reconcile: ref });
     f.faux.setResponses([
-      call("repeat", tool, { path: file, ...change }),
+      mutate("repeat", file, false),
+      observe(() => mutate("nested-repeat", file, true)),
       observe(async () => {
         afterRetry = await readFile(file, "utf8");
         return fauxAssistantMessage([reportCall("early")], { stopReason: "toolUse" });
@@ -128,7 +132,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(resumed.sessionId).toBe(run.sessionId);
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "reconciled worker");
     expect(afterRetry).toBe("old + intervening");
-    expect(errors).toEqual(["repeat", "call-early", "stale"]);
+    expect(errors).toEqual(["repeat", "nested-repeat", "call-early", "stale"]);
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
 
