@@ -2,7 +2,7 @@ import { type SettingsToolAccess, type ChangeRequest, type ChangeResult } from "
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/native-change.js";
 import { StringEnum, Type } from "../kernel/pi/ai.js";
 import { basename, resolve } from "node:path";
-import { piPath } from "./agent-guard.js";
+import { piPath } from "../kernel/pi/adapters.js";
 import { displayMoment } from "../util/timestamp.js";
 import { getAgentDir, loadSkills, type ExtensionFactory } from "../kernel/pi/coding-agent.js";
 

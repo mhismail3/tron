@@ -13,7 +13,7 @@ One file per Pi package, each an explicit export list of the names the Gateway u
 
 - `packages.ts`: runtime resolution of the pinned SDK on disk: the bundled CLI for MCP administration, the `pi` CLI for session export, the extension alias table, and the payload's `pi-coding-agent` directory.
 - `adapters.ts`: one named adapter per Pi internal the Gateway adapts, owning only the
-  Pi side (which member, in which order): `guardCanonicalAppend` (the private
+  Pi side (which member, in which order): `piPath` (file-tool path expansion), `guardCanonicalAppend` (the private
   `SessionManager._appendEntry`, one owner per manager), `wrapModelRuntimeStream`
   (`ModelRuntime.streamSimple`), `installAgentPipeline` (the `Agent` request pipeline),
   `bindRuntimeSession` (`setBeforeSessionInvalidate`/`setRebindSession`) and `initTheme`

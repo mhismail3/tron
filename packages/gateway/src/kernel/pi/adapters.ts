@@ -1,5 +1,16 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Agent, StreamFn } from "./agent-core.js";
 import { initTheme as initPiTheme, type AgentSessionRuntime, type FileEntry, type ModelRuntime, type SessionManager } from "./coding-agent.js";
+
+export function piPath(raw: string): string {
+  let path = raw.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, " ");
+  if (path.startsWith("@")) path = path.slice(1);
+  if (path === "~") return homedir();
+  if (path.startsWith("~/")) return join(homedir(), path.slice(2));
+  return /^file:\/\//u.test(path) ? fileURLToPath(path) : path;
+}
 
 const canonicalAppendOwner = Symbol("canonical-append-owner");
 
