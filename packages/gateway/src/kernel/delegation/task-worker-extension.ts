@@ -59,7 +59,7 @@ export function createHomeTaskWorkerExtension(input: {
             if (digest === action.target) return { block: true, reason: actionWarning(action) };
             continue;
           }
-          if (!file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
+          if (action.kind !== "file" || !file || (file !== action.target && canonical(file) !== canonical(action.target))) continue;
           if (event.toolName !== "read") return { block: true, reason: actionWarning(action) };
           const version = await fileVersion(action.target);
           if (!version) return { block: true, reason: "Unsafe to read" };
