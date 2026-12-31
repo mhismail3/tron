@@ -178,7 +178,6 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     await waitFor(async () => worker.snapshot().phase === "running" && await readFile(count, "utf8") === "x"
       && (mode === "abandoned" || mode === "late" || received), "the worker performed the effect");
     if (mode === "thrown") {
-      expect(await readFile(count, "utf8")).toBe("x");
       expect(worker.canonicalSessionEntries().flatMap(e => e.type === "message" && e.message.role === "toolResult"
         && e.message.isError ? [e.message.toolName] : [])).toEqual(["hang", "codemode", "report"]);
     }

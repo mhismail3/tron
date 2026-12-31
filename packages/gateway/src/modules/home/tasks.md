@@ -293,7 +293,7 @@ next startup; it is not treated as a successful cleanup.
     immediately and across resumes. Distinct observations can inform progress but cannot prove
     settlement. Return progress with the outstanding finding to Home; neither a
     read nor a check-in releases this fence, even for a purported read-only call.
-    Existing native and first-party execution owners are unchanged.
+    Native and first-party tools use their own execution owners.
   - For a command inspect independently with a different shell command or `read`.
     For a file use `read` on the target without a limit. Start at line one and follow
     all continuation offsets. The file identity, size and change and modification
