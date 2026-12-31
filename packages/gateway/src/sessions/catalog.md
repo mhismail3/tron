@@ -8,10 +8,19 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 ## Canonical identity
 
 - On macOS the Gateway takes a nonblocking exclusive kernel lock on the agent
-  directory before acquiring the heartbeat lock. A paused Gateway keeps the
-  directory lock even if its heartbeat expires. Older builds only check the
-  heartbeat, so mixed versions still have the 60-second stale takeover risk.
-  After a crash the kernel lock drops, but the heartbeat must still expire.
+  directory. If `.tron-gateway-runtime.lock.lock` is absent or a directory, it
+  also takes the existing heartbeat lock. A paused Gateway keeps the kernel
+  lock past heartbeat expiry; a crash drops the kernel lock but not the
+  heartbeat directory. Older heartbeat-only builds can still take over an
+  expired legacy lock.
+- The exact ownership witness at that path (single-link, owner-owned regular
+  file, mode `0600`, bytes `tron-agent-runtime-lock-v1\n`) selects kernel-only
+  ownership on macOS. The Gateway never creates or changes the witness.
+  Unknown file contents or metadata, including an incomplete witness, refuse
+  before canonical state opens. Other platforms keep heartbeat ownership.
+  This is a dormant reader, not activation or restore: ownership assumes a
+  stable agent directory and all writers respect admission. Do not replace
+  the agent root or restore a backup over it.
 - Canonical Pi JSONL lives in per-workspace folders under `agentDir/sessions`;
   Tron never moves or mirrors it. `session.list` lists user sessions;
   `scope: "all"` adds delegated children. A delegated file is exactly
