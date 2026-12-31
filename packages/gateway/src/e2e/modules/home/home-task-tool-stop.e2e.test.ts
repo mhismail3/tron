@@ -168,7 +168,8 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
       : call("hang", { key: "private-fixture" });
     const acknowledged = mode === "acknowledged" || mode === "failed";
     let received = false;
-    f.faux.setResponses([send(mode === "late"), (ctx: Context, options) => {
+    const premature = fauxAssistantMessage([reportCall("premature")], { stopReason: "toolUse" });
+    f.faux.setResponses([send(mode === "late"), ...(mode === "thrown" ? [send(true), premature] : []), (ctx: Context, options) => {
       received = ctx.messages.some(m => m.role === "toolResult" && m.toolName === "hang" && m.isError === (mode !== "acknowledged"));
       return new Promise<never>((_, reject) => options?.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
     }]);
@@ -176,6 +177,11 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     const worker = await f.registry.acquire(run.sessionId!);
     await waitFor(async () => worker.snapshot().phase === "running" && await readFile(count, "utf8") === "x"
       && (mode === "abandoned" || mode === "late" || received), "the worker performed the effect");
+    if (mode === "thrown") {
+      expect(await readFile(count, "utf8")).toBe("x");
+      expect(worker.canonicalSessionEntries().flatMap(e => e.type === "message" && e.message.role === "toolResult"
+        && e.message.isError ? [e.message.toolName] : [])).toEqual(["hang", "codemode", "report"]);
+    }
     const started = Date.now();
     expect(await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "stop", taskId: "hung" })).toMatchObject({ accepted: true, taskId: "hung" });
     const stopMs = Date.now() - started;

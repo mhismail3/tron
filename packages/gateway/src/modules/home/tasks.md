@@ -289,8 +289,8 @@ next startup; it is not treated as a successful cleanup.
     a reported error, closes its own entry. A throw may mean transport loss and
     stays open. Pre-dispatch refusals never run the callback. Ordinary file
     overrides with a target retain the file guard alone.
-    After resume, an unconfirmed external call prevents the same request and final
-    reporting. Distinct observations can inform a progress report but cannot prove
+    An unconfirmed external call prevents the same request and final reporting
+    immediately and across resumes. Distinct observations can inform progress but cannot prove
     settlement. Return progress with the outstanding finding to Home; neither a
     read nor a check-in releases this fence, even for a purported read-only call.
     Existing native and first-party execution owners are unchanged.

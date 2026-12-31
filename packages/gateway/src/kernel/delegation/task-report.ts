@@ -91,6 +91,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string): Map<
       if (message.toolName === "checkin" && !message.isError && details?.reconciled) pending.delete(details.reconciled);
     }
   }
+  for (const action of recorded.values()) if (action.kind === "external") pending.set(action.ref, action);
   return pending;
 }
 
