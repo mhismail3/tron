@@ -170,7 +170,8 @@ class ReinstallWindow(unittest.TestCase):
         kept = ('agent/sessions/project/session.jsonl', 'agent/auth.json', 'state/devices.json', 'state/unregistered/only-copy',
                 'state/machine-group-id', 'unregistered/only-copy', 'logs/unregistered.txt',
                 'workspace/builds/ios-ota/unregistered/only-copy')
-        skipped = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale', 'state/local-auth.json',
+        skipped = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale',
+                   'state/workspace-state.lock/stale', 'state/local-auth.json',
                    'cache/history.sqlite', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa')
         for relative in (*kept, *skipped):
             path = tron / relative
@@ -209,13 +210,15 @@ class ReinstallWindow(unittest.TestCase):
         (tron / 'state' / 'devices.json').write_text('late writer changed a backed-up record')
         self.cli('--confirm-offline', error='source-changed')
         (tron / 'state' / 'devices.json').write_text('state/devices.json')
-        lock = self.agent / '.tron-gateway-runtime.lock.lock'
-        (lock / 'stale').unlink()
-        lock.rmdir()
-        lock.write_bytes(b'tron-agent-runtime-lock-v1\n')
-        lock.chmod(0o600)
-        self.cli('--confirm-offline', error='source-changed')
-        lock.unlink()
+        for relative, witness in (('agent/.tron-gateway-runtime.lock.lock', b'tron-agent-runtime-lock-v1\n'),
+                                  ('state/workspace-state.lock', b'tron-workspace-lock-v1\n')):
+            lock = tron / relative
+            (lock / 'stale').unlink()
+            lock.rmdir()
+            lock.write_bytes(witness)
+            lock.chmod(0o600)
+            self.cli('--confirm-offline', error='source-changed')
+            lock.unlink()
         staged['paths']['state/devices.json']['backup'] = False
         staged_path.write_text(json.dumps(staged))
         self.cli('--confirm-offline', error='layout-registry-digest')
@@ -224,20 +227,30 @@ class ReinstallWindow(unittest.TestCase):
 
     def test_ownership_witness_is_validated_before_copy_normalization(self):
         self.begin()
-        lock = self.agent / '.tron-gateway-runtime.lock.lock'
-        witness = b'tron-agent-runtime-lock-v1\n'
-        lock.write_bytes(witness)
-        lock.chmod(0o644)
-        self.cli('--confirm-offline', error='invalid ownership witness')
-        backup = self.operation() / 'backups/agent' / lock.name
-        self.assertFalse(backup.exists())
-        self.assertEqual(lock.stat().st_mode & 0o777, 0o644)
-        lock.chmod(0o600)
+        agent = self.agent / '.tron-gateway-runtime.lock.lock'
+        agent.write_bytes(b'tron-agent-runtime-lock-v1\n')
+        agent.chmod(0o600)
+        workspace = self.home / '.tron/state/workspace-state.lock'
+        workspace.parent.mkdir(exist_ok=True)
+        workspace.write_bytes(b'tron-workspace-lock-v1\n')
+        workspace.chmod(0o600)
+        backups = self.operation() / 'backups'
+        state_component = 'tron-' + hashlib.sha256(b'state').hexdigest()[:16]
+        pairs = ((agent, backups / 'agent' / agent.name), (workspace, backups / state_component / workspace.name))
+        for source, backup in pairs:
+            source.chmod(0o644)
+            self.cli('--confirm-offline', error='invalid ownership witness')
+            self.assertFalse(backup.exists())
+            self.assertEqual(source.stat().st_mode & 0o777, 0o644)
+            source.chmod(0o600)
         self.cli('--confirm-offline')
-        self.assertEqual(backup.read_bytes(), witness)
-        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
-        backup.write_bytes(b'changed witness')
-        self.cli('--confirm-offline', error='invalid ownership witness')
+        self.cli('--confirm-offline')
+        for source, backup in pairs:
+            self.assertEqual(backup.read_bytes(), source.read_bytes())
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+            backup.write_bytes(b'changed witness')
+            self.cli('--confirm-offline', error='invalid ownership witness')
+            backup.write_bytes(source.read_bytes())
 
     def test_unmigrated_unknown_paths_stay_in_a_local_private_recovery_copy(self):
         tron = self.home / '.tron'

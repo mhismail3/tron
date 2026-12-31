@@ -1095,7 +1095,7 @@ SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 
                  'workspace/state/notes/memory.json', 'backup-20200101/only-copy', 'state/mac-terminal/ssh_host_ed25519_key',
                  *SNAPSHOT_LEGACY_UNKNOWN)
 SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale',
-                    'state/local-auth.json', 'cache/history.sqlite', 'state/payloads/stable/current.json',
+                    'state/workspace-state.lock/stale', 'state/local-auth.json', 'cache/history.sqlite', 'state/payloads/stable/current.json',
                     'state/command-receipts/receipt.json', 'internal/run/ios-simulator.lease.lock',
                     'internal/ios-test-lane/lease.lock', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa',
                     'workspace/tmp/task/scratch.txt')
@@ -1301,9 +1301,11 @@ def snapshot_journey():
                 return subprocess.run(['git', '-C', source, *arguments], check=True, capture_output=True, text=True, **options).stdout.strip()
 
             staged = '\n' + (HERE / 'tron_mac_replace.py').read_text() + 'STAGED_FROM_REVISION = True\n\n'
-            blob = git('hash-object', '-w', '--stdin', input=staged)
             git('read-tree', 'HEAD', env=index)
-            git('update-index', '--cacheinfo', f'100644,{blob},scripts/tron_mac_replace.py', env=index)
+            for path, contents in (('scripts/tron_mac_replace.py', staged),
+                                   ('tools/home-layout/home_layout.py', (REPO / 'tools/home-layout/home_layout.py').read_text())):
+                blob = git('hash-object', '-w', '--stdin', input=contents)
+                git('update-index', '--cacheinfo', f'100644,{blob},{path}', env=index)
             revision = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', 'commit-tree', git('write-tree', env=index),
                            '-p', 'HEAD', '-m', 'fixture revision')
             journal = replace.Journal.create(operation, 'operation', 'full', 'fixture', {'root': str(source), 'revision': revision})
@@ -1349,20 +1351,26 @@ def snapshot_journey():
             record(result.returncode == 0 and (second / SNAPSHOT_KEPT[0]).is_file() and not (second / 'state/stale').exists()
                    and not interrupted.exists(), f'an interrupted snapshot is rebuilt whole: {result.stderr.strip()}')
             channel_recovery(root / 'swap', runtime, record)
-            marker = home / 'agent/.tron-gateway-runtime.lock.lock'
-            shutil.rmtree(marker)
-            witness = b'tron-agent-runtime-lock-v1\n'
-            marker.write_bytes(witness)
-            marker.chmod(0o600)
+            witnesses = {'agent/.tron-gateway-runtime.lock.lock': b'tron-agent-runtime-lock-v1\n',
+                         'state/workspace-state.lock': b'tron-workspace-lock-v1\n'}
+            for relative, witness in witnesses.items():
+                marker = home / relative
+                shutil.rmtree(marker)
+                marker.write_bytes(witness)
+                marker.chmod(0o600)
             result = snapshot(3)
-            copied = operation / 'state-snapshot-3' / marker.relative_to(home)
-            record(result.returncode == 0 and copied.is_file() and copied.read_bytes() == witness
-                   and copied.stat().st_mode & 0o777 == 0o600, 'snapshot retains the exact ownership witness')
-            marker.chmod(0o644)
-            result = snapshot(4)
-            record(result.returncode != 0 and 'invalid ownership witness' in result.stderr
-                   and not (operation / 'state-snapshot-4').exists() and marker.stat().st_mode & 0o777 == 0o644,
-                   'snapshot refuses a malformed ownership witness before normalizing copy modes')
+            copied = operation / 'state-snapshot-3'
+            record(result.returncode == 0 and all((copied / relative).is_file()
+                   and (copied / relative).read_bytes() == witness and (copied / relative).stat().st_mode & 0o777 == 0o600
+                   for relative, witness in witnesses.items()), 'snapshot retains both exact ownership witnesses')
+            for relative in witnesses:
+                marker = home / relative
+                marker.chmod(0o644)
+                result = snapshot(4)
+                record(result.returncode != 0 and 'invalid ownership witness' in result.stderr
+                       and not (operation / 'state-snapshot-4').exists() and marker.stat().st_mode & 0o777 == 0o644,
+                       f'snapshot refuses unsafe {relative} before normalizing copy modes')
+                marker.chmod(0o600)
             (runtime / 'tron-home-layout.json').write_text(json.dumps({'version': 1, 'paths': {}}))
             result = snapshot(5)
             record(result.returncode != 0 and 'Tron-home registry' in result.stderr

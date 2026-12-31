@@ -333,7 +333,13 @@ def copy_metadata(source, destination, data=False):
         shutil.copystat(source, destination, follow_symlinks=False)
 
 
-def copy_tree(source, destination, expected, scratch, share=None, private=False, agent=False):
+def verify_witnesses(root, manifest, witnesses):
+    for name, content in witnesses.items():
+        require(home_layout.lock_witness(root / name, content) == (name in (manifest or {})),
+                'backup-mismatch: ownership witness differs from inventory')
+
+
+def copy_tree(source, destination, expected, scratch, share, private, witnesses):
     """Resume only the recorded copy, publishing each leaf after its data is synced."""
     if exists(destination):
         actual = tree_manifest(destination)
@@ -363,8 +369,8 @@ def copy_tree(source, destination, expected, scratch, share=None, private=False,
                 copy_metadata(src, temporary)
             else:
                 copy_metadata(src, temporary, data=True)
-                if agent and name == home_layout.RUNTIME_LOCK_WITNESS.name:
-                    require(home_layout.runtime_lock_witness(temporary), 'backup-mismatch: ownership witness missing from copy')
+                if name in witnesses:
+                    require(home_layout.lock_witness(temporary, witnesses[name]), 'backup-mismatch: ownership witness missing from copy')
                 if private:
                     temporary.chmod(0o600)
                 with temporary.open('rb') as stream:
@@ -380,6 +386,7 @@ def copy_tree(source, destination, expected, scratch, share=None, private=False,
             if private:
                 (destination / name).chmod(0o700)
     require(tree_manifest(source, share) == expected, 'source-changed: backup source changed; do not proceed')
+    verify_witnesses(destination, expected, witnesses)
     require(copied_tree_matches(tree_manifest(destination), expected, private),
             'backup-mismatch: copied bytes or metadata differ')
     sync_tree(destination, expected)
@@ -683,6 +690,10 @@ class Reinstall:
     def inventory(self, source):
         return tree_manifest(source, self.share(source)) if exists(source) else None
 
+    def witnesses(self, source):
+        paths = ((self.home / '.tron' / relative, content) for relative, content in home_layout.LOCK_WITNESSES.items())
+        return {path.relative_to(source).as_posix(): content for path, content in paths if path.is_relative_to(source)}
+
     def sources(self):
         sources = {'agent': self.source_agent(), 'old-app': self.platform.installed,
                    'browser-config': self.home / '.pi/config/pi-agent-browser-native/config.json',
@@ -704,10 +715,7 @@ class Reinstall:
             expected = read_json(self.operation / f'{name}.json')
             require(manifest_digest(expected) == self.receipt['components'][name], 'manifest-corrupt: evidence changed')
             backup = self.operation / 'backups' / name
-            if name == 'agent':
-                witness = home_layout.RUNTIME_LOCK_WITNESS.name
-                require(home_layout.runtime_lock_witness(backup / witness) == (witness in expected),
-                        'backup-mismatch: ownership witness differs from inventory')
+            verify_witnesses(backup, expected, self.witnesses(sources[name]))
             require(copied_tree_matches(tree_manifest(backup) if exists(backup) else None, expected, private=name != 'old-app'),
                     f'backup-mismatch: {name}; preserve operation and repair backup before proceeding')
 
@@ -785,7 +793,8 @@ class Reinstall:
             if expected is None:
                 continue
             print(f'Checking/copying {name} backup…', flush=True)
-            copy_tree(source, backups / name, expected, scratch, self.share(source), private=name != 'old-app', agent=name == 'agent')
+            copy_tree(source, backups / name, expected, scratch, self.share(source),
+                      private=name != 'old-app', witnesses=self.witnesses(source))
         self.platform.offline()
 
     def required_copy_bytes(self, sizes):
