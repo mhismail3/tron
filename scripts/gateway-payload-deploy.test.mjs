@@ -219,6 +219,7 @@ test("source apply uses the trusted checkout builder and retains installed promo
     }
     const sourceBuilder = join(checkout, "scripts/gateway-payload-deploy.mjs");
     await writeFile(sourceBuilder, `
+      export { SOURCE_PAYLOAD_WRITER_PROTOCOL } from ${JSON.stringify(new URL("./gateway-payload-deploy.mjs", import.meta.url).href)};
       import { stagePayload } from ${JSON.stringify(new URL("./gateway-payload-deploy.mjs", import.meta.url).href)};
       export async function buildSourcePayload({ paths, candidateVersion }) {
         return stagePayload({ home: paths.home, channel: paths.channel,
@@ -240,6 +241,59 @@ test("source apply uses the trusted checkout builder and retains installed promo
     const invoke = version => execFileAsync(process.execPath, [deploy, "apply", "--channel", "stable",
       "--mode", "source", "--candidate-version", version, "--command-id", `source-build-${version}`],
     { env: environment, timeout: 120_000 });
+    if (process.platform === "darwin") {
+      const goodBuilder = await readFile(sourceBuilder);
+      await writeFile(sourceBuilder, `
+        export { SOURCE_PAYLOAD_WRITER_PROTOCOL } from ${JSON.stringify(new URL("./gateway-payload-deploy.mjs", import.meta.url).href)};
+        export async function buildSourcePayload() {
+          console.log("writer-ready");
+          setInterval(() => {}, 1000);
+          await new Promise(() => {});
+        }
+      `);
+      await execFileAsync("/usr/bin/python3", ["-B", "-c", `
+import select, subprocess, sys
+from pathlib import Path
+node, deploy, home = sys.argv[1:]
+sys.path.insert(0, str(Path(deploy).parent))
+from tron_mac_reinstall import Stop, exclusive, require_stable_selection_idle
+channel = Path(home) / 'state/payloads/stable'
+maintenance = Path(home).parent / '.tron-maintenance'
+command = [node, deploy, 'apply', '--channel', 'stable', '--mode', 'source',
+           '--candidate-version', 'lease-fixture', '--command-id', 'lease-fixture']
+with exclusive(maintenance):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    assert result.returncode and 'offline for maintenance' in result.stderr, result
+    assert not channel.exists()
+with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as worker:
+    try:
+        assert select.select([worker.stdout], [], [], 10)[0] and worker.stdout.readline().strip() == 'writer-ready'
+        legacy = subprocess.run([node, '-e', '''
+const lockfile = require(process.argv[1]);
+lockfile.lock(process.argv[2], { realpath: false }).then(async release => {
+  await release();
+  process.exitCode = 1;
+}, error => { if (error.code !== 'ELOCKED') throw error; });
+''', str(Path(deploy).parent.parent / 'packages/gateway/node_modules/proper-lockfile'),
+            str(channel / '.operation.lock')], timeout=10)
+        assert legacy.returncode == 0, 'the prior deployment lease did not exclude a legacy updater'
+        with exclusive(maintenance):
+            try:
+                require_stable_selection_idle(channel)
+            except Stop as error:
+                assert 'operation is in flight' in str(error), error
+            else:
+                raise AssertionError('maintenance admitted a live writer')
+            worker.kill()
+            worker.wait(timeout=10)
+            require_stable_selection_idle(channel)
+            (channel / '.operation.lock.lock').rmdir()
+    finally:
+        if worker.poll() is None:
+            worker.kill()
+`, process.execPath, deploy, home], { env: environment, timeout: 30_000 });
+      await writeFile(sourceBuilder, goodBuilder);
+    }
     await assert.rejects(invoke("new-builder"), error => {
       assert.match(error.stderr, /local Gateway credential is missing or unsafe/);
       return true;
@@ -253,9 +307,8 @@ test("source apply uses the trusted checkout builder and retains installed promo
     assert.equal(progress.state, "failure");
     assert.equal(progress.commandId, "source-build-new-builder");
     const records = (await readFile(join(home, "logs/deploy.jsonl"), "utf8")).trim().split("\n").map(JSON.parse);
-    const builderRecord = records.find(record => record.event === "deploy.source-builder");
+    const builderRecord = records.find(record => record.event === "deploy.source-builder" && record.commandId === "source-build-new-builder");
     assert.ok(builderRecord, "the build owner must be diagnosable in the deployment timeline");
-    assert.equal(builderRecord.commandId, "source-build-new-builder");
     assert.match(builderRecord.builderSha256, /^[a-f0-9]{64}$/);
 
     await writeFile(join(home, "state", "local-auth.json"), JSON.stringify({
@@ -263,6 +316,7 @@ test("source apply uses the trusted checkout builder and retains installed promo
     }), { mode: 0o600 });
     await writeFile(sourceBuilder, `
       import { stagePayload } from ${JSON.stringify(new URL("./gateway-payload-deploy.mjs", import.meta.url).href)};
+      export { SOURCE_PAYLOAD_WRITER_PROTOCOL } from ${JSON.stringify(new URL("./gateway-payload-deploy.mjs", import.meta.url).href)};
       import { chmod, writeFile } from "node:fs/promises";
       import { join } from "node:path";
       export async function buildSourcePayload({ paths, candidateVersion }) {

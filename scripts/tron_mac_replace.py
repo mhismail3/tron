@@ -37,7 +37,7 @@ import zipfile
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'tools/home-layout')]
 import home_layout  # noqa: E402
-from tron_mac_reinstall import manifest_digest, tree_manifest
+from tron_mac_reinstall import Stop, manifest_digest, require_stable_selection_idle, tree_manifest
 from tron_mac_replace_journal import Journal, TERMINAL_STATES, describe, now, private_mkdir, write_json_atomic  # noqa: E402
 from tron_mac_replace_platform import Failure, MacPlatform, capture, git, git_succeeds  # noqa: E402
 from tron_mac_replace_rpc import RpcError  # noqa: E402
@@ -486,15 +486,20 @@ class Runner:
         return snapshot
 
     def maintenance_lock(self):
-        """Exclude `mac reinstall` for the offline window (its own flock)."""
+        """Exclude Reinstall and Stable selection while changing the offline app and channel."""
         root = private_mkdir(self.platform.maintenance)
         fd = os.open(root / 'lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            require_stable_selection_idle(self.platform.stable_channel())
+            return fd
+        except BaseException as error:
             os.close(fd)
-            raise Failure('another reinstall command holds ~/.tron-maintenance/lock') from None
-        return fd
+            if isinstance(error, BlockingIOError):
+                raise Failure('another reinstall command holds ~/.tron-maintenance/lock') from None
+            if isinstance(error, Stop):
+                raise Failure(str(error)) from None
+            raise
 
     def step_start(self):
         self.platform.launch_app(self.log('start'))

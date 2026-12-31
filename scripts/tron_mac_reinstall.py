@@ -139,6 +139,26 @@ def exclusive(root):
         os.close(fd)
 
 
+def require_stable_selection_idle(channel):
+    channel = safe_path(channel)
+    activity = channel / '.operation.lock'
+    try:
+        fd = os.open(activity, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_mode & 0o077 == 0 and info.st_nlink == 1,
+                'unsafe-lock: expected a private Stable operation lock')
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop('busy: another Stable selection operation is in flight') from None
+    finally:
+        os.close(fd)
+
+
 def digest_file(path):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, 'rb') as stream:
@@ -611,6 +631,7 @@ class Reinstall:
         require(self.platform.validate_app(self.platform.installed, False) == self.receipt['original'],
                 'old-app-changed: retire selection before replacing the app')
         source = self.stable_channel
+        require_stable_selection_idle(source)
         for container in (source.parent.parent, source.parent):
             if exists(container):
                 owned_container(container)
@@ -845,6 +866,7 @@ class Reinstall:
             require(not args.finish, 'not-verified: cannot archive an unfinished operation')
             if not self.offline_confirmation(args):
                 return
+            require_stable_selection_idle(self.stable_channel)
             self.platform.offline()
             require(self.platform.validate_app(Path(self.receipt['app'])) == self.receipt['candidate'],
                     'artifact-changed: prepared app differs from recorded artifact')

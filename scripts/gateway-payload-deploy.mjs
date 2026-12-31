@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Agent-manageable Gateway payload staging and promotion.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { createRequire } from "node:module";
@@ -37,6 +38,7 @@ const dependencyPackage = (() => {
 const requireForDependencies = createRequire(dependencyPackage);
 const WebSocket = requireForDependencies("ws");
 const lockfile = requireForDependencies("proper-lockfile");
+const stableActivity = new AsyncLocalStorage();
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_PACKAGE_JSON_BYTES = 64 * 1024;
@@ -849,18 +851,63 @@ async function withSourcePayloadBuildLock(paths, operation) {
   try { return await operation(); } finally { await release(); }
 }
 
+async function openExclusiveStableFile(path) {
+  const { O_RDWR, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = fsConstants;
+  const handle = await open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | 0x20, 0o600);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.uid !== process.getuid() || info.nlink !== 1 || (info.mode & 0o077) !== 0) {
+      throw new Error("Stable selection lock is not a private regular file");
+    }
+    return handle;
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+
+async function stableOperationLease(paths, lockPath) {
+  const directory = join(dirname(paths.home), ".tron-maintenance");
+  await mkdir(directory, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
+  const info = await lstat(directory);
+  if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077) !== 0) {
+    throw new Error("Stable maintenance directory is not private and owned");
+  }
+  const maintenance = await openExclusiveStableFile(join(directory, "lock"))
+    .catch(error => { if (error.code === "EAGAIN") throw new Error("Stable selection is offline for maintenance"); throw error; });
+  try {
+    if (await lstat(join(directory, "active.json")).catch(error => { if (error.code !== "ENOENT") throw error; })) {
+      throw new Error("Stable selection is reserved by Reinstall");
+    }
+    await assertStoreRoots(paths);
+    await mkdir(paths.channelRoot, { recursive: true, mode: 0o700 });
+    await assertStoreRoots(paths);
+    return await openExclusiveStableFile(lockPath)
+      .catch(error => { if (error.code === "EAGAIN") throw new Error("Another Stable selection operation is in flight"); throw error; });
+  } finally {
+    await maintenance.close();
+  }
+}
+
 async function withOperationLock(paths, operation) {
-  await assertStoreRoots(paths);
-  await mkdir(paths.channelRoot, { recursive: true, mode: 0o700 });
-  await assertStoreRoots(paths);
   const lockPath = paths.operationLock ?? join(paths.channelRoot, ".operation.lock");
-  const handle = await open(lockPath, "a", 0o600);
-  await handle.close();
-  const release = await lockfile.lock(lockPath, {
-    realpath: false,
-    retries: { retries: 100, minTimeout: 25, maxTimeout: 250 },
-  });
-  try { return await operation(); } finally { await release(); }
+  const active = paths.channel === "stable" && process.platform === "darwin"
+    ? await stableOperationLease(paths, lockPath) : undefined;
+  try {
+    if (!active) {
+      await assertStoreRoots(paths);
+      await mkdir(paths.channelRoot, { recursive: true, mode: 0o700 });
+      await assertStoreRoots(paths);
+      await (await open(lockPath, "a", 0o600)).close();
+    }
+    const release = await lockfile.lock(lockPath, {
+      realpath: false,
+      retries: { retries: 100, minTimeout: 25, maxTimeout: 250 },
+    });
+    try {
+      return await (active ? stableActivity.run({ root: paths.channelRoot, fd: active.fd }, operation) : operation());
+    } finally { await release(); }
+  } finally { await active?.close(); }
 }
 
 function selection(value, channel) {
@@ -1330,7 +1377,7 @@ export function runBounded(tool, args, options = {}) {
     let timer;
     const child = spawn(tool, args, {
       cwd: options.cwd, env: options.env, shell: false, detached: true,
-      stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe", ...(options.stableWriterFd === undefined ? [] : [options.stableWriterFd])], windowsHide: true,
     });
     const terminateGroup = (signal) => {
       if (child.pid === undefined) return;
@@ -1387,7 +1434,11 @@ async function copyPayloadTree(source, destination) {
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
-  await runBounded(MACOS_CP, ["-c", "-R", source, destination], { timeoutMs: PAYLOAD_COPY_TIMEOUT_MS });
+  const activity = stableActivity.getStore();
+  await runBounded(MACOS_CP, ["-c", "-R", source, destination], {
+    timeoutMs: PAYLOAD_COPY_TIMEOUT_MS,
+    stableWriterFd: activity && under(activity.root, destination) ? activity.fd : undefined,
+  });
 }
 
 async function cleanupPayloadVersionsUnlocked(paths, maximum = MAX_RETAINED_VERSIONS) {
@@ -2360,7 +2411,9 @@ async function removeStaleSourcePayloadStaging(paths) {
   }
 }
 
-export async function buildSourcePayload({ paths, config, candidateVersion, timeoutMs = 120_000, runCommand = runBounded, environment = process.env }) {
+export const SOURCE_PAYLOAD_WRITER_PROTOCOL = 1;
+
+export async function buildSourcePayload({ paths, config, candidateVersion, timeoutMs = 120_000, runCommand = runBounded, environment = process.env, copyPayload = copyPayloadTree }) {
   const active = await resolveSourcePayloadBase(paths, config, environment);
   const gatewayRoot = join(config.sourceRoot, "packages", "gateway");
   const compilerOutput = await mkdtemp(join(tmpdir(), "tron-gateway-source-build-"));
@@ -2403,7 +2456,7 @@ export async function buildSourcePayload({ paths, config, candidateVersion, time
       const stagingParent = await mkdtemp(join(paths.channelRoot, ".source-staging-"));
       const temporary = join(stagingParent, "payload");
       try {
-        await copyValidatedPayloadBase(active, temporary);
+        await copyValidatedPayloadBase(active, temporary, copyPayload);
         await makeMutable(temporary);
         await rm(join(temporary, "app", "dist"), { recursive: true, force: true });
         await verifiedSourceCompilerOutput(compilerOutput);
@@ -2615,10 +2668,13 @@ async function applyPayloadInternal(value, paths) {
       if (typeof sourceUpdater.buildSourcePayload !== "function") {
         throw new Error("trusted source updater does not export buildSourcePayload");
       }
+      if (paths.channel === "stable" && process.platform === "darwin" && sourceUpdater.SOURCE_PAYLOAD_WRITER_PROTOCOL !== SOURCE_PAYLOAD_WRITER_PROTOCOL) {
+        throw new Error("trusted source updater does not support the Stable writer lease protocol");
+      }
       paths.timeline?.mark("deploy.source-builder", "Building with the trusted checkout updater", "info", {
         builderSha256: createHash("sha256").update(await readFile(sourceUpdaterPath)).digest("hex"),
       });
-      built = await sourceUpdater.buildSourcePayload({ paths, config, candidateVersion: value.candidateVersion });
+      built = await sourceUpdater.buildSourcePayload({ paths, config, candidateVersion: value.candidateVersion, copyPayload: copyPayloadTree });
       payloadManifest(built?.manifest, { channel: value.channel, version: value.candidateVersion });
     } catch (error) {
       await writeProgress(paths, "failure", value.commandId, error?.message ?? error).catch(() => {});
@@ -2789,10 +2845,11 @@ async function main() {
   }
   if (command === "stage") {
     const source = argument("--source") ?? resolve(dirname(fileURLToPath(import.meta.url)), "../packages/mac-app/Sources/Resources/Gateway");
-    const result = await stagePayload({
+    const stage = () => stagePayload({
       home, channel, source, version: argument("--version"), sourceRevision: argument("--source-revision"),
       runtimeSource: argument("--runtime-source"),
     });
+    const result = channel === "stable" ? await withOperationLock(paths, stage) : await stage();
     console.log(JSON.stringify({ command, channel, home, ...result }));
     return;
   }
@@ -2842,15 +2899,18 @@ async function main() {
     if (process.env.TRON_GATEWAY_SUPERVISED === "1" && process.env.TRON_GATEWAY_CHANNEL !== channel) {
       throw new Error(`Gateway ${process.env.TRON_GATEWAY_CHANNEL ?? "unknown"} runtime cannot roll back ${channel}`);
     }
-    attachDeployTimeline(paths, callerCommandId, "rollback");
-    await writeProgress(paths, "rollback", callerCommandId);
-    try {
-      result = await withOperationLock(paths, () => rollback({ ...options, commandId: callerCommandId }));
-      await writeProgress(paths, "rolled-back", callerCommandId);
-    } catch (error) {
-      await writeProgress(paths, "failure", callerCommandId, error?.message ?? error).catch(() => {});
-      throw error;
-    }
+    result = await withOperationLock(paths, async () => {
+      attachDeployTimeline(paths, callerCommandId, "rollback");
+      await writeProgress(paths, "rollback", callerCommandId);
+      try {
+        const settled = await rollback({ ...options, commandId: callerCommandId });
+        await writeProgress(paths, "rolled-back", callerCommandId);
+        return settled;
+      } catch (error) {
+        await writeProgress(paths, "failure", callerCommandId, error?.message ?? error).catch(() => {});
+        throw error;
+      }
+    });
   } else {
     throw new Error("usage: gateway-payload-deploy.mjs stage|select-dev|promote|rollback|handoff-debug [options]");
   }

@@ -39,6 +39,17 @@ the running Gateway on the same connection as its identity (15 seconds). A missi
 fails Verify before the rollback window closes. The operation’s `logs/verify.log` records the isolated
 session snapshot pass. Rollback checks the previous Gateway’s identity without requiring the new proof.
 The quick source update does not run the bundled verifier.
+On macOS, Stable deployment and launcher selection enter through Reinstall's
+`~/.tron-maintenance/lock`. Deployment takes its channel operation lease before
+releasing the maintenance lock; offline Replace and Reinstall refuse an active
+operation rather than waiting on it. The launcher does not acquire the operation
+lease and drops the maintenance lock on exec, so promotion and rollback may wait
+for launcher health without blocking selection or pending-attempt repair. Only a
+copy subprocess writing under the Stable channel inherits the operation lease.
+Reinstall's outstanding receipt reserves the selection against deploy writers
+between manual steps. Use matching launcher, updater, and maintenance code;
+legacy binaries do not participate in this exclusion.
+
 Manual reinstall requires successful Quit and writer quiescence before
 confirmation; Finder replacement and launch remain operator actions.
 

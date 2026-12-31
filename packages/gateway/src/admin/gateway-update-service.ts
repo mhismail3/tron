@@ -1,8 +1,8 @@
-import { lstat, readFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstat, readFile, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import { constants, lstatSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { isAbsolute, join, parse, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { GatewayError } from "../errors.js";
 import { durableAtomicWriteText } from "../foundation/durable-json.js";
 import type { JsonValue } from "../protocol/types.js";
@@ -190,14 +190,30 @@ async function recordUpdaterFailure(tronHome: string, channel: GatewayUpdateChan
     const uid = process.getuid?.();
     if (cursor === home && uid !== undefined && info.uid !== uid) return;
   }
-  for (const component of relative(home, directory).split(/[\\/]+/u).filter(Boolean)) {
-    cursor = join(cursor, component);
-    await mkdir(cursor, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
-    const info = await lstat(cursor).catch(() => undefined);
-    const uid = process.getuid?.();
-    if (!info?.isDirectory() || info.isSymbolicLink() || uid !== undefined && info.uid !== uid) return;
-  }
-  await writeJsonAtomic(join(directory, "update-progress.json"), updaterFailureProgress(channel, commandId, error));
+  const report = async () => {
+    for (const component of relative(home, directory).split(/[\\/]+/u).filter(Boolean)) {
+      cursor = join(cursor, component);
+      await mkdir(cursor, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
+      const info = await lstat(cursor).catch(() => undefined);
+      const uid = process.getuid?.();
+      if (!info?.isDirectory() || info.isSymbolicLink() || uid !== undefined && info.uid !== uid) return;
+    }
+    await writeJsonAtomic(join(directory, "update-progress.json"), updaterFailureProgress(channel, commandId, error));
+  };
+  if (channel !== "stable" || process.platform !== "darwin") return report();
+  const maintenance = join(dirname(home), ".tron-maintenance");
+  await mkdir(maintenance, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
+  const rootInfo = await lstat(maintenance);
+  if (!rootInfo.isDirectory() || rootInfo.uid !== process.getuid?.() || (rootInfo.mode & 0o077) !== 0) return;
+  const { O_RDWR, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = constants;
+  const lease = await open(join(maintenance, "lock"), O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | 0x20, 0o600);
+  try {
+    const info = await lease.stat();
+    if (!info.isFile() || info.uid !== process.getuid?.() || info.nlink !== 1 || (info.mode & 0o077) !== 0) return;
+    try { await lstat(join(maintenance, "active.json")); return; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    await report();
+  } finally { await lease.close(); }
 }
 
 function launchAgentUpdater(environment: NodeJS.ProcessEnv = process.env, tronHome = environment.TRON_DATA_DIR ?? ""): GatewayUpdateCallback | undefined {
