@@ -13,6 +13,12 @@ struct InboundEventSheet: View {
     private var accent: Color { presentation.tone.surfaceColor }
     private var messageBody: String { InboundEventPresentation.body(item.text) }
 
+    private var detailView: ToolView? {
+        var view = item.view
+        if view?.summary == presentation.sheetTitle { view?.summary = nil }
+        return view
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -54,7 +60,7 @@ struct InboundEventSheet: View {
             }
             if let decision {
                 DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: {}, onOpenSession: open)
-            } else if let view = item.view {
+            } else if let view = detailView {
                 ToolViewBody(view: view, accent: accent)
             } else {
                 TronMarkdownView(text: messageBody.isEmpty ? "No text content" : messageBody, streaming: false)
