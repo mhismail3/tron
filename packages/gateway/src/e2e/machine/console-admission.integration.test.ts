@@ -333,6 +333,29 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     expect((await f.lastCall()).tool).toBe("get_window_state");
   });
 
+  it("pins unreferenced window input to the last observed window, including PID-only keys", async () => {
+    const f = await fixture();
+    const key = (id: string, args: Record<string, unknown>): ReturnType<typeof window> =>
+      [id, "computer", { tool: "press_key", arguments: { key: "escape", ...args } }];
+    await f.turn([window("a"), key("other", { pid: 3, window_id: 4 }),
+      window("b"), ["sibling", "computer", { tool: "hotkey", arguments: { keys: ["cmd", "a"], pid: 1, window_id: 3 } }],
+      window("c"), ["foreign", "computer", { tool: "type_text", arguments: { text: "fixture", pid: 3 } }],
+      window("d"), ["wheel", "computer", { tool: "scroll", arguments: { direction: "down", target: { kind: "window", pid: 1, window_id: 3 } } }],
+      desktop("screen"), key("mixed", { scope: "desktop", pid: 3 }),
+      window("e"), key("index", { pid: 1, snapshot_id: "s00000001", element_index: 0 }),
+      window("f"), key("shadow", { pid: 1, window_id: 2, target: { kind: "window", pid: 3, window_id: 4 }, element_token: "s00000001:0" }),
+      desktop("full-screen"), window("g"), key("conflict", { scope: "desktop", element_token: "s00000001:0" })]);
+    expect((await f.calls()).filter(call => !["start_session", "get_window_state", "get_desktop_state"].includes(call.tool))).toEqual([]);
+    for (const id of ["other", "sibling", "foreign", "wheel", "mixed", "index", "shadow", "conflict"]) expect(f.result(id).isError).toBe(true);
+    await f.turn([window("same"), key("pinned", { pid: 1 })]);
+    expect(await f.lastCall()).toMatchObject({ tool: "press_key", args: { pid: 1, window_id: 2 } });
+    await f.turn([desktop("full"), key("front", { scope: "desktop" })]);
+    expect((await f.lastCall()).args).toMatchObject({ scope: "desktop" });
+    await writeFile(join(f.root, "mode"), "app:3");
+    await f.turn([seenAt("fresh", 3), key("new", { pid: 3, window_id: 2 })]);
+    expect(await f.lastCall()).toMatchObject({ tool: "press_key", args: { pid: 3, window_id: 2 } });
+  });
+
   it("requires pixels or window content before input but preserves usable AX when capture fails", async () => {
     const f = await fixture();
     await f.mode("missing");

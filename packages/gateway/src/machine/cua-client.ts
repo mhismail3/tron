@@ -204,30 +204,36 @@ export class CuaComputerClient {
     const target = arguments_.target as { kind?: unknown; pid?: unknown; window_id?: unknown } | undefined;
     const pid = arguments_.pid ?? target?.pid, window = arguments_.window_id ?? target?.window_id;
     if (!observation && arguments_.from_zoom === true) throw new Error("Use the current full-window screenshot, not an unowned zoom context");
+    const refs = this.windowReferences;
+    const exactWindow = refs && pid === refs.pid && window === refs.window;
     const element = "element_token" in arguments_ || "element_index" in arguments_;
     const desktop = arguments_.scope === "desktop" || target?.kind === "desktop";
+    if (!observation && ((target && ("scope" in arguments_ || "pid" in arguments_ || "window_id" in arguments_))
+      || (desktop && (element || pid !== undefined || window !== undefined)))) throw new Error("Use one window or desktop target");
+    if (!observation && element) {
+      const [snapshot, row, extra] = typeof arguments_.element_token === "string" ? arguments_.element_token.split(":") : [];
+      if (!refs || "element_index" in arguments_ || snapshot !== refs.snapshot || extra !== undefined || !/^\d+$/u.test(row ?? "")
+        || (pid !== undefined && pid !== refs.pid) || (window !== undefined && window !== refs.window)) {
+        throw new Error("stale_element_token: use an element_token from this session's latest get_window_state");
+      }
+    } else if (!desktop && ["press_key", "hotkey", "type_text", "scroll"].includes(tool)) {
+      if (refs && pid === refs.pid && !target && !("window_id" in arguments_)) arguments_ = { ...arguments_, window_id: refs.window };
+      else if (!exactWindow) throw new Error("Window input requires the exact observed window; call get_window_state first");
+    }
     if (tool === "click" && (!element || "x" in arguments_ || "y" in arguments_ || "capture_id" in arguments_)) {
       if (element || !this.clickCapture || this.clickCapture.desktop !== desktop || arguments_.capture_id !== this.clickCapture.id
-        || typeof arguments_.x !== "number" || typeof arguments_.y !== "number"
-        || (target && ("scope" in arguments_ || "pid" in arguments_ || "window_id" in arguments_))
-        || (desktop && (pid !== undefined || window !== undefined))) {
+        || typeof arguments_.x !== "number" || typeof arguments_.y !== "number") {
         throw new Error("Pixel clicks require x,y and capture_id from the latest screenshot of that target; observe again");
       }
     }
-    if (!observation && element) {
-      const token = typeof arguments_.element_token === "string" ? arguments_.element_token : `${arguments_.snapshot_id}:${arguments_.element_index}`;
-      const refs = this.windowReferences, [snapshot, row, extra] = token.split(":");
-      if (!refs || snapshot !== refs.snapshot || extra !== undefined || !/^\d+$/u.test(row ?? "") || (pid !== undefined && pid !== refs.pid)
-        || (window !== undefined && window !== refs.window) || target?.kind === "desktop") throw new Error("stale_element_token: the element reference does not belong to this session's latest window observation; call get_window_state again");
-    }
     const foreground = arguments_.delivery_mode === "foreground" || desktop || tool === "bring_to_front";
     if (!observation && foreground && !this.desktopObserved) throw new Error("Inspect the full desktop for system dialogs before foreground input");
-    if (tool === "set_window_frame" && (!this.windowReferences || pid !== this.windowReferences.pid || window !== this.windowReferences.window)) {
+    if (tool === "set_window_frame" && !exactWindow) {
       throw new Error("Window geometry requires the exact observed window");
     }
     if (!observation && tool !== "set_window_frame" && ("x" in arguments_ || "from_x" in arguments_)) {
       if (desktop ? !this.desktopObserved : !this.pixelObserved) throw new Error("Capture and inspect pixels before coordinate input");
-      if (!desktop && (!this.windowReferences || pid !== this.windowReferences.pid || window !== this.windowReferences.window)) throw new Error("Pixel coordinates require the exact observed window");
+      if (!desktop && !exactWindow) throw new Error("Pixel coordinates require the exact observed window");
     }
     if (IMAGES.has(tool)) this.clickCapture = undefined;
     if (!observation) this.invalidateObservation();
