@@ -313,7 +313,7 @@ def copy_metadata(source, destination, data=False):
         shutil.copystat(source, destination, follow_symlinks=False)
 
 
-def copy_tree(source, destination, expected, scratch, share=None, private=False):
+def copy_tree(source, destination, expected, scratch, share=None, private=False, agent=False):
     """Resume only the recorded copy, publishing each leaf after its data is synced."""
     if exists(destination):
         actual = tree_manifest(destination)
@@ -343,6 +343,8 @@ def copy_tree(source, destination, expected, scratch, share=None, private=False)
                 copy_metadata(src, temporary)
             else:
                 copy_metadata(src, temporary, data=True)
+                if agent and name == home_layout.RUNTIME_LOCK_WITNESS.name:
+                    require(home_layout.runtime_lock_witness(temporary), 'backup-mismatch: ownership witness missing from copy')
                 if private:
                     temporary.chmod(0o600)
                 with temporary.open('rb') as stream:
@@ -655,7 +657,7 @@ class Reinstall:
                     == self.receipt.get('layoutRegistrySha256'),
                     'layout-registry-digest: staged registry differs from the operation receipt; preserve it and begin again with --restart')
             self.layout_paths = registry['paths']
-        return lambda path, directory: home_layout.backup_decision(self.layout_paths, str(path.relative_to(tron)), directory)
+        return lambda path, directory: home_layout.backup_decision(self.layout_paths, path.relative_to(tron).as_posix(), path, directory)
 
     def inventory(self, source):
         return tree_manifest(source, self.share(source)) if exists(source) else None
@@ -681,6 +683,10 @@ class Reinstall:
             expected = read_json(self.operation / f'{name}.json')
             require(manifest_digest(expected) == self.receipt['components'][name], 'manifest-corrupt: evidence changed')
             backup = self.operation / 'backups' / name
+            if name == 'agent':
+                witness = home_layout.RUNTIME_LOCK_WITNESS.name
+                require(home_layout.runtime_lock_witness(backup / witness) == (witness in expected),
+                        'backup-mismatch: ownership witness differs from inventory')
             require(copied_tree_matches(tree_manifest(backup) if exists(backup) else None, expected, private=name != 'old-app'),
                     f'backup-mismatch: {name}; preserve operation and repair backup before proceeding')
 
@@ -758,7 +764,7 @@ class Reinstall:
             if expected is None:
                 continue
             print(f'Checking/copying {name} backup…', flush=True)
-            copy_tree(source, backups / name, expected, scratch, self.share(source), private=name != 'old-app')
+            copy_tree(source, backups / name, expected, scratch, self.share(source), private=name != 'old-app', agent=name == 'agent')
         self.platform.offline()
 
     def required_copy_bytes(self, sizes):
@@ -896,8 +902,8 @@ def main(workflow=Reinstall, arguments=None):
         require(safe_path(Path.home()) == home, 'home-override: run from the logged-in user environment; no state changed')
         workflow(home, MacPlatform(home)).run(args)
         return 0
-    except (Stop, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
-        if isinstance(error, Stop):
+    except (Stop, home_layout.LayoutError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        if isinstance(error, (Stop, home_layout.LayoutError)):
             message = str(error)
         elif isinstance(error, OSError):
             message = f'filesystem-or-tool-failure: errno={error.errno}; operation preserved; resolve access/space then retry'

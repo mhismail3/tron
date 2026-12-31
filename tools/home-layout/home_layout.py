@@ -19,6 +19,8 @@ REGISTRY = "packages/gateway/src/foundation/tron-home-layout.json"
 VERSION = 2
 CLASSES = {"keep", "rebuild", "scratch", "log"}
 PRUNED_CLASSES = {"rebuild", "scratch"}
+RUNTIME_LOCK_WITNESS = Path("agent/.tron-gateway-runtime.lock.lock")
+RUNTIME_LOCK_WITNESS_BYTES = b"tron-agent-runtime-lock-v1\n"
 REGISTRY_FIELDS = {"version", "paths"}
 ENTRY_FIELDS = {"owner", "class", "backup", "credential", "container", "subtree", "prune", "type"}
 PRUNE_BOUNDS = {"when": str, "maxAge": str, "maxEntries": int, "maxBytes": int, "keepNewest": int}
@@ -86,7 +88,9 @@ def backed_up(paths: dict, key: str) -> bool:
     return True
 
 
-def backup_decision(paths: dict, relative: str, directory: bool) -> str:
+def backup_decision(paths: dict, relative: str, path: Path, directory: bool) -> str:
+    if relative == RUNTIME_LOCK_WITNESS.as_posix():
+        return "all" if runtime_lock_witness(path) else "none"
     key, classification = registration(paths, relative)
     if key is None:
         return "all"
@@ -100,13 +104,32 @@ def backup_decision(paths: dict, relative: str, directory: bool) -> str:
     return "all" if own else "none"
 
 
+def runtime_lock_witness(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    if stat.S_ISDIR(info.st_mode):
+        return False
+    error = LayoutError("invalid ownership witness: expected a private version-1 regular file", path)
+    if (not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_uid != os.getuid() or info.st_nlink != 1 or path.parent.is_symlink()):
+        raise error
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        current = os.fstat(stream.fileno())
+        if (current != info or stream.read(len(RUNTIME_LOCK_WITNESS_BYTES) + 1) != RUNTIME_LOCK_WITNESS_BYTES):
+            raise error
+    return True
+
+
 def backup_walk(paths: dict, home: Path):
     def visit(directory: Path, prefix: str):
         with os.scandir(directory) as children:
             ordered = sorted(children, key=lambda child: child.name)
         for child in ordered:
             relative = prefix + child.name
-            decision = backup_decision(paths, relative, child.is_dir(follow_symlinks=False))
+            decision = backup_decision(paths, relative, Path(child.path), child.is_dir(follow_symlinks=False))
             if decision == "none":
                 continue
             yield relative, decision
