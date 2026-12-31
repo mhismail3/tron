@@ -68,13 +68,14 @@ export class ChildTasks {
     return { parent, queue: [...selected ?? await this.options.sessions.modelQueueOf("subagent")] };
   }
 
-  async review(parentSessionId: string, intent: string, signal?: AbortSignal) {
+  async review(parentSessionId: string, intent: string, signal?: AbortSignal, pinned?: string) {
     if (typeof intent !== "string" || !intent.trim() || intent.length > 65536) throw new GatewayError("invalid_request", "Invalid review packet");
     return this.admitted(parentSessionId, async admission => {
       const stop = signal ? AbortSignal.any([signal, admission]) : admission;
       stop.throwIfAborted();
-      const { parent, queue } = await this.parentQueue(parentSessionId);
+      const { parent, queue: configured } = await this.parentQueue(parentSessionId);
       if ((await this.options.trust.inspect(parent.cwd)).effectiveDecision !== true) throw new GatewayError("trust_required", "Review needs a trusted project");
+      const queue = pinned ? [pinned] : configured;
       if (!queue.length) {
         const model = parent.snapshot().model;
         if (model) queue.push(`${model.provider}/${model.id}`);

@@ -19,7 +19,7 @@ const PARAMETERS = Type.Object({
     { description: "wait: the children to wait for, or \"all\": every running child and every unread result." })),
   intent: Type.Optional(Type.String({ minLength: 1, maxLength: 65536, description: "review: the entire packet. start: the complete brief; the child sees nothing else from this conversation." })),
   tools: Type.Optional(StringEnum(["read-only", "inherit"] as const, { description: "start: read-only (read, grep, find, ls) or inherit (this session's tools, without child, checkin and report)." })),
-  model: Type.Optional(Type.String({ minLength: 3, maxLength: 420, description: "start: provider/id. Omit to use the first available of the Subagent models." })),
+  model: Type.Optional(Type.String({ minLength: 3, maxLength: 420, description: "start, review: provider/id. Omit for the first available Subagent model." })),
   folder: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: "start: working folder inside this project; defaults to this session's folder." })),
   title: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
   text: Type.Optional(Type.String({ minLength: 1, maxLength: 32768, description: "steer: the message. resume: the answer or next instruction." })),
@@ -57,19 +57,19 @@ export function childTool(children: () => ChildTasks, parentSessionId: () => str
         }
         return { taskId, operationId: record.operationId };
       };
+      const model = request.model === undefined ? undefined : splitModelRef(request.model);
+      if (request.model !== undefined && !model) throw new GatewayError("invalid_request", "model is provider/id");
       let text: string;
       let details: Record<string, unknown>;
       switch (request.action) {
         case "review": {
-          if (Object.keys(request).some(key => key !== "action" && key !== "intent")) throw new GatewayError("invalid_request", "review takes only intent");
-          const result = await tasks.review(parent, required(request, "intent"), signal);
+          if (Object.keys(request).some(key => key !== "action" && key !== "intent" && key !== "model")) throw new GatewayError("invalid_request", "review takes intent, model");
+          const result = await tasks.review(parent, required(request, "intent"), signal, model && `${model.provider}/${model.id}`);
           text = result.text;
           details = { model: result.model };
           break;
         }
         case "start": {
-          const model = request.model === undefined ? undefined : splitModelRef(request.model);
-          if (request.model !== undefined && !model) throw new GatewayError("invalid_request", "model is provider/id");
           const input = { taskId: required(request, "taskId"), intent: required(request, "intent"), tools: required(request, "tools"),
             ...(request.folder ? { folder: request.folder } : {}), ...(request.title ? { title: request.title } : {}), ...(model ? { model } : {}) };
           if (request.wake) {
