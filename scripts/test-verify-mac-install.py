@@ -46,6 +46,8 @@ function gateway(host, channel, kind) {
       }
       if (frame.type !== 'request' || frame.method !== 'system.info') return ws.close(1008);
       const result = {gatewayChannel:channel,buildFingerprint:'a'.repeat(64),sourceRevision:'b'.repeat(40),runtimeEpoch:'fixture-epoch'};
+      if (frame.params.verifySession && modes() !== 'missing-proof') result.sessionReady = true;
+      if (modes() === 'stale-proof') frame.id = 'verify-mac-system-info';
       if (modes() === 'wrong-main') result.buildFingerprint = 'c'.repeat(64);
       ws.send(JSON.stringify({type:'response',id:frame.id,ok:true,result}));
     });
@@ -192,11 +194,13 @@ class VerifierJourney(unittest.TestCase):
                 ports.write_text(first)
                 command = lambda path, arguments="": f"{path}/runtime/node-{'x64' if os.uname().machine == 'x86_64' else 'arm64'} --max-old-space-size=4096 {path}/app/dist/index.js{arguments}"
                 document(state, {"child": process.pid, "stableCommand": command(payload)})
-                for scenario, success in (("tls-first", True), ("wrong-first", False), ("main-only", True), ("wrong-main", False), ("no-sockets", False)):
+                for scenario, success in (("tls-first", True), ("wrong-first", False), ("main-only", True), ("wrong-main", False), ("no-sockets", False),
+                                          ("ready", True), ("missing-proof", False), ("stale-proof", False)):
                     with self.subTest(scenario=scenario):
                         mode.write_text(scenario)
                         events.write_text("")
-                        result = subprocess.run(["/bin/bash", repo / "scripts/verify-mac-install.sh"], env=environment, text=True, capture_output=True, timeout=40)
+                        args = ["--require-bundled"] if scenario in ("ready", "missing-proof", "stale-proof") else []
+                        result = subprocess.run(["/bin/bash", repo / "scripts/verify-mac-install.sh", *args], env=environment, text=True, capture_output=True, timeout=40)
                         received = [json.loads(line) for line in events.read_text().splitlines()]
                         observations.append({"scenario": scenario, "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr, "events": received})
                         failures = [line for line in result.stdout.splitlines() if line.startswith("FAIL")]

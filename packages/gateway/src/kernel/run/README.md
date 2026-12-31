@@ -10,6 +10,12 @@ mutex-ordered `orderedRuntime` read. Canonical sessions use the SDK's project-sp
 under `<agentDir>/sessions`; no settings value redirects this root. Profile modules supply domain
 recipes over those operations. The K2 frame is `runtime-slot.ts`.
 
+For [post-swap verification](../../transport/protocol.md#hello-and-identity) the running Registry admits
+an unpublished ordinary frame. It uses the same context pin, checkout owner and `RuntimeSlot.create`,
+but an in-memory manager, temporary working and agent directories, isolated trust, settings and model
+storage, and no publication hooks. It does not evict or acquire a user slot. Admission covers the check,
+frame disposal and temporary directory removal; a disposal timeout cannot certify readiness.
+
 K5 (delegation) owns worker binding and control, worker attribution, task-end waiters and bounded
 joins (`WorkerSettlement`), report/reminder finish-turn policy, steering packets and Stop/Interrupt
 identity fences, and the single live worker binding and live task state in `OwnedTurnOwner`. Native

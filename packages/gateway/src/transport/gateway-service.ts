@@ -107,6 +107,17 @@ function settingsTarget(raw: unknown): SettingsTarget {
   return { kind };
 }
 
+function openingSnapshot(slot: RuntimeSlot, sessionId: string): SessionSnapshot {
+  const snapshot = slot.snapshot();
+  if (snapshot.sessionId !== sessionId) throw new GatewayError("conflict", "Session identity changed while opening", true);
+  return snapshot;
+}
+
+function encodeOpening(snapshot: SessionSnapshot) {
+  const sent = (safeJson({ session: snapshot }) as unknown as { session: SessionSnapshot }).session;
+  return { sent, cut: transcriptCut(sent) };
+}
+
 function mutationSessionId(params: Record<string, unknown>): string | undefined {
   if (typeof params.sessionId === "string") return params.sessionId;
   const target = params.target;
@@ -430,7 +441,7 @@ export class GatewayService {
     }
   }
 
-  info(): JsonValue {
+  info(): Record<string, JsonValue> {
     const { config } = this.dependencies;
     const limits: GatewayLimits = {
       maxUploadBytes: config.maxUploadBytes,
@@ -508,7 +519,11 @@ export class GatewayService {
     }
     switch (method) {
       case "system.info":
-        return this.info();
+        if (params.verifySession !== true) return this.info();
+        if (!client.isLocal) throw new GatewayError("auth_required", "Session verification requires the Mac-local credential");
+        rejectUnknownFields(params, ["verifySession"], method);
+        await this.dependencies.sessions.verifySession((slot, id) => encodeOpening(openingSnapshot(slot, id)));
+        return { ...this.info(), sessionReady: true };
       case "home.status": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home status accepts no parameters");
         return safeJson(await this.requireHome().status());
@@ -1222,14 +1237,10 @@ export class GatewayService {
         client.signal?.throwIfAborted();
         const canonicalSessionId = slot.id;
         const syncToken = client.beginSynchronization(canonicalSessionId);
-        const snapshot = slot.snapshot();
-        if (snapshot.sessionId !== canonicalSessionId) {
-          throw new GatewayError("conflict", "Session identity changed while opening", true);
-        }
+        const snapshot = openingSnapshot(slot, canonicalSessionId);
         client.establishSynchronization(canonicalSessionId, snapshot);
         return stage("response.encode", () => {
-          const sent = (safeJson({ session: snapshot }) as unknown as { session: SessionSnapshot }).session;
-          const cut = transcriptCut(sent);
+          const { sent, cut } = encodeOpening(snapshot);
           client.rememberTranscript(cut);
           const session = { ...sent, transcriptKey: cut.key };
           const base = transcriptKey === undefined ? undefined : client.recallTranscript(canonicalSessionId, transcriptKey);

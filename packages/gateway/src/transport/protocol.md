@@ -80,6 +80,12 @@ value is kept only as a token of ≤ 64 `[A-Za-z0-9-]` characters and stamped as
 `peerClientId`/`peerAttemptId`/`peerEpoch`; the answer adds `connectionId`. Both are
 diagnostic only.
 
+Only the Mac-local credential can request `system.info` with `{verifySession: true}` and no other fields.
+It returns the usual identity plus `sessionReady: true` only after an [isolated frame](../kernel/run/README.md)
+passes the same snapshot identity, encoding and transcript cut as `session.open` and is disposed.
+There is no saved-session lookup, subscription, prompt or browser health decision. Normal `system.info`
+and hello do not run the check or carry this field.
+
 ## Requests, cancellation and deadlines
 
 Requests are `{type,id,method,params}`, answers `{type,id,ok,result|error}`.
