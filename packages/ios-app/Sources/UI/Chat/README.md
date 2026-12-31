@@ -298,7 +298,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   processing, not the worker’s state. Only the input’s own invocation IDs and lifecycle count,
   never nearby tools or session phase.
   `InboundEventSheet` names the sender and draws the row's Gateway view through
-  `ToolViewBody`; a decision-answered row instead shows the Decision Center's `DecisionCard` for that
+  `ToolViewBody`, omitting the summary pill when it repeats the sheet title. A decision-answered
+  row instead shows the Decision Center's `DecisionCard` for that
   decision (answered, so read-only with the chosen option marked) once `decision.get` loads it, and
   keeps the Gateway view when it cannot. Every pill and chip draws in `TronPillShape`
   (corner radius min(height/2, 18)): one line stays a capsule, a wrapped pill becomes a rounded
