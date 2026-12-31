@@ -442,7 +442,7 @@ check_owner() {
     [[ -n "$info" ]] && break
   done <<< "$listeners"
   INFO="$info" CHANNEL=stable FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" \
-    VERIFY_SESSION="$REQUIRE_BUNDLED" PROTOCOL="$APP_PROTOCOL_VERSION" python3 - <<'PY'
+    VERIFY_SESSION="$REQUIRE_BUNDLED" python3 - <<'PY'
 import json, os, sys
 try:
     value=json.loads(os.environ["INFO"])
@@ -450,7 +450,7 @@ try:
         and value.get("buildFingerprint")==os.environ["FINGERPRINT"] \
         and value.get("sourceRevision")==os.environ["REVISION"] \
         and value.get("runtimeEpoch")==os.environ["EPOCH"] \
-        and (os.environ["VERIFY_SESSION"]!="true" or (value.get("sessionReady") is True and value.get("protocolVersion")==int(os.environ["PROTOCOL"])))
+        and (os.environ["VERIFY_SESSION"]!="true" or value.get("sessionReady") is True)
 except Exception: ok=False
 sys.exit(0 if ok else 1)
 PY

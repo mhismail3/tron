@@ -419,7 +419,6 @@ export class RuntimeRegistry implements SessionOperations {
   private drainFingerprint = "";
   private shutdownState: "active" | "shuttingDown" | "disposed" = "active";
   private disposalPromise: Promise<void> | undefined;
-  private verifyingSession = false;
   private blobsDisposed = false;
   private exportsDisposed = false;
   private workspaceDisposed = false;
@@ -2024,9 +2023,7 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   async verifySession(check: (slot: RuntimeSlot, sessionId: string) => void): Promise<void> {
-    if (this.verifyingSession) throw new GatewayError("busy", "Session verification is already running");
     const finish = this.beginSlotAdmission();
-    this.verifyingSession = true;
     try {
       await using directory = await mkdtempDisposable(join(tmpdir(), "tron-verify-"));
       const manager = SessionManager.inMemory(directory.path);
@@ -2050,7 +2047,6 @@ export class RuntimeRegistry implements SessionOperations {
       }
       if (timedOut) throw new Error("Session verification did not finish disposal");
     } finally {
-      this.verifyingSession = false;
       finish();
     }
   }

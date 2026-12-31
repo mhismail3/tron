@@ -11,7 +11,7 @@ under `<agentDir>/sessions`; no settings value redirects this root. Profile modu
 recipes over those operations. The K2 frame is `runtime-slot.ts`.
 
 For [post-swap verification](../../transport/protocol.md#hello-and-identity) the running Registry admits
-one unpublished ordinary frame. It uses the same context pin, checkout owner and `RuntimeSlot.create`,
+an unpublished ordinary frame. It uses the same context pin, checkout owner and `RuntimeSlot.create`,
 but an in-memory manager, temporary working and agent directories, isolated trust, settings and model
 storage, and no publication hooks. It does not evict or acquire a user slot. Admission covers the check,
 frame disposal and temporary directory removal; a disposal timeout cannot certify readiness.

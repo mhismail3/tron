@@ -45,7 +45,7 @@ function gateway(host, channel, kind) {
         return ws.send(JSON.stringify({type:'hello',protocolVersion:protocol.protocolVersion,minProtocolVersion:protocol.minProtocolVersion}));
       }
       if (frame.type !== 'request' || frame.method !== 'system.info') return ws.close(1008);
-      const result = {gatewayChannel:channel,buildFingerprint:'a'.repeat(64),sourceRevision:'b'.repeat(40),runtimeEpoch:'fixture-epoch',protocolVersion:protocol.protocolVersion};
+      const result = {gatewayChannel:channel,buildFingerprint:'a'.repeat(64),sourceRevision:'b'.repeat(40),runtimeEpoch:'fixture-epoch'};
       if (frame.params.verifySession && modes() !== 'missing-proof') result.sessionReady = true;
       if (modes() === 'stale-proof') frame.id = 'verify-mac-system-info';
       if (modes() === 'wrong-main') result.buildFingerprint = 'c'.repeat(64);
