@@ -69,7 +69,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}),
       ...(childTasks ? { unreadChildren: (sessionId: string) => childTasks().unread(sessionId) } : {}), triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
       decisionWait: (decisionId, sessionId) => decisions?.waitState(decisionId, sessionId) ?? "foreign",
-      decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), history: () => owners().history };
+      decisionWaitChanged: decisionId => decisions?.announce(decisionId), openDecisions: () => decisions?.openCounts() }, sessions: registry(), history: () => owners().history };
   });
   const projects = projectsModule(new ProjectLifecycle(() => owners().home.trust, projectRuntimePort(registry, () => home.owner().activeTaskTargets()), projectOptions));
   const gate = new ConsoleGate(async (sessionId, cause) => {

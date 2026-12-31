@@ -689,6 +689,51 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     blocks: { text: "The landing" } });
   const postedId = (context: Parameters<FauxResponseFactory>[0]) => /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(JSON.stringify(context.messages.filter(message => message.role === "toolResult" && message.toolName === "decision")))?.[1];
 
+  it("tells each Home activation how many cards wait on the maintainer, excluding expired, proceeding and Home cards, across restart and answer", async () => {
+    const f = await fixture();
+    await configure(f);
+    const frames: string[] = [];
+    const DAY = 86_400_000;
+    const seen = (reply: ReturnType<typeof fauxAssistantMessage>): FauxResponseFactory => context => {
+      const last = context.messages.findLast(message => message.role === "user");
+      frames.push(/Decision Center: [^\n"\\]*/u.exec(JSON.stringify(last?.content))?.[0] ?? "none");
+      return reply;
+    };
+    const post = (key: string, extra: Record<string, unknown>) => fauxToolCall("decision", { ...ask("maintainer"), key, ...extra });
+    f.faux.setResponses([
+      seen(fauxAssistantMessage([post("required", {}), post("optional", { expiresAt: new Date(Date.now() + DAY).toISOString() }),
+        post("landed", { proceeding: true }), post("home", { audience: "home" })], { stopReason: "toolUse" })),
+      fauxAssistantMessage("Posted"),
+    ]);
+    let home = await f.registry.acquire(f.home.sessionId);
+    await home.prompt("Post the cards");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "cards posted");
+    f.faux.setResponses([seen(fauxAssistantMessage("Two cards wait"))]);
+    await home.prompt("Anything for me?");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "open turn");
+    let registry = f.registry;
+    const list = async (state: "open" | "history") => (await registry.moduleHost.rpc("decision.list")!.handle({ state, limit: 50 },
+      { client: "phone", identity: "maintainer", isLocal: false })) as { items: Array<{ id: string; key: string; state: string }> };
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 2 * DAY);
+    f.faux.setResponses([seen(fauxAssistantMessage("The optional card expired"))]);
+    registry = await f.restartToReadiness();
+    await waitFor(async () => (await list("history")).items.some(item => item.key === "optional" && item.state === "expired") || undefined, "optional expired");
+    home = await registry.acquire(f.home.sessionId);
+    await waitFor(() => (frames.length === 3 && home.snapshot().configurationBlocker === null) || undefined, "expiry wake");
+    f.faux.setResponses([seen(fauxAssistantMessage("Here is what you missed"))]);
+    await home.prompt("I'm back. What did I miss?");
+    await waitFor(() => home.snapshot().configurationBlocker === null, "return turn");
+    const required = (await list("open")).items.find(item => item.key === "required")!;
+    f.faux.setResponses([seen(fauxAssistantMessage("Noted the answer"))]);
+    await registry.moduleHost.rpc("decision.answer")!.handle({ id: required.id, revision: 1, commandId: required.id, optionId: "release" },
+      { client: "phone", identity: "maintainer", isLocal: false });
+    await waitFor(() => frames.length === 5 || undefined, "answer wake");
+    const counts = (maintainer: number, expiring: number, proceeding: number, forHome: number) =>
+      `Decision Center: ${maintainer} open for the maintainer (${expiring} expire unanswered), ${proceeding} proceeding, ${forHome} for Home; decision list shows them.`;
+    expect(frames).toEqual([counts(0, 0, 0, 0), counts(2, 1, 1, 1), counts(1, 0, 1, 1), counts(1, 0, 1, 1), counts(0, 0, 1, 1)]);
+  });
+
   it("rechecks a shared decision across Home chapters and rejects stale completion after transfer to direct work", async () => {
     const f = await fixture();
     await configure(f);

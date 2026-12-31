@@ -150,6 +150,15 @@ export class DecisionStore {
       && item.audience === "maintainer" && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now());
   }
 
+  openCounts(): { maintainer: number; expiring: number; proceeding: number; home: number } | undefined {
+    if (this.disposed || this.uncertain) return undefined;
+    const now = Date.now();
+    const open = this.values().filter(item => item.state === "open" && (!item.expiresAt || Date.parse(item.expiresAt) > now));
+    const needs = open.filter(item => item.audience === "maintainer" && !item.proceeding);
+    return { maintainer: needs.length, expiring: needs.filter(item => item.expiresAt).length,
+      proceeding: open.filter(item => item.audience === "maintainer" && item.proceeding).length, home: open.filter(item => item.audience === "home").length };
+  }
+
   get(id: string): Decision { return structuredClone(this.record(id)); }
   all(): Decision[] { return structuredClone(this.values()); }
   misses(): DecisionMiss[] { return structuredClone([...this.missed.values()]); }

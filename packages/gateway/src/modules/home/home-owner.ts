@@ -116,6 +116,7 @@ export interface HomeOwnerOptions {
   delivery?: HomeDelivery;
   history?: () => HistoryStore | undefined;
   unreadChildren?: WakeInboxOptions["unreadChildren"];
+  openDecisions?: () => { maintainer: number; expiring: number; proceeding: number; home: number } | undefined;
 }
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
@@ -1189,7 +1190,10 @@ export class HomeOwner {
   private async systemPrompt(activation: "user" | "wake"): Promise<HomeSystemPrompt> {
     const sha = await contextHead(this.options.tronHome);
     const prompt = await homeSystemPrompt(this.options.knowledge, activation, () => this.rules.read("home/rules.md", sha));
-    return sha ? { ...prompt, turn: `${prompt.turn}\nContext: ${sha.slice(0, 12)}.` } : prompt;
+    const open = this.options.openDecisions?.();
+    const decisions = open ? `Decision Center: ${open.maintainer} open for the maintainer (${open.expiring} expire unanswered), ${open.proceeding} proceeding, ${open.home} for Home; decision list shows them.`
+      : "Decision Center: unavailable, open count unknown; decision list may show them.";
+    return { ...prompt, turn: `${prompt.turn}${sha ? `\nContext: ${sha.slice(0, 12)}.` : ""}\n${decisions}` };
   }
 
   private reviewApprovals(sessionId: string): void {
