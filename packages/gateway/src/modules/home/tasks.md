@@ -324,8 +324,17 @@ Subsequent dispositions replace the latest `outcomeRef`, not the finish.
 `direct` stays ready; `transfer` requires a live Home task and follows its resumed
 worker; `wait` requires an open decision posted by any chapter of this Home. A dependency
 ending makes the outcome ready, not done. `hold` stays visible without a reminder.
-Only an explicit `done` closes it. Each independent finish has its own reference
-(up to eight open); a wait identifies one blocking dependency, not all work.
+Only an explicit `done` closes it. Each independent finish has its own reference;
+reopening an open finish returns its outcomeRef. There is no count cap. The activation
+frame lists open finishes by priority (ready and not yet reminded, reminded, unavailable,
+waiting, held), least recently updated first within each, as compact rows: reference, goal, next step, the
+worker currently following it or the decision it waits on, and up to eight pending finding
+IDs with the total. Rows stop at 8 KiB of escaped UTF-8 and the frame names how many more
+are open. A finish hidden from that activation's frame spends no reminder, so hidden ones
+rotate in as reminded ones move down.
+`task outcomes` pages every open finish in the same order (up to 20 rows) with finding
+texts; report evidence comes from `task report`. A wait identifies one blocking
+dependency, not all work.
 
 While the linked worker is live, its transfer cannot be replaced. Each linked
 finish inherits the verified reports' findings from that task and its resumed
@@ -350,7 +359,7 @@ settled marker, and an unreadable marker keeps the finding. It disappears only w
 directory is gone (a confirmed reap), or when Home resolves it with destination evidence.
 It never signals and never reads recorded process IDs.
 Unresolved items carry on the same finish through updates, handoffs and chapter
-changes. The frame and outcome results show the first eight and total outstanding.
+changes. Outcome results show the first eight findings and the total outstanding.
 Use `resolve: [{id, evidence}]` on the latest outcomeRef for findings completed
 or superseded (up to eight per update, 240 characters of evidence each). Use
 `direct` to continue in batches. A failed `done` saves nothing, returns pending

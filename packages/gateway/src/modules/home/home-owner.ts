@@ -11,7 +11,7 @@ import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeView, outstanding, pendingFindings, type Findings } from "./home-outcome.js";
+import { HOME_OUTCOME, openOutcomes, outcomeReceipt, outcomeRows, outcomeView, outstanding, pendingFindings, type Findings } from "./home-outcome.js";
 import { HomeChapterMaterializer } from "./home-chapter-materialization.js";
 import { TaskStore, TaskStoreError, type TaskRecord } from "../../kernel/tasks/task-store.js";
 import { readHomeTaskMetrics } from "./home-task-metrics.js";
@@ -288,6 +288,15 @@ export class HomeOwner {
     }
     if (action === "metrics") return readHomeTaskMetrics(this.tasks.store, record.homeId, request);
     if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm, signal);
+    if (action === "outcomes") {
+      const slot = this.options.runtimes.liveRuntime(sessionId);
+      if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
+      const ranked = await outcomeRows(openOutcomes(slot.canonicalSessionEntries()), (item, returned) => this.outcomeStatus(item, returned)
+        .catch(error => { if (error instanceof TaskStoreError) return { pending: undefined }; throw error; }));
+      const offset = request.offset ?? 0, limit = Math.min(request.limit ?? 10, 20);
+      const items = ranked.slice(offset, offset + limit).map(({ row, findings }) => ({ ...row, ...outstanding(findings) }));
+      return { items, total: ranked.length, nextOffset: offset + items.length < ranked.length ? offset + items.length : null };
+    }
     if (action === "outcome") {
       const slot = this.options.runtimes.liveRuntime(sessionId);
       if (!slot) throw new GatewayError("conflict", "Home runtime unavailable");
@@ -416,10 +425,14 @@ export class HomeOwner {
   }
 
   private async outcomeWaiting(item: { taskId?: string; decisionId?: string; poster?: string }, returned?: Findings): Promise<boolean> {
-    if (item.decisionId && item.poster) return this.options.decisionWait?.(item.decisionId, item.poster) === "open";
-    if (!item.taskId) return false;
+    return (await this.outcomeStatus(item, returned)).pending;
+  }
+
+  private async outcomeStatus(item: { taskId?: string; decisionId?: string; poster?: string }, returned?: Findings): Promise<{ pending: boolean; taskId?: string }> {
+    if (item.decisionId && item.poster) return { pending: this.options.decisionWait?.(item.decisionId, item.poster) === "open" };
+    if (!item.taskId) return { pending: false };
     const worker = await this.outcomeWorker(item.taskId, returned);
-    return !!worker && worker.lifecycle !== "terminal";
+    return worker ? { pending: worker.lifecycle !== "terminal", taskId: worker.taskId } : { pending: false };
   }
 
   private async outcomeWorker(taskId: string, returned?: Findings) {
@@ -1155,8 +1168,8 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         outcomes: () => outcomeView(openOutcomes(this.options.runtimes.liveRuntime(sessionId)?.canonicalSessionEntries() ?? []),
-          (item, returned) => this.outcomeWaiting(item, returned).catch(error => {
-            if (error instanceof TaskStoreError) return undefined;
+          (item, returned) => this.outcomeStatus(item, returned).catch(error => {
+            if (error instanceof TaskStoreError) return { pending: undefined };
             throw error;
           })),
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
