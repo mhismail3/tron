@@ -226,7 +226,7 @@ index ac3f3e5b..59b3aeed 100644
 -				record: this.record(port, metadata.version),
 +				record,
 diff --git a/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts b/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
-index 2cca873f..5ad20931 100644
+index 2cca873f..0905cbad 100644
 --- a/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
 +++ b/extensions/agent-browser/lib/orchestration/browser-run/final-result-actions.ts
 @@ -0,0 +1 @@
@@ -241,9 +241,9 @@ index 2cca873f..5ad20931 100644
 +							tool: "agent_browser",
 +							params: { args: withOptionalSessionArgs(session, ["session", "info"]) },
 +							reason:
-+								"Check the original session without reading the page. If execution is outstanding, wait.",
++								"Check this named session first. On not_sent, wait. Active does not prove the page responds. Verify its URL before inspecting content.",
 +							safety:
-+								"Active does not prove navigation. Verify the intended target with get url before snapshot. Never replay the navigation.",
++								"Never close the browser root. Preserve a hung tab unless the session is active, you have permission to discard that tab and you recorded its target ID and ownership before navigation. Only then use tab new <safe URL> in that session. Verify the alternate with get url and snapshot -i. If tab list confirms a distinct active alternate and the original ID is still present, tab close <original ID>. Confirm only that ID disappeared and recheck surviving targets.",
 +						},
 +					]
 +				: [];

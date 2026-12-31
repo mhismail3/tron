@@ -193,8 +193,9 @@ separate CDP connection.
 When a managed navigation hits the wrapper watchdog, check the named session with the returned
 `session info` action. Bare `session info` can inspect a different session. An outstanding dispatch
 refuses even this check with `not_sent`; wait, do not replay. An active daemon does not prove the
-page loaded or responds. Verify the intended URL before inspecting page content. Neither `close`
-nor a fresh CLI is a way to interrupt the outstanding command.
+page loaded or responds. Verify the intended URL before inspecting page content. The action’s
+`safety` field describes when a disposable hung tab can be retired by its previously recorded
+ID. This is guidance, not an automatic close or permission to discard a tab.
 
 A Chrome dialog has no causal command ID. A stopped script can open one during a later dispatch,
 so the managed engine never auto-answers, even for alerts and beforeunload. On the intended tab run
