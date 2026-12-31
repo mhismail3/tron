@@ -75,7 +75,7 @@ through Cua, focus the window with the bridge's `prepare` and verify the private
 URL and geometry, sampled twice) plus Cua's pid and window id, whose process must be Google Chrome
 signed by Google's team (`machine/app-identity.ts`). Preparation runs once: a different active tab,
 another owner of the window or any failure refuses, never retargets, and later frames refuse too. `computer` tool
-`handoff` binds the native window this load's latest `get_window_state` observed
+`handoff` requires an unbroken run of native calls from this load. It binds the window last observed by `get_window_state`
 (`machine/native-handoff.ts`) and clears that observation, so another offer or action needs a
 new one: pid, window id, app name and frame from `list_windows`, on screen, layer 0, with a
 known stacking order. Its process must be an app bundle whose signature `codesign` verifies
