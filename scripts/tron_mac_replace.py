@@ -137,6 +137,16 @@ def _plan(platform, root, head, revision, warning):
             'iphoneBuild': published_iphone_build(platform, root, revision, protocol, minimum)}
 
 
+def channel_present(path):
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISDIR(mode):
+        raise Failure(f'invalid Stable payload channel: {path}')
+    return True
+
+
 class Runner:
     def __init__(self, platform, journal):
         self.platform, self.journal = platform, journal
@@ -168,8 +178,12 @@ class Runner:
             self.journal.settle('failed')
             return 1
 
+    def swap_pending(self):
+        swap = self.data['swap']
+        return 'previousApp' in swap or 'retiredChannel' in swap
+
     def run_locked(self):
-        if self.data['swap'].get('previousApp') and self.data['state'] != 'succeeded':
+        if self.swap_pending() and self.data['state'] != 'succeeded':
             self.journal.note('the previous attempt stopped after the swap; restoring the previous app first')
             self.rollback()
             if self.data['state'] == 'rollback-failed':
@@ -376,7 +390,7 @@ class Runner:
             time.sleep(2)
 
     def step_swap_app(self):
-        """Snapshot ~/.tron, retire the external Stable payload, and swap the app, journaling each move."""
+        """Snapshot ~/.tron and journal both destinations before retiring either original."""
         platform, swap, operation = self.platform, self.data['swap'], self.journal.directory
         lock = self.maintenance_lock()
         try:
@@ -384,15 +398,18 @@ class Runner:
             if blocker:
                 raise Failure(f'not offline before the swap: {blocker}')
             self.snapshot_state()
+            previous = operation / f'previous-app-{self.data["attempt"]}' / KEPT_APP_NAME
+            previous.parent.mkdir(mode=0o700)
             channel = platform.stable_channel()
-            if channel.exists():
-                retired = operation / f'retired-stable-payloads-{self.data["attempt"]}'
+            retired = operation / f'retired-stable-payloads-{self.data["attempt"]}'
+            if channel_present(retired):
+                raise Failure(f'swap backup destination already exists: {retired}')
+            if channel_present(channel):
                 swap['retiredChannel'] = str(retired)
-                self.journal.save()
-                os.rename(channel, retired)
-            previous = private_mkdir(operation / f'previous-app-{self.data["attempt"]}') / KEPT_APP_NAME
             swap['previousApp'] = str(previous)
             self.journal.save()
+            if 'retiredChannel' in swap:
+                os.rename(channel, retired)
             os.rename(platform.installed, previous)
             staging = platform.installed.with_name('.Tron.app.replacing')
             if staging.exists():
@@ -545,8 +562,7 @@ class Runner:
                 self.journal.note(f'prune: {note}')
 
     def recover(self):
-        swap = self.data['swap']
-        if swap.get('previousApp'):
+        if self.swap_pending():
             self.rollback()
             return
         self.journal.settle('failed')
@@ -573,16 +589,23 @@ class Runner:
             lock = self.maintenance_lock()
             try:
                 previous = Path(swap['previousApp']) if swap.get('previousApp') else None
-                if previous is not None and previous.exists():
+                retired = Path(swap['retiredChannel']) if swap.get('retiredChannel') else None
+                channel = platform.stable_channel()
+                saved_app = previous is not None and previous.exists()
+                saved = retired is not None and channel_present(retired)
+                active = retired is not None and channel_present(channel)
+                if retired is not None and not saved and (not active or saved_app):
+                    raise Failure('previous Stable payload channel is missing')
+                if saved and active and not swap.get('installed'):
+                    raise Failure('both Stable payload channel locations are occupied before installation')
+                if saved_app:
                     if platform.installed.exists():
                         os.rename(platform.installed, private_mkdir(operation / f'failed-app-{attempt}') / KEPT_APP_NAME)
                     os.rename(previous, platform.installed)
                 elif not platform.installed.exists():
                     raise Failure(f'neither the previous app ({previous}) nor an installed app exists')
-                retired = Path(swap['retiredChannel']) if swap.get('retiredChannel') else None
-                if retired is not None and retired.exists():
-                    channel = platform.stable_channel()
-                    if channel.exists():
+                if saved:
+                    if active:
                         os.rename(channel, operation / f'failed-stable-payloads-{attempt}')
                     os.rename(retired, channel)
             finally:
