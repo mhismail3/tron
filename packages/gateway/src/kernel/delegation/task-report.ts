@@ -50,6 +50,8 @@ export async function fileVersion(path: string): Promise<string | undefined> {
 
 export function pendingActions(entries: readonly FileEntry[], cwd: string, throughReport?: string): Map<string, Action> {
   const pending = new Map<string, Action>();
+  const promote = (action: Action) => pending.set(action.ref,
+    action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
   const active = new Map<string, Action>();
   const recorded = new Map<string, Action>();
   const refused = new Set<string>();
@@ -67,8 +69,7 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
         }
       }
       batch = undefined;
-      for (const action of active.values()) pending.set(action.ref,
-        action.kind === "shell" ? { ...action, target: shellTarget(action.target) } : action);
+      for (const action of active.values()) promote(action);
       for (const action of recorded.values()) pending.set(action.ref, action);
       if (entry.id === throughReport) break;
       active.clear();
@@ -102,12 +103,19 @@ export function pendingActions(entries: readonly FileEntry[], cwd: string, throu
     } else if (message.role === "toolResult") {
       if (message.toolName === "report" && message.isError) refused.add(message.toolCallId);
       const details = message.details as { shellInterrupted?: boolean; fileInterrupted?: boolean; reconciled?: string } | undefined;
-      if ((message.toolName === "bash" && !details?.shellInterrupted)
-        || ((message.toolName === "write" || message.toolName === "edit") && !details?.fileInterrupted)) active.delete(message.toolCallId);
-      if (message.toolName === "checkin" && !message.isError && details?.reconciled) pending.delete(details.reconciled);
+      if (message.toolName === "bash") {
+        const action = active.get(message.toolCallId);
+        if (action && details?.shellInterrupted) promote(action);
+        active.delete(message.toolCallId);
+      }
+      if ((message.toolName === "write" || message.toolName === "edit") && !details?.fileInterrupted) active.delete(message.toolCallId);
+      if (message.toolName === "checkin" && !message.isError && details?.reconciled) {
+        pending.delete(details.reconciled);
+        recorded.delete(details.reconciled);
+      }
     }
   }
-  for (const action of recorded.values()) if (action.kind === "external") pending.set(action.ref, action);
+  for (const action of recorded.values()) if (action.kind !== "file") pending.set(action.ref, action);
   return pending;
 }
 

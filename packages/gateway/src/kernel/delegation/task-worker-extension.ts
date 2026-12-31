@@ -9,6 +9,7 @@ export type HomeTaskProducerRefusal = "schedule";
 export function createHomeTaskWorkerExtension(input: {
   refused: (reason: HomeTaskProducerRefusal) => void;
   reportSealed: () => boolean;
+  shellLaunch: (input: object) => "preflight" | "timeout" | undefined;
   contract: (sha?: string) => Promise<string>;
   childTools: () => readonly string[] | undefined;
 }): ExtensionFactory {
@@ -24,16 +25,17 @@ export function createHomeTaskWorkerExtension(input: {
     const nested = new WeakMap<object, string>();
     pi.on("tool_result", (event, ctx) => {
       if (input.childTools()) return;
+      const shell = event.toolName === "bash";
+      const launch = shell ? input.shellLaunch(event.input) : undefined;
       if (event.parentToolCallId) {
         const completed = nested.get(event.input);
-        const shell = event.toolName === "bash";
         const exited = shell && Number.isInteger((event.structuredContent as { exit_code?: number } | undefined)?.exit_code);
-        if (completed && (!event.isError || exited))
+        if (completed && (!event.isError || exited || launch === "preflight"))
           pi.appendEntry(shell ? NESTED_BASH : NESTED_FILE, { completed });
         return;
       }
-      if (event.isError && ctx.signal?.aborted) {
-        if (event.toolName === "bash") return { details: { ...event.details as object, shellInterrupted: true } };
+      if (event.isError && (ctx.signal?.aborted || launch === "timeout")) {
+        if (shell) return { details: { ...event.details as object, shellInterrupted: true } };
         if (event.toolName === "write" || event.toolName === "edit") return { details: { ...event.details as object, fileInterrupted: true } };
       }
       if (event.toolName !== "read" || page?.call !== event.toolCallId) return;

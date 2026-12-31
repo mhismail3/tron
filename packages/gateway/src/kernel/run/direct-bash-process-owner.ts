@@ -32,6 +32,7 @@ interface ActiveProcess {
 
 export class DirectBashProcessOwner {
   private readonly active = new Map<number, ActiveProcess>();
+  readonly launches = new WeakMap<object, "preflight" | "timeout">();
 
   constructor(private readonly settings: SettingsManager, private readonly sessionId: string) {}
 
@@ -40,9 +41,10 @@ export class DirectBashProcessOwner {
     return {
       ...presentation,
       execute: (toolCallId, params, signal, onUpdate, context) => {
+        this.launches.set(params, "preflight");
         const commandPrefix = this.settings.getShellCommandPrefix();
         const current = createBashToolDefinition(cwd, {
-          operations: this.shellOperations("agent"),
+          operations: this.shellOperations("agent", params),
           ...(commandPrefix === undefined ? {} : { commandPrefix }),
         });
         return current.execute(toolCallId, params, signal, onUpdate, context);
@@ -83,7 +85,7 @@ export class DirectBashProcessOwner {
     return commandEnvironment;
   }
 
-  shellOperations(origin: "agent" | "user"): BashOperations {
+  shellOperations(origin: "agent" | "user", input?: object): BashOperations {
     return {
       exec: async (command, cwd, options) => {
         const timeoutMs = resolveTimeoutMs(options.timeout);
@@ -113,6 +115,7 @@ export class DirectBashProcessOwner {
         } finally {
           if (anchor !== undefined) closeTaskScopeAnchor(anchor);
         }
+        if (input && child.pid !== undefined) this.launches.delete(input);
         if (scope && child.pid !== undefined) {
           try { recordTaskCommandGroup(scope, child.pid); }
           catch (error) { this.terminateOwnedTree(child); throw error; }
@@ -151,6 +154,7 @@ export class DirectBashProcessOwner {
         let timedOut = false;
         const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
           timedOut = true;
+          if (input) this.launches.set(input, "timeout");
           terminate();
         }, timeoutMs);
 
