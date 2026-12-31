@@ -69,7 +69,9 @@ import { ContextCheckouts } from "../resources/context-checkout.js";
 import { CONTEXT_PIN_ENTRY, ContextFiles, contextHead } from "../resources/context-files.js";
 import type { ModuleHost } from "../host/module-host.js";
 import { GatewayWorkRegistry } from "../run/gateway-work-registry.js";
-import { readCanonicalSession, readCanonicalSessionFile } from "./canonical-reader.js";
+import { EpisodicSourceChangedError, parseEntry, readCanonicalSession, readCanonicalSessionFile } from "./canonical-reader.js";
+import { projectTranscript, streamTranscriptPage, transcriptText } from "../tasks/task-transcript-projection.js";
+import { utf8Page } from "../host/utf8-page.js";
 import { syncDurably } from "../../foundation/durable-json.js";
 import {
   invocationProjection,
@@ -323,6 +325,7 @@ export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, Owne
   readLiveTaskEvidence(sessionId: string, operationId: string): Promise<LiveTaskEvidence>;
   readTaskWorkerEntries(sessionId: string): Promise<FileEntry[]>;
   readTaskWorkerTranscript(sessionId: string): Promise<{ sessionId: string; entries: SessionEntry[] }>;
+  taskWorkerTranscriptPage(sessionId: string, offset?: number, limit?: number): Promise<{ sessionId: string; offset: number; bytes: number; text: string; nextOffset: number | null }>;
   recordTaskWorkers(workers: Iterable<readonly [sessionId: string, taskId: string]>): void;
   recordChildTaskSessions(sessionIds: Iterable<string>): void;
   taskWorkerSettled(sessionId: string, taskId: string): Promise<void>;
@@ -3061,6 +3064,28 @@ export class RuntimeRegistry implements SessionOperations {
     const after = await lstat(entry.path);
     if (after.dev !== metadata.dev || after.ino !== metadata.ino) throw new GatewayError("conflict", "Task transcript file was replaced");
     return { sessionId, entries: source.branch.map(item => item.raw as unknown as SessionEntry) };
+  }
+
+  async taskWorkerTranscriptPage(sessionId: string, offset?: number, limit?: number) {
+    await this.sessionCatalog.whenReconciled();
+    const { acquisition, entry } = await this.catalogMembership(sessionId);
+    this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
+    if (!entry) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Task worker session is unavailable");
+    const live = this.slots.get(sessionId);
+    if (live) {
+      const branch = validateSessionBranch(live.canonicalSessionEntries());
+      if (branch.header.id !== sessionId) throw new GatewayError("conflict", "Task worker session identity changed");
+      return { sessionId, ...utf8Page(transcriptText(projectTranscript(branch.entries.map(item => parseEntry(JSON.stringify(item))))), "task transcript", offset, limit) };
+    }
+    const metadata = await lstat(entry.path);
+    if (!metadata.isFile() || metadata.isSymbolicLink() || await realpath(entry.path) !== entry.path) throw new GatewayError("conflict", "Task transcript path is unsafe");
+    const page = await streamTranscriptPage(entry.path, sessionId, offset, limit).catch(error => {
+      if (error instanceof EpisodicSourceChangedError) throw new GatewayError("conflict", "Task transcript changed while reading; read the page again", true);
+      throw error;
+    });
+    const after = await lstat(entry.path);
+    if (after.dev !== metadata.dev || after.ino !== metadata.ino) throw new GatewayError("conflict", "Task transcript file was replaced");
+    return { sessionId, ...page };
   }
 
   async readTaskWorkerEntries(sessionId: string): Promise<FileEntry[]> {

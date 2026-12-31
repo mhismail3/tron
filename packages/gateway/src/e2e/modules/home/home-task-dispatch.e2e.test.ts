@@ -1,5 +1,8 @@
 import { childTasksOf, displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
 import * as fileSystem from "node:fs/promises";
+import { utf8Page } from "../../../kernel/host/utf8-page.js";
+import { readCanonicalSession } from "../../../kernel/session/canonical-reader.js";
+import { projectTranscript, STREAM_MAX_ENTRIES, STREAM_MAX_ID_BYTES, streamTranscriptPage, transcriptText } from "../../../kernel/tasks/task-transcript-projection.js";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
@@ -454,6 +457,65 @@ describe("Home task bounded backlogs", () => {
     expect(text).toContain("Resumed transcript report");
     expect(text).toContain("tool bash: worker-transcript-proof");
     expect(acquire).not.toHaveBeenCalled();
+    const path = (await f.registry.sessionFile(run.sessionId))!;
+    const lines = (await readFile(path, "utf8")).trimEnd().split("\n").map(line => JSON.parse(line));
+    const bash = lines.find(line => line.type === "message" && line.message.role === "toolResult" && line.message.toolName === "bash");
+    const at = new Date().toISOString();
+    let parent = lines.at(-1).id as string;
+    const appended = [{ type: "custom_message", id: "offbranch", parentId: bash.id, timestamp: at, customType: "fixture", content: "OFF-BRANCH", display: true }];
+    for (let i = 0; i < 66; i++) { appended.push({ type: "custom", id: `pad${i}`, parentId: parent, timestamp: at, customType: "fixture-padding", data: { pad: "p".repeat(1_048_576) } } as never); parent = `pad${i}`; }
+    appended.push({ type: "context_edit", id: "edit", parentId: parent, timestamp: at, targetId: bash.id, replacement: null } as never);
+    await fileSystem.appendFile(path, appended.map(line => JSON.stringify(line)).join("\n") + "\n");
+    expect((await fileSystem.stat(path)).size).toBeGreaterThan(64 * 1_048_576);
+    const large = await read(run.taskId);
+    expect(large).toBe(text.replace(`kind=echo\ntool bash: worker-transcript-proof`, "kind=echo\n[omitted]"));
+    expect(large).not.toContain("OFF-BRANCH");
+    const whole = transcriptText(projectTranscript((await readCanonicalSession({ path, sessionId: run.sessionId })).branch));
+    expect(whole).toBe(large);
+    const fox = Buffer.from(whole).indexOf(Buffer.from("🦊"));
+    await expect(owner.taskTool(f.home.sessionId, { action: "transcript", taskId: run.taskId, offset: fox + 1 })).rejects.toThrow("not a UTF-8 character start");
+    for (let offset: number | null = fox - 5, count = 0; offset !== null && count < 4; count++) {
+      const page = await owner.taskTool(f.home.sessionId, { action: "transcript", taskId: run.taskId, offset, limit: 7 }) as { offset: number; bytes: number; text: string; nextOffset: number | null };
+      expect(page).toEqual(expect.objectContaining(utf8Page(whole, "task transcript", offset, 7)));
+      offset = page.nextOffset;
+    }
+    const transcript = () => owner.taskTool(f.home.sessionId, { action: "transcript", taskId: run.taskId });
+    const original = await readFile(path);
+    const append = (line: object) => fileSystem.appendFile(path, JSON.stringify(line) + "\n");
+    await append({ type: "context_edit", id: "large-edit", parentId: "edit", timestamp: at, targetId: "offbranch", replacement: { content: "e".repeat(4 * 1_048_576) } });
+    await expect(transcript()).rejects.toThrow("context edits exceed the streaming read budget");
+    await writeFile(path, original);
+    await append({ type: "custom", id: "orphan", parentId: "not-yet-written", timestamp: at, customType: "fixture", data: {} });
+    await expect(transcript()).rejects.toThrow("missing or out-of-order parent");
+  });
+
+  it("streams an offline transcript up to its id bounds, refuses one past them, and applies a later edit to pages after the cursor", async () => {
+    const root = await fileSystem.mkdtemp(join(os.tmpdir(), "transcript-stream-"));
+    const path = join(root, "worker.jsonl");
+    const header = JSON.stringify({ type: "session", id: "worker", version: 3, timestamp: "t", cwd: root });
+    const write = async (count: number, idLength = 0) => {
+      const lines = [header];
+      for (let i = 0; i < count; i++) lines.push(JSON.stringify({ type: "custom", id: `${idLength ? String(i).padStart(idLength, "i") : i}`, parentId: i ? `${idLength ? String(i - 1).padStart(idLength, "i") : i - 1}` : null, timestamp: "t", customType: "fixture", data: {} }));
+      await writeFile(path, lines.join("\n") + "\n");
+    };
+    await write(STREAM_MAX_ENTRIES);
+    await expect(streamTranscriptPage(path, "worker")).resolves.toMatchObject({ bytes: 0, nextOffset: null });
+    await write(STREAM_MAX_ENTRIES + 1);
+    await expect(streamTranscriptPage(path, "worker")).rejects.toThrow("too many entries to stream");
+    const length = 4_096;
+    const fit = Math.floor((STREAM_MAX_ID_BYTES + length) / (2 * length));
+    await write(fit, length);
+    await expect(streamTranscriptPage(path, "worker")).resolves.toMatchObject({ bytes: 0 });
+    await write(fit + 1, length);
+    await expect(streamTranscriptPage(path, "worker")).rejects.toThrow("too many entries to stream");
+    const message = (id: string, parentId: string | null, content: string) => JSON.stringify({ type: "message", id, parentId, timestamp: "t", message: { role: "user", content } });
+    await writeFile(path, [header, message("a", null, "first secret-a"), message("b", "a", "second secret-b")].join("\n") + "\n");
+    const first = await streamTranscriptPage(path, "worker", 0, 32);
+    expect(first.text).toContain("secret-a");
+    await fileSystem.appendFile(path, JSON.stringify({ type: "context_edit", id: "edit", parentId: "b", timestamp: "t", targetId: "b", replacement: null }) + "\n");
+    const rest = await streamTranscriptPage(path, "worker", first.nextOffset!);
+    expect(rest.text).toContain("[omitted]");
+    expect(rest.text).not.toContain("secret-b");
   });
 
   it("delivers a never-fit report by reference before its successor and reads immutable bounded pages", async () => {

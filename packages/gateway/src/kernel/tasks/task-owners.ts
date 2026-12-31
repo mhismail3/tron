@@ -3,12 +3,10 @@ import type { ImageContent } from "../pi/ai.js";
 import { encodeTaskStatusResult, type HomeTaskPage, type TaskSpendTotal, type TaskStarted, type TaskStatusResult, type TaskTextPage, type TaskWaitResult } from "../../protocol/types.js";
 import type { TaskWorkerControl } from "../delegation/worker-contract.js";
 import { utf8Page } from "../host/utf8-page.js";
-import { parseEntry } from "../session/canonical-reader.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import type { ChildTasks } from "./child-tasks.js";
 import type { TaskOperations } from "./task-operations.js";
 import { TaskStoreError, type TaskParent } from "./task-store.js";
-import { projectTranscript } from "./task-transcript-projection.js";
 
 export type TaskOwnerId = "home" | `session:${string}`;
 type ListInput = { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number };
@@ -63,10 +61,8 @@ export class TaskOwners {
     const tasks = await this.required(owner);
     const task = await refusing(() => tasks.result(taskId));
     if (!task.sessionId) throw new GatewayError("not_found", "Task has no worker session");
-    const source = await this.options.sessions.readTaskWorkerTranscript(task.sessionId);
-    const text = projectTranscript(source.entries.map(entry => parseEntry(JSON.stringify(entry))))
-      .map(message => `entry=${message.entryId} kind=${message.kind}\n${message.text}`).join("\n\n");
-    return { taskId, settled: task.lifecycle === "terminal", ...utf8Page(text, "task transcript", page.offset, page.limit) };
+    const { offset, bytes, text, nextOffset } = await this.options.sessions.taskWorkerTranscriptPage(task.sessionId, page.offset, page.limit);
+    return { taskId, settled: task.lifecycle === "terminal", offset, bytes, text, nextOffset };
   }
 
   async steer(owner: TaskOwnerId, control: TaskWorkerControl & { text: string }): Promise<void> {

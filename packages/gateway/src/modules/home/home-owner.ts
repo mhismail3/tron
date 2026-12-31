@@ -3,7 +3,7 @@ import type { InputEnvelope, InputDelivery, InputTrigger, InputMessage, InputTri
 import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
 import { isWakeEvidence, WakeInboxOwner, type WakeInboxOptions, type HomeWakeDiagnostic, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
-import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
+import { readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { historyEvent, type HistoryStore } from "../../history/history-store.js";
 import { createHash } from "node:crypto";
@@ -19,7 +19,6 @@ import { TaskAuthorization } from "../../kernel/tasks/task-authorization.js";
 import { TaskOperations, successorTaskId, type TaskControlRow, type TaskDiagnostic, type TaskPolicy, type TaskDispatchRequest, type TaskGrantApproval, type TaskResumeRequest } from "../../kernel/tasks/task-operations.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
-import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
 import { taskCommandScopeState } from "../../kernel/run/task-command-scope.js";
 import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
 import { chmod, lstat, mkdir, open, realpath, stat } from "node:fs/promises";
@@ -341,11 +340,9 @@ export class HomeOwner {
     if (action === "transcript") {
       if (!named.sessionId) throw new GatewayError("not_found", "Task has no worker session");
       const binding = this.routeBinding();
-      const source = await this.options.runtimes.readTaskWorkerTranscript(named.sessionId);
+      const { sessionId: source, ...page } = await this.options.runtimes.taskWorkerTranscriptPage(named.sessionId, request.offset, request.limit);
       this.assertRouteBinding(binding);
-      const messages = projectTranscript(source.entries.map(entry => parseEntry(JSON.stringify(entry))));
-      const text = messages.map(message => `entry=${message.entryId} kind=${message.kind}\n${message.text}`).join("\n\n");
-      return { taskId: named.taskId, sessionId: source.sessionId, untrusted: true, thinking: "excluded", ...utf8Page(text, "task transcript", request.offset, request.limit) };
+      return { taskId: named.taskId, sessionId: source, untrusted: true, thinking: "excluded", ...page };
     }
     if (action === "report") {
       if (named.lifecycle !== "terminal") return { taskId: named.taskId, settled: false, control: withRowActions(await owner.controlRow(named)) };
