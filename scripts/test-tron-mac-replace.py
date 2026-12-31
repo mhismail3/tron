@@ -57,6 +57,7 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import tron_mac_replace as replace  # noqa: E402
+from tron_mac_reinstall import manifest_digest, tree_manifest
 from tron_mac_replace_platform import Failure, MacPlatform, capture, run  # noqa: E402
 from tron_mac_replace_journal import write_json_atomic  # noqa: E402
 
@@ -1114,22 +1115,24 @@ def channel_recovery(root, runtime, record):
         def launch_app(self, log):
             raise AtLaunch
 
-    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed'):
+    for cut in ('blocked', 'intent', 'retired', 'both', 'missing', 'installed', 'absent', 'appeared', 'substituted'):
         platform = Offline(root / cut)
         platform.installed = platform.home / 'Tron.app'
         platform.installed.mkdir(parents=True)
         original = platform.installed.stat().st_ino
         channel = platform.stable_channel()
-        channel.mkdir(parents=True)
+        platform.tron_home.mkdir()
         selection = channel / 'current.json'
-        selection.write_text('{"version":"original"}')
-        selected = channel.stat().st_ino
+        if cut not in ('absent', 'appeared'):
+            channel.mkdir(parents=True)
+            selection.write_text('{"version":"original"}')
+            selected = channel.stat().st_ino
         operation = platform.store / 'fixture'
         journal = replace.Journal.create(operation, 'fixture', 'full', 'fixture', {'revision': 'a' * 40})
         journal.begin_attempt({'pid': os.getpid()})
         retired = operation / 'retired-stable-payloads-1'
         runner = replace.Runner(platform, journal)
-        if cut in ('blocked', 'installed'):
+        if cut in ('blocked', 'installed', 'absent', 'appeared', 'substituted'):
             shutil.copytree(runtime, operation / 'runner')
             candidate = platform.home / 'candidate'
             candidate.mkdir()
@@ -1144,10 +1147,11 @@ def channel_recovery(root, runtime, record):
                     raise AssertionError('a blocked backup must stop the swap')
             else:
                 runner.step_swap_app()
-                record(retired.stat().st_ino == selected and not channel.exists()
-                       and platform.installed.stat().st_ino != original, 'successful swap retires the original channel')
+                if cut == 'installed':
+                    record(retired.stat().st_ino == selected and not channel.exists()
+                           and platform.installed.stat().st_ino != original, 'successful swap retires the original channel')
         else:
-            journal.data['swap']['retiredChannel'] = str(retired)
+            journal.data['swap'].update(retiredChannel=str(retired), channelDigest=manifest_digest(tree_manifest(channel)))
             journal.save()
             if cut != 'intent':
                 channel.rename(retired)
@@ -1156,10 +1160,26 @@ def channel_recovery(root, runtime, record):
             if cut == 'missing':
                 retired.rename(operation / 'elsewhere')
         try:
+            if cut in ('appeared', 'substituted'):
+                if cut == 'appeared':
+                    channel.mkdir(parents=True)
+                changed = (channel if cut == 'appeared' else retired) / 'current.json'
+                changed.write_text('{"version":"other"}')
+                installed = platform.installed.stat().st_ino
+                result = replace.Runner(platform, journal.load()).run()
+                record(result == 1 and journal.load().data['state'] == 'rollback-failed'
+                       and platform.installed.stat().st_ino == installed and changed.read_text() == '{"version":"other"}'
+                       and Path(journal.data['swap']['previousApp']).stat().st_ino == original,
+                       f'{cut}: restart preserves both apps and unexpected selection without launching')
+                continue
             replace.Runner(platform, journal.load()).recover()
         except AtLaunch:
-            record(cut not in ('both', 'missing') and platform.installed.stat().st_ino == original
-                   and channel.is_dir() and channel.stat().st_ino == selected and selection.read_text() == '{"version":"original"}',
+            if cut in ('appeared', 'substituted'):
+                record(False, f'{cut}: launched an unexpected selection')
+                continue
+            restored = not channel.exists() if cut == 'absent' else (
+                channel.is_dir() and channel.stat().st_ino == selected and selection.read_text() == '{"version":"original"}')
+            record(cut not in ('both', 'missing') and platform.installed.stat().st_ino == original and restored,
                    f'{cut}: original app and selection restored before launch')
             if cut == 'installed':
                 with replace.RebuildLock(platform.maintenance / 'rebuild.lock'):

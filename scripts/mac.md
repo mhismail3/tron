@@ -50,10 +50,12 @@ confirmation; Finder replacement and launch remain operator actions.
   including credential clients and their background daemons, never receive it.
 - No replacement or activation instruction after a stale source or corrupt backup.
 - An interrupted offline window rechecks its persisted inventory in a new process.
-- Full Replace journals both backup destinations before moving the Stable channel or app.
-  Failure and resume restore the original channel even if only its retirement was journaled.
-  A missing or ambiguous channel stops rollback before relaunch. After installation the failed
-  app’s new channel is kept separately when restoring the original.
+- Before either move, full Replace journals both backup destinations and the offline Stable
+  channel inventory digest, or explicit absence. Rollback checks the original at its current
+  location before moving either app or channel and rechecks it after migration restores,
+  before relaunch. A missing binding, changed tree or unexpected channel in place of absence
+  stops recovery. With a verified retired original, a failed install’s new channel is kept
+  separately. This verifies the offline selection, not the identity of the running process.
 - The runner reads the journal under its operation lock. If rollback cleared the swap
   but did not settle, migration restoration and Gateway health are uncertain. Resume
   records `rollback-failed` for manual recovery, without replaying a restore or starting
