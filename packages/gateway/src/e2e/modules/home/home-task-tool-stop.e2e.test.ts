@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { STOPPED_CALL_RESULT } from "../../../kernel/host/interrupted-calls-module.js";
 import { disposeFixtures, fixture, releaseHome, reportCall } from "../../../../test-support/home-task-fixture.js";
-import { canonicalItems, HOME_STOPPED_WHILE_RUNNING } from "../../../modules/home/home-recent-window.js";
+import { canonicalItems, HOME_STOPPED_WHILE_RUNNING, projectionItems } from "../../../modules/home/home-recent-window.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { taskCommandScopeOf } from "../../../kernel/run/task-command-scope.js";
 
@@ -161,7 +161,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
   });
 });
 
-for (const mode of ["effect", "effect then reload", "partial batch", "before-dispatch", "ordinary failure", "clean"] as const) it(`tells Home's next activation what its stopped activation left unknown (${mode})`, async () => {
+for (const mode of ["effect", "effect then reload", "partial batch", "success then stop", "before-dispatch", "ordinary failure", "clean"] as const) it(`tells Home's next activation what its stopped activation left unknown (${mode})`, async () => {
   const f = await fixture();
   await releaseHome(f.registry);
   let home = await f.registry.acquire(f.home.sessionId);
@@ -178,6 +178,7 @@ for (const mode of ["effect", "effect then reload", "partial batch", "before-dis
   });
   f.faux.setResponses(mode === "before-dispatch" ? [stopped("never")]
     : mode === "clean" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf a >> ${effects}` }, { id: "ok" })], { stopReason: "toolUse" }), fauxAssistantMessage("Sent.")]
+    : mode === "success then stop" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf a >> ${effects}` }, { id: "ok" })], { stopReason: "toolUse" }), stopped("after")]
     : mode === "ordinary failure" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf a >> ${effects}; exit 3` }, { id: "failed" })], { stopReason: "toolUse" }), fauxAssistantMessage("Tried.")]
     : mode === "partial batch" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf b >> ${other}` }, { id: "quick" }),
       fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" })], { stopReason: "toolUse" }), stopped("after")]
@@ -185,36 +186,82 @@ for (const mode of ["effect", "effect then reload", "partial batch", "before-dis
   await home.prompt("Send the invoice");
   if (mode.startsWith("effect") || mode === "partial batch") await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
   if (mode === "before-dispatch") await waitFor(() => f.faux.state.callCount >= 1 || undefined, "the reply is streaming");
+  if (mode === "success then stop") await waitFor(async () => (await readFile(effects, "utf8")) === "a" && f.faux.state.callCount >= 2 || undefined, "the follow-up is streaming");
   if (mode !== "clean" && mode !== "ordinary failure") await home.abort("user");
   await waitFor(() => home.snapshot().operation === undefined || undefined, "the first activation ended");
   if (mode === "effect then reload") { f.registry = await f.restart(); home = await f.registry.acquire(f.home.sessionId); }
+  if (mode === "effect") await expect(home.compact(), "Home never compacts, so the lines come from its canonical entries").rejects.toThrow("manual compaction is unavailable");
   let next = "";
   f.faux.setResponses([(context: Context) => { next = JSON.stringify(context.messages); return fauxAssistantMessage([fauxToolCall("bash", { command: `printf u >> ${other}` }, { id: "unrelated" })], { stopReason: "toolUse" }); },
     fauxAssistantMessage("Ok.")]);
   await home.prompt("Is it done? Then do something else.");
   await waitFor(() => next !== "" && home.snapshot().operation === undefined || undefined, "the next activation ended");
   const ran = next.split("A bash call of yours ended in error while your activation was being stopped, so it may have taken effect.").length - 1;
-  const reply = next.includes("A reply of yours was stopped before it finished; that reply made no tool call.");
+  const reply = next.includes("A reply of yours was stopped before it finished; no tool call had run since the message before it.") ? "none ran"
+    : next.includes("A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call.") ? "after calls" : false;
   expect({ ran, reply, effects: await readFile(effects, "utf8"), other: await readFile(other, "utf8") }).toEqual({
     effect: { ran: 1, reply: false, effects: "a", other: "u" },
     "effect then reload": { ran: 1, reply: false, effects: "a", other: "u" },
     "partial batch": { ran: 1, reply: false, effects: "a", other: "bu" },
-    "before-dispatch": { ran: 0, reply: true, effects: "", other: "u" },
+    "success then stop": { ran: 0, reply: "after calls", effects: "a", other: "u" },
+    "before-dispatch": { ran: 0, reply: "none ran", effects: "", other: "u" },
     "ordinary failure": { ran: 0, reply: false, effects: "a", other: "u" },
     clean: { ran: 0, reply: false, effects: "a", other: "u" },
   }[mode]);
   expect(next, "no raw call arguments").not.toContain("printf a");
 });
 
-it("names a stopped reply that held tool calls as stopped before they ran, and only a marked error result as possibly done", () => {
+it("scopes a stopped reply's line to the calls since the message before it, in both window readers", () => {
+  const NONE = "A reply of yours was stopped before it finished; no tool call had run since the message before it.";
+  const AFTER = "A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call.";
+  const messages: Array<[string, Record<string, unknown>]> = [
+    ["s0", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["u1", { role: "user", content: "one" }],
+    ["r1", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["u2", { role: "user", content: "two" }],
+    ["s2", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["r3", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["w3", { role: "custom", customType: "tron.home-trigger.v1", content: "wake" }],
+    ["s3a", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["r3b", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["i3", { role: "user", content: [{ type: "image", data: "", mimeType: "image/png" }] }],
+    ["s3", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["r4", { role: "toolResult", toolName: "bash", isError: true, content: [], details: { [HOME_STOPPED_WHILE_RUNNING]: true } }],
+    ["u5", { role: "user", content: "five" }],
+    ["r5", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["s5", { role: "assistant", stopReason: "aborted", content: [] }],
+  ];
+  const expected = [["maintainer", "one"], ["maintainer", "two"], ["event", NONE], ["event", "wake"], ["event", NONE], ["event", AFTER],
+    ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."], ["maintainer", "five"], ["event", AFTER]];
+  const canonical = canonicalItems(messages.map(([id, message]) => message.role === "custom"
+    ? { id, parentId: null, timestamp: "2027-01-01T00:00:00.000Z", type: "custom_message", raw: { customType: message.customType, content: message.content }, line: "" }
+    : { id, parentId: null, timestamp: "2027-01-01T00:00:00.000Z", type: "message", raw: { message }, line: "" }) as never);
+  const projection = projectionItems({ entries: messages.map(([id, message]) => ({ sourceEntry: { id }, messages: [message] })) } as never, messages.length);
+  expect(canonical.map(item => [item.speaker, item.text]), "canonical").toEqual(expected);
+  expect(projection.map(item => [item.speaker, item.text]), "projection").toEqual(expected);
+});
+
+it("names a stopped reply by the calls since the message before it, and only a marked error result as possibly done", () => {
   const entry = (id: string, message: Record<string, unknown>) => ({ id, parentId: null, timestamp: "2027-01-01T00:00:00.000Z", type: "message", raw: { message }, line: "" });
   const items = canonicalItems([
+    entry("u1", { role: "user", content: "first" }),
+    entry("s1", { role: "assistant", stopReason: "aborted", content: [] }),
+    entry("u2", { role: "user", content: "second" }),
+    entry("r2", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }),
+    entry("s2", { role: "assistant", stopReason: "aborted", content: [] }),
+    entry("u3", { role: "user", content: "third" }),
     entry("a", { role: "assistant", stopReason: "aborted", content: [{ type: "toolCall", id: "c", name: "bash", arguments: {} }] }),
     entry("b", { role: "toolResult", toolName: "bash", isError: true, content: [{ type: "text", text: "Command aborted" }], details: { [HOME_STOPPED_WHILE_RUNNING]: true } }),
     entry("c", { role: "toolResult", toolName: "bash", isError: true, content: [{ type: "text", text: "exit 3" }] }),
     entry("d", { role: "toolResult", toolName: "Bad\nName", isError: true, content: [], details: { [HOME_STOPPED_WHILE_RUNNING]: true } }),
+    entry("s3", { role: "assistant", stopReason: "aborted", content: [] }),
   ] as never);
   expect(items.map(item => [item.speaker, item.text])).toEqual([
+    ["maintainer", "first"],
+    ["event", "A reply of yours was stopped before it finished; no tool call had run since the message before it."],
+    ["maintainer", "second"],
+    ["event", "A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call."],
+    ["maintainer", "third"],
     ["event", "A reply of yours was stopped before any of its tool calls ran."],
     ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."],
     ["event", "A tool call of yours ended in error while your activation was being stopped, so it may have taken effect."],
