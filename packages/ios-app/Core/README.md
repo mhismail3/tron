@@ -20,7 +20,10 @@ the hosted test targets link.
   the app checks each type's invariants in a validator beside its consumer.
 - `Models/`: wire-compatible value types grouped by authority (connection, session catalog,
   transcript, runtime, resources, workspace, terminal, automations, knowledge, notifications…),
-  plus `JSONValue` and `ModelDisplayFormatting`.
+  plus `JSONValue` and `ModelDisplayFormatting`. Chat projects admitted nested calls directly
+  into `JSONValue` using the generated call fields and status spelling. Absent fields stay absent;
+  explicit null arguments stay null. Only nested arguments normalize negative zero to match
+  `wFormat`. Keep this mapping aligned with `NestedToolExecutionState.encode()`.
 - `Support/`: `AppLog`, `ChatInteractionTrace`, `IOSClientDiagnostics`, `PerformanceSignposts`,
   `MonotonicClock`, `UUIDSource`, reconnect/recovery policies, `GatewayTimestamp`,
   `SharedContent` (share handoff), camera authorization, `ChatViewportMode`.

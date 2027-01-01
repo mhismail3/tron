@@ -514,13 +514,20 @@ private struct StrictJSONScanner {
 
 extension JSONValue {
     package init(_ value: JsonValue) {
+        self.init(value, normalizeZero: false)
+    }
+
+    private init(_ value: JsonValue, normalizeZero: Bool) {
         switch value {
         case .null_: self = .null
         case .boolean(let value): self = .bool(value)
-        case .number(let value): self = .number(value)
+        case .number(let value): self = .number(normalizeZero && value == 0 ? 0 : value)
         case .string(let value): self = .string(value)
-        case .array(let values): self = .array(values.map(JSONValue.init))
-        case .object(let members): self = .object(Dictionary(members.entries.map { ($0.0, JSONValue($0.1)) }, uniquingKeysWith: { _, last in last }))
+        case .array(let values): self = .array(values.map { JSONValue($0, normalizeZero: normalizeZero) })
+        case .object(let members):
+            self = .object(Dictionary(members.entries.map {
+                ($0.0, JSONValue($0.1, normalizeZero: normalizeZero))
+            }, uniquingKeysWith: { _, last in last }))
         }
     }
 }
@@ -566,6 +573,19 @@ extension JSONDecoder {
 
 extension JSONValue {
     package init(_ nested: NestedToolCallsProjection) {
-        self = (try? JsonValue.decode(wParse(nested.encode()))).map(JSONValue.init) ?? .null
+        let calls = nested.calls.map { call -> JSONValue in
+            var fields: [String: JSONValue] = [
+                "id": .string(call.id),
+                "parentToolCallId": .string(call.parentToolCallId),
+                "toolName": .string(call.toolName),
+                "status": .string(call.status.rawValue),
+            ]
+            if let error = call.error { fields["error"] = .string(error) }
+            if let arguments = call.arguments { fields["arguments"] = JSONValue(arguments, normalizeZero: true) }
+            if let bytes = call.argumentsBytes { fields["argumentsBytes"] = .number(Double(bytes)) }
+            if let duration = call.durationMs { fields["durationMs"] = .number(Double(duration)) }
+            return .object(fields)
+        }
+        self = .object(["calls": .array(calls), "complete": .bool(nested.complete)])
     }
 }
