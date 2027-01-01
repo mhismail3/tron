@@ -725,6 +725,41 @@ function transcriptContinuityMessages(items: TranscriptItem[]): number {
     count + (item.kind === "message" && item.role === "toolResult" ? 0 : 1), 0);
 }
 
+function fitTranscriptSuffix(projected: SessionSnapshot, minimumContinuityMessages?: number): SessionSnapshot {
+  const transcript = projected.transcript;
+  let maximumRemoved = transcript.length;
+  if (minimumContinuityMessages !== undefined) {
+    let continuityMessages = transcriptContinuityMessages(transcript);
+    maximumRemoved = 0;
+    while (maximumRemoved < transcript.length && continuityMessages > minimumContinuityMessages) {
+      const item = transcript[maximumRemoved++];
+      if (item && !(item.kind === "message" && item.role === "toolResult")) continuityMessages -= 1;
+    }
+  }
+
+  const fitsAfterRemoving = (removed: number): boolean => fitsSnapshot({
+    ...projected,
+    transcript: transcript.slice(removed),
+  }, SESSION_SNAPSHOT_BYTES);
+  if (maximumRemoved === 0) return projected;
+  let low = 1;
+  let high = 1;
+  while (high < maximumRemoved && !fitsAfterRemoving(high)) {
+    low = high + 1;
+    high = Math.min(maximumRemoved, high * 2);
+  }
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (fitsAfterRemoving(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return {
+    ...projected,
+    transcript: transcript.slice(low),
+    transcriptStart: projected.transcriptStart + low,
+  };
+}
+
 function definitelyFitsStreamingFrame(item: TranscriptItem, maximumBytes: number): boolean {
   if (item.kind !== "message") return false;
   let maximum = frameBytes({ ...item, content: [] }) + 2;
@@ -796,24 +831,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  let removed = 0;
-  const fittedTranscript = [...projected.transcript];
-  let fittedContinuityMessages = transcriptContinuityMessages(fittedTranscript);
-  while (
-    fittedContinuityMessages > MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES
-      && !fitsSnapshot({ ...projected, transcript: fittedTranscript }, SESSION_SNAPSHOT_BYTES)
-  ) {
-    const shifted = fittedTranscript.shift();
-    if (shifted && !(shifted.kind === "message" && shifted.role === "toolResult")) {
-      fittedContinuityMessages -= 1;
-    }
-    removed += 1;
-  }
-  projected = {
-    ...projected,
-    transcript: fittedTranscript,
-    transcriptStart: projected.transcriptStart + removed,
-  };
+  projected = fitTranscriptSuffix(projected, MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES);
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
   const completeSurfaces = [...projected.extensionPresentation.surfaces];
@@ -891,22 +909,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  const strictTranscript = [...projected.transcript];
-  let strictContinuityMessages = transcriptContinuityMessages(strictTranscript);
-  let strictRemoved = 0;
-  while (strictContinuityMessages > MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES
-    && !fitsSnapshot({ ...projected, transcript: strictTranscript }, SESSION_SNAPSHOT_BYTES)) {
-    const shifted = strictTranscript.shift();
-    if (shifted && !(shifted.kind === "message" && shifted.role === "toolResult")) {
-      strictContinuityMessages -= 1;
-    }
-    strictRemoved += 1;
-  }
-  projected = {
-    ...projected,
-    transcript: strictTranscript,
-    transcriptStart: projected.transcriptStart + strictRemoved,
-  };
+  projected = fitTranscriptSuffix(projected, MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES);
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
   const envelopeBytes = frameBytes({ ...projected, transcript: [] });
@@ -920,18 +923,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  const unavoidableTrim = [...projected.transcript];
-  let unavoidableRemoved = 0;
-  while (unavoidableTrim.length > 0
-    && !fitsSnapshot({ ...projected, transcript: unavoidableTrim }, SESSION_SNAPSHOT_BYTES)) {
-    unavoidableTrim.shift();
-    unavoidableRemoved += 1;
-  }
-  return {
-    ...projected,
-    transcript: unavoidableTrim,
-    transcriptStart: projected.transcriptStart + unavoidableRemoved,
-  };
+  return fitTranscriptSuffix(projected);
 }
 
 type MessageContentBlock<M> = M extends { content: infer C } ? C extends readonly unknown[] ? C[number] : never : never;
