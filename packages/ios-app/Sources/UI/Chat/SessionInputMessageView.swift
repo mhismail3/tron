@@ -217,7 +217,6 @@ struct InboundProducerMessageView: View {
                     Text("\(status)\(separator)\(summary)")
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
-                        .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
