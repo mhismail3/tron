@@ -169,7 +169,11 @@ The iPhone pins the private host identity at enrollment
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone
   sheet): open, read, snapshot (refs `e0…`), wait, screenshot
-  (`captureVisibleTab`), close. The private `offer` op checks the active Tron tab against Chrome’s
+  (`captureVisibleTab`), close. Listing tabs does not establish document access. Script injection
+  failures never forward Chrome's raw error. For host refusals the worker checks only the requested
+  scheme and host with `permissions.contains`: an active host grant does not guarantee access to a
+  document, and an absent grant does not say why. No permission request, capture or replay follows.
+  The private `offer` op checks the active Tron tab against Chrome’s
   isolated top frame and returns only tab, window, group, document ID and origin, without focusing
   the window or reading form fields. Like `binding`, it refuses unresolved dispatch. `binding` samples the
   tab, window, group, top document id, URL and geometry twice without activating anything (never

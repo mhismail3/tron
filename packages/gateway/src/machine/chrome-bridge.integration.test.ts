@@ -548,6 +548,40 @@ describe("Chrome extension and module", () => {
     }
   });
 
+  it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {
+    const { chrome, send, posted, captured } = worker(["purple"]);
+    const url = "https://example.com/PRIVATE?draft=PRIVATE";
+    chrome.tabs.get = async id => ({ id, groupId: 1, windowId: 9, title: "Tron", url });
+    const call = (op: string) => { send({ id: op, op, args: { tab: 5 } }); return waitFor(() => posted.shift(), op); };
+    let error = "Cannot access contents of the page. Extension manifest must request permission to access the respective host.";
+    let granted = false;
+    const queries: unknown[] = [];
+    Object.assign(chrome, {
+      scripting: { executeScript: async () => {
+        if (error) throw new Error(error);
+        return [{ result: { ok: { text: "visible" } } }];
+      } },
+      permissions: { contains: async (query: unknown) => { queries.push(query); return granted; } },
+    });
+    expect(await call("tabs")).toMatchObject({ ok: true });
+    expect(await call("snapshot")).toMatchObject({ ok: false, error: expect.stringContaining("Site access") });
+    granted = true;
+    error = `Cannot access contents of url "${url}". Extension manifest must request permission to access this host.`;
+    const denied = await call("read");
+    expect(denied).toMatchObject({ ok: false, error: expect.stringContaining("host permission is present") });
+    expect(denied.error).not.toContain("PRIVATE");
+    expect(queries).toEqual([{ origins: ["https://example.com/*"] }, { origins: ["https://example.com/*"] }]);
+    Object.assign(chrome, { permissions: { contains: async () => { throw new Error(url); } } });
+    expect((await call("snapshot")).error).not.toContain("PRIVATE");
+    error = "Cannot access a chrome:// URL";
+    expect(await call("read")).toMatchObject({ ok: false, error: expect.stringContaining("protects this document") });
+    error = `Other failure: ${url}`;
+    expect((await call("read")).error).not.toContain("PRIVATE");
+    error = "";
+    expect(await call("read")).toMatchObject({ ok: true, result: { text: "visible" } });
+    expect(captured).toEqual([]);
+  });
+
   it("peeks at the Tron tab only while it alone shows in a normal window, without activating anything", async () => {
     const { chrome, send, posted } = worker(["purple"]);
     const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, splitViewId: -1, title: "Tron", url: "https://example.com/" };

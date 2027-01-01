@@ -122,9 +122,28 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     const timer = setTimeout(() => { loads.delete(id); resolve(); }, 20_000);
     loads.set(id, () => { clearTimeout(timer); loads.delete(id); resolve(); });
   });
-  const run = async (tab: number, operation: string, args: any) => {
-    const [result] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: "ISOLATED", func: pageFunction,
-      args: [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), Number(args.x) || 0, Number(args.y) || 0] });
+  const inject = async (tab: any, func: unknown, args: unknown[] = []) => {
+    try { return await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func, args }); }
+    catch (error) {
+      const message = String(error);
+      if (message.endsWith("Cannot access a chrome:// URL") || message.endsWith("The extensions gallery cannot be scripted.") || message.endsWith("The New Tab Page cannot be scripted.")) {
+        throw new Error("Chrome protects this document from scripts. Do not request broader access.");
+      }
+      if (/Extension manifest must request permission to access (?:this|the respective) host\.$/u.test(message)) {
+        let granted: boolean | undefined;
+        try {
+          const url = new URL(web(tab.url));
+          granted = await chrome.permissions.contains({ origins: [`${url.protocol}//${url.hostname}/*`] });
+        } catch {}
+        if (granted === false) throw new Error("Chrome can list the tab but lacks host permission for the requested site. Check the Tron extension's Site access in Chrome.");
+        if (granted === true) throw new Error("Chrome refused this document although host permission is present for the requested site. Stop; do not request broader access.");
+      }
+      throw new Error("Chrome could not inspect this document. Check whether the page changed or is restricted. Do not replay input.");
+    }
+  };
+  const run = async (tab: any, operation: string, args: any) => {
+    const [result] = await inject(tab, pageFunction,
+      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), Number(args.x) || 0, Number(args.y) || 0]);
     const outcome = result?.result;
     if (!outcome) throw new Error("The page could not be read; it may be loading or restricted");
     if (typeof outcome.error === "string") throw new Error(outcome.error);
@@ -147,7 +166,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
   };
   const offer = async (id: unknown) => {
     const tab = await ready(id);
-    const frames = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func: () => (globalThis as any).location.href });
+    const frames = await inject(tab, () => (globalThis as any).location.href);
     const frame = frames[0];
     if (frames.length !== 1 || frame?.frameId !== 0 || typeof frame.documentId !== "string" || !frame.documentId || frame.result !== tab.url) {
       throw new Error("The Tron page changed while checking the offer");
@@ -163,11 +182,11 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     const tab = await ready(id);
     const [window, zoom, frames] = await Promise.all([
       chrome.windows.get(tab.windowId), chrome.tabs.getZoom(tab.id),
-      chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func: () => {
+      inject(tab, () => {
         const scope = globalThis as any, doc = scope.document;
         if (!doc.hasFocus() || doc.visibilityState !== "visible") return null;
         return { url: scope.location.href, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight };
-      } }),
+      }),
     ]);
     const { left, top, width, height } = window;
     const frame = frames[0], page = frame?.result;
@@ -213,14 +232,14 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       await done;
       return view(await chrome.tabs.get(id));
     },
-    read: async (args) => run((await owned(args.tab)).id, "read", args),
-    snapshot: async (args) => run((await owned(args.tab)).id, "snapshot", args),
-    wait: async (args) => run((await owned(args.tab)).id, "wait", args),
-    value: async (args) => run((await owned(args.tab)).id, "value", args),
+    read: async (args) => run(await owned(args.tab), "read", args),
+    snapshot: async (args) => run(await owned(args.tab), "snapshot", args),
+    wait: async (args) => run(await owned(args.tab), "wait", args),
+    value: async (args) => run(await owned(args.tab), "value", args),
     point: async (args) => {
       const tab = await owned(args.tab), where = await placement(tab);
       hits.delete(tab.id);
-      return { ...where, ...(await run(tab.id, "point", args) as object) };
+      return { ...where, ...(await run(tab, "point", args) as object) };
     },
     hit: async (args) => {
       const tab = await owned(args.tab);
@@ -229,7 +248,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       hits.delete(tab.id);
       return { hit };
     },
-    focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "focus", args) as object) }; },
+    focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab, "focus", args) as object) }; },
     prepare: async (pin) => {
       const { tab: id, windowId } = pin;
       offered(pin, await offer(id));
@@ -244,7 +263,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       }
       throw new Error("The Tron window did not become focused; nothing was sent");
     },
-    active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "active", args) as object) }; },
+    active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab, "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);
       await placement(tab);
