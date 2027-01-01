@@ -1,9 +1,11 @@
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
+import { HEARTBEAT_STALE_MS } from "../sessions/agent-runtime-lock.js";
 import { TronWorkspace, type TronWorkspaceFeature, type TronWorkspaceUnavailableCause } from "./tron-workspace.js";
 
 it("workspace-state-paths: initialize, mark features, admission and availability", async () => {
@@ -152,6 +154,45 @@ it.runIf(process.platform === "darwin")("an exact workspace witness keeps a paus
   await writeFile(witness, "tron-workspace-lock-??\n");
   expect(await availability(), "an unknown witness refuses before workspace state opens").toEqual({ reason: "unavailable", causes: ["unsafe-directory"] });
   await rm(witness);
-  await mkdir(witness);
-  expect(await availability(), "an unmarked root keeps the legacy heartbeat until it expires").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
+});
+
+it.runIf(process.platform === "darwin")("an unmarked workspace refuses a live heartbeat holder and admits a crash successor once its heartbeat expires", async () => {
+  const home = join(await realpath(await mkdtemp(join(tmpdir(), "tron-workspace-heartbeat-"))), "home");
+  onTestFinished(() => rm(join(home, ".."), { recursive: true, force: true }));
+  const state = join(home, "state", "workspace-state");
+  const heartbeat = `${state}.lock`;
+  const opened: TronWorkspace[] = [];
+  onTestFinished(async () => { for (const workspace of opened) await workspace.dispose().catch(() => {}); });
+  const availability = async () => {
+    const causes: TronWorkspaceUnavailableCause[] = [];
+    const workspace = new TronWorkspace(home, { unavailable: (cause) => causes.push(cause) });
+    opened.push(workspace);
+    return { reason: (await workspace.describe()).reason ?? "available", causes };
+  };
+  expect(await availability(), "initialize").toEqual({ reason: "available", causes: [] });
+  for (const workspace of opened.splice(0)) await workspace.dispose();
+  const lockfile = createRequire(import.meta.url).resolve("proper-lockfile");
+  const holder = spawn(process.execPath, ["-e", `const fs = require("node:fs"); fs.openSync(${JSON.stringify(state)}, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | 0x20);
+    require(${JSON.stringify(lockfile)}).lock(${JSON.stringify(state)}, { realpath: false, stale: ${HEARTBEAT_STALE_MS}, update: ${HEARTBEAT_STALE_MS / 6} }).then(() => console.log("held")); process.stdin.resume();`], { stdio: ["pipe", "pipe", "inherit"] });
+  onTestFinished(() => { holder.kill("SIGKILL"); });
+  await once(holder.stdout!, "data");
+  expect(await availability(), "a live kernel and heartbeat holder is refused").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
+  holder.kill("SIGKILL");
+  await once(holder, "exit");
+  const refreshed = (Date.now() - HEARTBEAT_STALE_MS + 1_500) / 1000;
+  await utimes(heartbeat, refreshed, refreshed);
+  const successor = await availability();
+  const admittedAt = Date.now() / 1000;
+  expect(successor, "a crash successor is admitted").toEqual({ reason: "available", causes: [] });
+  expect(admittedAt - refreshed >= HEARTBEAT_STALE_MS / 1000, "only after the crashed heartbeat expired").toBe(true);
+  expect((await stat(heartbeat)).mtimeMs / 1000 > refreshed, "the successor owns a fresh heartbeat").toBe(true);
+  expect(await availability(), "the successor excludes a second owner").toEqual({ reason: "owned_elsewhere", causes: ["owned-elsewhere"] });
+  for (const workspace of opened.splice(0)) await workspace.dispose();
+  const aborted = new TronWorkspace(home);
+  await mkdir(heartbeat).catch(() => {});
+  const fresh = Date.now() / 1000;
+  await utimes(heartbeat, fresh, fresh);
+  const describing = aborted.describe();
+  await aborted.dispose();
+  expect(await describing, "dispose ends a wait for an unexpired heartbeat").toEqual({ root: join(home, "workspace"), available: false, reason: "closed" });
 });

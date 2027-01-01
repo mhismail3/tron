@@ -28,6 +28,7 @@ export class TronWorkspace {
   private identity: { dev: number; ino: number } | undefined;
   private failure: NonNullable<TronWorkspaceDescriptor["reason"]> = "unavailable";
   private closed = false;
+  private readonly closing = new AbortController();
 
   private unavailableCause?: TronWorkspaceUnavailableCause;
   private markerWrites: Promise<void> = Promise.resolve();
@@ -81,11 +82,11 @@ export class TronWorkspace {
       const state = tronHomePath(this.home, "state/workspace-state");
       await this.directory(state, true);
       try {
-        this.release = await acquireRootLock(state, state, WORKSPACE, () => {
+        this.release = await acquireRootLock(state, state, WORKSPACE, { onCompromised: () => {
           this.failure = "owned_elsewhere";
           this.unavailable("owned-elsewhere");
           this.release = undefined;
-        });
+        }, awaitCrashedHeartbeat: this.closing.signal });
       } catch (error) {
         if (!(error instanceof GatewayError) || (error.details as { occupied?: true } | undefined)?.occupied !== true) throw error;
         this.failure = "owned_elsewhere"; this.unavailable("owned-elsewhere"); return;
@@ -177,6 +178,7 @@ export class TronWorkspace {
 
   async dispose(): Promise<void> {
     this.closed = true;
+    this.closing.abort();
     await this.initialization;
     await this.markerWrites;
     const release = this.release;
