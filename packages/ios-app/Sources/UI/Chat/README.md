@@ -183,6 +183,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   detector is armed before the session commit. The camera sheet fits its content at full width: the
   live feed at the `.photo` preset's 3:4 and a captured photo at its own aspect, controls overlaid;
   a photo taller than the screen allows stays full height. The context ring opens Manage Session.
+- **Streaming Markdown tables.** When extending a document, the parser can reuse the last table’s
+  cells through the penultimate row if the raw bytes through its newline still match, including
+  the header and separator. The separator occupies one source line but no rendered row. The last
+  row is parsed again, and block identities and ranges always come from the current source.
 - **Edge dictation.** `EdgeDictationController` (`EdgeDictation.swift`) owns the gesture and overlay,
   `EdgeDictationRecognizer` the microphone and speech. A one-finger hold of 0.3 s within the right 16 pt
   (the chrome inset) of the transcript's visible band, between the top bar and the composer or keyboard,
