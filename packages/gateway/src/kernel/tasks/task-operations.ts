@@ -1195,10 +1195,11 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
 
   async keyed(taskId: string): Promise<boolean> {
     await this.assertAvailable();
-    return await this.store.read(taskId).catch(error => {
+    const task = await this.store.read(taskId).catch(error => {
       if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
       throw error;
-    }) !== undefined;
+    });
+    return task !== undefined;
   }
 
   async result(taskId: string): Promise<TaskRecord<P>> {
