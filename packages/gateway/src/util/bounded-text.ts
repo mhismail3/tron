@@ -20,6 +20,10 @@ export function boundedUtf8Prefix(value: string, maximumBytes: number): string {
 
 export function boundedUtf8Suffix(value: string, maximumBytes: number): string {
   if (maximumBytes <= 0) return "";
+  if (Number.isInteger(maximumBytes)) {
+    const candidate = value.slice(-maximumBytes);
+    if (!/[\u0080-\u{10ffff}]/u.test(candidate)) return candidate;
+  }
   let bytes = 0;
   let index = value.length;
   while (index > 0) {

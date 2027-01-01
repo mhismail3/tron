@@ -234,10 +234,9 @@ export function projectToolOutput(value: unknown, maximumBytes = MAX_LIVE_TOOL_O
     if (!text) return false;
     const textBytes = Buffer.byteLength(text);
     if (retainedNewestFirst.length === 0) {
-      const kept = textBytes <= maximumBytes ? text : boundedUtf8Suffix(text, maximumBytes);
-      retainedNewestFirst.unshift(kept);
-      retainedBytes = Buffer.byteLength(kept);
-      if (textBytes > maximumBytes) truncated = true;
+      retainedNewestFirst.unshift(text);
+      retainedBytes = textBytes;
+      truncated = textBytes > maximumBytes;
       return truncated;
     }
     const capacity = maximumBytes - retainedBytes - 1;
