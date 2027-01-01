@@ -153,6 +153,9 @@ recovered marker set only without a live runtime or published summary; a runtime
 settles or closes has published a summary, which carries the phase and advances the
 tokens.
 
+Unchanged user-list rows, canonical root and freshly checked derived names reuse the
+materialized rows and digest; all-scope work invalidates this bounded cache.
+
 ## Read attention
 
 `state/session-attention.json` stores only completion and read-through revisions,

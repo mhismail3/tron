@@ -400,6 +400,12 @@ export class RuntimeRegistry implements SessionOperations {
   private revision = 0;
   private catalogFingerprint: string | undefined;
   private catalogUserFingerprint: string | undefined;
+  private catalogUserMaterializationCache: {
+    rows: ReturnType<SessionCatalog["rows"]>;
+    root: string;
+    infos: Array<CatalogSessionInfo & { delegated: boolean }>;
+    factsDigest: string;
+  } | undefined;
   private catalogAcquisitionInvalidationGeneration = 0;
   private catalogStructuralGeneration = 0;
   private readonly catalogProjectionGenerations = new Map<string, number>();
@@ -1275,10 +1281,8 @@ export class RuntimeRegistry implements SessionOperations {
     this.advanceCatalogProjection();
   }
 
-  private catalogIndex(scope: "user" | "all"): CatalogIndexCut {
-    const rows = this.sessionCatalog.rows();
-    const scoped = scope === "user" ? rows.filter((row) => !row.delegated) : rows;
-    const allInfos: Array<CatalogSessionInfo & { delegated: boolean }> = scoped.map((row) => ({
+  private catalogIndex(rows: ReturnType<SessionCatalog["rows"]> = this.sessionCatalog.rows()): CatalogIndexCut {
+    const allInfos: Array<CatalogSessionInfo & { delegated: boolean }> = rows.map((row) => ({
       id: row.id,
       delegated: row.delegated,
       path: row.path,
@@ -1294,12 +1298,12 @@ export class RuntimeRegistry implements SessionOperations {
       ...(row.integration ? { integration: row.integration } : {}),
       ...(row.maintainerTyped ? { maintainerTyped: true } as const : {}),
     }));
+    return this.catalogCut(allInfos);
+  }
+
+  private catalogCut(allInfos: CatalogIndexCut["allInfos"]): CatalogIndexCut {
     const ambiguousIDs = this.indexAmbiguousSessionIds();
-    return {
-      allInfos,
-      infos: allInfos.filter((info) => !ambiguousIDs.has(info.id)),
-      ambiguousIDs,
-    };
+    return { allInfos, infos: allInfos.filter((info) => !ambiguousIDs.has(info.id)), ambiguousIDs };
   }
 
   private indexAmbiguousSessionIds(): Set<string> {
@@ -1666,8 +1670,18 @@ export class RuntimeRegistry implements SessionOperations {
     factsDigest: string;
   }> {
     this.requireCatalogCut();
-    const cut = this.catalogIndex(scope);
-    this.updateCatalogIdentity(cut.allInfos, scope);
+    const rows = this.sessionCatalog.rows();
+    const scopedRows = scope === "user" ? rows.filter((row) => !row.delegated) : rows;
+    const root = scope === "user" ? this.canonicalCatalogRoot() : undefined;
+    const cached = scope === "user" ? this.catalogUserMaterializationCache : undefined;
+    if (cached && cached.root === root && cached.rows.length === scopedRows.length
+      && scopedRows.every((row, index) => cached.rows[index] === row
+        && cached.infos[index]?.name === (this.lineage().state(row.id).lineageId ? "Home" : row.name))) {
+      const cut = this.catalogCut(cached.infos);
+      return { infos: cut.infos, ambiguousIDs: cut.ambiguousIDs, listRevision: this.revision, factsDigest: cached.factsDigest };
+    }
+    const cut = this.catalogIndex(scopedRows);
+    this.updateCatalogIdentity(cut.allInfos, scope, root);
     const facts = createHash("sha256");
     for (const info of cut.allInfos) {
       facts.update(info.id).update("\0").update(info.path).update("\0")
@@ -1675,16 +1689,15 @@ export class RuntimeRegistry implements SessionOperations {
         .update(String(info.messageCount)).update("\0").update(info.modified.toISOString()).update("\0")
         .update(info.fileIdentity ?? "").update("\n");
     }
-    return {
-      infos: cut.infos,
-      ambiguousIDs: cut.ambiguousIDs,
-      listRevision: this.revision,
-      factsDigest: facts.digest("base64url"),
-    };
+    const factsDigest = facts.digest("base64url");
+    this.catalogUserMaterializationCache = scope === "user" && root !== undefined
+      ? { rows: scopedRows, root, infos: cut.allInfos, factsDigest }
+      : undefined;
+    return { infos: cut.infos, ambiguousIDs: cut.ambiguousIDs, listRevision: this.revision, factsDigest };
   }
 
-  private catalogIdentityFingerprint(infos: readonly CatalogSessionInfo[]): string {
-    const delegated = this.delegatedSessionTopologies(infos);
+  private catalogIdentityFingerprint(infos: readonly CatalogSessionInfo[], root?: string): string {
+    const delegated = this.delegatedSessionTopologies(infos, root);
     return JSON.stringify(infos
       .map((session) => [
         session.id,
@@ -1703,8 +1716,9 @@ export class RuntimeRegistry implements SessionOperations {
   private updateCatalogIdentity(
     infos: readonly CatalogSessionInfo[],
     scope: "user" | "all" = "all",
+    root?: string,
   ): void {
-    const fingerprint = this.catalogIdentityFingerprint(infos);
+    const fingerprint = this.catalogIdentityFingerprint(infos, root);
     if (scope === "user") {
       if (this.catalogUserFingerprint === undefined) this.catalogUserFingerprint = fingerprint;
       else if (this.catalogUserFingerprint !== fingerprint) {
@@ -1724,21 +1738,25 @@ export class RuntimeRegistry implements SessionOperations {
     }
   }
 
+  private canonicalCatalogRoot(): string {
+    try { return realpathSync(this.catalogDirectory()); }
+    catch { return resolve(this.catalogDirectory()); }
+  }
+
   private delegatedSessionTopologies(
     sessions: ReadonlyArray<{
       id: string;
       path: string;
       parentSessionPath?: string;
     }>,
+    catalogRoot?: string,
   ): ReadonlyMap<string, DelegatedSessionTopology> {
     const sessionsByPath = new Map(sessions.map((session) => [resolve(session.path), session]));
     const delegated = new Map<string, DelegatedSessionTopology>();
-    let catalogRoot: string;
-    try { catalogRoot = realpathSync(this.catalogDirectory()); }
-    catch { catalogRoot = resolve(this.catalogDirectory()); }
+    const root = catalogRoot ?? this.canonicalCatalogRoot();
     for (const session of sessions) {
       const sessionPath = resolve(session.path);
-      const expectedParentPath = delegatedSessionParentPath(sessionPath, catalogRoot);
+      const expectedParentPath = delegatedSessionParentPath(sessionPath, root);
       if (!expectedParentPath) continue;
       const contradictoryHeader = session.parentSessionPath !== undefined
         && resolve(session.parentSessionPath) !== expectedParentPath;
@@ -1808,7 +1826,7 @@ export class RuntimeRegistry implements SessionOperations {
 
   private async catalogAcquisition(): Promise<CatalogAcquisitionResolution> {
     this.requireCatalogCut();
-    const index = this.catalogIndex("all");
+    const index = this.catalogIndex();
     return this.buildCatalogAcquisitionFromSessions(index.allInfos, index.ambiguousIDs);
   }
 

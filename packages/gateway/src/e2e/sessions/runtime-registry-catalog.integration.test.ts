@@ -1397,7 +1397,19 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await settleCatalog(fixture.registry);
     const refreshedPage = await fixture.registry.pageSource("user");
     expect(refreshedPage).not.toBe(initialPage);
-    expect((await refreshedPage.page(0, 500)).find(row => row.id === parentID)?.name).toBe("Updated canonical name");
+    const refreshedRows = await refreshedPage.page(0, 500);
+    const refreshedParent = refreshedRows.find(row => row.id === parentID);
+    expect(refreshedParent?.name).toBe("Updated canonical name");
+    const messageCount = refreshedParent!.messageCount;
+    fixture.manager.appendMessage(fauxAssistantMessage("persisted append"));
+    await settleCatalog(fixture.registry);
+    const afterAppend = await fixture.registry.pageSource("user");
+    const appendedParent = (await afterAppend.page(0, 500)).find(row => row.id === parentID);
+    expect(appendedParent).toMatchObject({
+      id: parentID,
+      name: "Updated canonical name",
+      messageCount: messageCount + 1,
+    });
     await copyFile(parentFile, join(forks, "duplicate.jsonl"));
     await settleCatalog(fixture.registry);
     expect((await fixture.registry.catalog("user")).sessions.some(row => row.id === parentID)).toBe(false);

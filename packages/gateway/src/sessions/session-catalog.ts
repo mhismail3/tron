@@ -65,8 +65,8 @@ export interface SessionCatalogReconcileOutcome {
   trigger?: "watcher-overflow";
 }
 
-interface SessionCatalogRow extends CatalogMetadataIndexRow {
-  delegated: boolean;
+interface SessionCatalogRow extends Readonly<CatalogMetadataIndexRow> {
+  readonly delegated: boolean;
 }
 
 interface SessionCatalogCandidate {
@@ -755,7 +755,7 @@ export class SessionCatalog {
   }
 
   private classify(row: CatalogMetadataIndexRow, catalogRoot: string): SessionCatalogRow {
-    return { ...row, delegated: delegatedSessionParentPath(row.path, catalogRoot) !== undefined };
+    return Object.freeze({ ...row, delegated: delegatedSessionParentPath(row.path, catalogRoot) !== undefined });
   }
 
   private publishRows(
