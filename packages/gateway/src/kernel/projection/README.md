@@ -14,7 +14,9 @@ registration; correctness does not depend on cache retention.
 its synchronous source port reads live facts in the original call order. Snapshot
 assembly retains one branch cut for bounded transcript and canonical tool-result
 ownership. `session-pages` owns runtime/leaf/anchor fencing and canonical history
-reads; `activity` bounds delivery-time wire views. Archive, recency, stream identity,
+reads; `activity` bounds delivery-time wire views. Tree projection uses the same
+parsed invocation for a source receipt’s validity and outline visibility. It checks
+the separate canonical entry list independently. Archive, recency, stream identity,
 queue and lifecycle facts remain with their authoritative owners.
 
 `ToolResultProjection` is the display module's single policy hook, including retained-resource

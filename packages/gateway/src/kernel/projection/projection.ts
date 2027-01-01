@@ -1804,17 +1804,17 @@ export function projectTree(displayProjection: ToolDisplayProjection, manager: S
   while (work.length > 0) {
     const { source, depth, parentId } = work.pop()!;
     validateSourceTreeNode(source, parentId, depth);
+    const treeInvocation = source.entry.type === "custom"
+      && source.entry.customType === INVOCATION_RECEIPT_TYPE
+      ? parseInvocationReceipt(source.entry.data)
+      : undefined;
     if (source.entry.type === "custom" && source.entry.customType === INVOCATION_RECEIPT_TYPE
-        && parseInvocationReceipt(source.entry.data) === undefined) {
+        && treeInvocation === undefined) {
       throw new GatewayError("conflict", "Session contains a malformed Gateway invocation receipt");
     }
     const id = source.entry.id;
     if (seenSourceIDs.has(id)) throw new GatewayError("conflict", "Session tree contains a duplicate canonical entry ID");
     seenSourceIDs.add(id);
-    const treeInvocation = source.entry.type === "custom"
-      && source.entry.customType === INVOCATION_RECEIPT_TYPE
-      ? parseInvocationReceipt(source.entry.data)
-      : undefined;
     const isHiddenCanonical = omittedFromTreeOutline(source.entry, treeInvocation);
     if (!isHiddenCanonical) byId.set(id, { source, depth });
     const childDepth = isHiddenCanonical ? depth : depth + 1;
