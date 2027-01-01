@@ -1,8 +1,12 @@
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { readFile } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { constants } from "node:fs";
+import { open, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { STOPPED_CALL_RESULT } from "../../kernel/host/interrupted-calls-module.js";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { type LockGateway, type LockGatewayOptions } from "../../../test-support/gateway-lock-harness.js";
-import { awaitsWithin } from "../../../test-support/wait-for.js";
+import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { compactionScenario, EXTENSION_UI_OPTIONS, extensionUiScenario, gate, openLockSession, promptStreamScenario, type LockSession } from "../../../test-support/lock-scenarios.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
 
@@ -245,6 +249,35 @@ describe("gateway/run kernel locks", () => {
     ]);
     expect(requestMessages(trace)).toEqual([["user:start a turn to abort"]]);
     
+  });
+
+  it("stop after effect: the next turn is told a call cut by the stop may have taken effect, and an ordinary failure is not", async () => {
+    const session = await openSession("run-stop-effect");
+    const hold = join(session.gateway.cwd, "hold");
+    const effects = join(session.gateway.cwd, "effects");
+    execFileSync("mkfifo", [hold]);
+    await writeFile(effects, "");
+    onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async (handle) => { await handle.write("\n"); await handle.close(); }, () => {}));
+    session.gateway.script([
+      () => fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" }),
+        fauxToolCall("bash", { command: "exit 3" }, { id: "failed" })], { stopReason: "toolUse" }),
+      () => fauxAssistantMessage("Stopped."),
+      () => fauxAssistantMessage("Inspected."),
+    ]);
+    const admitted = await session.prompt("run it");
+    expect(admitted.ok).toBe(true);
+    await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
+    const aborted = await session.client.request("session.abort", {
+      commandId: session.gateway.commandId(), sessionId: session.sessionId, operationId: admitted.result.operationId,
+    });
+    expect(aborted.ok, JSON.stringify(aborted)).toBe(true);
+    await session.gateway.settled(session.sessionId);
+    expect((await session.prompt("what happened?")).ok).toBe(true);
+    const trace = await finish(session);
+    const [cut, failed] = (trace.providerRequests.at(-1)!.messages as Array<{ role: string; text?: string }>).filter((message) => message.role === "toolResult").map((message) => message.text ?? "");
+    expect(cut, "the cut command keeps its own error and is marked once").toBe(`Command aborted${STOPPED_CALL_RESULT}`);
+    expect(failed, "the ordinary failure is unchanged").toBe("(no output)\n\nCommand exited with code 3");
+    expect(await readFile(effects, "utf8"), "nothing replayed").toBe("a");
   });
 
   it("compaction: a manual compaction summarizes earlier turns and keeps the recent tail", async () => {

@@ -6,7 +6,7 @@ import { isVirtualModel } from "../../providers/virtual-model.js";
 
 export const HOME_SESSION_PROFILE_NAME = "home";
 const HOME_MODULE_NAMES: readonly string[] = [
-  "tron-interrupted-calls", "tron-context-window", "tron-compaction-policy", "tron-settings", "tron-session-import", "tron-projects", "tron-ask-user", "tron-display", "tron-notify", "tron-schedule", "tron-computer", "tron-decisions",
+  "tron-context-window", "tron-compaction-policy", "tron-settings", "tron-session-import", "tron-projects", "tron-ask-user", "tron-display", "tron-notify", "tron-schedule", "tron-computer", "tron-decisions",
 ];
 export interface HomeSessionProfileServices {
   globalRulesPath: string;
