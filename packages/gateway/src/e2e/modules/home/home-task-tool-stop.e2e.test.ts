@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { STOPPED_CALL_RESULT } from "../../../kernel/host/interrupted-calls-module.js";
 import { disposeFixtures, fixture, releaseHome, reportCall } from "../../../../test-support/home-task-fixture.js";
-import { canonicalItems, HOME_STOPPED_WHILE_RUNNING } from "../../../modules/home/home-recent-window.js";
+import { canonicalItems, HOME_STOPPED_WHILE_RUNNING, projectionItems } from "../../../modules/home/home-recent-window.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { taskCommandScopeOf } from "../../../kernel/run/task-command-scope.js";
 
@@ -197,8 +197,8 @@ for (const mode of ["effect", "effect then reload", "partial batch", "success th
   await home.prompt("Is it done? Then do something else.");
   await waitFor(() => next !== "" && home.snapshot().operation === undefined || undefined, "the next activation ended");
   const ran = next.split("A bash call of yours ended in error while your activation was being stopped, so it may have taken effect.").length - 1;
-  const reply = next.includes("A reply of yours was stopped before it finished; no tool call had run in that activation.") ? "none ran"
-    : next.includes("A reply of yours was stopped after the tool calls before it in that activation had returned; that reply made no further call.") ? "after calls" : false;
+  const reply = next.includes("A reply of yours was stopped before it finished; no tool call had run since the message before it.") ? "none ran"
+    : next.includes("A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call.") ? "after calls" : false;
   expect({ ran, reply, effects: await readFile(effects, "utf8"), other: await readFile(other, "utf8") }).toEqual({
     effect: { ran: 1, reply: false, effects: "a", other: "u" },
     "effect then reload": { ran: 1, reply: false, effects: "a", other: "u" },
@@ -209,6 +209,31 @@ for (const mode of ["effect", "effect then reload", "partial batch", "success th
     clean: { ran: 0, reply: false, effects: "a", other: "u" },
   }[mode]);
   expect(next, "no raw call arguments").not.toContain("printf a");
+});
+
+it("scopes a stopped reply's line to the calls since the message before it, in both window readers", () => {
+  const NONE = "A reply of yours was stopped before it finished; no tool call had run since the message before it.";
+  const AFTER = "A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call.";
+  const messages: Array<[string, Record<string, unknown>]> = [
+    ["s0", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["u1", { role: "user", content: "one" }],
+    ["r1", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["u2", { role: "user", content: "two" }],
+    ["s2", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["r3", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["w3", { role: "custom", customType: "tron.home-trigger.v1", content: "wake" }],
+    ["s3", { role: "assistant", stopReason: "aborted", content: [] }],
+    ["r4", { role: "toolResult", toolName: "bash", isError: true, content: [], details: { [HOME_STOPPED_WHILE_RUNNING]: true } }],
+    ["u5", { role: "user", content: "five" }],
+    ["r5", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
+    ["s5", { role: "assistant", stopReason: "aborted", content: [] }],
+  ];
+  const expected = [["maintainer", "one"], ["maintainer", "two"], ["event", NONE], ["event", "wake"], ["event", NONE],
+    ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."], ["maintainer", "five"], ["event", AFTER]];
+  const canonical = canonicalItems(messages.map(([id, message]) => ({ id, parentId: null, timestamp: "2027-01-01T00:00:00.000Z", type: "message", raw: { message }, line: "" })) as never);
+  const projection = projectionItems({ entries: messages.map(([id, message]) => ({ sourceEntry: { id }, messages: [message] })) } as never, messages.length);
+  expect(canonical.map(item => [item.speaker, item.text]), "canonical").toEqual(expected);
+  expect(projection.map(item => [item.speaker, item.text]), "projection").toEqual(expected);
 });
 
 it("names a stopped reply by what its activation had run, and only a marked error result as possibly done", () => {
@@ -228,9 +253,9 @@ it("names a stopped reply by what its activation had run, and only a marked erro
   ] as never);
   expect(items.map(item => [item.speaker, item.text])).toEqual([
     ["maintainer", "first"],
-    ["event", "A reply of yours was stopped before it finished; no tool call had run in that activation."],
+    ["event", "A reply of yours was stopped before it finished; no tool call had run since the message before it."],
     ["maintainer", "second"],
-    ["event", "A reply of yours was stopped after the tool calls before it in that activation had returned; that reply made no further call."],
+    ["event", "A reply of yours was stopped after every tool call since the message before it had returned; that reply made no further call."],
     ["maintainer", "third"],
     ["event", "A reply of yours was stopped before any of its tool calls ran."],
     ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."],
