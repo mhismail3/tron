@@ -216,8 +216,8 @@ struct InboundProducerMessageView: View {
                     let summary = Text(presentation.title).foregroundStyle(tone.primaryColor)
                     Text("\(status)\(separator)\(summary)")
                         .multilineTextAlignment(.leading)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    duration
                 }
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
             } else {
