@@ -48,7 +48,13 @@ the full task contract.
   `TaskResultInbox` (where a settled or stalled task is published).
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume
   lineages and the read-only history page.
-- `task-transcript-projection.ts`: the untrusted worker transcript text.
+- `task-transcript-projection.ts`: the untrusted worker transcript text. A live worker pages its
+  in-memory branch; an offline one is streamed twice per page (branch and context edits, then the
+  page), holding only entry IDs (at most 200,000, 16 MiB of ID and parent text) and context edits (at
+  most 4 MiB) rather than the
+  file; past either bound, or with a missing or out-of-order parent, it refuses without a retry.
+  Each page costs a full read; if the two reads' content digests differ, it refuses as a retryable
+  conflict.
 - `child(action: "review", intent: packet)` is a blocking text completion for a trusted, non-child
   caller. Supply the whole packet (1–65,536 characters); paths are text. Unlike `start` with
   `read-only` (a tool-name list, not a filesystem boundary), the model receives only a fixed
