@@ -1184,7 +1184,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
 });
 
 describe("Home tool calls are durable before they run", () => {
-  it("admits only calls of the current assistant entry, keeps nested and top-level ids apart, and syncs the chapter first", async () => {
+  it("admits only calls of the current assistant entry, keeps nested and top-level ids apart, and syncs the chapter", async () => {
     const { mkdtemp, rm } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { SessionManager } = await import("@earendil-works/pi-coding-agent");
@@ -1199,7 +1199,7 @@ describe("Home tool calls are durable before they run", () => {
       assistant(manager, ["call-2", "call-3"]);
       drainDurableWriteStats();
       expect(await toolCallRefusal(manager, "call-2")).toBeUndefined();
-      expect(drainDurableWriteStats().count, "the chapter file and its directory were synced").toBe(2);
+      expect(drainDurableWriteStats().count, "the chapter file and, except on Windows, its directory were synced").toBe(process.platform === "win32" ? 1 : 2);
       expect(await Promise.all([toolCallRefusal(manager, "nested-1", "call-3"), toolCallRefusal(manager, "sibling-1", "call-3")]), "two nested calls admitted concurrently").toEqual([undefined, undefined]);
       expect(await Promise.all([toolCallRefusal(manager, "nested-2", "nested-1"), toolCallRefusal(manager, "sibling-2", "sibling-1")]), "calls nested under either concurrently admitted sibling").toEqual([undefined, undefined]);
       expect(await toolCallRefusal(manager, "nested-1"), "a top-level call cannot borrow an admitted nested id").toBe("not-current");
@@ -1209,6 +1209,10 @@ describe("Home tool calls are durable before they run", () => {
       assistant(manager, ["call-4"]);
       expect(await pending, "the current entry changed while the call was being synced").toBe("changed");
       expect(await toolCallRefusal(manager, "call-4")).toBeUndefined();
+      const path = manager.getSessionFile()!;
+      let reads = 0;
+      const moved = { getBranch: () => manager.getBranch(), getSessionFile: () => ++reads === 1 ? path : `${path}.moved` };
+      expect(await toolCallRefusal(moved, "call-4"), "the chapter path changed while the call was being synced").toBe("changed");
       drainDurableWriteStats();
       manager.branch(older);
       expect(await toolCallRefusal(manager, "call-2"), "after a branch switch the newer entry's call is not current").toBe("not-current");

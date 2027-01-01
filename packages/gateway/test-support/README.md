@@ -28,9 +28,14 @@ whose caller stopped waiting cannot still be writing there.
 `attention-recovery-hold-preload.mjs`, inert unless its variable is set for one
 launch, holds startup attention recovery's last marker read so a client reaches
 the Gateway inside the post-listen recovery window.
-`chapter-fsync-fault-preload.mjs`, inert unless its flag files exist in the test Tron home,
-fails the Home tool-call durability check's fsync of the chapter file
-(`test-fail-chapter-fsync`) or of its directory (`test-fail-chapter-directory-fsync`).
+`chapter-fsync-fault-preload.mjs` always wraps `fsp.open`, `FileHandle.prototype.sync` and
+`fs.appendFileSync` in Gateway test processes and acts only while a flag file exists in the
+test Tron home: `test-fail-chapter-fsync` and `test-fail-chapter-directory-fsync` fail the Home
+tool-call durability check's fsync of the chapter file or its directory;
+`test-replace-chapter-during-sync` replaces the chapter file (same bytes, new inode) during that
+check's directory sync; `test-fail-assistant-append` fails the chapter append of an assistant
+entry containing the flag file's text and records each failure in
+`test-assistant-append-faults.log`.
 
 `fs-events.ts` keeps a probe `fs.watch` open and, on `live()`, writes probe files until
 it delivers an event. macOS reschedules the process's one FSEvents stream asynchronously
