@@ -1094,7 +1094,7 @@ function projectContent(
         const ordinal = nextIndex();
         const id = `${ownerId}:${ordinal}`;
         try {
-          candidates = [{ id, ordinal, type: "image", mimeType: part.mimeType, blobId: blobs.register(part.data, part.mimeType) }];
+          candidates = [{ id, ordinal, type: "image", mimeType: part.mimeType, blobId: blobs.register(part) }];
         } catch (error) {
           if (!(error instanceof GatewayError) || (error.code !== "conflict" && error.code !== "busy")) throw error;
           candidates = [{ id, ordinal, type: "text", text: "Image omitted from this bounded mobile projection" }];

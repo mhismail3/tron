@@ -89,10 +89,10 @@ it("blob-store-paths: limits, register, lease ranges, bounds, prune and dispose"
   expect(store.registerData(Buffer.from("hello blob store"), "text/plain"), "the same content and type is the same blob").toBe(text);
   expect(store.registerData(Buffer.from("hello blob store"), "text/markdown"), "the same content as another type is another blob")
     .toBe("EE0fQ6Xt16z0qUHSIUHXWP3mCWPsiQgHbDu0IqF0OiM");
-  expect(store.register(Buffer.from("base64 body").toString("base64"), "application/octet-stream"), "register base64")
+  expect(store.register({ data: Buffer.from("base64 body").toString("base64"), mimeType: "application/octet-stream" }), "register base64")
     .toBe("n9vWsBrkr3-b1L_7DJ6Nv9tRZTm6IDnJCeK3ModQfQI");
-  expect(await outcome(() => store.register("A".repeat(Math.ceil(64 / 3) * 4 + 4), "text/plain")), "base64 longer than one item").toEqual(tooLarge);
-  expect(store.register(Buffer.alloc(64, 0x61).toString("base64"), "text/plain"), "base64 at the item bound decodes")
+  expect(await outcome(() => store.register({ data: "A".repeat(Math.ceil(64 / 3) * 4 + 4), mimeType: "text/plain" })), "base64 longer than one item").toEqual(tooLarge);
+  expect(store.register({ data: Buffer.alloc(64, 0x61).toString("base64"), mimeType: "text/plain" }), "base64 at the item bound decodes")
     .toBe("JUw5XLxEXQM7sadBCk6Xmbv56p5tJ9RnvwC6dzZ2lac");
   expect(await outcome(() => store.registerData(Buffer.alloc(65), "text/plain")), "data over the item bound").toEqual(tooLarge);
   for (const type of ["text/plain\u0007", "text/\u007f", "t".repeat(1_025)]) {
