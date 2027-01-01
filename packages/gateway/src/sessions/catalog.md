@@ -91,7 +91,10 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 ## Acquisition and startup
 
 `RuntimeRegistry` reads membership, classification and duplicates from the owner's
-rows with no filesystem read. The owner keeps an ID → paths index and the duplicate set
+rows with no filesystem read. Acquisition may reuse one last unambiguous result only
+when a fresh ordered comparison proves every absolute row path, cwd and parent path,
+ID, delegated flag and file identity unchanged; ambiguity and capacity are checked on
+every call. The owner keeps an ID → paths index and the duplicate set
 current at every publish, row change and removal, so ID, claimant and duplicate lookups
 never scan or sort rows. Live-slot admission and the attention commit read the
 current duplicate set, so a later duplicate refuses `conflict`. Before SDK open the

@@ -249,19 +249,47 @@ async function readOpenedSessionEntries(
   catch { return undefined; }
 }
 
+interface CatalogAcquisitionRow {
+  readonly id: string;
+  readonly path: string;
+  readonly cwd: string;
+  readonly fileIdentity?: string;
+  readonly parentSessionPath?: string;
+  readonly delegated: boolean;
+}
+
 interface CatalogAcquisitionEntry {
-  id: string;
-  path: string;
-  cwd: string;
-  canonicalCwd?: string;
-  fileIdentity?: string;
-  structuralSubagent: boolean;
-  parentSessionPath?: string;
-  parentSessionId?: string;
+  readonly id: string;
+  readonly path: string;
+  readonly cwd: string;
+  readonly canonicalCwd?: string;
+  readonly fileIdentity?: string;
+  readonly structuralSubagent: boolean;
+  readonly parentSessionPath?: string;
+  readonly parentSessionId?: string;
 }
 
 function acquisitionCanonicalCwd(entry: CatalogAcquisitionEntry): string {
   return entry.canonicalCwd ?? entry.cwd;
+}
+
+function catalogAcquisitionRowsMatch(
+  rows: ReadonlyArray<CatalogAcquisitionRow>,
+  entriesByID: ReadonlyMap<string, CatalogAcquisitionEntry>,
+): boolean {
+  if (rows.length !== entriesByID.size) return false;
+  let index = 0;
+  for (const entry of entriesByID.values()) {
+    const row = rows[index++];
+    if (!row || row.path !== entry.path
+      || !isAbsolute(row.cwd) || row.cwd !== entry.cwd
+      || (row.parentSessionPath !== undefined && !isAbsolute(row.parentSessionPath))
+      || row.id !== entry.id
+      || row.parentSessionPath !== entry.parentSessionPath
+      || row.delegated !== entry.structuralSubagent
+      || row.fileIdentity !== entry.fileIdentity) return false;
+  }
+  return true;
 }
 
 interface CatalogAcquisitionResolution {
@@ -407,6 +435,10 @@ export class RuntimeRegistry implements SessionOperations {
     factsDigest: string;
   } | undefined;
   private catalogAcquisitionInvalidationGeneration = 0;
+  private lastCatalogAcquisition: {
+    readonly retainedBytes: number;
+    readonly entriesByID: ReadonlyMap<string, CatalogAcquisitionEntry>;
+  } | undefined;
   private catalogStructuralGeneration = 0;
   private readonly catalogProjectionGenerations = new Map<string, number>();
   private readonly catalogPageSources = new Map<string, WeakRef<CatalogPageSource>>();
@@ -1281,7 +1313,7 @@ export class RuntimeRegistry implements SessionOperations {
     this.advanceCatalogProjection();
   }
 
-  private catalogIndex(rows: ReturnType<SessionCatalog["rows"]> = this.sessionCatalog.rows()): CatalogIndexCut {
+  private catalogIndex(rows: ReturnType<SessionCatalog["rows"]>): CatalogIndexCut {
     const allInfos: Array<CatalogSessionInfo & { delegated: boolean }> = rows.map((row) => ({
       id: row.id,
       delegated: row.delegated,
@@ -1772,26 +1804,19 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   private async buildCatalogAcquisitionFromSessions(
-    sessions: ReadonlyArray<{
-      id: string;
-      path: string;
-      cwd: string;
-      fileIdentity?: string;
-      parentSessionPath?: string;
-      delegated: boolean;
-    }>,
+    sessions: ReadonlyArray<CatalogAcquisitionRow>,
     ambiguousIDs: ReadonlySet<string>,
   ): Promise<CatalogAcquisitionResolution> {
-    const resolvedAmbiguousIDs = new Set(ambiguousIDs);
-    const canonicalIDs = new Set(sessions.map((session) => session.id));
-    for (const [id, slot] of this.slots) {
-      if (!slot.isDisposed && slot.persistedSessionFile === undefined && canonicalIDs.has(id)) {
-        resolvedAmbiguousIDs.add(id);
-      }
-    }
-    const unambiguousSessions = sessions.filter((session) => !resolvedAmbiguousIDs.has(session.id));
     const limits = this.catalogDiscoveryLimits();
-    if (unambiguousSessions.length + resolvedAmbiguousIDs.size > limits.maximumSessions) {
+    const previous = this.lastCatalogAcquisition;
+    if (ambiguousIDs.size === 0 && previous
+      && catalogAcquisitionRowsMatch(sessions, previous.entriesByID)) {
+      if (sessions.length > limits.maximumSessions
+        || previous.retainedBytes > limits.maximumAcquisitionBytes) this.catalogCapacityExceeded();
+      return { entriesByID: previous.entriesByID, ambiguousIDs };
+    }
+    const unambiguousSessions = sessions.filter((session) => !ambiguousIDs.has(session.id));
+    if (unambiguousSessions.length + ambiguousIDs.size > limits.maximumSessions) {
       this.catalogCapacityExceeded();
     }
     const sessionIDByPath = new Map(unambiguousSessions.map((session) => [resolve(session.path), session.id]));
@@ -1817,17 +1842,21 @@ export class RuntimeRegistry implements SessionOperations {
       if (retainedBytes > limits.maximumAcquisitionBytes) this.catalogCapacityExceeded();
       entriesByID.set(entry.id, entry);
     }
-    for (const id of resolvedAmbiguousIDs) {
+    for (const id of ambiguousIDs) {
       retainedBytes += Buffer.byteLength(id);
       if (retainedBytes > limits.maximumAcquisitionBytes) this.catalogCapacityExceeded();
     }
-    return { entriesByID, ambiguousIDs: resolvedAmbiguousIDs };
+    this.lastCatalogAcquisition = ambiguousIDs.size === 0
+      ? { retainedBytes, entriesByID }
+      : undefined;
+    return { entriesByID, ambiguousIDs };
   }
 
   private async catalogAcquisition(): Promise<CatalogAcquisitionResolution> {
     this.requireCatalogCut();
-    const index = this.catalogIndex();
-    return this.buildCatalogAcquisitionFromSessions(index.allInfos, index.ambiguousIDs);
+    return this.buildCatalogAcquisitionFromSessions(
+      this.sessionCatalog.rows(), this.indexAmbiguousSessionIds(),
+    );
   }
 
   private buildCatalogPageSeeds(
