@@ -144,12 +144,14 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   the last whole turns before the activation, read across the current and previous chapter files:
   his messages, Home's replies, task results and wakes, word for word, within `HOME_RECENT_TOKENS`
   estimated tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
-  are left out and `history` reaches them, except that a reply ended by a stop is followed by an event
-  line (it made no tool call, or stopped before its calls ran), and a call that ended in error while
-  its activation was being stopped (marked by Home's `tool_result` hook only for an executed call
-  under an aborted signal, never by its text) adds "a <tool> call of yours ended in error while your activation
-  was being stopped, so it may have taken effect"; an empty aborted follow-up right after tool results
-  adds nothing; no arguments are shown; the window start stays put until the window passes its
+  are left out and `history` reaches them, except for event lines about stops. A call Home's `tool_result` hook marked (executed, ended in error
+  while the run's signal was aborted; never judged by text) reads "a <tool> call of yours ended in error
+  while your activation was being stopped, so it may have taken effect". A reply ended by a stop reads
+  by what its activation had run since the last message: "stopped before any of its tool calls ran"
+  (it held calls, which Pi never runs), "stopped after the tool calls before it in that activation had
+  returned" (results existed, none marked), or "no tool call had run in that activation" (none); after
+  a marked call it adds nothing. No arguments are shown. Home never compacts (`session.compact` refuses),
+  so these lines come from the canonical chapter entries; the window start stays put until the window passes its
   budget, then moves to the newest turns that fit half of it, so the prompt cache holds between
   turns. Prior activations are never re-sent outside the window and the window is never
   persisted. `prepareRequest`, `transformContext` and `streamFunction` enforce this fail-closed;
