@@ -55,8 +55,7 @@ export function createHomeTaskWorkerExtension(input: {
         const digest = event.toolName === "bash" && typeof event.input.command === "string" ? shellTarget(event.input.command) : undefined;
         const file = "path" in event.input ? fileTarget(ctx.cwd, event.input.path) : undefined;
         for (const action of pendingActions(ctx.sessionManager.getBranch(), ctx.cwd).values()) {
-          if (event.toolName === "report") return { block: true, reason: actionWarning(action)
-            + (action.kind === "file" ? ` Target: ${JSON.stringify(action.target)}` : "") };
+          if (event.toolName === "report") return { block: true, reason: actionWarning(action) };
           if (action.kind === "shell") {
             if (digest === action.target) return { block: true, reason: actionWarning(action) };
             continue;

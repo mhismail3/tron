@@ -26,7 +26,8 @@ interface Action { ref: string; kind: "shell" | "file" | "external"; target: str
 export function actionWarning(action?: Action): string {
   if (!action) return "Nothing pending.";
   if (action.kind === "external" || action.unconfirmed) return `Unknown effect ${action.ref}: no retry/final. Report progress with finding.`;
-  const inspect = action.kind === "shell" ? "independent read or bash inspection" : "read target (no limit; follow offsets)";
+  const inspect = action.kind === "shell" ? "independent read or bash inspection"
+    : `read ${Buffer.byteLength(action.target) > 4096 ? "target" : JSON.stringify(action.target)} (no limit; follow offsets)`;
   return `Interrupted ${action.kind} ${action.ref}: ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding) before retry/final. No new authority. Unsure? Report progress.`;
 }
 
