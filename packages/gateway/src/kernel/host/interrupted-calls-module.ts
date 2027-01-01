@@ -6,13 +6,14 @@ export const INTERRUPTED_CALL_RESULT = "No result was saved for this call becaus
 export function projectInterruptedCalls(messages: AgentMessage[]): AgentMessage[] | undefined {
   const projected: AgentMessage[] = [];
   let open: Array<{ id: string; name: string }> = [];
+  let openedAt = 0;
   let answered = new Set<string>();
   let changed = false;
   const close = () => {
     for (const call of open) {
       if (answered.has(call.id)) continue;
       projected.push({ role: "toolResult", toolCallId: call.id, toolName: call.name,
-        content: [{ type: "text", text: INTERRUPTED_CALL_RESULT }], isError: false, timestamp: Date.now() });
+        content: [{ type: "text", text: INTERRUPTED_CALL_RESULT }], isError: false, timestamp: openedAt });
       changed = true;
     }
     open = []; answered = new Set();
@@ -21,8 +22,9 @@ export function projectInterruptedCalls(messages: AgentMessage[]): AgentMessage[
     if (message.role === "toolResult") answered.add(message.toolCallId);
     else {
       close();
-      if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error") {
+      if (message.role === "assistant" && message.stopReason !== "aborted" && message.stopReason !== "error" && message.stopReason !== "length") {
         open = message.content.flatMap(part => part.type === "toolCall" ? [{ id: part.id, name: part.name }] : []);
+        openedAt = message.timestamp;
       }
     }
     projected.push(message);

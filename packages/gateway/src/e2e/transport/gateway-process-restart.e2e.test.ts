@@ -71,7 +71,7 @@ it.runIf(process.platform === "darwin")("shows a tool call cut by an abrupt Gate
   const hold = join(gateway.root, "hold");
   await writeFile(effects, "");
   execFileSync("mkfifo", [hold]);
-  const release = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then((handle) => handle.close(), () => {});
+  const release = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async (handle) => { await handle.write("\n"); await handle.close(); }, () => {});
   onTestFinished(release);
   const pid = gateway.pid();
   const next: ScriptedRequest[] = [];
@@ -79,7 +79,7 @@ it.runIf(process.platform === "darwin")("shows a tool call cut by an abrupt Gate
     const tools = request.messages.filter((message) => message.role === "tool").length;
     if (JSON.stringify(request.messages).includes("After the restart.")) { next.push(request); return { chunks: ["Noted."] }; }
     if (tools === 0) return { toolCalls: [{ id: "settled", name: "bash", arguments: { command: `printf a >> ${effects}` } }] };
-    if (tools === 1) return { toolCalls: [{ id: "cut", name: "bash", arguments: { command: `printf b >> ${effects}; cat ${hold}` } }] };
+    if (tools === 1) return { toolCalls: [{ id: "cut", name: "bash", arguments: { command: `exec 3<>${hold}; printf b >> ${effects}; read -r -u 3 line` } }] };
     return { chunks: ["Unexpected."] };
   });
   const phone = await gateway.connect();
@@ -97,7 +97,9 @@ it.runIf(process.platform === "darwin")("shows a tool call cut by an abrupt Gate
   await waitFor(() => next.length > 0 || undefined, "the next provider request");
   expect(next[0]!.messages.filter((message) => message.role === "tool").map((message) => [message.tool_call_id, message.content]), "what the provider received")
     .toEqual([["settled", "(no output)"], ["cut", INTERRUPTED_CALL_RESULT]]);
-  expect(await readFile(effects, "utf8"), "each effect ran once and nothing replayed").toBe("ab");
+  const tools = (request: ScriptedRequest) => (JSON.parse(request.body) as { tools?: Array<{ function: { name: string } }> }).tools?.map((tool) => tool.function.name);
+  expect(tools(next[0]!), "the projected request keeps the native tool declarations").toEqual(tools(gateway.provider.requests[0]!));
+  expect(await readFile(effects, "utf8"), "the restart re-executed nothing").toBe("ab");
 });
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };

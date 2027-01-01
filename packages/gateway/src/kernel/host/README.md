@@ -16,7 +16,7 @@ comes second: its `context` hook gives each earlier tool call that has no saved 
 stopped first, for example an abrupt Gateway death) a non-error "outcome unknown, inspect before
 repeating" result in the outgoing request only, so the SDK's synthetic failed result never reaches
 the model. It derives this from the request's messages each time, writes nothing, leaves calls
-of aborted or failed responses (never executed) and every saved result, including a Stop result,
+of aborted, failed or length-cut responses (the SDK never executes those) and every saved result, including a Stop result,
 as they are, and changes no request without such a call. Compaction input still carries the SDK's
 own result. Home's window omits tool calls, so its profile does not load it.
 `request-policy.ts` is the neutral activation/request-stage contract; evidence and
