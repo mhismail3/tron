@@ -33,23 +33,34 @@ function textOf(content: unknown): string {
     ? [(block as { text: string }).text] : []).join("\n");
 }
 
-function itemOf(id: string, message: { role?: unknown; content?: unknown; timestamp?: unknown; customType?: unknown }): RecentItem | undefined {
-  if (message.customType === TURN_FRAME_MESSAGE || message.customType === HOME_RETURN) return undefined;
+export const HOME_STOPPED_WHILE_RUNNING = "tronStoppedWhileRunning";
+const TOOL = /^[a-z][a-z0-9_]{0,63}$/u;
+
+function itemsOf(id: string, message: { role?: unknown; content?: unknown; timestamp?: unknown; customType?: unknown; stopReason?: unknown; toolName?: unknown; isError?: unknown; details?: unknown }): RecentItem[] {
+  if (message.customType === TURN_FRAME_MESSAGE || message.customType === HOME_RETURN) return [];
+  const at = typeof message.timestamp === "number" ? message.timestamp : Date.parse(String(message.timestamp));
+  if (message.role === "toolResult") {
+    if (message.isError !== true || (message.details as Record<string, unknown> | undefined)?.[HOME_STOPPED_WHILE_RUNNING] !== true) return [];
+    const tool = typeof message.toolName === "string" && TOOL.test(message.toolName) ? `A ${message.toolName} call` : "A tool call";
+    return [{ id: `${id}:stopped`, at, speaker: "event", text: `${tool} of yours was still running when your activation was stopped, so it may have taken effect.` }];
+  }
   const speaker = message.role === "user" ? "maintainer" : message.role === "assistant" ? "home" : message.role === "custom" ? "event" : undefined;
-  if (!speaker) return undefined;
+  if (!speaker) return [];
   const text = textOf(message.content).trim();
-  if (text === "") return undefined;
-  return { id, at: typeof message.timestamp === "number" ? message.timestamp : Date.parse(String(message.timestamp)), speaker, text };
+  const items: RecentItem[] = text === "" ? [] : [{ id, at, speaker, text }];
+  if (message.role === "assistant" && message.stopReason === "aborted") {
+    const calls = Array.isArray(message.content) && message.content.some(part => (part as { type?: unknown }).type === "toolCall");
+    items.push({ id: `${id}:stopped`, at, speaker: "event",
+      text: calls ? "A reply of yours was stopped before any of its tool calls ran." : "A reply of yours was stopped before it finished; that reply made no tool call." });
+  }
+  return items;
 }
 
 export function projectionItems(projection: SessionProjection, throughIndex: number): RecentItem[] {
   const items: RecentItem[] = [];
   projection.entries.forEach((entry, index) => {
     if (index > throughIndex) return;
-    for (const message of entry.messages as AgentMessage[]) {
-      const item = itemOf(entry.sourceEntry.id, message as never);
-      if (item) items.push(item);
-    }
+    for (const message of entry.messages as AgentMessage[]) items.push(...itemsOf(entry.sourceEntry.id, message as never));
   });
   return items;
 }
@@ -58,8 +69,7 @@ export function canonicalItems(branch: readonly EpisodicCanonicalEntry[]): Recen
   return branch.flatMap(entry => {
     const message = entry.type === "message" ? entry.raw.message as Record<string, unknown> | undefined
       : entry.type === "custom_message" ? { role: "custom", customType: entry.raw.customType, content: entry.raw.content } : undefined;
-    const item = message && itemOf(entry.id, { ...message, timestamp: entry.timestamp });
-    return item ? [item] : [];
+    return message ? itemsOf(entry.id, { ...message, timestamp: entry.timestamp }) : [];
   });
 }
 

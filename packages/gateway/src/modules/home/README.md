@@ -144,7 +144,11 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   the last whole turns before the activation, read across the current and previous chapter files:
   his messages, Home's replies, task results and wakes, word for word, within `HOME_RECENT_TOKENS`
   estimated tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
-  are left out and `history` reaches them; the window start stays put until the window passes its
+  are left out and `history` reaches them, except that a reply ended by a stop is followed by an event
+  line (it made no tool call, or stopped before its calls ran), and a call that ended in error while
+  its activation was being stopped (marked by Home's `tool_result` hook only for an executed call
+  under an aborted signal, never by its text) adds "a <tool> call of yours was still running when your
+  activation was stopped, so it may have taken effect"; no arguments are shown; the window start stays put until the window passes its
   budget, then moves to the newest turns that fit half of it, so the prompt cache holds between
   turns. Prior activations are never re-sent outside the window and the window is never
   persisted. `prepareRequest`, `transformContext` and `streamFunction` enforce this fail-closed;

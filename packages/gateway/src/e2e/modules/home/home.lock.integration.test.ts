@@ -69,7 +69,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-notify> | tools push_retry,notify",
   "<inline:tron-computer> | tools computer,chrome | on message_end×1,session_shutdown×1,before_agent_start×1,agent_end×1",
   "<inline:tron-decisions> | tools decision | on message_end×1,agent_end×1",
-  "<inline:tron-home> | tools profile,delegate,task | on tool_call×1,cache_warming_decision×1,before_provider_request×1",
+  "<inline:tron-home> | tools profile,delegate,task | on tool_call×1,tool_result×1,cache_warming_decision×1,before_provider_request×1",
   "<inline:tron-home-research> | tools history",
   "<inline:tron-web-research> | tools web_search",
   "<inline:tron-model-queue> | on session_start×1,agent_settled×1,agent_before_settle×1",

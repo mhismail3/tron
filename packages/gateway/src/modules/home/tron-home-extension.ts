@@ -14,6 +14,7 @@ import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
 import { HOME_TASK_ACTIONS, HOME_TASK_TOOL_ACTIONS, HOME_TASK_TOOL_DESCRIPTION, type HomeTaskToolAction } from "./home-task-actions.js";
 import { OUTCOME_DISPOSITIONS } from "./home-outcome.js";
+import { HOME_STOPPED_WHILE_RUNNING } from "./home-recent-window.js";
 
 export type HomeTaskToolRequest = { resolve?: { id: string; evidence: string }[]; parent?: string; disposition?: typeof OUTCOME_DISPOSITIONS[number]; finish?: string; outcomeRef?: string; decisionId?: string; action: HomeTaskToolAction; refs?: string[]; taskId?: string; text?: string; title?: string; operationId?: string; offset?: number; limit?: number; from?: string; to?: string };
 
@@ -131,6 +132,8 @@ export function createTronHomeExtension(
         return { content: [{ type: "text", text }], details: result };
       },
     });
+    pi.on("tool_result", (event, ctx) => event.isError && ctx.signal?.aborted
+      ? { details: { ...(event.details as object | undefined), [HOME_STOPPED_WHILE_RUNNING]: true } } : undefined);
     pi.on("cache_warming_decision", () => ({ action: "stop" }));
     pi.on("before_provider_request", (event, ctx) =>
       ctx.model?.api === "anthropic-messages" ? markHomeMemoryCache(event.payload) : undefined);
