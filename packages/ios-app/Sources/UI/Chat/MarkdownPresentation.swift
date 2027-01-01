@@ -406,6 +406,21 @@ enum MarkdownPresentation: Sendable {
                 if listItemComponents(lines[index].text) != nil {
                     let start = index
                     var items: [ListItem] = []
+                    if let previousLast, case .list(let prior) = previousLast.kind,
+                       prior.count > 1, let last = prior.last {
+                        let origin = previousLast.sourceRange.lowerBound
+                        let shift = lines[start].range.lowerBound - origin
+                        let length = last.sourceRange.lowerBound - origin
+                        if source.utf8.dropFirst(lines[start].range.lowerBound)
+                            .starts(with: previousLast.id.content.utf8.prefix(length)),
+                           let resume = lines[start...].firstIndex(where: {
+                               $0.range.lowerBound == last.sourceRange.lowerBound + shift
+                           }),
+                           listItemComponents(lines[resume].text) != nil {
+                            items = prior.dropLast().map { $0.shifted(by: shift) }
+                            index = resume
+                        }
+                    }
                     while index < lines.count, let item = listItemComponents(lines[index].text) {
                         let itemStart = index
                         let contentIndent = lines[index].text.count - item.text.count

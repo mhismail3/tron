@@ -115,6 +115,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
   only fades and rises 20 points over 280 ms, keeping its physical row through canonical
   replacement. Streaming text reveals newly admitted words by opacity only (220 ms fade).
+- **Streaming Markdown lists.** The parser can reuse earlier items from the last block when the
+  bytes through the newline before its final item match and the next line is still a list item.
+  Otherwise that line might extend the preceding item. Reused ranges move with the current list;
+  the final item and its continuation lines are parsed again.
 - **Message menus.** The native menu hosts one real content tree and exposes its actual descendants,
   never a second accessibility rendering. The host forwards public traits and app-owned model,
   route, resource, presentation and theme context; its private SwiftUI layout/scroll environment
