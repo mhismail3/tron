@@ -59,6 +59,7 @@ async function loadedExtensions(gateway: LockGateway, sessionId: string): Promis
 }
 const HOME_EXTENSIONS = [
   "builtin:agent-browser | tools agent_browser,agent_browser_action,agent_browser_qa,agent_browser_electron,agent_browser_source,agent_browser_network_source | on message_end×1,before_agent_start×2,session_start×2,session_tree×2,session_shutdown×1",
+  "<inline:tron-interrupted-calls> | on tool_result×1,context×1",
   "<inline:tron-context-window> | on session_start×1,session_tree×1,model_select×1,before_agent_start×1,turn_start×1",
   "<inline:tron-compaction-policy> | on message_end×1,session_start×1,session_before_compact×1",
   "<inline:tron-settings> | tools settings | on tool_call×1,tool_result×1",
@@ -81,7 +82,7 @@ const WORKER_EXTENSIONS = [
   "builtin:tool-search | tools tool_search | on session_start×1",
   "builtin:mcp | on session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1 | commands mcp",
   "<inline:tron-invocation-settlement> | on turn_start×1,message_end×1",
-  "<inline:tron-interrupted-calls> | on context×1",
+  "<inline:tron-interrupted-calls> | on tool_result×1,context×1",
   "<inline:tron-context-window> | on session_start×1,session_tree×1,model_select×1,before_agent_start×1,turn_start×1",
   "<inline:tron-compaction-policy> | on message_end×1,session_start×1,session_before_compact×1",
   "<inline:tron-core> | on before_agent_start×1",

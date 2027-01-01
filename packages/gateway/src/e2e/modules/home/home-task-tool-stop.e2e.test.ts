@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { getCurrentSystemPrompt, fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
+import { STOPPED_CALL_RESULT } from "../../../kernel/host/interrupted-calls-module.js";
 import { disposeFixtures, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { taskCommandScopeOf } from "../../../kernel/run/task-command-scope.js";
@@ -112,6 +113,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     let ref: string | undefined;
     let afterRetry = "";
     let prompt = "";
+    let stoppedResult = "";
     const delivered: string[] = [];
     await writeFile(join(f.cwd, "unrelated"), "unrelated");
     const errors: string[] = [];
@@ -123,7 +125,11 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     };
     const reconcile = (id: string) => call(id, "checkin", { step: "Verify", done: "Checked target", next: "Finish", reconcile: ref });
     f.faux.setResponses([
-      (ctx: Context) => { prompt = getCurrentSystemPrompt(ctx.messages) ?? ""; return mutate("repeat", file, false); },
+      (ctx: Context) => {
+        prompt = getCurrentSystemPrompt(ctx.messages) ?? "";
+        stoppedResult = JSON.stringify(ctx.messages.find(message => message.role === "toolResult" && message.toolCallId === "first")?.content ?? null);
+        return mutate("repeat", file, false);
+      },
       observe(() => mutate("nested-repeat", file, true)),
       observe(async () => {
         afterRetry = await readFile(file, "utf8");
@@ -143,6 +149,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     expect(resumed.sessionId).toBe(run.sessionId);
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "reconciled worker");
     expect(afterRetry).toBe("old + intervening");
+    expect(stoppedResult, "the next turn is told the stopped call may have partly run").toContain(STOPPED_CALL_RESULT);
     const target = await realpath(file);
     expect(prompt, "the resumed worker is told which file to read").toContain(`read ${JSON.stringify(target)} (no limit; follow offsets)`);
     expect(delivered.slice(0, 3).every(text => text.includes(JSON.stringify(JSON.stringify(target)).slice(1, -1))), "every refusal names the target").toBe(true);

@@ -12,7 +12,10 @@ one Gateway.
 `SessionContext`, its narrow context/compaction lifecycle ports, `RpcHandler`, the
 K3 hook table (`KERNEL_HOOKS`) and `ModuleHost`. `settlement-module.ts` owns the
 ordinary profile's first extension and joins canonical receipt writes before input. `interrupted-calls-module.ts`
-comes second: its `context` hook gives each earlier tool call that has no saved result (its run
+(also loaded for Home) appends to the saved result of a call that ran and failed while its run was being
+stopped (`tool_result` with an aborted signal) that it may have taken partial effect; a call stopped
+before it ran gets no `tool_result` and keeps Pi's "Operation aborted", and an ordinary failure is
+unchanged. It comes second: its `context` hook gives each earlier tool call that has no saved result (its run
 stopped first, for example an abrupt Gateway death) a non-error "outcome unknown, inspect before
 repeating" result in the outgoing request only, so the SDK's synthetic failed result never reaches
 the model. It derives this from the request's messages each time, writes nothing, leaves calls
