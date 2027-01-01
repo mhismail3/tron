@@ -46,9 +46,16 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   after a hint, not OS delivery.
 - Bounds: 50,001 directory entries, 25,001 directories / 8 MiB of paths, 25,000
   sessions; overflow fails retryably. Headers are read 512 bytes
-  first, ≤ 64 KiB each within a 64 MiB aggregate, 16 files per batch. Names and
-  previews are capped at 1,024 UTF-8 bytes. Raw lines are bounded to 64 MiB before
-  decoding; an oversized row stays unproven (`catalog-index.failure step=line-limit`).
+  first, ≤ 64 KiB each within a 64 MiB aggregate, 16 candidates per batch. Candidate
+  rows matching prior path, ID/cwd, file identity, size and mtime are not charged;
+  other candidates cap at 8 MiB of observed file sizes, with one oversized candidate
+  alone. This estimate is not a hard cap if a file grows during scanning. A candidate
+  estimated as a cache hit may fail verification or append and fall through to summary,
+  so actual concurrent scan sizes can exceed the cap. Rebuilt rows must still match the
+  scanned file identity. Stop/yield is checked before rebuilding; in-flight work may
+  finish on cancellation. Names and previews are capped at 1,024 UTF-8 bytes. Raw
+  lines are bounded to 64 MiB before decoding; an oversized row stays unproven
+  (`catalog-index.failure step=line-limit`).
 - `cache/catalog-metadata-v3/` is the owner's debounced acceleration only
   (identity, classification, file identity, size/mtime/EOF, tail hash; text only as the bounded
   name and first-message previews),

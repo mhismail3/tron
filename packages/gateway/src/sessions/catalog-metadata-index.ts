@@ -22,6 +22,7 @@ const SHARD_FILE = /^shard-([0-9a-f]{2})\.json$/u;
 const TEMPORARY_FILE = /\.tmp$/u;
 const TAIL_BOUNDARY_BYTES = 4_096;
 const RECONCILE_CONCURRENCY = 16;
+const CATALOG_REBUILD_BATCH_MAX_BYTES = 8 * 1_024 * 1_024;
 const SHARD_WRITE_CONCURRENCY = 8;
 
 export interface CatalogMetadataIndexRow {
@@ -42,6 +43,13 @@ export interface CatalogMetadataIndexRow {
   mtimeMs: number;
   eofOffset: number;
   tailBoundaryHash: string;
+}
+
+function sameCandidateIdentity(
+  row: CatalogMetadataIndexRow,
+  candidate: Pick<CatalogMetadataIndexRow, "id" | "cwd" | "fileIdentity">,
+): boolean {
+  return row.id === candidate.id && row.cwd === candidate.cwd && row.fileIdentity === candidate.fileIdentity;
 }
 
 export interface CatalogMetadataAccumulator {
@@ -253,22 +261,33 @@ export class CatalogMetadataIndex {
     stop?: CatalogMetadataReconcileStop,
   ): Promise<CatalogMetadataIndexReconciliation | undefined> {
     const store = await this.readStore(catalogRoot);
-    if (!store.readable) return undefined;
+    if (!store.readable && candidates.length === 0) return undefined;
     const prior = new Map(store.rows.map((row) => [resolve(row.path), row]));
     const rows: CatalogMetadataIndexRow[] = [];
     const unproven: string[] = [];
     const shouldStop = async (): Promise<boolean> => this.closed
       || ((await stop?.({ proven: rows.length, unproven: unproven.length })) ?? false);
-    for (let start = 0; start < candidates.length; start += RECONCILE_CONCURRENCY) {
+    for (let start = 0; start < candidates.length;) {
       if (await shouldStop()) {
         unproven.push(...candidates.slice(start).map((candidate) => resolve(candidate.path)));
         break;
       }
       const batch = candidates.slice(start, start + RECONCILE_CONCURRENCY);
+      let batchBytes = 0;
+      for (const [index, candidate] of batch.entries()) {
+        const priorRow = prior.get(resolve(candidate.path));
+        if (priorRow && sameCandidateIdentity(priorRow, candidate)
+          && priorRow.size === candidate.size && priorRow.mtimeMs === candidate.mtimeMs) continue;
+        if (batchBytes + candidate.size > CATALOG_REBUILD_BATCH_MAX_BYTES) {
+          batch.length = index === 0 ? 1 : index;
+          break;
+        }
+        batchBytes += candidate.size;
+      }
       const results = await Promise.all(batch.map(async (candidate) => {
         const candidatePath = await realpath(candidate.path).catch(() => resolve(candidate.path));
         const old = prior.get(candidatePath);
-        if (old && old.id === candidate.id && old.cwd === candidate.cwd && old.fileIdentity === candidate.fileIdentity) {
+        if (old && sameCandidateIdentity(old, candidate)) {
           if (await this.verifyUnchanged(old)) return old;
           const advanced = await this.append(old);
           if (advanced) return advanced;
@@ -277,8 +296,7 @@ export class CatalogMetadataIndex {
         const summary = await rebuild(candidate);
         if (!summary) return undefined;
         const rebuilt = await this.entryFromSummary(summary);
-        if (!rebuilt || rebuilt.id !== candidate.id || rebuilt.cwd !== candidate.cwd
-          || rebuilt.fileIdentity !== candidate.fileIdentity) return undefined;
+        if (!rebuilt || !sameCandidateIdentity(rebuilt, candidate)) return undefined;
         return rebuilt;
       }));
       for (let index = 0; index < results.length; index += 1) {
@@ -286,6 +304,7 @@ export class CatalogMetadataIndex {
         if (result) rows.push(result);
         else unproven.push(resolve(batch[index]!.path));
       }
+      start += batch.length;
     }
     return { rows, unproven };
   }
