@@ -72,6 +72,7 @@ import { taskOwnerId, type TaskOwners } from "../kernel/tasks/task-owners.js";
 import { isVirtualModel } from "../providers/virtual-model.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { SESSION_INTEGRATIONS } from "../sessions/session-placement.js";
+import { SealedChapterMutationError } from "../modules/home/home-chapter-state.js";
 
 const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const PROVIDER_CATALOG_MAX_ITEMS = 1_000;
@@ -1355,7 +1356,11 @@ export class GatewayService {
             bindingRevision: binding.bindingRevision,
             physicalSessionId: binding.physicalSessionId,
           });
-          const accepted = await this.admitPrompt(slot, params);
+          const accepted = await this.admitPrompt(slot, params).catch((error: unknown) => {
+            if (!(error instanceof SealedChapterMutationError)) throw error;
+            throw new GatewayError("conflict", "Tron Home started a new chapter before this message was saved, so it was not sent; send it again.", true,
+              { reason: "home-chapter-rolled", admitted: false });
+          });
           return safeJson({
             logicalSessionId: "home", homeId: binding.homeId, bindingRevision: binding.bindingRevision,
             sessionId: binding.physicalSessionId, operationId: accepted.operationId,
