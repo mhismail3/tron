@@ -37,11 +37,11 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
   async scan(): Promise<void> {
     const attempts: Attempt[] = [];
     let seen = 0;
-    let awaitingAnswer = false;
     for (const chapter of this.deps.chapters().filter(candidate => candidate.state === "active" || candidate.state === "sealed").slice(-CHAPTERS)) {
       const path = await this.deps.sessionFile(chapter.sessionId);
       if (!path) continue;
       let batch = "";
+      let awaitingAnswer = false;
       let open = new Map<string, Omit<Attempt, "status">>();
       const close = () => {
         for (const call of open.values()) attempts.push({ ...call, status: call.taskId ? "unknown" : "opaque" });
@@ -55,12 +55,13 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
           if (message.toolCallId !== undefined) open.delete(message.toolCallId);
           return;
         }
-        if (entry.type !== "message" && entry.type !== "custom_message") return;
-        close();
         if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
+          close();
           awaitingAnswer = true;
           return;
         }
+        if (message?.role !== "assistant" && message?.role !== "user") return;
+        close();
         if (message?.role !== "assistant" || !EXECUTED.has(message.stopReason ?? "")) return;
         if (awaitingAnswer) { seen = attempts.length; awaitingAnswer = false; }
         batch = entry.id;
@@ -87,8 +88,9 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     const eventId = `${SOURCE}:${operationId}`;
     this.held = eventId;
     this.unseen = false;
-    for (const attempt of this.attempts) if (attempt.taskId) attempt.status = await this.deps.lookup(attempt.taskId).catch(() => "unknown" as const);
-    const lines = this.attempts.slice(0, LISTED).map(attempt =>
+    const listed = this.attempts.slice(0, LISTED);
+    for (const attempt of listed) if (attempt.taskId) attempt.status = await Promise.resolve().then(() => this.deps.lookup(attempt.taskId!)).catch(() => "unknown" as const);
+    const lines = listed.map(attempt =>
       `- chapter ${attempt.ordinal}, entry ${attempt.entryId}, call ${attempt.index}: ${attempt.tool}${attempt.taskId ? ` ${attempt.taskId}` : ""}: ${STATUS[attempt.status]}.`);
     if (this.attempts.length > LISTED) lines.push(`- and ${this.attempts.length - LISTED} more in the same chapters.`);
     const message: InputMessage = { customType: INPUT_TRIGGER_MESSAGE, display: true,
@@ -108,8 +110,10 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     this.unseen = true;
   }
 
-  async committed(_sessionId: string, _operationId: string, failedWake?: boolean): Promise<void> {
-    if (failedWake && this.held) await this.release(this.held);
+  async committed(_sessionId: string, operationId: string, failedWake?: boolean): Promise<void> {
+    const eventId = `${SOURCE}:${operationId}`;
+    if (this.held !== eventId) return;
+    if (failedWake) await this.release(eventId);
     this.held = undefined;
   }
 }

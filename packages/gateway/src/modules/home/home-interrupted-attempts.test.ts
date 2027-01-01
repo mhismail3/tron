@@ -57,11 +57,12 @@ it("lists executed calls without a saved result, keyed lookups and unreadable ar
   expect(text).toContain("call 2: delegate down: the task store could not answer, so the outcome is unknown.");
   expect(text).toContain("call 3: delegate: outcome unknown; nothing records whether it took effect.");
   expect(text).toContain("call 4: an unreadable tool: outcome unknown");
-  expect(text).not.toMatch(/settled|never ran|answered|ignore previous|Bad Name|call 5/u);
+  expect(text?.split("\n").filter(line => line.startsWith("- ")), "exactly the five interrupted calls").toHaveLength(5);
+  expect(text).not.toMatch(/: bash|ignore previous|Bad Name|call 5/u);
   expect(source.pending(route), "one notice per scan").toBe(false);
 });
 
-it("raises a notice again only when no executed answer followed it, across the previous chapter", async () => {
+it("raises a notice again unless an executed reply followed it in its own chapter, and re-arms a failed wake", async () => {
   let manager: SessionManager | undefined;
   const cut = await chapter(m => { manager = m; m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })); });
   noticeEntry(manager!, "first");
@@ -72,14 +73,20 @@ it("raises a notice again only when no executed answer followed it, across the p
   await unanswered.scan();
   expect(unanswered.pending(route), "an aborted reply is no answer").toBe(true);
   noticeEntry(manager!, "second");
-  const next = await chapter(m => m.appendMessage(fauxAssistantMessage("Noted.", { stopReason: "stop" })));
+  const next = await chapter(m => m.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" })));
+  const sealed = attempts([cut, next]);
+  await sealed.scan();
+  expect(sealed.pending(route), "a reply in the next chapter never saw a notice sealed at the tail of the last").toBe(true);
+  manager!.appendMessage(fauxAssistantMessage("Noted.", { stopReason: "stop" }));
   const answered = attempts([cut, next]);
   await answered.scan();
-  expect(answered.pending(route), "answered in the next chapter").toBe(false);
-  const released = attempts([cut]);
+  expect(answered.pending(route), "answered in the notice's own chapter").toBe(false);
+  const released = attempts([await chapter(m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "y" }, { id: "y" })], { stopReason: "toolUse" })))]);
   await released.scan();
   await released.admit(route, "wake-op", "wake", async () => {}, async () => { throw new Error("unused"); });
   expect(released.pending(route), "held while its wake is out").toBe(false);
+  await released.committed("chapter", "other-op", true);
+  expect(released.pending(route), "another activation's commit leaves it held").toBe(false);
   await released.committed("chapter", "wake-op", true);
   expect(released.pending(route), "a failed wake re-arms it").toBe(true);
 });
