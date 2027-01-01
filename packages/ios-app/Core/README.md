@@ -125,6 +125,10 @@ missing metadata uses raw text as its last-resort presentation.
 `Gateway/GatewayProfileStore.swift`,
 `Support/AppLog.swift`, `Support/ChatInteractionTrace.swift`.
 
+When the upload cursor falls outside the in-memory log, `AppLog` reads both retained
+segments afresh per batch. It splits lines inside each file’s byte buffer; only owned
+strings survive the scan.
+
 ## Signals
 
 | Signal | Level | Meaning |

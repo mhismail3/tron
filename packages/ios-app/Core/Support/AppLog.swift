@@ -232,12 +232,14 @@ package actor AppLog {
         var epochs: [(id: String, lines: [Int: String])] = []
         for url in [fileURL.appendingPathExtension("1"), fileURL] {
             guard let data = try? Data(contentsOf: url) else { continue }
-            for raw in data.split(separator: 0x0A, omittingEmptySubsequences: true) {
-                guard let mark = try? JSONDecoder().decode(AppLogLineMark.self, from: Data(raw)),
-                      let bootId = mark.bootId, let sequence = mark.sequence else { continue }
-                if epochs.last?.id != bootId { epochs.append((bootId, [:])) }
-                if epochs[epochs.count - 1].lines[sequence] == nil {
-                    epochs[epochs.count - 1].lines[sequence] = String(decoding: raw, as: UTF8.self)
+            data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                for raw in bytes.split(separator: 0x0A) {
+                    guard let mark = try? JSONDecoder().decode(AppLogLineMark.self, from: Data(raw)),
+                          let bootId = mark.bootId, let sequence = mark.sequence else { continue }
+                    if epochs.last?.id != bootId { epochs.append((bootId, [:])) }
+                    if epochs[epochs.count - 1].lines[sequence] == nil {
+                        epochs[epochs.count - 1].lines[sequence] = String(decoding: raw, as: UTF8.self)
+                    }
                 }
             }
         }
