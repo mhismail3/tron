@@ -147,8 +147,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   are left out and `history` reaches them, except for event lines about stops. A call Home's `tool_result` hook marked (executed, ended in error
   while the run's signal was aborted; never judged by text) reads "a <tool> call of yours ended in error
   while your activation was being stopped, so it may have taken effect". A reply ended by a stop reads
-  by the tool results since the message before it (the last maintainer message or event, wherever it
-  falls): "stopped before any of its tool calls ran" (it held calls, which Pi never runs), "stopped after
+  by the tool results since the message before it (the last maintainer message or custom event shown
+  in the window, wherever it falls; not the stop lines Home adds): "stopped before any of its tool calls ran" (it held calls, which Pi never runs), "stopped after
   every tool call since the message before it had returned" (results, none marked), or "no tool call had
   run since the message before it" (none); after a marked call, or before any message has been read, it
   adds nothing. No arguments are shown. Home never compacts (`session.compact` refuses),

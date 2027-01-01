@@ -50,8 +50,8 @@ function itemsOf(id: string, activation: Activation, message: { role?: unknown; 
   }
   const speaker = message.role === "user" ? "maintainer" : message.role === "assistant" ? "home" : message.role === "custom" ? "event" : undefined;
   if (!speaker) return [];
-  if (speaker !== "home") { activation.known = true; activation.results = 0; activation.cut = 0; }
   const text = textOf(message.content).trim();
+  if (speaker !== "home" && text !== "") { activation.known = true; activation.results = 0; activation.cut = 0; }
   const items: RecentItem[] = text === "" ? [] : [{ id, at, speaker, text }];
   if (message.role !== "assistant" || message.stopReason !== "aborted") return items;
   const calls = Array.isArray(message.content) && message.content.some(part => (part as { type?: unknown }).type === "toolCall");
