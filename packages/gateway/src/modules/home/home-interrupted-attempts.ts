@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import { injectedText } from "../../kernel/host/injected-text.js";
 import type { InputDelivery, InputEnvelope, InputMessage, InputTrigger, InputTriggerInbox, InputTriggerRoute } from "../../kernel/host/input-admission.js";
 import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { identifier } from "../../kernel/tasks/task-store.js";
+import { HOME_STOPPED_WHILE_RUNNING } from "./home-recent-window.js";
 
-const CHAPTERS = 2;
+export const INTERRUPTED_CARRY = "tron-interrupted-carry";
 const LISTED = 16;
 const SOURCE = "interrupted-attempts";
 const EXECUTED = new Set(["stop", "toolUse"]);
@@ -12,12 +14,68 @@ const TOOL = /^[a-z][a-z0-9_]{0,63}$/u;
 
 export type AttemptLookup = "present" | "absent" | "unknown";
 
+interface Ref { s: string; o: number; e: string; i: number; tool: string; taskId?: string; w: 0 | 1 }
 interface Attempt { ordinal: number; entryId: string; index: number; tool: string; taskId?: string; status: AttemptLookup | "opaque" }
+interface Gap { s: string; o: number }
+type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice" } | { kind: "turn" }
+  | { kind: "batch"; entryId: string; calls: Array<{ id: string; tool: string; taskId?: string }> };
 interface Chapter { sessionId: string; ordinal: number; state: string }
 interface Deps {
   chapters(): readonly Chapter[];
   sessionFile(sessionId: string): Promise<string | undefined>;
   lookup(taskId: string): Promise<AttemptLookup>;
+}
+
+const refKey = (ref: Pick<Ref, "s" | "e" | "i">) => `${ref.s}\u0000${ref.e}\u0000${ref.i}`;
+const canonicalRef = (ref: Ref): Ref => ({ s: ref.s, o: ref.o, e: ref.e, i: ref.i, tool: ref.tool, ...(ref.taskId ? { taskId: ref.taskId } : {}), w: ref.w });
+const sorted = (refs: Iterable<Ref>) => [...refs].map(canonicalRef).sort((a, b) => a.o - b.o || (a.e < b.e ? -1 : a.e > b.e ? 1 : 0) || a.i - b.i);
+const digestOf = (chapter: string, out: Ref[], gaps: Gap[]) =>
+  createHash("sha256").update(JSON.stringify({ v: 1, chapter, out, gaps })).digest("hex").slice(0, 16);
+
+function parseRecord(data: unknown, chapter: string): { out: Ref[]; gaps: Gap[] } | undefined {
+  const value = data as { v?: unknown; chapter?: unknown; out?: unknown; gaps?: unknown; digest?: unknown } | null;
+  if (!value || value.v !== 1 || value.chapter !== chapter || !Array.isArray(value.out) || !Array.isArray(value.gaps)) return undefined;
+  const text = (item: unknown) => typeof item === "string" && item.length > 0 && item.length <= 200;
+  const count = (item: unknown) => Number.isSafeInteger(item) && (item as number) >= 0;
+  const out = (value.out as Ref[]).filter(ref => ref && text(ref.s) && count(ref.o) && text(ref.e) && count(ref.i) && (ref.tool === "an unreadable tool" || TOOL.test(ref.tool))
+    && (ref.taskId === undefined || identifier(ref.taskId)) && (ref.w === 0 || ref.w === 1));
+  const gaps = (value.gaps as Gap[]).filter(gap => gap && text(gap.s) && count(gap.o)).map(gap => ({ s: gap.s, o: gap.o }));
+  if (out.length !== value.out.length || gaps.length !== value.gaps.length) return undefined;
+  const canonical = sorted(out);
+  return value.digest === digestOf(chapter, canonical, gaps) ? { out: canonical, gaps } : undefined;
+}
+
+class Carry {
+  readonly refs = new Map<string, Ref>();
+  gaps: Gap[] = [];
+  private open = new Map<string, Ref>();
+  private awaitingAnswer = false;
+
+  chapter(sessionId: string, ordinal: number, events: readonly Event[]): void {
+    this.open = new Map();
+    this.awaitingAnswer = false;
+    for (const event of events) {
+      if (event.kind === "record") {
+        this.refs.clear();
+        for (const ref of event.out) this.refs.set(refKey(ref), ref);
+        this.gaps = event.gaps;
+      } else if (event.kind === "result") this.open.delete(event.id);
+      else if (event.kind === "notice") { this.close(); this.awaitingAnswer = true; }
+      else {
+        this.close();
+        if (event.kind !== "batch") continue;
+        if (this.awaitingAnswer) { for (const ref of this.refs.values()) ref.w = 1; this.awaitingAnswer = false; }
+        event.calls.forEach((call, index) => this.open.set(call.id,
+          { s: sessionId, o: ordinal, e: event.entryId, i: index, tool: call.tool, ...(call.taskId ? { taskId: call.taskId } : {}), w: 0 }));
+      }
+    }
+    this.close();
+  }
+
+  private close(): void {
+    for (const ref of this.open.values()) this.refs.set(refKey(ref), ref);
+    this.open = new Map();
+  }
 }
 
 const STATUS: Record<Attempt["status"], string> = {
@@ -35,47 +93,79 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
   constructor(private readonly deps: Deps) {}
 
   async scan(): Promise<void> {
-    const attempts: Attempt[] = [];
-    let seen = 0;
-    for (const chapter of this.deps.chapters().filter(candidate => candidate.state === "active" || candidate.state === "sealed").slice(-CHAPTERS)) {
-      const path = await this.deps.sessionFile(chapter.sessionId);
-      if (!path) continue;
-      let batch = "";
-      let awaitingAnswer = false;
-      let open = new Map<string, Omit<Attempt, "status">>();
-      const close = () => {
-        for (const call of open.values()) attempts.push({ ...call, status: call.taskId ? "unknown" : "opaque" });
-        open = new Map();
-      };
-      await visitCanonicalSessionEntries({ path, sessionId: chapter.sessionId, visit: entry => {
-        const raw = entry.raw as { details?: { eventId?: unknown }; message?: { role?: string; stopReason?: string; toolCallId?: string;
-          content?: Array<{ type?: string; id?: string; name?: string; arguments?: { taskId?: unknown } }> } };
-        const message = entry.type === "message" ? raw.message : undefined;
-        if (message?.role === "toolResult") {
-          if (message.toolCallId !== undefined) open.delete(message.toolCallId);
-          return;
-        }
-        if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
-          close();
-          awaitingAnswer = true;
-          return;
-        }
-        if (message?.role !== "assistant" && message?.role !== "user") return;
-        close();
-        if (message?.role !== "assistant" || !EXECUTED.has(message.stopReason ?? "")) return;
-        if (awaitingAnswer) { seen = attempts.length; awaitingAnswer = false; }
-        batch = entry.id;
-        message.content?.forEach((part, index) => {
-          if (part.type !== "toolCall" || !part.id) return;
-          const tool = typeof part.name === "string" && TOOL.test(part.name) ? part.name : "an unreadable tool";
-          const taskId = tool === "delegate" && identifier(part.arguments?.taskId) ? part.arguments.taskId : undefined;
-          open.set(part.id, { ordinal: chapter.ordinal, entryId: batch, index, tool, ...(taskId ? { taskId } : {}) });
-        });
-      } });
-      close();
+    const carry = await this.carry();
+    const refs = sorted(carry.refs.values());
+    this.attempts = refs.map(ref => ({ ordinal: ref.o, entryId: ref.e, index: ref.i, tool: ref.tool, ...(ref.taskId ? { taskId: ref.taskId } : {}),
+      status: ref.taskId ? "unknown" : "opaque" }));
+    this.unseen = refs.some(ref => ref.w === 0);
+  }
+
+  async record(sessionId: string): Promise<Record<string, unknown>> {
+    const carry = await this.carry();
+    const out = sorted(carry.refs.values());
+    return { v: 1, chapter: sessionId, out, gaps: carry.gaps, digest: digestOf(sessionId, out, carry.gaps) };
+  }
+
+  private async carry(): Promise<Carry> {
+    const chapters = this.deps.chapters().filter(candidate => candidate.state === "active" || candidate.state === "sealed");
+    const read: Array<{ chapter: Chapter; events: Event[] }> = [];
+    const unreadable: Gap[] = [];
+    for (const chapter of [...chapters].reverse()) {
+      const events = await this.events(chapter).catch(() => undefined);
+      if (!events) { unreadable.push({ s: chapter.sessionId, o: chapter.ordinal }); continue; }
+      read.unshift({ chapter, events });
+      if (events.some(event => event.kind === "record")) break;
     }
-    this.attempts = attempts.slice(seen);
-    this.unseen = this.attempts.length > 0;
+    const carry = new Carry();
+    for (const { chapter, events } of read) carry.chapter(chapter.sessionId, chapter.ordinal, events);
+    const gaps = new Map([...carry.gaps, ...unreadable].map(gap => [gap.s, gap]));
+    for (const gap of carry.gaps) {
+      const chapter = chapters.find(candidate => candidate.sessionId === gap.s);
+      const events = chapter ? await this.events(chapter).catch(() => undefined) : undefined;
+      if (!chapter || !events) continue;
+      const alone = new Carry();
+      alone.chapter(chapter.sessionId, chapter.ordinal, events.filter(event => event.kind !== "record"));
+      for (const [key, ref] of alone.refs) if (!carry.refs.has(key)) carry.refs.set(key, { ...ref, w: 0 });
+      gaps.delete(gap.s);
+    }
+    carry.gaps = [...gaps.values()].sort((a, b) => a.o - b.o);
+    return carry;
+  }
+
+  private async events(chapter: Chapter): Promise<Event[]> {
+    const path = await this.deps.sessionFile(chapter.sessionId);
+    if (!path) throw new Error("Home chapter file is unavailable");
+    const events: Event[] = [];
+    await visitCanonicalSessionEntries({ path, sessionId: chapter.sessionId, visit: entry => {
+      const raw = entry.raw as { customType?: unknown; data?: unknown; details?: { eventId?: unknown; [key: string]: unknown };
+        message?: { role?: string; stopReason?: string; toolCallId?: string; isError?: boolean; details?: Record<string, unknown>;
+          content?: Array<{ type?: string; id?: string; name?: string; arguments?: { taskId?: unknown } }> } };
+      if (entry.type === "custom" && raw.customType === INTERRUPTED_CARRY) {
+        const record = parseRecord(raw.data, chapter.sessionId);
+        if (record) events.push({ kind: "record", ...record });
+        return;
+      }
+      const message = entry.type === "message" ? raw.message : undefined;
+      if (message?.role === "toolResult") {
+        if (message.toolCallId !== undefined && !(message.isError === true && message.details?.[HOME_STOPPED_WHILE_RUNNING] === true)) {
+          events.push({ kind: "result", id: message.toolCallId });
+        }
+        return;
+      }
+      if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
+        events.push({ kind: "notice" });
+        return;
+      }
+      if (message?.role !== "assistant" && message?.role !== "user") return;
+      if (message?.role !== "assistant" || !EXECUTED.has(message.stopReason ?? "")) { events.push({ kind: "turn" }); return; }
+      events.push({ kind: "batch", entryId: entry.id, calls: (message.content ?? []).flatMap(part => {
+        if (part.type !== "toolCall" || !part.id) return [];
+        const tool = typeof part.name === "string" && TOOL.test(part.name) ? part.name : "an unreadable tool";
+        const taskId = tool === "delegate" && identifier(part.arguments?.taskId) ? part.arguments.taskId : undefined;
+        return [{ id: part.id, tool, ...(taskId ? { taskId } : {}) }];
+      }) });
+    } });
+    return events;
   }
 
   pending(route: InputTriggerRoute): boolean {

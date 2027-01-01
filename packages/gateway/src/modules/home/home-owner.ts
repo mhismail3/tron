@@ -216,6 +216,10 @@ export class HomeOwner {
     return { model: { provider: snapshot.model.provider, id: snapshot.model.id }, thinking };
   }
 
+  interruptedCarry(sessionId: string): Promise<Record<string, unknown>> {
+    return this.interrupted.record(sessionId);
+  }
+
   async recoverTasks(): Promise<void> {
     await this.tasks.recover();
     await this.interrupted.scan().catch(() => this.options.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" }));

@@ -86,9 +86,19 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   does the same. Every physical prompt rechecks the hard limit in
   its slot lane and refuses without redirecting. A running activation crossing it is stopped
   with reason `chapter-limit`. The next `home.prompt` or result wake materializes a reserved chapter.
-- **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` reads the
-  current and previous chapter files for executed Home tool calls with no saved result (an abrupt
-  Gateway death cut them). If any has no answered notice after it, it wakes Home once with a
+- **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` finds
+  executed Home tool calls with no saved result (an abrupt Gateway death cut them) or whose error
+  result was saved while the activation was being stopped (`tronStoppedWhileRunning`). Each new
+  chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):
+  `{v: 1, chapter, out, gaps, digest}`, where `out` lists every outstanding call
+  (`{s, o, e, i, tool, taskId?, w}`: chapter session, ordinal, batch entry, call index, whether a
+  notice was answered since), sorted by ordinal, entry and index, and the digest (sha256 of the
+  canonical JSON with the containing chapter's session id) binds it to that chapter. The scan walks
+  back from the newest chapter to the latest valid record, without a cap, so history before the
+  first record is read once; an unreadable chapter is skipped into `gaps` and rescanned on every
+  later scan until it reads. A call leaves the list only through a result saved in its own chapter;
+  nothing resolves it otherwise, so an unknown call stays listed in every later notice. If any call
+  has no answered notice after it, it wakes Home once with a
   trigger carrying no arguments other than a grammar-checked key and tool name (`interrupted-attempts:<operation>`) listing each call by chapter, entry and
   index. A `delegate` call's `taskId` is checked with a plain task-store read
   (`TaskOperations.keyed`: no worker acquired, no record written). The notice reports only what the
