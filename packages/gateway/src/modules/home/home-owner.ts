@@ -163,6 +163,7 @@ export class HomeOwner {
     lookup: async (taskId): Promise<"present" | "absent" | "unknown"> => {
       try { return await this.tasks.keyed(taskId) ? "present" : "absent"; } catch { return "unknown"; }
     },
+    unreadable: () => this.options.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" }),
   });
   readonly rules: ContextFiles;
   private approvalsReview: Promise<void> | undefined;
@@ -216,8 +217,8 @@ export class HomeOwner {
     return { model: { provider: snapshot.model.provider, id: snapshot.model.id }, thinking };
   }
 
-  interruptedCarry(sessionId: string): Promise<Record<string, unknown>> {
-    return this.interrupted.record(sessionId);
+  interruptedCarry(sessionId: string, predecessor: string): Promise<Record<string, unknown>> {
+    return this.interrupted.record(sessionId, predecessor);
   }
 
   async recoverTasks(): Promise<void> {

@@ -25,7 +25,7 @@ export interface InputMessage {
   customType: string;
   content: string;
   display: boolean;
-  details: { eventId: string; taskId?: string; fullTextReference?: string; trigger?: InputTriggerAttribution; inbound?: InboundEvent };
+  details: { eventId: string; taskId?: string; fullTextReference?: string; references?: readonly string[]; trigger?: InputTriggerAttribution; inbound?: InboundEvent };
 }
 export interface InputTrigger {
   taskId?: string; message: InputMessage;

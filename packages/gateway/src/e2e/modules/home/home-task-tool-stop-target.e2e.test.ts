@@ -8,6 +8,7 @@ import { waitFor } from "../../../../test-support/wait-for.js";
 import { STOPPED_CALL_RESULT } from "../../../kernel/host/interrupted-calls-module.js";
 import { disposeFixtures, fixture, releaseHome, reportCall } from "../../../../test-support/home-task-fixture.js";
 import { canonicalItems, HOME_STOPPED_WHILE_RUNNING, projectionItems } from "../../../modules/home/home-recent-window.js";
+import { INTERRUPTED_CARRY } from "../../../modules/home/home-interrupted-attempts.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 
 afterEach(disposeFixtures);
@@ -143,6 +144,32 @@ for (const mode of ["effect", "effect then reload", "partial batch", "success th
     clean: { ran: 0, reply: false, effects: "a", other: "u" },
   }[mode]);
   expect(next, "no raw call arguments").not.toContain("printf a");
+});
+
+it("carries a call stopped while running into the successor chapter's record on a real rollover", async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const home = await f.registry.acquire(f.home.sessionId);
+  const effects = join(f.cwd, "effects");
+  const hold = join(f.cwd, "hold");
+  await writeFile(effects, "");
+  execFileSync("mkfifo", [hold]);
+  onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
+  f.faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" })], { stopReason: "toolUse" }),
+    (_context: Context, options?: { signal?: AbortSignal }) => new Promise(resolve => options?.signal?.addEventListener("abort", () => resolve(fauxAssistantMessage("after")), { once: true }))]);
+  await home.prompt("Send the invoice");
+  await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
+  await home.abort("user");
+  await waitFor(() => home.snapshot().operation === undefined || undefined, "the activation ended");
+  const owner = homeOwnerOf(f.registry);
+  (owner as unknown as { options: { sessions: { chapterMetrics?: unknown } } }).options.sessions.chapterMetrics = async () => ({ bytes: 0, entries: 50_001, quiescent: true });
+  await owner.chapterQuiescent(home.id);
+  const successor = (await owner.chapterList()).chapters.at(-1)!;
+  expect(successor.state).toBe("reserved");
+  const slot = await owner.materializer.materialize(successor.sessionId);
+  const record = slot.canonicalSessionEntries().find(entry => entry.type === "custom" && entry.customType === INTERRUPTED_CARRY);
+  expect(record?.type === "custom" ? record.data : undefined, "the successor's record carries the stopped call").toMatchObject({ v: 1, chapter: successor.sessionId, gaps: [],
+    out: [{ s: home.id, o: 1, i: 0, tool: "bash", w: 0 }] });
 });
 
 it("scopes a stopped reply's line to the calls since the message before it, in both window readers", () => {

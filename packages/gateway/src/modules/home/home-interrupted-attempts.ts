@@ -15,15 +15,16 @@ const TOOL = /^[a-z][a-z0-9_]{0,63}$/u;
 export type AttemptLookup = "present" | "absent" | "unknown";
 
 interface Ref { s: string; o: number; e: string; i: number; tool: string; taskId?: string; w: 0 | 1 }
-interface Attempt { ordinal: number; entryId: string; index: number; tool: string; taskId?: string; status: AttemptLookup | "opaque" }
+interface Attempt { key: string; ordinal: number; entryId: string; index: number; tool: string; taskId?: string; status: AttemptLookup | "opaque" }
 interface Gap { s: string; o: number }
-type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice" } | { kind: "turn" }
+type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice"; listed?: string[] } | { kind: "turn" }
   | { kind: "batch"; entryId: string; calls: Array<{ id: string; tool: string; taskId?: string }> };
 interface Chapter { sessionId: string; ordinal: number; state: string }
 interface Deps {
   chapters(): readonly Chapter[];
   sessionFile(sessionId: string): Promise<string | undefined>;
   lookup(taskId: string): Promise<AttemptLookup>;
+  unreadable?(): void;
 }
 
 const refKey = (ref: Pick<Ref, "s" | "e" | "i">) => `${ref.s}\u0000${ref.e}\u0000${ref.i}`;
@@ -49,22 +50,26 @@ class Carry {
   readonly refs = new Map<string, Ref>();
   gaps: Gap[] = [];
   private open = new Map<string, Ref>();
-  private awaitingAnswer = false;
+  private asked: Set<string> | "all" | undefined;
 
   chapter(sessionId: string, ordinal: number, events: readonly Event[]): void {
     this.open = new Map();
-    this.awaitingAnswer = false;
+    this.asked = undefined;
     for (const event of events) {
       if (event.kind === "record") {
         this.refs.clear();
         for (const ref of event.out) this.refs.set(refKey(ref), ref);
         this.gaps = event.gaps;
+        this.asked = undefined;
       } else if (event.kind === "result") this.open.delete(event.id);
-      else if (event.kind === "notice") { this.close(); this.awaitingAnswer = true; }
+      else if (event.kind === "notice") { this.close(); this.asked = event.listed ? new Set(event.listed) : "all"; }
       else {
         this.close();
         if (event.kind !== "batch") continue;
-        if (this.awaitingAnswer) { for (const ref of this.refs.values()) ref.w = 1; this.awaitingAnswer = false; }
+        if (this.asked) {
+          for (const [key, ref] of this.refs) if (this.asked === "all" || this.asked.has(key)) ref.w = 1;
+          this.asked = undefined;
+        }
         event.calls.forEach((call, index) => this.open.set(call.id,
           { s: sessionId, o: ordinal, e: event.entryId, i: index, tool: call.tool, ...(call.taskId ? { taskId: call.taskId } : {}), w: 0 }));
       }
@@ -87,6 +92,7 @@ const STATUS: Record<Attempt["status"], string> = {
 
 export class HomeInterruptedAttempts implements InputTriggerInbox {
   private attempts: Attempt[] = [];
+  private answered = 0;
   private unseen = false;
   private held: string | undefined;
 
@@ -94,20 +100,22 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
 
   async scan(): Promise<void> {
     const carry = await this.carry();
-    const refs = sorted(carry.refs.values());
-    this.attempts = refs.map(ref => ({ ordinal: ref.o, entryId: ref.e, index: ref.i, tool: ref.tool, ...(ref.taskId ? { taskId: ref.taskId } : {}),
+    const refs = sorted(carry.refs.values()).sort((a, b) => a.w - b.w);
+    this.attempts = refs.map(ref => ({ key: refKey(ref), ordinal: ref.o, entryId: ref.e, index: ref.i, tool: ref.tool, ...(ref.taskId ? { taskId: ref.taskId } : {}),
       status: ref.taskId ? "unknown" : "opaque" }));
     this.unseen = refs.some(ref => ref.w === 0);
+    this.answered = refs.filter(ref => ref.w === 1).length;
   }
 
-  async record(sessionId: string): Promise<Record<string, unknown>> {
-    const carry = await this.carry();
+  async record(sessionId: string, predecessor: string): Promise<Record<string, unknown>> {
+    const carry = await this.carry(predecessor);
     const out = sorted(carry.refs.values());
     return { v: 1, chapter: sessionId, out, gaps: carry.gaps, digest: digestOf(sessionId, out, carry.gaps) };
   }
 
-  private async carry(): Promise<Carry> {
+  private async carry(predecessor?: string): Promise<Carry> {
     const chapters = this.deps.chapters().filter(candidate => candidate.state === "active" || candidate.state === "sealed");
+    if (predecessor !== undefined && chapters.at(-1)?.sessionId !== predecessor) throw new Error("Home carry predecessor is not the newest chapter");
     const read: Array<{ chapter: Chapter; events: Event[] }> = [];
     const unreadable: Gap[] = [];
     for (const chapter of [...chapters].reverse()) {
@@ -129,6 +137,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
       gaps.delete(gap.s);
     }
     carry.gaps = [...gaps.values()].sort((a, b) => a.o - b.o);
+    if (carry.gaps.length) this.deps.unreadable?.();
     return carry;
   }
 
@@ -141,7 +150,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
         message?: { role?: string; stopReason?: string; toolCallId?: string; isError?: boolean; details?: Record<string, unknown>;
           content?: Array<{ type?: string; id?: string; name?: string; arguments?: { taskId?: unknown } }> } };
       if (entry.type === "custom" && raw.customType === INTERRUPTED_CARRY) {
-        const record = parseRecord(raw.data, chapter.sessionId);
+        const record = events.length === 0 ? parseRecord(raw.data, chapter.sessionId) : undefined;
         if (record) events.push({ kind: "record", ...record });
         return;
       }
@@ -153,7 +162,8 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
         return;
       }
       if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
-        events.push({ kind: "notice" });
+        const listed = raw.details.references;
+        events.push({ kind: "notice", ...(Array.isArray(listed) && listed.every(key => typeof key === "string") ? { listed: listed as string[] } : {}) });
         return;
       }
       if (message?.role !== "assistant" && message?.role !== "user") return;
@@ -178,16 +188,18 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     const eventId = `${SOURCE}:${operationId}`;
     this.held = eventId;
     this.unseen = false;
-    const listed = this.attempts.slice(0, LISTED);
+    const unanswered = this.attempts.filter((_, index) => index < this.attempts.length - this.answered);
+    const listed = unanswered.slice(0, LISTED);
     for (const attempt of listed) if (attempt.taskId) attempt.status = await Promise.resolve().then(() => this.deps.lookup(attempt.taskId!)).catch(() => "unknown" as const);
     const lines = listed.map(attempt =>
       `- chapter ${attempt.ordinal}, entry ${attempt.entryId}, call ${attempt.index}: ${attempt.tool}${attempt.taskId ? ` ${attempt.taskId}` : ""}: ${STATUS[attempt.status]}.`);
-    if (this.attempts.length > LISTED) lines.push(`- and ${this.attempts.length - LISTED} more in the same chapters.`);
+    if (unanswered.length > LISTED) lines.push(`- and ${unanswered.length - LISTED} more not listed yet; later notices list them.`);
+    if (this.answered) lines.push(`- ${this.answered} earlier interrupted call${this.answered === 1 ? "" : "s"} you were already told about still ${this.answered === 1 ? "has" : "have"} an unknown outcome.`);
     const message: InputMessage = { customType: INPUT_TRIGGER_MESSAGE, display: true,
       content: injectedText(`Home tool calls interrupted before their results were saved:\n${lines.join("\n")}\n`
         + "Each of these calls may or may not have taken effect: find what it did with history, inspect its target before acting, and never repeat one only because its result is missing.",
       "gateway", "trigger", "none"),
-      details: { eventId, trigger: { kind: "gateway", sourceId: SOURCE, eventId, title: "Interrupted tool calls" } } };
+      details: { eventId, references: listed.map(attempt => attempt.key), trigger: { kind: "gateway", sourceId: SOURCE, eventId, title: "Interrupted tool calls" } } };
     if (delivery === "wake") return { message };
     try { await append(message); } catch (error) { await this.release(eventId); throw error; }
     this.held = undefined;

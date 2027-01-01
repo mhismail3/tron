@@ -73,7 +73,7 @@ export class HomeChapterMaterializer {
     if (previousId && !previousEntries) throw new GatewayError("conflict", "Home settings predecessor is missing");
     const previousBranch = previousEntries ? branchFromSessionEntries(previousEntries.filter((entry): entry is SessionEntry => entry.type !== "session")) : undefined;
     if (previousId && !previousBranch) throw new GatewayError("conflict", "Home settings predecessor is invalid");
-    const carry = previousBranch ? await this.owner.interruptedCarry(sessionId).catch(() => {
+    const carry = previousId && previousBranch ? await this.owner.interruptedCarry(sessionId, previousId).catch(() => {
       this.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" });
       return undefined;
     }) : undefined;

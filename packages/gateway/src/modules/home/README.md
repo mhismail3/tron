@@ -92,13 +92,24 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):
   `{v: 1, chapter, out, gaps, digest}`, where `out` lists every outstanding call
   (`{s, o, e, i, tool, taskId?, w}`: chapter session, ordinal, batch entry, call index, whether a
-  notice was answered since), sorted by ordinal, entry and index, and the digest (sha256 of the
-  canonical JSON with the containing chapter's session id) binds it to that chapter. The scan walks
-  back from the newest chapter to the latest valid record, without a cap, so history before the
-  first record is read once; an unreadable chapter is skipped into `gaps` and rescanned on every
-  later scan until it reads. A call leaves the list only through a result saved in its own chapter;
-  nothing resolves it otherwise, so an unknown call stays listed in every later notice. If any call
-  has no answered notice after it, it wakes Home once with a
+  notice listing it was answered), sorted by ordinal, entry and index. The digest is an unkeyed
+  checksum (sha256 of the canonical JSON with the containing chapter's session id): it rejects a
+  record copied into another chapter or damaged, not a deliberate forgery. Only a record before any
+  message counts. The record is written only when the predecessor is the newest readable chapter;
+  a carry failure is logged and never fails materialization. The scan walks back from the newest
+  chapter to the latest valid record, without a cap; an unreadable chapter is skipped into `gaps`,
+  logged, and rescanned on every later scan until it reads. This is read-only recovery, not a
+  migration: no existing file is rewritten and records are appended only to new chapters. Until the
+  first record exists (the first rollover after this change) every start-up scan and that first
+  materialization read the whole history (about 0.7 ms per MiB, so about 0.85 s for 50 full
+  chapters), and calls cut or stopped in old chapters are found and listed once. A call leaves the
+  list only through a genuine result saved in its own chapter; an error saved while the activation
+  was being stopped counts as unknown (even for a call that had not started). Nothing else resolves
+  a call, so an unknown call stays counted in every later notice. A notice lists at most 16
+  unanswered calls, oldest first, names their keys in `details.references`, and only those are
+  marked answered by an executed reply after it in the same chapter; a reply in a later chapter
+  never saw the notice and does not count, so the notice is raised again at the next start. If any
+  call has no answered notice, it wakes Home once with a
   trigger carrying no arguments other than a grammar-checked key and tool name (`interrupted-attempts:<operation>`) listing each call by chapter, entry and
   index. A `delegate` call's `taskId` is checked with a plain task-store read
   (`TaskOperations.keyed`: no worker acquired, no record written). The notice reports only what the
