@@ -1,6 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { realpath, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
+import { getCurrentSystemPrompt, fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { disposeFixtures, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
@@ -111,16 +111,19 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     const owner = homeOwnerOf(await f.restart());
     let ref: string | undefined;
     let afterRetry = "";
+    let prompt = "";
+    const delivered: string[] = [];
+    await writeFile(join(f.cwd, "unrelated"), "unrelated");
     const errors: string[] = [];
     const observe = (next: () => ReturnType<typeof call> | Promise<ReturnType<typeof call>>) => async (ctx: Context) => {
       const last = ctx.messages.findLast(message => message.role === "toolResult");
-      if (last?.isError) errors.push(last.toolCallId);
+      if (last?.isError) { errors.push(last.toolCallId); delivered.push(JSON.stringify(last.content)); }
       ref ??= /Interrupted file ([\w.-]+)/u.exec(JSON.stringify(last?.content))?.[1];
       return next();
     };
     const reconcile = (id: string) => call(id, "checkin", { step: "Verify", done: "Checked target", next: "Finish", reconcile: ref });
     f.faux.setResponses([
-      mutate("repeat", file, false),
+      (ctx: Context) => { prompt = getCurrentSystemPrompt(ctx.messages) ?? ""; return mutate("repeat", file, false); },
       observe(() => mutate("nested-repeat", file, true)),
       observe(async () => {
         afterRetry = await readFile(file, "utf8");
@@ -133,12 +136,16 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
       }),
       observe(() => call("fresh", "read", { path: file })),
       observe(() => reconcile("checked")),
+      observe(() => call("unrelated", "read", { path: "unrelated" })),
       observe(() => fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })),
     ]);
     const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", parent: "standalone", taskId: run.taskId }) as { taskId: string; sessionId: string };
     expect(resumed.sessionId).toBe(run.sessionId);
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "reconciled worker");
     expect(afterRetry).toBe("old + intervening");
+    const target = await realpath(file);
+    expect(prompt, "the resumed worker is told which file to read").toContain(`read its target ${JSON.stringify(target)} (no limit; follow offsets)`);
+    expect(delivered.slice(0, 3).every(text => text.includes(JSON.stringify(JSON.stringify(target)).slice(1, -1))), "every refusal names the target").toBe(true);
     expect(errors).toEqual(["repeat", "nested-repeat", "call-early", "stale"]);
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });
   });
