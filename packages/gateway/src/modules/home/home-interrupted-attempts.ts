@@ -22,9 +22,9 @@ interface Deps {
 
 const STATUS: Record<Attempt["status"], string> = {
   opaque: "outcome unknown; nothing records whether it took effect",
-  present: "a task exists under this key, so this call may have created it; the key cannot be admitted again",
-  absent: "no task exists under this key, so this call created nothing",
-  unknown: "the task store could not answer, so the outcome is unknown",
+  present: "a task exists under this key, so the key cannot be admitted again; which call created it is not recorded",
+  absent: "no task was found under this key when checked, which does not show whether this call had an effect",
+  unknown: "the task store could not answer",
 };
 
 export class HomeInterruptedAttempts implements InputTriggerInbox {
@@ -95,7 +95,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     if (this.attempts.length > LISTED) lines.push(`- and ${this.attempts.length - LISTED} more in the same chapters.`);
     const message: InputMessage = { customType: INPUT_TRIGGER_MESSAGE, display: true,
       content: injectedText(`Home tool calls interrupted before their results were saved:\n${lines.join("\n")}\n`
-        + "A call whose outcome is unknown may or may not have taken effect: find what it did with history, inspect its target before acting, and never repeat it only because its result is missing.",
+        + "Each of these calls may or may not have taken effect: find what it did with history, inspect its target before acting, and never repeat one only because its result is missing.",
       "gateway", "trigger", "none"),
       details: { eventId, trigger: { kind: "gateway", sourceId: SOURCE, eventId, title: "Interrupted tool calls" } } };
     if (delivery === "wake") return { message };

@@ -52,9 +52,11 @@ it("lists executed calls without a saved result, keyed lookups and unreadable ar
   const source = attempts([file], async taskId => taskId === "made" ? "present" : taskId === "none" ? "absent" : "unknown");
   await source.scan();
   const text = await notice(source);
-  expect(text).toContain("call 0: delegate made: a task exists under this key, so this call may have created it; the key cannot be admitted again.");
-  expect(text).toContain("call 1: delegate none: no task exists under this key, so this call created nothing.");
-  expect(text).toContain("call 2: delegate down: the task store could not answer, so the outcome is unknown.");
+  expect(text).toContain("call 0: delegate made: a task exists under this key, so the key cannot be admitted again; which call created it is not recorded.");
+  expect(text).toContain("call 1: delegate none: no task was found under this key when checked, which does not show whether this call had an effect.");
+  expect(text).toContain("call 2: delegate down: the task store could not answer.");
+  expect(text).toContain("Each of these calls may or may not have taken effect: find what it did with history, inspect its target before acting, and never repeat one only because its result is missing.");
+  expect(text, "no lookup result is stated as the call's outcome").not.toMatch(/created nothing|this call (may have )?created it|so the outcome is/u);
   expect(text).toContain("call 3: delegate: outcome unknown; nothing records whether it took effect.");
   expect(text).toContain("call 4: an unreadable tool: outcome unknown");
   expect(text?.split("\n").filter(line => line.startsWith("- ")), "exactly the five interrupted calls").toHaveLength(5);

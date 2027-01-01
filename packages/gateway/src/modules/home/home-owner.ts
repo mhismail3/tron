@@ -160,9 +160,8 @@ export class HomeOwner {
   private readonly interrupted = new HomeInterruptedAttempts({
     chapters: () => this.record?.chapters ?? [],
     sessionFile: sessionId => this.options.runtimes.sessionFile(sessionId),
-    lookup: async taskId => {
-      try { await this.tasks.result(taskId); return "present"; }
-      catch (error) { return error instanceof GatewayError && error.code === "not_found" ? "absent" : "unknown"; }
+    lookup: async (taskId): Promise<"present" | "absent" | "unknown"> => {
+      try { return await this.tasks.keyed(taskId) ? "present" : "absent"; } catch { return "unknown"; }
     },
   });
   readonly rules: ContextFiles;

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import type { RuntimeSlot } from "../../../kernel/run/runtime-slot.js";
 import { disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
@@ -97,6 +97,31 @@ async function promptHomeControl(home: RuntimeSlot, text: string, afterIdle?: ()
   await afterIdle?.();
   return home.prompt(text, [], "followUp");
 }
+
+it("reads a task key for interrupted-call notices without touching its worker or record, unlike the result read", async () => {
+  const f = await fixture();
+  const tasks: TaskOperations = await homeOwnerOf(f.registry).taskPort().tasks();
+  expect(await tasks.keyed("never-made"), "a key with no task").toBe(false);
+  const hold = join(f.cwd, "hold");
+  execFileSync("mkfifo", [hold]);
+  const { open } = await import("node:fs/promises");
+  const { constants } = await import("node:fs");
+  onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
+  f.faux.setResponses([fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; read -r -u 3 line` }, { id: "hold" })], { stopReason: "toolUse" })]);
+  await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "keyed-task", intent: "Hold", target: f.cwd });
+  const directory = join(f.tronHome, "state", "home", "tasks");
+  const record = async () => {
+    const name = (await readdir(directory)).find(file => file.endsWith("-keyed-task.json"));
+    return name ? await readFile(join(directory, name), "utf8") : "";
+  };
+  await waitFor(async () => (JSON.parse((await record()) || "{}") as { lifecycle?: string }).lifecycle === "active" && f.faux.state.callCount >= 1 || undefined, "the worker holds its command");
+  const before = await record();
+  expect(await tasks.keyed("keyed-task"), "a key with an active task").toBe(true);
+  expect(await record(), "the key read wrote nothing").toBe(before);
+  await tasks.result("keyed-task");
+  const after = await record();
+  evidence.push({ keyedRead: "unchanged", resultRead: after === before ? "unchanged" : "rewrote the record" });
+});
 
 describe("Home's task tool on the wire (#961)", () => {
   it("lists, steers, stops a worker stuck in a long command, resumes it in place and steers it again with minimal calls", async () => {
