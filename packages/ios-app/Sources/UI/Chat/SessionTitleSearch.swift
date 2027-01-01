@@ -53,6 +53,29 @@ enum SessionTitleSearch {
     }
 
     static func normalize(_ text: String) -> String {
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            let lowercaseOffset = UInt8(ascii: "a") - UInt8(ascii: "A")
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(text.utf8.count)
+            var pendingSpace = false
+            for byte in text.utf8 {
+                let folded: UInt8
+                switch byte {
+                case UInt8(ascii: "A")...UInt8(ascii: "Z"):
+                    folded = byte + lowercaseOffset
+                case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"):
+                    folded = byte
+                default:
+                    pendingSpace = true
+                    continue
+                }
+                if pendingSpace && !bytes.isEmpty { bytes.append(UInt8(ascii: " ")) }
+                pendingSpace = false
+                bytes.append(folded)
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         var result = ""
         result.reserveCapacity(folded.count)
