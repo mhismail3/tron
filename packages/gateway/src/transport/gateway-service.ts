@@ -1241,9 +1241,10 @@ export class GatewayService {
         client.establishSynchronization(canonicalSessionId, snapshot);
         return stage("response.encode", () => {
           const { sent, cut } = encodeOpening(snapshot);
+          const base = transcriptKey === undefined ? undefined
+            : transcriptKey === cut.key ? cut : client.recallTranscript(canonicalSessionId, transcriptKey);
           client.rememberTranscript(cut);
           const session = { ...sent, transcriptKey: cut.key };
-          const base = transcriptKey === undefined ? undefined : client.recallTranscript(canonicalSessionId, transcriptKey);
           const delta = base && transcriptDelta(base, cut, session);
           return {
             ...(delta ? { transcriptDelta: delta } : { session }),

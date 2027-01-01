@@ -103,8 +103,9 @@ largest first until the registry's own accounting is under it; above
 
 Every full snapshot and open page states `transcriptKey`, a digest of its exact transcript window
 (session, runtime, window, leaf and items). The server remembers the last four keys of the last four
-sessions for each of the last eight device identities. `session.open` with a remembered
-`transcriptKey` whose window the current page extends answers `transcriptDelta` (the
+sessions for each of the last eight device identities. `session.open` checks the offered key
+before remembering the new window, so the oldest retained base still counts. An exact
+current key or a remembered key whose window the current page extends answers `transcriptDelta` (the
 `SessionTranscriptDelta` of `session.transcriptDelta`, its snapshot the complete state) in place of
 `session`; any other key, a new runtime, a shorter or rewritten window or more than 16 replaced
 items answers the full `session`.
