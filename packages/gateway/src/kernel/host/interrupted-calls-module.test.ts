@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentMessage } from "../pi/agent-core.js";
-import { INTERRUPTED_CALL_RESULT, projectInterruptedCalls } from "./interrupted-calls-module.js";
+import { INTERRUPTED_CALL_RESULT, markStoppedCall, projectInterruptedCalls, STOPPED_CALL_RESULT } from "./interrupted-calls-module.js";
 
 const assistant = (ids: string[], stopReason = "toolUse", timestamp = 1) => ({ role: "assistant", stopReason, timestamp,
   content: ids.map((id) => ({ type: "toolCall", id, name: "bash", arguments: {} })) }) as unknown as AgentMessage;
@@ -19,4 +19,11 @@ it("projects only calls whose run stopped before a saved result, in place and in
     .toEqual([assistant(["a", "b"]), result("b", "ok"), unknown("a"), user]);
   expect(projectInterruptedCalls([assistant(["a"], "stop")]), "a trailing call of a stop response")
     .toEqual([assistant(["a"], "stop"), unknown("a")]);
+});
+
+it("marks only a call that ran and failed under a stop as possibly partly done", () => {
+  const content = [{ type: "text" as const, text: "Command aborted" }];
+  expect(markStoppedCall({ isError: true, content }, true), "stopped while running").toEqual({ content: [...content, { type: "text", text: STOPPED_CALL_RESULT }] });
+  expect(markStoppedCall({ isError: true, content }, false), "an ordinary failure").toBeUndefined();
+  expect(markStoppedCall({ isError: false, content }, true), "finished before the stop").toBeUndefined();
 });
