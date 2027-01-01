@@ -51,6 +51,12 @@ class Carry {
   gaps: Gap[] = [];
   private open = new Map<string, Ref>();
   private asked: Set<string> | "all" | undefined;
+  private recovered = new Map<string, Ref>();
+
+  recover(refs: Map<string, Ref>): void {
+    this.recovered = refs;
+    for (const [key, ref] of refs) if (!this.refs.has(key)) this.refs.set(key, ref);
+  }
 
   chapter(sessionId: string, ordinal: number, events: readonly Event[]): void {
     this.open = new Map();
@@ -59,6 +65,7 @@ class Carry {
       if (event.kind === "record") {
         this.refs.clear();
         for (const ref of event.out) this.refs.set(refKey(ref), ref);
+        for (const [key, ref] of this.recovered) if (!this.refs.has(key)) this.refs.set(key, ref);
         this.gaps = event.gaps;
         this.asked = undefined;
       } else if (event.kind === "result") this.open.delete(event.id);
@@ -100,7 +107,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
 
   async scan(): Promise<void> {
     const carry = await this.carry();
-    const refs = sorted(carry.refs.values()).sort((a, b) => a.w - b.w);
+    const refs = sorted(carry.refs.values()).sort((a, b) => a.w - b.w || b.o - a.o);
     this.attempts = refs.map(ref => ({ key: refKey(ref), ordinal: ref.o, entryId: ref.e, index: ref.i, tool: ref.tool, ...(ref.taskId ? { taskId: ref.taskId } : {}),
       status: ref.taskId ? "unknown" : "opaque" }));
     this.unseen = refs.some(ref => ref.w === 0);
@@ -124,18 +131,21 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
       read.unshift({ chapter, events });
       if (events.some(event => event.kind === "record")) break;
     }
-    const carry = new Carry();
-    for (const { chapter, events } of read) carry.chapter(chapter.sessionId, chapter.ordinal, events);
-    const gaps = new Map([...carry.gaps, ...unreadable].map(gap => [gap.s, gap]));
-    for (const gap of carry.gaps) {
+    const recorded = read[0]?.events[0]?.kind === "record" ? read[0].events[0].gaps : [];
+    const gaps = new Map([...recorded, ...unreadable].map(gap => [gap.s, gap]));
+    const recovered = new Map<string, Ref>();
+    for (const gap of recorded) {
       const chapter = chapters.find(candidate => candidate.sessionId === gap.s);
       const events = chapter ? await this.events(chapter).catch(() => undefined) : undefined;
       if (!chapter || !events) continue;
       const alone = new Carry();
       alone.chapter(chapter.sessionId, chapter.ordinal, events.filter(event => event.kind !== "record"));
-      for (const [key, ref] of alone.refs) if (!carry.refs.has(key)) carry.refs.set(key, { ...ref, w: 0 });
+      for (const [key, ref] of alone.refs) recovered.set(key, { ...ref, w: 0 });
       gaps.delete(gap.s);
     }
+    const carry = new Carry();
+    carry.recover(recovered);
+    for (const { chapter, events } of read) carry.chapter(chapter.sessionId, chapter.ordinal, events);
     carry.gaps = [...gaps.values()].sort((a, b) => a.o - b.o);
     if (carry.gaps.length) this.deps.unreadable?.();
     return carry;
@@ -145,15 +155,18 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     const path = await this.deps.sessionFile(chapter.sessionId);
     if (!path) throw new Error("Home chapter file is unavailable");
     const events: Event[] = [];
+    let head = true;
     await visitCanonicalSessionEntries({ path, sessionId: chapter.sessionId, visit: entry => {
+      const opensBody = entry.type === "message" || entry.type === "custom_message";
       const raw = entry.raw as { customType?: unknown; data?: unknown; details?: { eventId?: unknown; [key: string]: unknown };
         message?: { role?: string; stopReason?: string; toolCallId?: string; isError?: boolean; details?: Record<string, unknown>;
           content?: Array<{ type?: string; id?: string; name?: string; arguments?: { taskId?: unknown } }> } };
       if (entry.type === "custom" && raw.customType === INTERRUPTED_CARRY) {
-        const record = events.length === 0 ? parseRecord(raw.data, chapter.sessionId) : undefined;
+        const record = head ? parseRecord(raw.data, chapter.sessionId) : undefined;
         if (record) events.push({ kind: "record", ...record });
         return;
       }
+      if (opensBody) head = false;
       const message = entry.type === "message" ? raw.message : undefined;
       if (message?.role === "toolResult") {
         if (message.toolCallId !== undefined && !(message.isError === true && message.details?.[HOME_STOPPED_WHILE_RUNNING] === true)) {
@@ -163,7 +176,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
       }
       if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
         const listed = raw.details.references;
-        events.push({ kind: "notice", ...(Array.isArray(listed) && listed.every(key => typeof key === "string") ? { listed: listed as string[] } : {}) });
+        events.push({ kind: "notice", ...(listed === undefined ? {} : { listed: Array.isArray(listed) ? listed.filter((key): key is string => typeof key === "string") : [] }) });
         return;
       }
       if (message?.role !== "assistant" && message?.role !== "user") return;
@@ -193,7 +206,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     for (const attempt of listed) if (attempt.taskId) attempt.status = await Promise.resolve().then(() => this.deps.lookup(attempt.taskId!)).catch(() => "unknown" as const);
     const lines = listed.map(attempt =>
       `- chapter ${attempt.ordinal}, entry ${attempt.entryId}, call ${attempt.index}: ${attempt.tool}${attempt.taskId ? ` ${attempt.taskId}` : ""}: ${STATUS[attempt.status]}.`);
-    if (unanswered.length > LISTED) lines.push(`- and ${unanswered.length - LISTED} more not listed yet; later notices list them.`);
+    if (unanswered.length > LISTED) lines.push(`- and ${unanswered.length - LISTED} more unanswered calls not listed here, of unknown outcome too.`);
     if (this.answered) lines.push(`- ${this.answered} earlier interrupted call${this.answered === 1 ? "" : "s"} you were already told about still ${this.answered === 1 ? "has" : "have"} an unknown outcome.`);
     const message: InputMessage = { customType: INPUT_TRIGGER_MESSAGE, display: true,
       content: injectedText(`Home tool calls interrupted before their results were saved:\n${lines.join("\n")}\n`

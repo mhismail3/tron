@@ -208,7 +208,7 @@ it("lists a backlog of unanswered calls sixteen at a time, marks only listed cal
     expect(lines, `round ${round} lists the next unanswered calls`).toHaveLength(round === 3 ? 8 : 16);
     expect(lines.some(line => seen.includes(line)), "no call is listed twice").toBe(false);
     seen.push(...lines);
-    expect(text?.includes(`and ${more} more not listed yet`), `round ${round}: ${more} not listed yet`).toBe(more > 0);
+    expect(text?.includes(`and ${more} more unanswered calls not listed here`), `round ${round}: ${more} not listed`).toBe(more > 0);
     expect(text?.includes(`${earlier} earlier interrupted calls you were already told about`), `round ${round}: ${earlier} earlier`).toBe(earlier > 0);
     expect(source.pending(route), "one notice per scan").toBe(false);
     const unanswered = attempts([file]);
@@ -264,4 +264,42 @@ it("ignores a record with altered content or placed after messages, refuses a wr
   const missing = attempts([first, { file: `${files[1]!.file}.absent`, sessionId: files[1]!.sessionId }], undefined, [], gaps);
   await missing.scan();
   expect(gaps, "an unreadable chapter is reported").toEqual(["gap"]);
+});
+
+it("lists a fresh cut ahead of an older backlog, and credits an answer to calls recovered from a gap", async () => {
+  const backlog = await chapter(m => m.appendMessage(fauxAssistantMessage(Array.from({ length: 20 }, (_, index) => fauxToolCall("bash", { command: `${index}` }, { id: `o${index}` })), { stopReason: "toolUse" })));
+  const fresh = await successor([backlog], m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "new" }, { id: "new" })], { stopReason: "toolUse" })));
+  const ordered = attempts(fresh);
+  await ordered.scan();
+  expect(listedLines(await notice(ordered))[0], "the newest chapter's call comes first").toContain("chapter 2, entry");
+
+  const first = await chapter(() => {});
+  const hiddenChapter = await successor([first], m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "g" }, { id: "g" })], { stopReason: "toolUse" })));
+  const moved = `${hiddenChapter[1]!.file}.hidden`;
+  await rename(hiddenChapter[1]!.file, moved);
+  const directory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const manager = SessionManager.create(directory, directory);
+  manager.appendCustomEntry(INTERRUPTED_CARRY, await attempts(hiddenChapter).record(manager.getSessionId(), hiddenChapter.at(-1)!.sessionId));
+  manager.appendMessage({ role: "user", content: "next", timestamp: 1 });
+  manager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  await rename(moved, hiddenChapter[1]!.file);
+  const files = [...hiddenChapter, { file: manager.getSessionFile()!, sessionId: manager.getSessionId() }];
+  const source = attempts(files);
+  await source.scan();
+  expect(listedLines(await notice(source, "gap", manager)), "the recovered call is listed").toEqual([expect.stringContaining("chapter 2, entry")]);
+  answer(manager);
+  const after = attempts(files);
+  await after.scan();
+  expect(after.pending(route), "its answer counts").toBe(false);
+});
+
+it("treats a notice with malformed references as answering nothing", async () => {
+  let manager!: SessionManager;
+  const file = await chapter(m => { manager = m; m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })); });
+  manager.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: "interrupted-attempts:bad", references: "all" });
+  answer(manager);
+  const source = attempts([file]);
+  await source.scan();
+  expect(source.pending(route)).toBe(true);
 });
