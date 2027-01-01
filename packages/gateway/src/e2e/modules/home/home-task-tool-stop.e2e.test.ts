@@ -161,10 +161,10 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
   });
 });
 
-for (const mode of ["effect", "before-dispatch", "clean"] as const) it(`tells Home's next activation what its stopped activation left unknown (${mode})`, async () => {
+for (const mode of ["effect", "effect then reload", "partial batch", "before-dispatch", "ordinary failure", "clean"] as const) it(`tells Home's next activation what its stopped activation left unknown (${mode})`, async () => {
   const f = await fixture();
   await releaseHome(f.registry);
-  const home = await f.registry.acquire(f.home.sessionId);
+  let home = await f.registry.acquire(f.home.sessionId);
   const effects = join(f.cwd, "effects");
   const other = join(f.cwd, "other");
   const hold = join(f.cwd, "hold");
@@ -173,27 +173,35 @@ for (const mode of ["effect", "before-dispatch", "clean"] as const) it(`tells Ho
   execFileSync("mkfifo", [hold]);
   onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
   const stopped = (text: string) => (_context: Context, options?: { signal?: AbortSignal }) => new Promise<ReturnType<typeof fauxAssistantMessage>>(resolve => {
+    if (options?.signal?.aborted) resolve(fauxAssistantMessage(text));
     options?.signal?.addEventListener("abort", () => resolve(fauxAssistantMessage(text)), { once: true });
   });
   f.faux.setResponses(mode === "before-dispatch" ? [stopped("never")]
     : mode === "clean" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf a >> ${effects}` }, { id: "ok" })], { stopReason: "toolUse" }), fauxAssistantMessage("Sent.")]
+    : mode === "ordinary failure" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf a >> ${effects}; exit 3` }, { id: "failed" })], { stopReason: "toolUse" }), fauxAssistantMessage("Tried.")]
+    : mode === "partial batch" ? [fauxAssistantMessage([fauxToolCall("bash", { command: `printf b >> ${other}` }, { id: "quick" }),
+      fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" })], { stopReason: "toolUse" }), stopped("after")]
     : [fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" })], { stopReason: "toolUse" }), stopped("after")]);
   await home.prompt("Send the invoice");
-  if (mode === "effect") await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
+  if (mode.startsWith("effect") || mode === "partial batch") await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
   if (mode === "before-dispatch") await waitFor(() => f.faux.state.callCount >= 1 || undefined, "the reply is streaming");
-  if (mode !== "clean") await home.abort("user");
+  if (mode !== "clean" && mode !== "ordinary failure") await home.abort("user");
   await waitFor(() => home.snapshot().operation === undefined || undefined, "the first activation ended");
+  if (mode === "effect then reload") { f.registry = await f.restart(); home = await f.registry.acquire(f.home.sessionId); }
   let next = "";
   f.faux.setResponses([(context: Context) => { next = JSON.stringify(context.messages); return fauxAssistantMessage([fauxToolCall("bash", { command: `printf u >> ${other}` }, { id: "unrelated" })], { stopReason: "toolUse" }); },
     fauxAssistantMessage("Ok.")]);
   await home.prompt("Is it done? Then do something else.");
   await waitFor(() => next !== "" && home.snapshot().operation === undefined || undefined, "the next activation ended");
-  const ran = next.includes("A bash call of yours was still running when your activation was stopped, so it may have taken effect.");
+  const ran = next.split("A bash call of yours ended in error while your activation was being stopped, so it may have taken effect.").length - 1;
   const reply = next.includes("A reply of yours was stopped before it finished; that reply made no tool call.");
   expect({ ran, reply, effects: await readFile(effects, "utf8"), other: await readFile(other, "utf8") }).toEqual({
-    effect: { ran: true, reply: true, effects: "a", other: "u" },
-    "before-dispatch": { ran: false, reply: true, effects: "", other: "u" },
-    clean: { ran: false, reply: false, effects: "a", other: "u" },
+    effect: { ran: 1, reply: false, effects: "a", other: "u" },
+    "effect then reload": { ran: 1, reply: false, effects: "a", other: "u" },
+    "partial batch": { ran: 1, reply: false, effects: "a", other: "bu" },
+    "before-dispatch": { ran: 0, reply: true, effects: "", other: "u" },
+    "ordinary failure": { ran: 0, reply: false, effects: "a", other: "u" },
+    clean: { ran: 0, reply: false, effects: "a", other: "u" },
   }[mode]);
   expect(next, "no raw call arguments").not.toContain("printf a");
 });
@@ -208,7 +216,7 @@ it("names a stopped reply that held tool calls as stopped before they ran, and o
   ] as never);
   expect(items.map(item => [item.speaker, item.text])).toEqual([
     ["event", "A reply of yours was stopped before any of its tool calls ran."],
-    ["event", "A bash call of yours was still running when your activation was stopped, so it may have taken effect."],
-    ["event", "A tool call of yours was still running when your activation was stopped, so it may have taken effect."],
+    ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."],
+    ["event", "A tool call of yours ended in error while your activation was being stopped, so it may have taken effect."],
   ]);
 });

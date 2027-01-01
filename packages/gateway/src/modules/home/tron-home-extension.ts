@@ -133,7 +133,7 @@ export function createTronHomeExtension(
       },
     });
     pi.on("tool_result", (event, ctx) => event.isError && ctx.signal?.aborted
-      ? { details: { ...(event.details as object | undefined), [HOME_STOPPED_WHILE_RUNNING]: true } } : undefined);
+      ? { details: { ...(event.details !== null && typeof event.details === "object" && !Array.isArray(event.details) ? event.details : {}), [HOME_STOPPED_WHILE_RUNNING]: true } } : undefined);
     pi.on("cache_warming_decision", () => ({ action: "stop" }));
     pi.on("before_provider_request", (event, ctx) =>
       ctx.model?.api === "anthropic-messages" ? markHomeMemoryCache(event.payload) : undefined);
