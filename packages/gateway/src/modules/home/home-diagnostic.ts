@@ -16,14 +16,15 @@ export type HomeDiagnosticRecord =
   | { outcome: "wake"; decision: "admitted" | "deferred" | "refused"; reason: "delivered" | "busy" | "disabled" | "paused" | "blocked" | "unavailable" | "nothing-deliverable" | "failed" }
   | { outcome: "route-bound"; category: "open" | CommandReceiptRouteCategory }
   | { outcome: "rules-unreadable"; file: string; reason: string }
-  | { outcome: "approvals-unreviewed"; reason: string };
+  | { outcome: "approvals-unreviewed"; reason: string }
+  | { outcome: "tool-call-refused"; reason: string };
 
 export type HomeDiagnostic = (diagnostic: HomeDiagnosticRecord) => void;
 
 export function logHomeDiagnostic(logger: ModuleLog, diagnostic: HomeDiagnosticRecord): void {
   const level = (diagnostic.outcome === "client-control" && diagnostic.reason !== "completed") || diagnostic.outcome === "unavailable" || diagnostic.outcome === "refused"
     || diagnostic.outcome === "chapter-refused" || diagnostic.outcome === "rules-unreadable" || diagnostic.outcome === "approvals-unreviewed" || diagnostic.outcome === "chapter-limit-stop"
-    || (diagnostic.outcome === "wake" && diagnostic.decision === "refused") ? "warning" : "info";
+    || diagnostic.outcome === "tool-call-refused" || (diagnostic.outcome === "wake" && diagnostic.decision === "refused") ? "warning" : "info";
   logger.log(level, `Tron Home ${diagnostic.outcome}`, {
     event: `home.${diagnostic.outcome}`, source: "home",
     ...("reason" in diagnostic ? { reason: diagnostic.reason } : {}),

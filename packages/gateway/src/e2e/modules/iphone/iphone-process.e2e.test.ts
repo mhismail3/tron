@@ -1,4 +1,5 @@
-import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -256,6 +257,101 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     const requests = gateway.provider.requests.filter((request) => request.model === SCRIPTED_MODEL && JSON.stringify(request.messages).includes("Ali: dinner at 7?"));
     expect(requests).toHaveLength(1);
     expect(gateway.provider.errors).toEqual([]);
+  });
+
+  it.each(["first wake", "file fault", "text first, directory faults, recovery", "parallel", "file replaced during sync"] as const)("runs Home tool calls only after syncing the chapter file and directory (%s)", async mode => {
+    const { gateway, phone } = await started();
+    const tag = mode.replace(/[^a-z]+/gu, "-");
+    const effects = join(gateway.cwd, "effects");
+    await writeFile(effects, "");
+    const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: `sync-${tag}-designate`, model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });
+    const fileFlag = join(gateway.tronHome, "test-fail-chapter-fsync");
+    const directoryFlag = join(gateway.tronHome, "test-fail-chapter-directory-fsync");
+    if (mode === "file fault") await writeFile(fileFlag, "");
+    if (mode === "file replaced during sync") await writeFile(join(gateway.tronHome, "test-replace-chapter-during-sync"), "");
+    const results: string[] = [];
+    let attempt = 0;
+    const effect = (id: string) => ({ id, name: "bash", arguments: { command: `printf x >> ${effects}` } });
+    gateway.provider.answerModel(SCRIPTED_MODEL, request => {
+      const body = JSON.stringify(request.messages);
+      const last = request.messages.at(-1);
+      if (last?.role === "tool") {
+        const tail = request.messages.slice(request.messages.findLastIndex(message => message.role === "assistant") + 1);
+        results.push(...tail.filter(message => message.role === "tool").map(message => JSON.stringify(message.content)));
+        if (mode === "text first, directory faults, recovery" && JSON.stringify(last.content).includes("did not run")) {
+          if (++attempt === 2) rmSync(directoryFlag);
+          return { toolCalls: [effect(`retry-${attempt}`)] };
+        }
+        return { chunks: ["Done."] };
+      }
+      if (body.includes("SYNC-EFFECT")) return { toolCalls: mode === "parallel" ? [effect("parallel-1"), effect("parallel-2")] : [effect("effect-1")] };
+      return { chunks: ["Noted."] };
+    });
+    if (mode === "text first, directory faults, recovery") {
+      await ok(phone, "device.event", { commandId: `sync-${tag}-text`, event: "Text", payload: "SYNC-TEXT" });
+      await waitFor(async () => (await open(phone, homeId)).transcript.some((item: Record<string, any>) => item.role === "assistant") || undefined, "the text-only wake wrote the chapter");
+      await writeFile(directoryFlag, "");
+    }
+    await ok(phone, "device.event", { commandId: `sync-${tag}-effect`, event: "Effect", payload: "SYNC-EFFECT" });
+    const expectedResults = mode === "parallel" ? 2 : mode === "text first, directory faults, recovery" ? 3 : 1;
+    await waitFor(() => results.length >= expectedResults || undefined, "the tool calls returned");
+    const chapter = await open(phone, homeId);
+    expect(chapter.transcript.some((item: Record<string, any>) => item.role === "user"), "no user message: the chapter began with a wake").toBe(false);
+    const expectedRefusals = { "first wake": 0, "file fault": 1, "text first, directory faults, recovery": 2, parallel: 0, "file replaced during sync": 1 }[mode];
+    const refused = await waitFor(async () => {
+      const reasons = (await gateway.log()).filter(record => record.event === "home.tool-call-refused").map(record => String(record.reason));
+      return reasons.length >= expectedRefusals ? reasons : undefined;
+    }, "the refusals are logged");
+    expect(refused).toHaveLength(expectedRefusals);
+    if (mode === "first wake") {
+      expect(await readFile(effects, "utf8")).toBe("x");
+      expect(results[0]).not.toContain("did not run");
+    } else if (mode === "file replaced during sync") {
+      expect(await readFile(effects, "utf8"), "a call whose chapter file was replaced while it was synced does not run").toBe("");
+      expect(results[0]).toContain("(changed)");
+      expect(refused[0]).toMatch(/^changed/u);
+    } else if (mode === "file fault") {
+      expect(await readFile(effects, "utf8"), "a call whose chapter file did not sync does not run").toBe("");
+      expect(results[0]).toContain("file-sync-failed");
+      expect(refused.some(reason => reason.startsWith("file-sync-failed"))).toBe(true);
+    } else if (mode === "parallel") {
+      expect(await readFile(effects, "utf8"), "both parallel calls ran").toBe("xx");
+      expect(results.every(result => !result.includes("did not run")), "neither parallel call was refused").toBe(true);
+    } else {
+      expect(results.slice(0, 2).every(result => result.includes("directory-sync-failed")), "both calls made while the directory could not sync were refused").toBe(true);
+      expect(await readFile(effects, "utf8"), "only the call after recovery ran").toBe("x");
+      expect(refused.filter(reason => reason.startsWith("directory-sync-failed"))).toHaveLength(2);
+    }
+  });
+
+  it.each(["distinct id", "reused prior id"] as const)("dispatches nothing when Pi cannot append the assistant entry that requests a Home tool call (%s)", async mode => {
+    const { gateway, phone } = await started();
+    const tag = mode.replace(/[^a-z]+/gu, "-");
+    const prior = join(gateway.cwd, "prior"), second = join(gateway.cwd, "second");
+    await writeFile(prior, ""); await writeFile(second, "");
+    const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: `append-${tag}-designate`, model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });
+    const toolRequests: string[] = [];
+    const call = (id: string, file: string) => ({ id, name: "bash", arguments: { command: `printf x >> ${file}` } });
+    gateway.provider.answerModel(SCRIPTED_MODEL, request => {
+      const body = JSON.stringify(request.messages);
+      if (request.messages.at(-1)?.role === "tool") { toolRequests.push(body.includes("APPEND-SECOND") ? "second" : "prior"); return { chunks: ["Done."] }; }
+      if (body.includes("APPEND-SECOND")) return { toolCalls: [call(mode === "reused prior id" ? "call-prior" : "call-second", second)] };
+      if (body.includes("APPEND-PRIOR")) return { toolCalls: [call("call-prior", prior)] };
+      return { chunks: ["Noted."] };
+    });
+    await ok(phone, "device.event", { commandId: `append-${tag}-prior`, event: "Prior", payload: "APPEND-PRIOR" });
+    await waitFor(() => toolRequests.includes("prior") || undefined, "the prior call ran");
+    await waitFor(async () => (await open(phone, homeId)).phase === "idle" || undefined, "the prior wake settled");
+    const faults = join(gateway.tronHome, "test-assistant-append-faults.log");
+    await writeFile(join(gateway.tronHome, "test-fail-assistant-append"), second);
+    await ok(phone, "device.event", { commandId: `append-${tag}-second`, event: "Second", payload: "APPEND-SECOND" });
+    await waitFor(async () => (await readFile(faults, "utf8").catch(() => "")).length > 0 || undefined, "the assistant append failed");
+    await waitFor(async () => (await open(phone, homeId)).phase === "idle" || undefined, "the failed wake ended");
+    expect((await readFile(faults, "utf8")).trim().split("\n"), "exactly one assistant append failed").toHaveLength(1);
+    expect(await readFile(second, "utf8"), "the call of the unsaved entry never ran").toBe("");
+    expect(await readFile(prior, "utf8"), "the older entry's call was not run again").toBe("x");
+    expect(toolRequests, "no tool result was ever returned for the failed wake").toEqual(["prior"]);
+    expect((await gateway.log()).filter(record => record.event === "home.tool-call-refused"), "nothing reached the durability check").toEqual([]);
   });
 
   it("delivers a Tron update to Home as a typed event naming both revisions, its migrations and the released workers", async () => {

@@ -13,6 +13,7 @@
     "test-support/attention-recovery-hold-preload.mjs",
     "test-support/catalog-metadata-crash-child.ts",
     "test-support/catalog-metadata-fixture.ts",
+    "test-support/chapter-fsync-fault-preload.mjs",
     "test-support/console-probe-fixture.mjs",
     "test-support/fake-cua-daemon.mjs",
     "test-support/fixture-process-owner.mjs",
