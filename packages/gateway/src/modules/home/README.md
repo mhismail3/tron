@@ -90,9 +90,12 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   current and previous chapter files for executed Home tool calls with no saved result (an abrupt
   Gateway death cut them). If any has no answered notice after it, it wakes Home once with a
   trigger carrying no arguments other than a grammar-checked key and tool name (`interrupted-attempts:<operation>`) listing each call by chapter, entry and
-  index. A `delegate` call is looked up by its `taskId`: `not_found` means it created nothing, a task
-  means the key cannot be admitted again (not that this call created it), and any other error is
-  unknown; every other tool is unknown. Only a key in the task store's grammar and a plain tool name
+  index. A `delegate` call's `taskId` is checked with a plain task-store read
+  (`TaskOperations.keyed`: no worker acquired, no record written). The notice reports only what the
+  read saw: a task under the key (the key cannot be admitted again; which call created it is not
+  recorded), none found when checked (which proves nothing about the call's effect), or no answer.
+  No result is stated as the call's outcome, and nothing compares times; every call stays one that
+  may or may not have taken effect. Only a key in the task store's grammar and a plain tool name
   are echoed, and at most 16 calls are listed. An answer to the notice is not proof of any effect; a
   notice left unanswered in its own chapter (by another crash, a Stop or a chapter-limit stop), or
   whose wake failed, is raised again; one answered in its own chapter is not. A notice lost with an aborted activation returns only at the next start. Calls left without
