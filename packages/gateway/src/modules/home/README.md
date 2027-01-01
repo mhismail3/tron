@@ -86,6 +86,15 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   does the same. Every physical prompt rechecks the hard limit in
   its slot lane and refuses without redirecting. A running activation crossing it is stopped
   with reason `chapter-limit`. The next `home.prompt` or result wake materializes a reserved chapter.
+- **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` reads the
+  current and previous chapter files for executed Home tool calls with no saved result (an abrupt
+  Gateway death cut them). If any has no answered notice after it, it wakes Home once with a
+  payload-free trigger (`interrupted-attempts:<chapter>:<n>`) listing each call by chapter, entry and
+  index. A `delegate` call is looked up by its `taskId`: `not_found` means it created nothing, a task
+  means the key cannot be admitted again (not that this call created it), and any other error is
+  unknown; every other tool is unknown. An answer to the notice is not proof of any effect; a notice
+  left unanswered by another crash is raised again, an answered one is not. Nothing is stored, and
+  nothing is repeated.
 - **Sealed chapters** refuse every mutation (`conflict` `sealed-chapter`); `home-append-guard.ts` owns slot-bound guards/Stop fences; bound slots refuse identity replacement (`home-identity-replacement`).
 - **Materialization** claims one attempt per reserved chapter, strictly scans candidate JSONL
   and records the exact SDK path first; bad evidence blocks without touching bytes. A ledger
@@ -328,6 +337,7 @@ and the [built-in improvement-loop design](improvement-loop.md).
 |---|---|---|
 | `home.<outcome>`; `home.client-control`; `home.route-bound` | info; `unavailable`, `refused`, failed controls warn | Designation outcomes (`designated`, `enabled`, `disabled`, `unavailable` or `refused` with a coded `reason`), pause/resume-memory owner outcome (`operation`, `reason`), route binding `category` (`fresh`, `replay`, `open`). Never IDs, paths, models or memory text |
 | `home.chapter-rollover`; `home.chapter-recovery`; `home.chapter-refused`; `home.chapter-limit-stop`; `home-chapter-limit-stop-failed` code on `session.diagnostic` | info; refusals, limit stops and the failure warn; the `session.diagnostic` code is a session event, not a log record | Rollover `reason` (soft or hard byte/entry limit) and `chapterOrdinal`; recovery `reason` (`absent`, `adopt`, `conversation-published`, `settings-from-live`, `settings-from-cold`); refusal `reason` (`hard-bytes`, `sealed-write`, `ownership-changed`, …); a running activation stopped at the hard limit with crossing and settled bytes/entries; a chapter-limit Stop that did not settle keeps its admission fence |
+| `home.interrupted-attempts` | warning | The start-up scan for interrupted Home tool calls could not read a chapter (`reason` `unreadable`); no notice is raised |
 | `home.rules-unreadable` | warning | A Home context file could not be used: `code` is `context/home/rules.md` or `context/home/task.md`; `reason` is `empty`, `too-large`, `invalid-utf8` or the read's errno code (`ENOENT`, `EACCES`, …). The last good text stays in use, else the request is refused |
 | `home.approvals-unreviewed` | warning | Home could not open or apply the Approvals card (`reason`: a Gateway error code or `failed`); the old pin stays in use and the next activation asks again |
 | `home.activation-usage` | info | Once per activation, for its first response with a plausible usage: `estimatedTokens` (that request's figure before sending; `home.activation`'s when it is the activation's first request) and `providerTokens` (the provider's prompt count). Their ratio is the estimate's error; a ratio that stays outside 0.95–1.05 means the factors are not converging for that model. |

@@ -46,6 +46,7 @@ import { changeReview } from "../../kernel/settings/settings-types.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
+import { HomeInterruptedAttempts } from "./home-interrupted-attempts.js";
 const VERSION = 2;
 const MAXIMUM_RECORD_BYTES = 16 * 1_024 * 1_024;
 const HOME_MAX_CHAPTERS = 100_000;
@@ -156,6 +157,14 @@ export class HomeOwner {
   private disposed = false;
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
+  private readonly interrupted = new HomeInterruptedAttempts({
+    chapters: () => this.record?.chapters ?? [],
+    sessionFile: sessionId => this.options.runtimes.sessionFile(sessionId),
+    lookup: async taskId => {
+      try { await this.tasks.result(taskId); return "present"; }
+      catch (error) { return error instanceof GatewayError && error.code === "not_found" ? "absent" : "unknown"; }
+    },
+  });
   readonly rules: ContextFiles;
   private approvalsReview: Promise<void> | undefined;
   private approvalsAsked: string | undefined;
@@ -210,7 +219,12 @@ export class HomeOwner {
 
   async recoverTasks(): Promise<void> {
     await this.tasks.recover();
+    await this.interrupted.scan().catch(() => this.options.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" }));
     this.requestWake();
+  }
+
+  private triggers(): readonly InputTriggerInbox[] {
+    return [...this.options.triggerSources?.() ?? [], this.interrupted];
   }
 
   private async taskOwner(): Promise<TaskOperations> {
@@ -680,7 +694,7 @@ export class HomeOwner {
   }
   notifyTrigger(): void { this.requestWake(); }
   async commitTriggerSources(sessionId: string, operationId: string, failedWake = false): Promise<void> {
-    for (const source of this.options.triggerSources?.() ?? []) await source.committed(sessionId, operationId, failedWake);
+    for (const source of this.triggers()) await source.committed(sessionId, operationId, failedWake);
   }
 
   async admitTaskResults(sessionId: string, operationId: string, delivery: InputDelivery, append: (message: InputMessage) => Promise<void>, envelope: () => Promise<InputEnvelope>): Promise<HomeWakeTrigger | InputTrigger | undefined> {
@@ -692,7 +706,7 @@ export class HomeOwner {
       trigger = await this.inbox.admit(route, operationId, delivery, append, envelope);
     }
     if (trigger) return trigger;
-    for (const source of this.options.triggerSources?.() ?? []) {
+    for (const source of this.triggers()) {
       if (!source.pending(route, delivery)) continue;
       const external = await source.admit(route, operationId, delivery, append, envelope);
       if (external) return external;
@@ -704,13 +718,13 @@ export class HomeOwner {
     const route = this.wakeRoute(sessionId);
     if (!route?.enabled) return;
     if (await this.inboxAvailable()) await this.inbox.admit(route, operationId, "steer", append, envelope);
-    for (const source of this.options.triggerSources?.() ?? []) {
+    for (const source of this.triggers()) {
       if (source.pending(route, "user")) await source.admit(route, operationId, "user", append, envelope);
     }
   }
 
   async releaseWakeTrigger(taskId: string, operationId: string, eventId: string): Promise<void> {
-    for (const source of this.options.triggerSources?.() ?? []) await source.release(eventId, operationId);
+    for (const source of this.triggers()) await source.release(eventId, operationId);
     await this.inbox.releaseTrigger(taskId, operationId, eventId);
   }
 
@@ -780,7 +794,7 @@ export class HomeOwner {
     }
     const tasks = pending.length > 0;
     const route = this.wakeRoute();
-    const triggers = route && this.options.triggerSources?.().some(source => source.pending(route, "wake"));
+    const triggers = route && this.triggers().some(source => source.pending(route, "wake"));
     const refusal = !tasks && !triggers ? "eligible"
       : this.reservedChapter(sessionId) === undefined && !(await this.options.runtimes.sessionPresent(sessionId)) ? "unavailable" : await this.homeRefusal(record) ?? "eligible";
     const start = wakePush.WakeStart(tasks, !!triggers, refusal);
