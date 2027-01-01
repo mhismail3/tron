@@ -12,8 +12,13 @@ export function validText(value: unknown, bytes: number, allowNewlines = false):
     && !controls.test(value);
 }
 
+const UTC_MILLISECONDS = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$/;
+const COMMON_YEAR_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 export function validTimestamp(value: unknown): value is string {
   if (!validText(value, 64)) return false;
+  if (UTC_MILLISECONDS.test(value)
+      && Number(value.slice(8, 10)) <= COMMON_YEAR_DAYS[Number(value.slice(5, 7)) - 1]!) return true;
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 }
