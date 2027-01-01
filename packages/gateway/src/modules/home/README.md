@@ -101,6 +101,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   whose wake failed, is raised again; one answered in its own chapter is not. A notice lost with an aborted activation returns only at the next start. Calls left without
   a result by Stop or a chapter-limit stop are listed too. Nothing is stored, and nothing is repeated.
 - **Sealed chapters** refuse every mutation (`conflict` `sealed-chapter`); `home-append-guard.ts` owns slot-bound guards/Stop fences; bound slots refuse identity replacement (`home-identity-replacement`).
+- **Home prompt met a seal before its first write**: `home.prompt` returns retryable `conflict` `{reason: "home-chapter-rolled", admitted: false}` and, like every definite failure, leaves no command receipt, so a resend (same or new `commandId`) is admitted once in the successor. After the start receipt the same refusal is `outcomeUnknown` and never matches.
 - **Materialization** claims one attempt per reserved chapter, strictly scans candidate JSONL
   and records the exact SDK path first; bad evidence blocks without touching bytes. A ledger
   publication error fences all Home admissions until reload and slot retirement finish.
