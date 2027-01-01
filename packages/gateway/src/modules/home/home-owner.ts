@@ -163,6 +163,7 @@ export class HomeOwner {
     lookup: async (taskId): Promise<"present" | "absent" | "unknown"> => {
       try { return await this.tasks.keyed(taskId) ? "present" : "absent"; } catch { return "unknown"; }
     },
+    unreadable: () => this.options.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" }),
   });
   readonly rules: ContextFiles;
   private approvalsReview: Promise<void> | undefined;
@@ -214,6 +215,10 @@ export class HomeOwner {
     const thinking = HOME_TASK_THINKING_LEVELS.find(level => level === snapshot.thinkingLevel);
     if (!snapshot.model || thinking === undefined) throw new GatewayError("conflict", "Home chat model is unavailable");
     return { model: { provider: snapshot.model.provider, id: snapshot.model.id }, thinking };
+  }
+
+  interruptedCarry(sessionId: string, predecessor: string): Promise<Record<string, unknown>> {
+    return this.interrupted.record(sessionId, predecessor);
   }
 
   async recoverTasks(): Promise<void> {

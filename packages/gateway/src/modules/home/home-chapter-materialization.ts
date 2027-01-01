@@ -13,6 +13,7 @@ import type { HomeDiagnostic } from "./home-diagnostic.js";
 import type { HomeOwner } from "./home-owner.js";
 import { scanReservedHomeSession } from "./home-session-recovery.js";
 import { HOME_OUTCOME, openOutcomes } from "./home-outcome.js";
+import { INTERRUPTED_CARRY } from "./home-interrupted-attempts.js";
 import { HOME_SESSION_PROFILE_NAME } from "./home-session-profile.js";
 
 export class HomeChapterMaterializer {
@@ -72,6 +73,10 @@ export class HomeChapterMaterializer {
     if (previousId && !previousEntries) throw new GatewayError("conflict", "Home settings predecessor is missing");
     const previousBranch = previousEntries ? branchFromSessionEntries(previousEntries.filter((entry): entry is SessionEntry => entry.type !== "session")) : undefined;
     if (previousId && !previousBranch) throw new GatewayError("conflict", "Home settings predecessor is invalid");
+    const carry = previousId && previousBranch ? await this.owner.interruptedCarry(sessionId, previousId).catch(() => {
+      this.diagnostic?.({ outcome: "interrupted-attempts", reason: "unreadable" });
+      return undefined;
+    }) : undefined;
     let manager!: SessionManager;
     return this.runtimes.createRuntimeOver(sessionId, {
       profile: HOME_SESSION_PROFILE_NAME,
@@ -94,6 +99,7 @@ export class HomeChapterMaterializer {
             if (Object.keys(requestPins).length) manager.appendCustomEntry(SESSION_SETTINGS_ENTRY, { settings: {}, requestPins });
             appendContextWindowSnapshot(previousBranch, manager);
             for (const outcome of openOutcomes(previousBranch)) manager.appendCustomEntry(HOME_OUTCOME, outcome);
+            if (carry) manager.appendCustomEntry(INTERRUPTED_CARRY, carry);
           }
           await this.owner.recordReservedChapterPath(sessionId, attemptId, createdPath);
           expectedPath = createdPath;

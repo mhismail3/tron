@@ -1,11 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { expect, it, onTestFinished } from "vitest";
 import type { InputMessage } from "../../kernel/host/input-admission.js";
-import { HomeInterruptedAttempts, type AttemptLookup } from "./home-interrupted-attempts.js";
+import { HomeInterruptedAttempts, INTERRUPTED_CARRY, type AttemptLookup } from "./home-interrupted-attempts.js";
 
 const route = { homeId: "home", routeGeneration: 1, generation: 1, sessionId: "chapter", enabled: true };
 const result = (id: string) => ({ role: "toolResult" as const, toolCallId: id, toolName: "bash", content: [{ type: "text" as const, text: "ok" }], isError: false, timestamp: 1 });
@@ -19,19 +19,22 @@ async function chapter(write: (manager: SessionManager) => void) {
   return { file: manager.getSessionFile()!, sessionId: manager.getSessionId() };
 }
 
-function attempts(files: Array<{ file: string; sessionId: string }>, lookup: (taskId: string) => Promise<AttemptLookup> = async () => "unknown") {
+function attempts(files: Array<{ file: string; sessionId: string }>, lookup: (taskId: string) => Promise<AttemptLookup> = async () => "unknown", reads: string[] = [], unreadable: string[] = []) {
   return new HomeInterruptedAttempts({
     chapters: () => files.map((file, index) => ({ sessionId: file.sessionId, ordinal: index + 1, state: index === files.length - 1 ? "active" : "sealed" })),
-    sessionFile: async sessionId => files.find(file => file.sessionId === sessionId)?.file,
+    sessionFile: async sessionId => { reads.push(sessionId); return files.find(file => file.sessionId === sessionId)?.file; },
     lookup,
+    unreadable: () => { unreadable.push("gap"); },
   });
 }
 
-async function notice(source: HomeInterruptedAttempts, operationId = "op") {
+async function notice(source: HomeInterruptedAttempts, operationId = "op", into?: SessionManager) {
   if (!source.pending(route)) return undefined;
   const appended: InputMessage[] = [];
   await source.admit(route, operationId, "user", async message => { appended.push(message); }, async () => { throw new Error("unused"); });
-  return appended[0]?.content;
+  const message = appended[0];
+  if (into && message) into.appendCustomMessageEntry(message.customType, message.content, message.display, message.details);
+  return message?.content;
 }
 
 const noticeEntry = (manager: SessionManager, id: string) => manager.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: `interrupted-attempts:${id}` });
@@ -91,4 +94,230 @@ it("raises a notice again unless an executed reply followed it in its own chapte
   expect(released.pending(route), "another activation's commit leaves it held").toBe(false);
   await released.committed("chapter", "wake-op", true);
   expect(released.pending(route), "a failed wake re-arms it").toBe(true);
+});
+
+type File = { file: string; sessionId: string };
+
+async function successor(previous: File[], write: (manager: SessionManager) => void = () => {}, carryFrom: File[] = previous) {
+  const directory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const manager = SessionManager.create(directory, directory);
+  manager.appendCustomEntry(INTERRUPTED_CARRY, await attempts(carryFrom).record(manager.getSessionId(), carryFrom.at(-1)!.sessionId));
+  manager.appendMessage({ role: "user", content: "next", timestamp: 1 });
+  manager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  write(manager);
+  return [...previous, { file: manager.getSessionFile()!, sessionId: manager.getSessionId() }];
+}
+
+it("carries an unanswered and an answered interrupted call across four rollovers, waking only for the unanswered one, once per scan", async () => {
+  let manager!: SessionManager;
+  let files: File[] = [await chapter(m => {
+    manager = m;
+    m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "answered" }, { id: "old" })], { stopReason: "toolUse" }));
+  })];
+  noticeEntry(manager, "first");
+  manager.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "ok" }, { id: "reply" })], { stopReason: "toolUse" }));
+  manager.appendMessage(result("reply"));
+  for (let rollover = 0; rollover < 4; rollover++) files = await successor(files);
+  const reads: string[] = [];
+  const quiet = attempts(files, undefined, reads);
+  for (let scan = 0; scan < 100; scan++) { await quiet.scan(); expect(quiet.pending(route), "an answered carried call never wakes").toBe(false); }
+  expect(new Set(reads), "each scan reads only the newest chapter, whose record carries the rest").toEqual(new Set([files.at(-1)!.sessionId]));
+  files = await successor(files, m => m.appendMessage(fauxAssistantMessage([fauxToolCall("delegate", { taskId: "fresh" }, { id: "new" })], { stopReason: "toolUse" })));
+  const source = attempts(files);
+  await source.scan();
+  const text = await notice(source);
+  expect(text, "the answered carried call stays counted five chapters later").toContain("- 1 earlier interrupted call you were already told about still has an unknown outcome.");
+  expect(listedLines(text), "only the new call is listed").toEqual([expect.stringContaining("chapter 6, entry")]);
+});
+
+it("carries a call whose result was saved while its activation was being stopped", async () => {
+  const file = await chapter(m => {
+    m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "cut" }, { id: "cut" })], { stopReason: "toolUse" }));
+    m.appendMessage({ ...result("cut"), isError: true, details: { tronStoppedWhileRunning: true } });
+    m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "failed" }, { id: "failed" })], { stopReason: "toolUse" }));
+    m.appendMessage({ ...result("failed"), isError: true });
+  });
+  const files = await successor(await successor(await successor([file])));
+  const source = attempts(files);
+  await source.scan();
+  const text = await notice(source);
+  expect(text?.split("\n").filter(line => line.startsWith("- ")), "only the stopped call, not the ordinary failure").toEqual([expect.stringContaining("chapter 1, entry")]);
+});
+
+it("keeps calls of a chapter unreadable at rollover as a gap, rescans it once readable, and ignores a record copied or altered", async () => {
+  const cut = (id: string) => (m: SessionManager) => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: id }, { id })], { stopReason: "toolUse" }));
+  const first = await chapter(cut("one"));
+  const second = await successor([first], cut("two"));
+  const hidden = `${second[1]!.file}.hidden`;
+  await rename(second[1]!.file, hidden);
+  let files = await successor(second);
+  const gap = (await readFile(files[2]!.file, "utf8")).split("\n").map(line => line && JSON.parse(line)).find(entry => entry?.customType === INTERRUPTED_CARRY);
+  expect(gap.data.gaps, "the unreadable chapter is an open gap").toEqual([{ s: second[1]!.sessionId, o: 2 }]);
+  await rename(hidden, second[1]!.file);
+  files = await successor(files);
+  const source = attempts(files);
+  await source.scan();
+  const lines = (await notice(source))?.split("\n").filter(line => line.startsWith("- "));
+  expect(lines, "both calls, the gap rescanned").toHaveLength(2);
+  files = await successor(files);
+  const healed = (await readFile(files.at(-1)!.file, "utf8")).split("\n").map(line => line && JSON.parse(line)).find(entry => entry?.customType === INTERRUPTED_CARRY);
+  expect(healed.data.gaps, "a rescanned gap closes").toEqual([]);
+  expect(healed.data.out.map((ref: { e: string }) => ref.e), "and its call joins the record").toHaveLength(2);
+  const copy = await chapter(m => m.appendCustomEntry(INTERRUPTED_CARRY, gap.data));
+  const forged = await chapter(m => m.appendCustomEntry(INTERRUPTED_CARRY, { ...gap.data, chapter: undefined }));
+  for (const alien of [copy, forged]) {
+    const walked = attempts([first, alien]);
+    await walked.scan();
+    expect((await notice(walked))?.split("\n").filter(line => line.startsWith("- ")), "an alien record is ignored and the walk reaches the cut").toHaveLength(1);
+  }
+});
+
+it("walks back through history without records to find a call cut before the carry existed", async () => {
+  let files: File[] = [await chapter(m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "old" }, { id: "old" })], { stopReason: "toolUse" })))];
+  for (let index = 0; index < 5; index++) files.push(await chapter(m => m.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }))));
+  const source = attempts(files);
+  await source.scan();
+  expect(await notice(source)).toContain("chapter 1, entry");
+  files = await successor(files);
+  const carried = attempts(files);
+  await carried.scan();
+  expect(await notice(carried), "the first record carries it forward").toContain("chapter 1, entry");
+});
+
+let looks = 0;
+const answer = (manager: SessionManager) => {
+  const id = `look-${looks++}`;
+  manager.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "look" }, { id })], { stopReason: "toolUse" }));
+  manager.appendMessage(result(id));
+};
+const listedLines = (text: string | undefined) => text?.split("\n").filter(line => line.startsWith("- chapter")) ?? [];
+
+it("lists a backlog of unanswered calls sixteen at a time, marks only listed calls answered, and keeps them all unknown", async () => {
+  let manager!: SessionManager;
+  const file = await chapter(m => {
+    manager = m;
+    m.appendMessage(fauxAssistantMessage(Array.from({ length: 40 }, (_, index) => fauxToolCall("bash", { command: `${index}` }, { id: `c${index}` })), { stopReason: "toolUse" }));
+  });
+  const seen: string[] = [];
+  for (const [round, more, earlier] of [[1, 24, 0], [2, 8, 16], [3, 0, 32]] as const) {
+    const source = attempts([file]);
+    await source.scan();
+    const text = await notice(source, `round-${round}`, manager);
+    const lines = listedLines(text);
+    expect(lines, `round ${round} lists the next unanswered calls`).toHaveLength(round === 3 ? 8 : 16);
+    expect(lines.some(line => seen.includes(line)), "no call is listed twice").toBe(false);
+    seen.push(...lines);
+    expect(text?.includes(`and ${more} more unanswered calls not listed here`), `round ${round}: ${more} not listed`).toBe(more > 0);
+    expect(text?.includes(`${earlier} earlier interrupted calls you were already told about`), `round ${round}: ${earlier} earlier`).toBe(earlier > 0);
+    expect(source.pending(route), "one notice per scan").toBe(false);
+    const unanswered = attempts([file]);
+    await unanswered.scan();
+    expect(unanswered.pending(route), "an unanswered notice is raised again, once per scan").toBe(true);
+    answer(manager);
+  }
+  expect(new Set(seen).size, "every call was shown once").toBe(40);
+  const settled = attempts([file]);
+  for (let scan = 0; scan < 100; scan++) { await settled.scan(); expect(settled.pending(route), "no wake once every call was shown and answered").toBe(false); }
+});
+
+it("does not credit a reply in the next chapter, whose context never held the notice", async () => {
+  let manager!: SessionManager;
+  const first = await chapter(m => { manager = m; m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })); });
+  const source = attempts([first]);
+  await source.scan();
+  await notice(source, "cross", manager);
+  const next = await chapter(answer);
+  const later = attempts([first, next]);
+  await later.scan();
+  expect(later.pending(route)).toBe(true);
+});
+
+it("ignores a record with altered content or placed after messages, refuses a wrong predecessor and reports gaps", async () => {
+  const first = await chapter(m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })));
+  const files = await successor([first]);
+  const record = (await readFile(files[1]!.file, "utf8")).split("\n").map(line => line && JSON.parse(line)).find(entry => entry?.customType === INTERRUPTED_CARRY).data;
+  expect(record.out).toHaveLength(1);
+  const alteredDirectory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(alteredDirectory, { recursive: true, force: true }));
+  const alteredManager = SessionManager.create(alteredDirectory, alteredDirectory);
+  alteredManager.appendCustomEntry(INTERRUPTED_CARRY, { ...await attempts([first]).record(alteredManager.getSessionId(), first.sessionId), out: [] });
+  alteredManager.appendMessage({ role: "user", content: "start", timestamp: 1 });
+  alteredManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  const altered = { file: alteredManager.getSessionFile()!, sessionId: alteredManager.getSessionId() };
+  const empty = await chapter(() => {});
+  const lateDirectory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(lateDirectory, { recursive: true, force: true }));
+  const lateManager = SessionManager.create(lateDirectory, lateDirectory);
+  lateManager.appendMessage({ role: "user", content: "start", timestamp: 1 });
+  lateManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  lateManager.appendCustomEntry(INTERRUPTED_CARRY, await attempts([empty]).record(lateManager.getSessionId(), empty.sessionId));
+  lateManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  const late = { file: lateManager.getSessionFile()!, sessionId: lateManager.getSessionId() };
+  const afterCustomDirectory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(afterCustomDirectory, { recursive: true, force: true }));
+  const afterCustomManager = SessionManager.create(afterCustomDirectory, afterCustomDirectory);
+  afterCustomManager.appendCustomMessageEntry("tron.other", "unrelated", false, {});
+  afterCustomManager.appendCustomEntry(INTERRUPTED_CARRY, await attempts([empty]).record(afterCustomManager.getSessionId(), empty.sessionId));
+  afterCustomManager.appendMessage({ role: "user", content: "start", timestamp: 1 });
+  afterCustomManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  const afterCustom = { file: afterCustomManager.getSessionFile()!, sessionId: afterCustomManager.getSessionId() };
+  for (const alien of [altered, late, afterCustom]) {
+    const walked = attempts([first, alien]);
+    await walked.scan();
+    expect(listedLines(await notice(walked)), "the walk reaches the cut").toHaveLength(1);
+  }
+  await expect(attempts(files).record("next", first.sessionId), "a record is written only over the newest chapter").rejects.toThrow("predecessor");
+  const gaps: string[] = [];
+  const missing = attempts([first, { file: `${files[1]!.file}.absent`, sessionId: files[1]!.sessionId }], undefined, [], gaps);
+  await missing.scan();
+  expect(gaps, "an unreadable chapter is reported").toEqual(["gap"]);
+});
+
+it("lists a fresh cut ahead of an older backlog, and credits an answer to calls recovered from a gap", async () => {
+  const backlog = await chapter(m => m.appendMessage(fauxAssistantMessage(Array.from({ length: 20 }, (_, index) => fauxToolCall("bash", { command: `${index}` }, { id: `o${index}` })), { stopReason: "toolUse" })));
+  const fresh = await successor([backlog], m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "new" }, { id: "new" })], { stopReason: "toolUse" })));
+  const ordered = attempts(fresh);
+  await ordered.scan();
+  expect(listedLines(await notice(ordered))[0], "the newest chapter's call comes first").toContain("chapter 2, entry");
+
+  const first = await chapter(() => {});
+  const hiddenChapter = await successor([first], m => m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "g" }, { id: "g" })], { stopReason: "toolUse" })));
+  const moved = `${hiddenChapter[1]!.file}.hidden`;
+  await rename(hiddenChapter[1]!.file, moved);
+  const directory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const manager = SessionManager.create(directory, directory);
+  const gapRecord = await attempts(hiddenChapter).record(manager.getSessionId(), hiddenChapter.at(-1)!.sessionId);
+  expect(gapRecord.gaps, "the fixture's record holds the hidden chapter as a gap").toEqual([{ s: hiddenChapter[1]!.sessionId, o: 2 }]);
+  manager.appendCustomEntry(INTERRUPTED_CARRY, gapRecord);
+  manager.appendMessage({ role: "user", content: "next", timestamp: 1 });
+  manager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  await rename(moved, hiddenChapter[1]!.file);
+  const files = [...hiddenChapter, { file: manager.getSessionFile()!, sessionId: manager.getSessionId() }];
+  const source = attempts(files);
+  await source.scan();
+  expect(listedLines(await notice(source, "gap", manager)), "the recovered call is listed").toEqual([expect.stringContaining("chapter 2, entry")]);
+  answer(manager);
+  const after = attempts(files);
+  await after.scan();
+  expect(after.pending(route), "its answer counts").toBe(false);
+});
+
+it("treats a notice with malformed references as answering nothing", async () => {
+  let manager!: SessionManager;
+  const file = await chapter(m => { manager = m; m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })); });
+  manager.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: "interrupted-attempts:bad", references: "all" });
+  answer(manager);
+  const listing = attempts([file]);
+  await listing.scan();
+  const captured: InputMessage[] = [];
+  await listing.admit(route, "mixed", "user", async message => { captured.push(message); }, async () => { throw new Error("unused"); });
+  const details = captured[0]!.details;
+  expect(details.references).toHaveLength(1);
+  manager.appendCustomMessageEntry(captured[0]!.customType, captured[0]!.content, true, { ...details, references: [...details.references!, 5] });
+  answer(manager);
+  const source = attempts([file]);
+  await source.scan();
+  expect(source.pending(route)).toBe(true);
 });
