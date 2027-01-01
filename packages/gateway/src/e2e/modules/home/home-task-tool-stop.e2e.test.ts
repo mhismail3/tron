@@ -222,6 +222,7 @@ it("scopes a stopped reply's line to the calls since the message before it, in b
     ["s2", { role: "assistant", stopReason: "aborted", content: [] }],
     ["r3", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
     ["w3", { role: "custom", customType: "tron.home-trigger.v1", content: "wake" }],
+    ["s3a", { role: "assistant", stopReason: "aborted", content: [] }],
     ["r3b", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
     ["i3", { role: "user", content: [{ type: "image", data: "", mimeType: "image/png" }] }],
     ["s3", { role: "assistant", stopReason: "aborted", content: [] }],
@@ -230,7 +231,7 @@ it("scopes a stopped reply's line to the calls since the message before it, in b
     ["r5", { role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: "ok" }] }],
     ["s5", { role: "assistant", stopReason: "aborted", content: [] }],
   ];
-  const expected = [["maintainer", "one"], ["maintainer", "two"], ["event", NONE], ["event", "wake"], ["event", AFTER],
+  const expected = [["maintainer", "one"], ["maintainer", "two"], ["event", NONE], ["event", "wake"], ["event", NONE], ["event", AFTER],
     ["event", "A bash call of yours ended in error while your activation was being stopped, so it may have taken effect."], ["maintainer", "five"], ["event", AFTER]];
   const canonical = canonicalItems(messages.map(([id, message]) => message.role === "custom"
     ? { id, parentId: null, timestamp: "2027-01-01T00:00:00.000Z", type: "custom_message", raw: { customType: message.customType, content: message.content }, line: "" }
