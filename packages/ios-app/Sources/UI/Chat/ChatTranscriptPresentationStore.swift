@@ -1145,7 +1145,7 @@ private actor ChatTranscriptProjectionWorker {
             slices = basis.preparedTextByRenderedID
         } else {
             let prepared = await textPreparationCache.prepare(
-                ChatTextPreparationPolicy.sources(in: snapshot),
+                ChatTextPreparationPolicy.sources(in: snapshot, fragments: candidate.fragments),
                 cacheEpoch: cacheEpoch
             )
             guard !Task.isCancelled else { return nil }

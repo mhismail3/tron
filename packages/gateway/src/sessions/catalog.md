@@ -46,9 +46,16 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   after a hint, not OS delivery.
 - Bounds: 50,001 directory entries, 25,001 directories / 8 MiB of paths, 25,000
   sessions; overflow fails retryably. Headers are read 512 bytes
-  first, ≤ 64 KiB each within a 64 MiB aggregate, 16 files per batch. Names and
-  previews are capped at 1,024 UTF-8 bytes. Raw lines are bounded to 64 MiB before
-  decoding; an oversized row stays unproven (`catalog-index.failure step=line-limit`).
+  first, ≤ 64 KiB each within a 64 MiB aggregate, 16 candidates per batch. Candidate
+  rows matching prior path, ID/cwd, file identity, size and mtime are not charged;
+  other candidates cap at 8 MiB of observed file sizes, with one oversized candidate
+  alone. This estimate is not a hard cap if a file grows during scanning. A candidate
+  estimated as a cache hit may fail verification or append and fall through to summary,
+  so actual concurrent scan sizes can exceed the cap. Rebuilt rows must still match the
+  scanned file identity. Stop/yield is checked before rebuilding; in-flight work may
+  finish on cancellation. Names and previews are capped at 1,024 UTF-8 bytes. Raw
+  lines are bounded to 64 MiB before decoding; an oversized row stays unproven
+  (`catalog-index.failure step=line-limit`).
 - `cache/catalog-metadata-v3/` is the owner's debounced acceleration only
   (identity, classification, file identity, size/mtime/EOF, tail hash; text only as the bounded
   name and first-message previews),
@@ -84,7 +91,10 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 ## Acquisition and startup
 
 `RuntimeRegistry` reads membership, classification and duplicates from the owner's
-rows with no filesystem read. The owner keeps an ID → paths index and the duplicate set
+rows with no filesystem read. Acquisition may reuse one last unambiguous result only
+when a fresh ordered comparison proves every absolute row path, cwd and parent path,
+ID, delegated flag and file identity unchanged; ambiguity and capacity are checked on
+every call. The owner keeps an ID → paths index and the duplicate set
 current at every publish, row change and removal, so ID, claimant and duplicate lookups
 never scan or sort rows. Live-slot admission and the attention commit read the
 current duplicate set, so a later duplicate refuses `conflict`. Before SDK open the
@@ -145,6 +155,9 @@ row outside `user` leaves the `user` tokens valid. A row shows `interrupted` fro
 recovered marker set only without a live runtime or published summary; a runtime that
 settles or closes has published a summary, which carries the phase and advances the
 tokens.
+
+Unchanged user-list rows, canonical root and freshly checked derived names reuse the
+materialized rows and digest; all-scope work invalidates this bounded cache.
 
 ## Read attention
 

@@ -267,10 +267,13 @@ enum MarkdownPresentation: Sendable {
                 }
             }
             guard let reuse else {
-                let parsed = parse(source, streams: true, resuming: closedInline)
+                let parsed = parse(source, streams: true, resuming: closedInline, previousLast: previous.blocks.last)
                 return (parsed.blocks, parsed.closed)
             }
-            let tail = parse(reuse.tail, streams: true, resuming: closedInline?.shifted(by: -reuse.offset))
+            let tail = parse(
+                reuse.tail, streams: true, resuming: closedInline?.shifted(by: -reuse.offset),
+                previousLast: previous.blocks.last
+            )
             return (
                 Array(previous.blocks.prefix(reuse.count)) + tail.blocks.map { $0.shifted(by: reuse.offset) },
                 tail.closed?.shifted(by: reuse.offset)
@@ -285,7 +288,8 @@ enum MarkdownPresentation: Sendable {
             _ source: String,
             rendersImages: Bool = false,
             streams: Bool,
-            resuming: ClosedInline?
+            resuming: ClosedInline?,
+            previousLast: Block? = nil
         ) -> (blocks: [Block], closed: ClosedInline?) {
             let lines = sourceLines(source)
             var result: [Block] = []
@@ -402,6 +406,21 @@ enum MarkdownPresentation: Sendable {
                 if listItemComponents(lines[index].text) != nil {
                     let start = index
                     var items: [ListItem] = []
+                    if let previousLast, case .list(let prior) = previousLast.kind,
+                       prior.count > 1, let last = prior.last {
+                        let origin = previousLast.sourceRange.lowerBound
+                        let shift = lines[start].range.lowerBound - origin
+                        let length = last.sourceRange.lowerBound - origin
+                        if source.utf8.dropFirst(lines[start].range.lowerBound)
+                            .starts(with: previousLast.id.content.utf8.prefix(length)),
+                           let resume = lines[start...].firstIndex(where: {
+                               $0.range.lowerBound == last.sourceRange.lowerBound + shift
+                           }),
+                           listItemComponents(lines[resume].text) != nil {
+                            items = prior.dropLast().map { $0.shifted(by: shift) }
+                            index = resume
+                        }
+                    }
                     while index < lines.count, let item = listItemComponents(lines[index].text) {
                         let itemStart = index
                         let contentIndent = lines[index].text.count - item.text.count
@@ -435,14 +454,25 @@ enum MarkdownPresentation: Sendable {
                 }
                 if index + 1 < lines.count, line.contains("|"), isTableSeparator(lines[index + 1].text) {
                     let start = index
-                    var rows: [[String]] = [cells(line)]
-                    index += 2
+                    func row(_ text: String) -> [Inline] { cells(text).map { Inline(source: $0) } }
+                    var rows: [[Inline]]
+                    if let previousLast, case .table(let prior) = previousLast.kind,
+                       prior.count > 1,
+                       let newline = previousLast.id.content.utf8.lastIndex(of: 0x0A),
+                       source.utf8.dropFirst(lines[start].range.lowerBound)
+                           .starts(with: previousLast.id.content.utf8[...newline]) {
+                        rows = Array(prior.dropLast())
+                        index += prior.count
+                    } else {
+                        rows = [row(line)]
+                        index += 2
+                    }
                     while index < lines.count, lines[index].text.contains("|") {
-                        rows.append(cells(lines[index].text))
+                        rows.append(row(lines[index].text))
                         index += 1
                     }
                     append(
-                        .table(rows.map { $0.map { Inline(source: $0) } }),
+                        .table(rows),
                         lines: lines,
                         start: start,
                         end: index,

@@ -31,6 +31,11 @@ Same-id contradictions fail closed; binding identity and branch order are facts,
 not execution admission. Read folds do not authorize a write. The standalone
 history module keeps type-only local imports for native source-worker loading.
 
+Invocation and extension-notification timestamps must round-trip as canonical UTC
+milliseconds. Four-digit dates within common-year month lengths are recognized
+directly; February 29, extended years and other inputs still use the Date round trip
+after text admission.
+
 ## Validation
 
 Real Gateway/Pi invocation, delivery, history, attribution and multi-resource

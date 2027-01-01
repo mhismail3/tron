@@ -37,12 +37,13 @@ describe("gateway/transport kernel locks", () => {
     const created = await first.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
     expect(created.ok, JSON.stringify(created)).toBe(true);
     const sessionId = created.result.sessionId as string;
-    await openAndSync(first, sessionId);
+    const before = (await openAndSync(first, sessionId)).result.session;
     const admitted = await first.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "survive my disconnect" });
     expect(admitted.ok, JSON.stringify(admitted)).toBe(true);
     await awaitsWithin(reached, "the held provider request");
     await first.close();
 
+    const missed = await openAndSync(await gateway.connect("missed-updates"), sessionId, before.transcriptKey);
     const live = await openAndSync(await gateway.connect("reconnect-live"), sessionId);
     release();
     await gateway.settled(sessionId);
@@ -65,6 +66,8 @@ describe("gateway/transport kernel locks", () => {
         semanticState: { editorRevision: 0, editorText: "", statusOwners: {}, statuses: {}, toolsExpanded: false, widgets: [],
           working: { indicator: { frames: [], kind: "default" }, visible: true } } } };
     expect(admitted.result.operationId).toEqual(expect.any(String));
+    expect(missed.result.transcriptDelta, "opening the next window must not evict the offered base before lookup").toBeDefined();
+    expect(applyTranscriptDelta(before, missed.result.transcriptDelta)).toEqual(live.result.session);
     expect(live.result.completionRevision).toBe(0);
     expect(live.result.session).toMatchObject({ ...steady, phase: "running", configurationBlocker: "running", acceptsQueuedPrompts: true, transcriptStart: 0, transcriptTotal: 3,
       operation: { id: admitted.result.operationId, kind: "prompt", lifecycle: "staged", invocationId: expect.any(String) },
@@ -88,6 +91,7 @@ describe("gateway/transport kernel locks", () => {
     
     expect(recorded.exchanges.map((exchange) => `${(exchange as { client: string }).client} ${(exchange as { method: string }).method}`)).toEqual([
       "phone session.create", "phone session.open", "phone session.sync", "phone session.prompt",
+      "missed-updates session.open", "missed-updates session.sync",
       "reconnect-live session.open", "reconnect-live session.sync", "reconnect-settled session.open", "reconnect-settled session.sync",
     ]);
     const canonicalJsonl = await gateway.canonical(sessionId);

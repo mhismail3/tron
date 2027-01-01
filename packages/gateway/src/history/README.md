@@ -43,7 +43,9 @@ that can be deleted at any time and is rebuilt from the files.
 - The History sheet's reads (`search`, `context`, `chapterEvents`, `chapterTranscript`, behind
   `home.historySearch`, `home.historyRead`, `home.chapterEvents`, `home.chapterTranscript`): bounded pages of
   index rows (20 hits, 21 neighbours, 100 events, 50 transcript rows), each text re-read from its cited jsonl
-  line and redacted; tool calls and results are left out of chapters and neighbours. `historyEvent` turns an
+  line and redacted. Page reads open each cited line independently in batches of up to four and preserve row
+  order; long-line continuations run one at a time to bound concurrent memory. Tool calls and results are left
+  out of chapters and neighbours. `historyEvent` turns an
   injected-text envelope on a user or custom message into the event's actor and kind and strips it from the
   text. `find` and `search` walk matching texts by descending text id (the FTS cursor, or `doc` in 8,192-id ranges for
   1–2 character queries), yield every 20 ms, stop after 1,001 matching texts and rank those by each text's last-indexed occurrence

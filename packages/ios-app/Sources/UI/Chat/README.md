@@ -94,6 +94,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   IDs come from the Gateway and are never rewritten; duplicate IDs fail closed into one fresh
   synchronization. `TranscriptRowPresentationPolicy` decides whether a row exists. Markdown and
   thinking are prepared off-main under one LRU (4 MiB, 512 Markdown, 4,096 thinking segments).
+  For messages with thinking, the worker reuses the aligned fragment’s normalized parts.
+  Swift string equality permits different UTF-8 spellings, so changed bytes and live text use
+  the current snapshot directly. The LRU takes the newest source for each identity.
 - **Viewport.** `ChatTranscriptOrientation` puts the newest row at the content origin.
   `ChatViewportMode` is `.pinned` (the native bottom size-change anchor owns growth, with zero app
   writes) or `.anchored` (top retention, target-free). Underflow uses that same anchor so a resize
@@ -112,6 +115,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
   only fades and rises 20 points over 280 ms, keeping its physical row through canonical
   replacement. Streaming text reveals newly admitted words by opacity only (220 ms fade).
+- **Streaming Markdown lists.** The parser can reuse earlier items from the last block when the
+  bytes through the newline before its final item match and the next line is still a list item.
+  Otherwise that line might extend the preceding item. Reused ranges move with the current list;
+  the final item and its continuation lines are parsed again.
 - **Message menus.** The native menu hosts one real content tree and exposes its actual descendants,
   never a second accessibility rendering. The host forwards public traits and app-owned model,
   route, resource, presentation and theme context; its private SwiftUI layout/scroll environment
@@ -180,6 +187,10 @@ Manage Session, Home's chat and sheets, New Session and session history.
   detector is armed before the session commit. The camera sheet fits its content at full width: the
   live feed at the `.photo` preset's 3:4 and a captured photo at its own aspect, controls overlaid;
   a photo taller than the screen allows stays full height. The context ring opens Manage Session.
+- **Streaming Markdown tables.** When extending a document, the parser can reuse the last table’s
+  cells through the penultimate row if the raw bytes through its newline still match, including
+  the header and separator. The separator occupies one source line but no rendered row. The last
+  row is parsed again, and block identities and ranges always come from the current source.
 - **Edge dictation.** `EdgeDictationController` (`EdgeDictation.swift`) owns the gesture and overlay,
   `EdgeDictationRecognizer` the microphone and speech. A one-finger hold of 0.3 s within the right 16 pt
   (the chrome inset) of the transcript's visible band, between the top bar and the composer or keyboard,

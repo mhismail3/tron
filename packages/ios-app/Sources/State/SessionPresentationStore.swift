@@ -1193,8 +1193,10 @@ extension SessionPresentationStore {
         do {
             let tree = try await client.requestValue("session.tree", Params(sessionId: sessionID))
             struct Nodes: Decodable { let nodes: [JSONValue] }
-            let loaded = try GatewayResponseDecoding.decode(.object(["nodes": tree]), as: Nodes.self, method: "session.tree")
-                .nodes.map { try GatewayResponseDecoding.decode($0, method: "session.tree", SessionTreeNode.decode) }
+            let nodes = try tree.arrayValue ?? GatewayResponseDecoding.decode(
+                .object(["nodes": tree]), as: Nodes.self, method: "session.tree"
+            ).nodes
+            let loaded = try nodes.map { try GatewayResponseDecoding.decode($0, method: "session.tree", SessionTreeNode.decode) }
             guard generation == treeLoadGeneration,
                   ownsSubscription(sessionID: sessionID, requestedToken: token) else { return }
             let admitted = try SessionTreePolicy.admit(loaded)

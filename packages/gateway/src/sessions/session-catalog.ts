@@ -65,8 +65,8 @@ export interface SessionCatalogReconcileOutcome {
   trigger?: "watcher-overflow";
 }
 
-interface SessionCatalogRow extends CatalogMetadataIndexRow {
-  delegated: boolean;
+interface SessionCatalogRow extends Readonly<CatalogMetadataIndexRow> {
+  readonly delegated: boolean;
 }
 
 interface SessionCatalogCandidate {
@@ -684,9 +684,8 @@ export class SessionCatalog {
         return this.closed;
       },
     );
-    const rebuilt = reconciled ? undefined : await this.rebuild(scan);
-    const rows = reconciled ? [...reconciled.rows] : [...rebuilt!.rows];
-    const unproven = reconciled ? [...reconciled.unproven] : [...rebuilt!.unproven];
+    const rows = [...(reconciled?.rows ?? [])];
+    const unproven = [...(reconciled?.unproven ?? [])];
     for (const path of scan.unproven ?? []) {
       const key = resolve(path);
       if (!unproven.includes(key)) unproven.push(key);
@@ -745,31 +744,6 @@ export class SessionCatalog {
     this.options.onChanged?.({ sessionId: row.id, outcome, durationMs: Math.max(0, Date.now() - startedAt) });
   }
 
-  private async rebuild(
-    scan: SessionCatalogScan,
-  ): Promise<{ rows: CatalogMetadataIndexRow[]; unproven: string[] }> {
-    const rows: CatalogMetadataIndexRow[] = [];
-    const unproven: string[] = [];
-    for (const candidate of scan.candidates) {
-      if (this.closed) {
-        unproven.push(...scan.candidates.map((pending) => resolve(pending.path)));
-        return { rows: [], unproven };
-      }
-      await this.backgroundWork.yieldToLoop();
-      const summary = await this.options.source.summaryFor(candidate.path, () => this.backgroundWork.yieldToLoop());
-      const row = summary ? await this.options.index.entryFromSummary(summary) : undefined;
-      if (!row || row.id !== candidate.id || row.cwd !== candidate.cwd) {
-        const key = resolve(candidate.path);
-        if (!unproven.includes(key)) unproven.push(key);
-        const retained = this.rowsByPath.get(key);
-        if (retained) rows.push(retained);
-        continue;
-      }
-      rows.push(row);
-    }
-    return { rows, unproven };
-  }
-
   private async catalogRoot(): Promise<string> {
     const configured = this.options.catalogRoot();
     const resolved = await realpath(configured).catch(() => undefined);
@@ -781,7 +755,7 @@ export class SessionCatalog {
   }
 
   private classify(row: CatalogMetadataIndexRow, catalogRoot: string): SessionCatalogRow {
-    return { ...row, delegated: delegatedSessionParentPath(row.path, catalogRoot) !== undefined };
+    return Object.freeze({ ...row, delegated: delegatedSessionParentPath(row.path, catalogRoot) !== undefined });
   }
 
   private publishRows(

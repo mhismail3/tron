@@ -106,6 +106,9 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   the same Mac (#916) and are never persisted. The hosted composer upload journey verifies
   exact user-entered text after an awaited checkpoint and a new app process, using a UUID-owned
   filesystem root rather than an initial-text seed.
+- **Session tree.** After a bookmark or navigation, the store reads the array already admitted
+  by the Gateway client. Non-array responses still use the keyed decoder for the `nodes`
+  diagnostic. Generated node decoding, subscription ownership and tree admission precede installation.
 - **Submission.** Admission installs one outgoing row synchronously; a definite rejection restores
   the exact draft; a possibly-sent outcome keeps the row and receipt; a runtime replacement before
   canonical delivery restores the draft for review and never replays.

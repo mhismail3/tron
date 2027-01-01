@@ -5,12 +5,18 @@ Pi session entries remain canonical; projection never creates a second transcrip
 or history store. Runtime mutations and activity producers remain with their run
 and delegation owners.
 
-Transcript page cursors fence the runtime generation, leaf and adjacent anchor.
+Transcript page cursors fence the runtime generation, leaf and adjacent anchor. Repeated
+projection of the same image part reuses its live BlobStore registration only while its exact
+base64 data and MIME type remain unchanged; eviction or source replacement falls back to normal
+registration. Cache records are weakly referenced, so GC may also turn a reuse into normal
+registration; correctness does not depend on cache retention.
 `SnapshotProjection` owns only the disposable revision/model-derived scan cache;
 its synchronous source port reads live facts in the original call order. Snapshot
 assembly retains one branch cut for bounded transcript and canonical tool-result
 ownership. `session-pages` owns runtime/leaf/anchor fencing and canonical history
-reads; `activity` bounds delivery-time wire views. Archive, recency, stream identity,
+reads; `activity` bounds delivery-time wire views. Tree projection uses the same
+parsed invocation for a source receipt’s validity and outline visibility. It checks
+the separate canonical entry list independently. Archive, recency, stream identity,
 queue and lifecycle facts remain with their authoritative owners.
 
 `ToolResultProjection` is the display module's single policy hook, including retained-resource

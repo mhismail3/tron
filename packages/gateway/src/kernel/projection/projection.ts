@@ -34,7 +34,7 @@ import { inboundEnvelope } from "../../protocol/inbound-envelope.js";
 import { inboundEvents } from "../receipts/inbound-event-receipts.js";
 import type { ChatOrigin, ChatSemanticMetadata, InvocationLifecycle, CommandInfo, ContentPart, ExtensionToolOrigin, JsonValue, NestedToolCallsProjection, ContextDeliveryMetadata, SessionSnapshot, SessionTreeNode, ToolView, TranscriptForkBoundary, TranscriptItem } from "../../protocol/types.js";
 import { contextDeliveryMetadataByEntry } from "../receipts/context-delivery-receipts.js";
-import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceipts, parseInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
+import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceiptPage, parseInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
 import { EXTENSION_NOTIFICATION_RECEIPT_TYPE, parseExtensionNotificationReceipt } from "../receipts/extension-notification-receipts.js";
 import { projectSkillInvocation, RESOURCE_NAME_MAX_BYTES } from "../resources/resource-invocation.js";
 
@@ -234,10 +234,9 @@ export function projectToolOutput(value: unknown, maximumBytes = MAX_LIVE_TOOL_O
     if (!text) return false;
     const textBytes = Buffer.byteLength(text);
     if (retainedNewestFirst.length === 0) {
-      const kept = textBytes <= maximumBytes ? text : boundedUtf8Suffix(text, maximumBytes);
-      retainedNewestFirst.unshift(kept);
-      retainedBytes = Buffer.byteLength(kept);
-      if (textBytes > maximumBytes) truncated = true;
+      retainedNewestFirst.unshift(text);
+      retainedBytes = textBytes;
+      truncated = textBytes > maximumBytes;
       return truncated;
     }
     const capacity = maximumBytes - retainedBytes - 1;
@@ -726,6 +725,41 @@ function transcriptContinuityMessages(items: TranscriptItem[]): number {
     count + (item.kind === "message" && item.role === "toolResult" ? 0 : 1), 0);
 }
 
+function fitTranscriptSuffix(projected: SessionSnapshot, minimumContinuityMessages?: number): SessionSnapshot {
+  const transcript = projected.transcript;
+  let maximumRemoved = transcript.length;
+  if (minimumContinuityMessages !== undefined) {
+    let continuityMessages = transcriptContinuityMessages(transcript);
+    maximumRemoved = 0;
+    while (maximumRemoved < transcript.length && continuityMessages > minimumContinuityMessages) {
+      const item = transcript[maximumRemoved++];
+      if (item && !(item.kind === "message" && item.role === "toolResult")) continuityMessages -= 1;
+    }
+  }
+
+  const fitsAfterRemoving = (removed: number): boolean => fitsSnapshot({
+    ...projected,
+    transcript: transcript.slice(removed),
+  }, SESSION_SNAPSHOT_BYTES);
+  if (maximumRemoved === 0) return projected;
+  let low = 1;
+  let high = 1;
+  while (high < maximumRemoved && !fitsAfterRemoving(high)) {
+    low = high + 1;
+    high = Math.min(maximumRemoved, high * 2);
+  }
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (fitsAfterRemoving(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return {
+    ...projected,
+    transcript: transcript.slice(low),
+    transcriptStart: projected.transcriptStart + low,
+  };
+}
+
 function definitelyFitsStreamingFrame(item: TranscriptItem, maximumBytes: number): boolean {
   if (item.kind !== "message") return false;
   let maximum = frameBytes({ ...item, content: [] }) + 2;
@@ -797,24 +831,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  let removed = 0;
-  const fittedTranscript = [...projected.transcript];
-  let fittedContinuityMessages = transcriptContinuityMessages(fittedTranscript);
-  while (
-    fittedContinuityMessages > MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES
-      && !fitsSnapshot({ ...projected, transcript: fittedTranscript }, SESSION_SNAPSHOT_BYTES)
-  ) {
-    const shifted = fittedTranscript.shift();
-    if (shifted && !(shifted.kind === "message" && shifted.role === "toolResult")) {
-      fittedContinuityMessages -= 1;
-    }
-    removed += 1;
-  }
-  projected = {
-    ...projected,
-    transcript: fittedTranscript,
-    transcriptStart: projected.transcriptStart + removed,
-  };
+  projected = fitTranscriptSuffix(projected, MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES);
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
   const completeSurfaces = [...projected.extensionPresentation.surfaces];
@@ -892,22 +909,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  const strictTranscript = [...projected.transcript];
-  let strictContinuityMessages = transcriptContinuityMessages(strictTranscript);
-  let strictRemoved = 0;
-  while (strictContinuityMessages > MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES
-    && !fitsSnapshot({ ...projected, transcript: strictTranscript }, SESSION_SNAPSHOT_BYTES)) {
-    const shifted = strictTranscript.shift();
-    if (shifted && !(shifted.kind === "message" && shifted.role === "toolResult")) {
-      strictContinuityMessages -= 1;
-    }
-    strictRemoved += 1;
-  }
-  projected = {
-    ...projected,
-    transcript: strictTranscript,
-    transcriptStart: projected.transcriptStart + strictRemoved,
-  };
+  projected = fitTranscriptSuffix(projected, MINIMUM_TRANSCRIPT_CONTINUITY_MESSAGES);
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
   const envelopeBytes = frameBytes({ ...projected, transcript: [] });
@@ -921,18 +923,7 @@ export function fitSessionSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   };
   if (fitsSnapshot(projected, SESSION_SNAPSHOT_BYTES)) return projected;
 
-  const unavoidableTrim = [...projected.transcript];
-  let unavoidableRemoved = 0;
-  while (unavoidableTrim.length > 0
-    && !fitsSnapshot({ ...projected, transcript: unavoidableTrim }, SESSION_SNAPSHOT_BYTES)) {
-    unavoidableTrim.shift();
-    unavoidableRemoved += 1;
-  }
-  return {
-    ...projected,
-    transcript: unavoidableTrim,
-    transcriptStart: projected.transcriptStart + unavoidableRemoved,
-  };
+  return fitTranscriptSuffix(projected);
 }
 
 type MessageContentBlock<M> = M extends { content: infer C } ? C extends readonly unknown[] ? C[number] : never : never;
@@ -1094,7 +1085,7 @@ function projectContent(
         const ordinal = nextIndex();
         const id = `${ownerId}:${ordinal}`;
         try {
-          candidates = [{ id, ordinal, type: "image", mimeType: part.mimeType, blobId: blobs.register(part.data, part.mimeType) }];
+          candidates = [{ id, ordinal, type: "image", mimeType: part.mimeType, blobId: blobs.register(part) }];
         } catch (error) {
           if (!(error instanceof GatewayError) || (error.code !== "conflict" && error.code !== "busy")) throw error;
           candidates = [{ id, ordinal, type: "text", text: "Image omitted from this bounded mobile projection" }];
@@ -1813,17 +1804,17 @@ export function projectTree(displayProjection: ToolDisplayProjection, manager: S
   while (work.length > 0) {
     const { source, depth, parentId } = work.pop()!;
     validateSourceTreeNode(source, parentId, depth);
+    const treeInvocation = source.entry.type === "custom"
+      && source.entry.customType === INVOCATION_RECEIPT_TYPE
+      ? parseInvocationReceipt(source.entry.data)
+      : undefined;
     if (source.entry.type === "custom" && source.entry.customType === INVOCATION_RECEIPT_TYPE
-        && parseInvocationReceipt(source.entry.data) === undefined) {
+        && treeInvocation === undefined) {
       throw new GatewayError("conflict", "Session contains a malformed Gateway invocation receipt");
     }
     const id = source.entry.id;
     if (seenSourceIDs.has(id)) throw new GatewayError("conflict", "Session tree contains a duplicate canonical entry ID");
     seenSourceIDs.add(id);
-    const treeInvocation = source.entry.type === "custom"
-      && source.entry.customType === INVOCATION_RECEIPT_TYPE
-      ? parseInvocationReceipt(source.entry.data)
-      : undefined;
     const isHiddenCanonical = omittedFromTreeOutline(source.entry, treeInvocation);
     if (!isHiddenCanonical) byId.set(id, { source, depth });
     const childDepth = isHiddenCanonical ? depth : depth + 1;
@@ -1915,15 +1906,17 @@ function projectableTranscriptEntries(
   contextDelivery: ReadonlyMap<string, ContextDeliveryMetadata>;
   toolSegmentIDs: ReadonlyMap<string, string>;
   toolArguments: ReadonlyMap<string, unknown>;
+  invocationIndex: ReturnType<typeof invocationReceiptPage>;
 } {
   const branch = branchCut ?? manager.getBranch();
+  const invocationIndex = invocationReceiptPage(branch);
   const contextDelivery = contextDeliveryMetadataByEntry(branch);
   const entries: SessionEntry[] = [];
   const toolSegmentIDs = new Map<string, string>();
   let ownerId: string | undefined;
   for (const entry of branch) {
     const invocation = entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
-      ? parseInvocationReceipt(entry.data)
+      ? invocationIndex.parse(entry)
       : undefined;
     if (entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE && invocation === undefined) {
       throw new GatewayError("conflict", "Session contains a malformed Gateway invocation receipt");
@@ -1967,7 +1960,7 @@ function projectableTranscriptEntries(
     const lastBarrierIndex = content.findLastIndex((part) => part.type !== "toolCall");
     if (lastToolIndex < 0 || lastBarrierIndex > lastToolIndex) ownerId = undefined;
   }
-  return { branch, entries, contextDelivery, toolSegmentIDs, toolArguments: toolCallArguments(branch) };
+  return { branch, entries, contextDelivery, toolSegmentIDs, toolArguments: toolCallArguments(branch), invocationIndex };
 }
 
 function toolCallArguments(branch: readonly SessionEntry[]): ReadonlyMap<string, unknown> {
@@ -1986,15 +1979,11 @@ function durableInvocationLifecycle(lifecycle: InvocationProjection["lifecycle"]
 }
 
 function inheritedCommandSettlements(
-  branch: readonly SessionEntry[],
+  invocationIndex: ReturnType<typeof invocationReceiptPage>,
   sessionId: string | undefined,
 ): ReadonlyMap<string, InvocationLifecycle> {
   if (sessionId === undefined) return new Map();
-  const receipts = branch.flatMap((entry) => {
-    if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) return [];
-    const receipt = parseInvocationReceipt(entry.data);
-    return receipt ? [receipt] : [];
-  });
+  const receipts = invocationIndex.all();
   const terminals = new Map(receipts
     .filter((receipt) => receipt.receiptKind === "terminal")
     .map((receipt) => [receipt.invocationId, receipt.lifecycle] as const));
@@ -2076,20 +2065,17 @@ export function projectTranscriptPage(displayProjection: ToolDisplayProjection,
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments, invocationIndex } = projectableTranscriptEntries(
     manager,
     presentationIDs,
     branchCut,
   );
-  const invocationValues = invocationProjection(invocationReceipts(
-    branch,
-    manager.getSessionId?.(),
-  ));
+  const invocationValues = invocationProjection(invocationIndex.receipts(manager.getSessionId?.()));
   const invocationStates = new Map(invocationValues.map((value) => [value.invocationId, value.lifecycle]));
   const invocationByCanonicalEntry = new Map(invocationValues
     .filter(value => value.canonicalEntryId !== undefined)
     .map(value => [value.canonicalEntryId!, value]));
-  const inheritedCommands = inheritedCommandSettlements(branch, manager.getSessionId?.());
+  const inheritedCommands = inheritedCommandSettlements(invocationIndex, manager.getSessionId?.());
   const delivered = inboundEvents(branch);
   const forkBoundary = projectForkBoundary(branch, entries, forkAnchor);
   const end = Math.max(0, Math.min(before ?? entries.length, entries.length));
@@ -2152,13 +2138,13 @@ export function projectTranscriptPageAfter(displayProjection: ToolDisplayProject
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
-  const invocationValues = invocationProjection(invocationReceipts(branch, manager.getSessionId?.()));
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments, invocationIndex } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
+  const invocationValues = invocationProjection(invocationIndex.receipts(manager.getSessionId?.()));
   const invocationStates = new Map(invocationValues.map((value) => [value.invocationId, value.lifecycle]));
   const invocationByCanonicalEntry = new Map(invocationValues
     .filter(value => value.canonicalEntryId !== undefined)
     .map(value => [value.canonicalEntryId!, value]));
-  const inheritedCommands = inheritedCommandSettlements(branch, manager.getSessionId?.());
+  const inheritedCommands = inheritedCommandSettlements(invocationIndex, manager.getSessionId?.());
   const delivered = inboundEvents(branch);
   const forkBoundary = projectForkBoundary(branch, entries, forkAnchor);
   const start = Math.max(0, Math.min(after, entries.length));

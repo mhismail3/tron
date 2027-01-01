@@ -30,6 +30,12 @@ interface FileBlobValue extends BlobValueBase {
 
 type BlobValue = MemoryBlobValue | FileBlobValue;
 
+interface ImageRegistration {
+  data: string;
+  mimeType: string;
+  id: string;
+}
+
 export interface BlobLease {
   mimeType: string;
   size: number;
@@ -73,6 +79,7 @@ const defaultLimits: BlobStoreLimits = {
 
 export class BlobStore {
   private readonly blobs = new Map<string, BlobValue>();
+  private readonly imageRegistrations = new WeakMap<{ data: string; mimeType: string }, WeakRef<ImageRegistration>>();
   private totalBytes = 0;
   private pendingFileItems = 0;
   private pendingFileBytes = 0;
@@ -124,12 +131,23 @@ export class BlobStore {
     }
   }
 
-  register(base64: string, mimeType: string): string {
+  register(source: { data: string; mimeType: string }): string {
+    const { data, mimeType } = source;
+    const registration = this.imageRegistrations.get(source)?.deref();
+    if (registration) {
+      if (registration.data === data && registration.mimeType === mimeType) {
+        if (this.disposed) throw new GatewayError("internal", "Blob storage is not available");
+        if (this.reuse(registration.id)) return registration.id;
+      }
+      this.imageRegistrations.delete(source);
+    }
     const maximumBase64Characters = Math.ceil(this.limits.maximumItemBytes / 3) * 4;
-    if (base64.length > maximumBase64Characters) {
+    if (data.length > maximumBase64Characters) {
       throw new GatewayError("conflict", "Blob exceeds the 25 MiB item limit");
     }
-    return this.registerData(Buffer.from(base64, "base64"), mimeType);
+    const id = this.registerData(Buffer.from(data, "base64"), mimeType);
+    this.imageRegistrations.set(source, new WeakRef({ data, mimeType, id }));
+    return id;
   }
 
   registerData(data: Buffer, mimeType: string): string {
@@ -139,12 +157,7 @@ export class BlobStore {
       throw new GatewayError("conflict", "Blob exceeds the 25 MiB item limit");
     }
     const id = this.idFor(mimeType, data);
-    const existing = this.blobs.get(id);
-    if (existing) {
-      if (existing.cleanup) throw new GatewayError("busy", "Blob storage is retiring matching content", true);
-      this.revive(existing);
-      return id;
-    }
+    if (this.reuse(id)) return id;
     this.prune();
     this.admit(data.length);
     this.blobs.set(id, {
@@ -439,6 +452,14 @@ export class BlobStore {
   private releaseFileReservation(size: number): void {
     this.pendingFileItems = Math.max(0, this.pendingFileItems - 1);
     this.pendingFileBytes = Math.max(0, this.pendingFileBytes - size);
+  }
+
+  private reuse(id: string): boolean {
+    const value = this.blobs.get(id);
+    if (!value) return false;
+    if (value.cleanup) throw new GatewayError("busy", "Blob storage is retiring matching content", true);
+    this.revive(value);
+    return true;
   }
 
   private revive(value: BlobValue): void {

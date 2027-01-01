@@ -41,7 +41,7 @@ import {
 } from "../pi/coding-agent.js";
 import { GatewayError, asUncertainOutcome } from "../../errors.js";
 import { CanonicalCustomEntryConflictError, DEFAULT_OWNERSHIP_WRITE_RETRY_WINDOW_MS } from "./run-persistence.js";
-import { type CommandReplacement } from "./run-invocations.js";
+import { type CommandReplacement, type InvocationLookupMemo } from "./run-invocations.js";
 import { RunOperations } from "./run-operations.js";
 import { successfulAssistantCompletion, type CanonicalAssistantCompletion, type SessionAttentionRebindDisposition } from "./completion-facts.js";
 import { RunRequestPipeline } from "./request-pipeline.js";
@@ -3080,8 +3080,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     }, 20);
   }
 
-  public internalWakeSemantic(operationId: string): ChatSemanticMetadata | undefined {
-    const invocation = this.runInvocations.invocationForOperation(operationId);
+  public internalWakeSemantic(operationId: string, memo?: InvocationLookupMemo): ChatSemanticMetadata | undefined {
+    const invocation = this.runInvocations.invocationForOperation(operationId, memo);
     return invocation?.source === "subagentWake" ? {
       version: 1, kind: "prompt", direction: "hiddenInternal", contextEffect: "modelInput",
       delivery: "stored", visibility: "hidden", origin: invocation.origin,
@@ -3155,6 +3155,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private pageSource(): sessionPages.PageSource {
     // oxlint-disable-next-line typescript/no-this-alias -- getters and methods of this object literal read the owner, not the literal
     const slot = this;
+    const invocationMemo: InvocationLookupMemo = {};
     return {
       displayProjection: this.displayProjection,
       assertNoTrustReload: (...args) => slot.assertNoTrustReload(...args),
@@ -3166,7 +3167,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       toolLabels: (...args) => slot.toolLabels(...args),
       get bashMetadata() { return slot.bashMetadata; },
       get forkBoundary() { return slot.forkBoundary; },
-      internalWakeSemantic: (...args) => slot.internalWakeSemantic(...args),
+      internalWakeSemantic: operationId => slot.internalWakeSemantic(operationId, invocationMemo),
     };
   }
 

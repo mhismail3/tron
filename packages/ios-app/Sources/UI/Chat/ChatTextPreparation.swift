@@ -155,46 +155,32 @@ enum ChatTextPreparationPolicy {
     static let maximumNewMarkdownPreparationsPerProjection = 32
     static let maximumNewThinkingPreparationsPerProjection = 128
 
-    static func sources(in snapshot: SessionSnapshot) -> [ChatTextPreparationSource] {
-        sources(
-            in: Array(snapshot.transcript.suffix(ChatTranscriptPageRequest.maximumItemCount)),
-            streaming: snapshot.streaming
-        )
-    }
-
-    static func sources(in transcript: [TranscriptItem]) -> [ChatTextPreparationSource] {
-        sources(
-            in: Array(transcript.suffix(ChatTranscriptPageRequest.maximumItemCount)),
-            streaming: nil
-        )
-    }
-
-    private static func sources(
-        in transcript: [TranscriptItem],
-        streaming: TranscriptItem?
+    static func sources(
+        in snapshot: SessionSnapshot,
+        fragments: [ChatTranscriptProjectionFragment]
     ) -> [ChatTextPreparationSource] {
+        precondition(snapshot.transcript.count == fragments.count)
+        let transcript = snapshot.transcript.suffix(ChatTranscriptPageRequest.maximumItemCount)
         var result: [ChatTextPreparationSource] = []
-        var indexes: [ChatTextPreparationIdentity: Int] = [:]
 
-        func admit(_ source: ChatTextPreparationSource) {
-            guard !source.source.isEmpty else { return }
-            if let index = indexes[source.identity] {
-                result[index] = source
-            } else {
-                indexes[source.identity] = result.count
-                result.append(source)
-            }
-        }
-
-        func admit(_ item: TranscriptItem) {
+        func admit(_ item: TranscriptItem, fragment: ChatTranscriptProjectionFragment? = nil) {
             guard item.kind == .message, item.role != .user, item.role != .toolResult else { return }
-            for part in ChatTranscriptPresentation.messageParts(in: item) {
+            let parts: [ChatMessagePart]
+            if let fragment, let content = item.content, content.contains(where: { $0.type == .thinking }),
+               content.elementsEqual(fragment.source.content ?? [], by: {
+                   $0 == $1 && ($0.text ?? "").utf8.elementsEqual(($1.text ?? "").utf8)
+               }) {
+                parts = fragment.messageParts
+            } else {
+                parts = ChatTranscriptPresentation.messageParts(in: item)
+            }
+            for part in parts {
                 switch part {
                 case .content(let content):
                     guard content.type == .text, content.attachment == nil,
                           let text = content.text, !text.isEmpty else { continue }
                     let local = ChatTextPreparationKey.content(content)
-                    admit(ChatTextPreparationSource(
+                    result.append(ChatTextPreparationSource(
                         identity: .init(
                             kind: .markdown,
                             value: ChatTextPreparationKey.global(item: item, local: local)
@@ -204,7 +190,7 @@ enum ChatTextPreparationPolicy {
                 case .thinking(let run):
                     for segment in run.segments {
                         let local = ChatTextPreparationKey.thinking(segment)
-                        admit(ChatTextPreparationSource(
+                        result.append(ChatTextPreparationSource(
                             identity: .init(
                                 kind: .thinking,
                                 value: ChatTextPreparationKey.global(item: item, local: local)
@@ -216,8 +202,8 @@ enum ChatTextPreparationPolicy {
             }
         }
 
-        for item in transcript { admit(item) }
-        if let streaming,
+        for index in transcript.indices { admit(transcript[index], fragment: fragments[index]) }
+        if let streaming = snapshot.streaming,
            !transcript.contains(where: {
                $0.kind == .message
                    && $0.role == streaming.role
