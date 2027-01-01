@@ -89,12 +89,14 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` reads the
   current and previous chapter files for executed Home tool calls with no saved result (an abrupt
   Gateway death cut them). If any has no answered notice after it, it wakes Home once with a
-  payload-free trigger (`interrupted-attempts:<chapter>:<n>`) listing each call by chapter, entry and
+  payload-free trigger (`interrupted-attempts:<operation>`) listing each call by chapter, entry and
   index. A `delegate` call is looked up by its `taskId`: `not_found` means it created nothing, a task
   means the key cannot be admitted again (not that this call created it), and any other error is
-  unknown; every other tool is unknown. An answer to the notice is not proof of any effect; a notice
-  left unanswered by another crash is raised again, an answered one is not. Nothing is stored, and
-  nothing is repeated.
+  unknown; every other tool is unknown. Only a key in the task store's grammar and a plain tool name
+  are echoed, and at most 16 calls are listed. An answer to the notice is not proof of any effect; a
+  notice left unanswered by another crash, or whose wake failed, is raised again, an answered one is
+  not. A notice lost with an aborted activation returns only at the next start. Calls left without
+  a result by Stop or a chapter-limit stop are listed too. Nothing is stored, and nothing is repeated.
 - **Sealed chapters** refuse every mutation (`conflict` `sealed-chapter`); `home-append-guard.ts` owns slot-bound guards/Stop fences; bound slots refuse identity replacement (`home-identity-replacement`).
 - **Materialization** claims one attempt per reserved chapter, strictly scans candidate JSONL
   and records the exact SDK path first; bad evidence blocks without touching bytes. A ledger
