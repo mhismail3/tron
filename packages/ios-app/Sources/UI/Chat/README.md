@@ -94,6 +94,9 @@ Manage Session, Home's chat and sheets, New Session and session history.
   IDs come from the Gateway and are never rewritten; duplicate IDs fail closed into one fresh
   synchronization. `TranscriptRowPresentationPolicy` decides whether a row exists. Markdown and
   thinking are prepared off-main under one LRU (4 MiB, 512 Markdown, 4,096 thinking segments).
+  For messages with thinking, the worker reuses the aligned fragment’s normalized parts.
+  Swift string equality permits different UTF-8 spellings, so changed bytes and live text use
+  the current snapshot directly. The LRU takes the newest source for each identity.
 - **Viewport.** `ChatTranscriptOrientation` puts the newest row at the content origin.
   `ChatViewportMode` is `.pinned` (the native bottom size-change anchor owns growth, with zero app
   writes) or `.anchored` (top retention, target-free). Underflow uses that same anchor so a resize
