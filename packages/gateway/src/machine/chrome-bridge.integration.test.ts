@@ -571,6 +571,8 @@ describe("Chrome extension and module", () => {
     expect(denied).toMatchObject({ ok: false, error: expect.stringContaining("host permission is present") });
     expect(denied.error).not.toContain("PRIVATE");
     expect(queries).toEqual([{ origins: ["https://example.com/*"] }, { origins: ["https://example.com/*"] }]);
+    Object.assign(chrome, { permissions: { contains: async () => { throw new Error(url); } } });
+    expect((await call("snapshot")).error).not.toContain("PRIVATE");
     error = "Cannot access a chrome:// URL";
     expect(await call("read")).toMatchObject({ ok: false, error: expect.stringContaining("protects this document") });
     error = `Other failure: ${url}`;
