@@ -589,7 +589,7 @@ function spendRegressed(current: TaskRecordBody["spend"], next: TaskRecordBody["
 function text(value: unknown, maximumBytes: number): value is string {
   return typeof value === "string" && value.length > 0 && !value.includes("\0") && Buffer.byteLength(value) <= maximumBytes;
 }
-function identifier(value: unknown): value is string { return typeof value === "string" && ID.test(value); }
+export function identifier(value: unknown): value is string { return typeof value === "string" && ID.test(value); }
 function nullableId(value: unknown): boolean { return value === null || identifier(value); }
 function timestamp(value: unknown): boolean { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function unique(records: Record<string, unknown>[]): boolean { return new Set(records.map(record => record.id)).size === records.length; }
