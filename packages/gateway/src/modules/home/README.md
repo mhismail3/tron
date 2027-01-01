@@ -95,11 +95,12 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   notice listing it was answered), sorted by ordinal, entry and index. The digest is an unkeyed
   checksum (sha256 of the canonical JSON with the containing chapter's session id): it rejects a
   record copied into another chapter or damaged, not a deliberate forgery. Only a record before any
-  message or custom message counts. The record is written only when the predecessor is the newest readable chapter;
+  message or custom message counts. The record is written only when the predecessor is the newest active or sealed chapter;
   a carry failure is logged and never fails materialization. The scan walks back from the newest
   chapter to the latest valid record, without a cap; an unreadable chapter is skipped into `gaps`,
   logged, and rescanned on every later scan until it reads; a rescanned chapter's calls join before
-  the replay, so a notice that lists them can be answered. This is read-only recovery, not a
+  the replay, so a notice that lists them can be answered (answers given inside the recovered chapter
+  itself are not known, so its calls are raised again). This is read-only recovery, not a
   migration: no existing file is rewritten and records are appended only to new chapters. Until the
   first record exists (the first rollover after this change) every start-up scan and that first
   materialization read the whole history (about 0.7 ms per MiB, so about 0.85 s for 50 full
@@ -113,7 +114,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   notice, so this over-notifies: the notice is raised again at the next start. Every Stop of a running
   call therefore becomes one start-up wake and a permanent unknown entry (about 120 B), by design:
   nothing resolves an unknown call. Notices come only from the start-up scan, so a backlog beyond
-  16 drains one page per start. If any
+  16 drains one answered page per start; an unanswered page is raised again. If any
   call has no answered notice, it wakes Home once with a
   trigger carrying no arguments other than a grammar-checked key and tool name (`interrupted-attempts:<operation>`) listing each call by chapter, entry and
   index. A `delegate` call's `taskId` is checked with a plain task-store read

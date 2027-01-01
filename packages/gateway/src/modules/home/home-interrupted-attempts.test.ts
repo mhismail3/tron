@@ -254,7 +254,15 @@ it("ignores a record with altered content or placed after messages, refuses a wr
   lateManager.appendCustomEntry(INTERRUPTED_CARRY, await attempts([empty]).record(lateManager.getSessionId(), empty.sessionId));
   lateManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
   const late = { file: lateManager.getSessionFile()!, sessionId: lateManager.getSessionId() };
-  for (const alien of [altered, late]) {
+  const afterCustomDirectory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(afterCustomDirectory, { recursive: true, force: true }));
+  const afterCustomManager = SessionManager.create(afterCustomDirectory, afterCustomDirectory);
+  afterCustomManager.appendCustomMessageEntry("tron.other", "unrelated", false, {});
+  afterCustomManager.appendCustomEntry(INTERRUPTED_CARRY, await attempts([empty]).record(afterCustomManager.getSessionId(), empty.sessionId));
+  afterCustomManager.appendMessage({ role: "user", content: "start", timestamp: 1 });
+  afterCustomManager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  const afterCustom = { file: afterCustomManager.getSessionFile()!, sessionId: afterCustomManager.getSessionId() };
+  for (const alien of [altered, late, afterCustom]) {
     const walked = attempts([first, alien]);
     await walked.scan();
     expect(listedLines(await notice(walked)), "the walk reaches the cut").toHaveLength(1);
@@ -280,7 +288,9 @@ it("lists a fresh cut ahead of an older backlog, and credits an answer to calls 
   const directory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const manager = SessionManager.create(directory, directory);
-  manager.appendCustomEntry(INTERRUPTED_CARRY, await attempts(hiddenChapter).record(manager.getSessionId(), hiddenChapter.at(-1)!.sessionId));
+  const gapRecord = await attempts(hiddenChapter).record(manager.getSessionId(), hiddenChapter.at(-1)!.sessionId);
+  expect(gapRecord.gaps, "the fixture's record holds the hidden chapter as a gap").toEqual([{ s: hiddenChapter[1]!.sessionId, o: 2 }]);
+  manager.appendCustomEntry(INTERRUPTED_CARRY, gapRecord);
   manager.appendMessage({ role: "user", content: "next", timestamp: 1 });
   manager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
   await rename(moved, hiddenChapter[1]!.file);
@@ -298,6 +308,14 @@ it("treats a notice with malformed references as answering nothing", async () =>
   let manager!: SessionManager;
   const file = await chapter(m => { manager = m; m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "x" }, { id: "x" })], { stopReason: "toolUse" })); });
   manager.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: "interrupted-attempts:bad", references: "all" });
+  answer(manager);
+  const listing = attempts([file]);
+  await listing.scan();
+  const captured: InputMessage[] = [];
+  await listing.admit(route, "mixed", "user", async message => { captured.push(message); }, async () => { throw new Error("unused"); });
+  const details = captured[0]!.details;
+  expect(details.references).toHaveLength(1);
+  manager.appendCustomMessageEntry(captured[0]!.customType, captured[0]!.content, true, { ...details, references: [...details.references!, 5] });
   answer(manager);
   const source = attempts([file]);
   await source.scan();

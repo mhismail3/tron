@@ -163,7 +163,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
           content?: Array<{ type?: string; id?: string; name?: string; arguments?: { taskId?: unknown } }> } };
       if (entry.type === "custom" && raw.customType === INTERRUPTED_CARRY) {
         const record = head ? parseRecord(raw.data, chapter.sessionId) : undefined;
-        if (record) events.push({ kind: "record", ...record });
+        if (record) { events.push({ kind: "record", ...record }); head = false; }
         return;
       }
       if (opensBody) head = false;
@@ -176,7 +176,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
       }
       if (entry.type === "custom_message" && typeof raw.details?.eventId === "string" && raw.details.eventId.startsWith(`${SOURCE}:`)) {
         const listed = raw.details.references;
-        events.push({ kind: "notice", ...(listed === undefined ? {} : { listed: Array.isArray(listed) ? listed.filter((key): key is string => typeof key === "string") : [] }) });
+        events.push({ kind: "notice", ...(listed === undefined ? {} : { listed: Array.isArray(listed) && listed.every(key => typeof key === "string") ? listed as string[] : [] }) });
         return;
       }
       if (message?.role !== "assistant" && message?.role !== "user") return;
