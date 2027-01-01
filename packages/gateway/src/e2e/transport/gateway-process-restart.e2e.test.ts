@@ -1,10 +1,12 @@
-import { existsSync } from "node:fs";
-import { lstat, readFile, symlink, utimes, writeFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { lstat, open, readFile, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, onTestFinished } from "vitest";
 import { RunMarkerStore } from "../../kernel/run/run-markers.js";
 import { acquireAgentRuntimeLock } from "../../sessions/agent-runtime-lock.js";
-import { startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../test-support/gateway-process.js";
+import { INTERRUPTED_CALL_RESULT } from "../../kernel/host/interrupted-calls-module.js";
+import { SCRIPTED_MODEL, startGatewayProcess, type GatewayProcess, type ProcessClient, type ScriptedRequest } from "../../../test-support/gateway-process.js";
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
 
@@ -56,6 +58,48 @@ it.runIf(process.platform === "darwin")("an exact witness keeps a paused owner e
   await expect(gateway.restart({ whileStopped: () => writeFile(witness, pending) }))
     .rejects.toThrow("Invalid runtime ownership witness");
   expect(await readFile(witness, "utf8")).toBe(pending);
+});
+
+it.runIf(process.platform === "darwin")("shows a tool call cut by an abrupt Gateway death as outcome unknown to the next request, beside a settled call", async () => {
+  const gateway = await startGatewayProcess({ settings: { defaultProjectTrust: "always" } });
+  gateways.push(gateway);
+  await gateway.restart({ whileStopped: async () => {
+    await writeFile(join(gateway.agentDir, ".tron-gateway-runtime.lock.lock"), "tron-agent-runtime-lock-v1\n", { flag: "wx", mode: 0o600 });
+    await writeFile(join(gateway.tronHome, "state", "workspace-state.lock"), "tron-workspace-lock-v1\n", { flag: "wx", mode: 0o600 });
+  } });
+  const effects = join(gateway.cwd, "effects");
+  const hold = join(gateway.root, "hold");
+  await writeFile(effects, "");
+  execFileSync("mkfifo", [hold]);
+  const release = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async (handle) => { await handle.write("\n"); await handle.close(); }, () => {});
+  onTestFinished(release);
+  const pid = gateway.pid();
+  const next: ScriptedRequest[] = [];
+  gateway.provider.answerModel(SCRIPTED_MODEL, (request) => {
+    const tools = request.messages.filter((message) => message.role === "tool").length;
+    if (JSON.stringify(request.messages).includes("After the restart.")) { next.push(request); return { chunks: ["Noted."] }; }
+    if (tools === 0) return { toolCalls: [{ id: "settled", name: "bash", arguments: { command: `printf a >> ${effects}` } }] };
+    if (tools === 1) return { toolCalls: [{ id: "cut", name: "bash", arguments: { command: `exec 3<>${hold}; printf b >> ${effects}; read -r -u 3 line` } }] };
+    return { chunks: ["Unexpected."] };
+  });
+  const phone = await gateway.connect();
+  const created = await phone.request("session.create", { commandId: "cut-create", cwd: gateway.cwd });
+  const sessionId = created.result.sessionId as string;
+  await openAndSync(phone, sessionId);
+  expect((await phone.request("session.prompt", { commandId: "cut-prompt", sessionId, text: "Run both." })).ok).toBe(true);
+  await waitFor(async () => (await readFile(effects, "utf8")) === "ab" || undefined, "the cut call took effect");
+  process.kill(pid, "SIGKILL");
+  await release();
+  await gateway.restart();
+  const reconnected = await gateway.connect();
+  await openAndSync(reconnected, sessionId);
+  expect((await reconnected.request("session.prompt", { commandId: "cut-next", sessionId, text: "After the restart." })).ok).toBe(true);
+  await waitFor(() => next.length > 0 || undefined, "the next provider request");
+  expect(next[0]!.messages.filter((message) => message.role === "tool").map((message) => [message.tool_call_id, message.content]), "what the provider received")
+    .toEqual([["settled", "(no output)"], ["cut", INTERRUPTED_CALL_RESULT]]);
+  const tools = (request: ScriptedRequest) => (JSON.parse(request.body) as { tools?: Array<{ function: { name: string } }> }).tools?.map((tool) => tool.function.name);
+  expect(tools(next[0]!), "the projected request keeps the native tool declarations").toEqual(tools(gateway.provider.requests[0]!));
+  expect(await readFile(effects, "utf8"), "the restart re-executed nothing").toBe("ab");
 });
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };

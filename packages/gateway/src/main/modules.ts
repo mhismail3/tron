@@ -5,6 +5,7 @@ import { createWebResearchModule } from "../workspace/web-research-module.js";
 import { ORDINARY_MODULE_NAMES } from "../extensions/tron-modules.js";
 import { ModuleHost, type GatewayHost } from "../kernel/host/module-host.js";
 import { settlementModule } from "../kernel/host/settlement-module.js";
+import { interruptedCallsModule } from "../kernel/host/interrupted-calls-module.js";
 import { createContextWindowModule } from "../providers/context-window-policy.js";
 import type { RecentModelSignals } from "../providers/recent-models.js";
 import type { OpenAIModelEligibility } from "../providers/openai-model-eligibility.js";
@@ -82,6 +83,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   return { home: home.owner, projects, providers, runtimeOrder: ORDINARY_MODULE_NAMES, modules: [
     workspaceModule,
     settlementModule,
+    interruptedCallsModule,
     providers,
     compactionPolicyModule,
     createCoreModule(() => ({ connections: owners().connections })),

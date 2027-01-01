@@ -46,6 +46,7 @@ GATEWAY_TESTS = [
     'src/modules/home/home-ledger-crash.e2e.test.ts',
     'src/modules/home/home-receipt-crash.e2e.test.ts',
     'src/transport/command-receipts.lock.integration.test.ts',
+    'src/kernel/host/interrupted-calls-module.test.ts',
 ]
 PROCESS_TESTS = [
     'src/e2e/transport/gateway-process-prompt.e2e.test.ts',
