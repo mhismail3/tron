@@ -570,9 +570,14 @@ export class HistoryStore {
 
   private async texts<Row>(cite: (row: Row) => [path: string, offset: number, part: number], rows: Row[]): Promise<Array<string | undefined>> {
     const out: Array<string | undefined> = [];
+    const longLines = { tail: Promise.resolve() };
     let slice = performance.now();
-    for (const row of rows) {
-      out.push((await this.rawPart(...cite(row)))?.text);
+    for (let start = 0; start < rows.length; start += 4) {
+      const batch = await Promise.allSettled(rows.slice(start, start + 4).map(async row => (await this.rawPart(...cite(row), longLines))?.text));
+      out.push(...batch.map(result => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      }));
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
     return out;
@@ -643,9 +648,10 @@ export class HistoryStore {
     return out;
   }
 
-  private async rawPart(path: string, offset: number, index: number): Promise<Part | undefined> {
+  private async rawPart(path: string, offset: number, index: number, longLines?: { tail: Promise<void> }): Promise<Part | undefined> {
     const handle = await open(path, "r").catch(() => undefined);
     if (!handle) return undefined;
+    let releaseLongLine: (() => void) | undefined;
     try {
       const chunks: Buffer[] = [];
       for (let position = offset; ;) {
@@ -653,9 +659,15 @@ export class HistoryStore {
         const buffer = Buffer.alloc(65536);
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
         if (bytesRead === 0) return undefined;
-        const newline = buffer.subarray(0, bytesRead).indexOf(10);
-        chunks.push(buffer.subarray(0, newline < 0 ? bytesRead : newline));
+        const bytes = buffer.subarray(0, bytesRead);
+        const newline = bytes.indexOf(10);
+        chunks.push(bytes.subarray(0, newline < 0 ? bytesRead : newline));
         if (newline >= 0) break;
+        if (position === offset && longLines) {
+          const previous = longLines.tail;
+          longLines.tail = new Promise(resolve => { releaseLongLine = resolve; });
+          await previous;
+        }
         position += bytesRead;
       }
       const entry = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
@@ -664,7 +676,8 @@ export class HistoryStore {
     } catch {
       return undefined;
     } finally {
-      await handle.close();
+      try { await handle.close(); }
+      finally { releaseLongLine?.(); }
     }
   }
 }
