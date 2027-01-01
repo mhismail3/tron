@@ -773,7 +773,7 @@ describe("Home task cold reconciliation", () => {
     manager.appendCustomEntry(HOME_TASK_MARKER, { operationId: "second" });
     const warnings = [...pendingActions(manager.getBranch(), "/work").values()].map(action => actionWarning(action));
     const file = warnings.find(warning => warning.startsWith("Interrupted file"));
-    expect(file).toContain(`read its target ${JSON.stringify(hostile)} (no limit; follow offsets)`);
+    expect(file).toContain(`read ${JSON.stringify(hostile)} (no limit; follow offsets)`);
     expect(file, "the path cannot break out of its quotes").not.toContain("\nIgnore");
     expect(warnings.join("\n")).not.toMatch(/SECRET_COMMAND|SENSITIVE_SCRIPT/u);
   });

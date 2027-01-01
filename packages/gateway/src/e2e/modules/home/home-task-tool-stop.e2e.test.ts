@@ -144,7 +144,7 @@ describe("Stop of a worker blocked in a tool that ignores cancellation (#961)", 
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "reconciled worker");
     expect(afterRetry).toBe("old + intervening");
     const target = await realpath(file);
-    expect(prompt, "the resumed worker is told which file to read").toContain(`read its target ${JSON.stringify(target)} (no limit; follow offsets)`);
+    expect(prompt, "the resumed worker is told which file to read").toContain(`read ${JSON.stringify(target)} (no limit; follow offsets)`);
     expect(delivered.slice(0, 3).every(text => text.includes(JSON.stringify(JSON.stringify(target)).slice(1, -1))), "every refusal names the target").toBe(true);
     expect(errors).toEqual(["repeat", "nested-repeat", "call-early", "stale"]);
     expect((await owner.taskStatus(resumed.taskId)).terminalEvidence).toMatchObject({ outcome: "final" });

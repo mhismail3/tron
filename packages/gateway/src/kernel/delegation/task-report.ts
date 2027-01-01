@@ -27,7 +27,7 @@ export function actionWarning(action?: Action): string {
   if (!action) return "Nothing pending.";
   if (action.kind === "external" || action.unconfirmed) return `Unknown effect ${action.ref}: no retry/final. Report progress with finding.`;
   const inspect = action.kind === "shell" ? "independent read or bash inspection"
-    : `read its target ${Buffer.byteLength(action.target) > 4096 ? `(a ${Buffer.byteLength(action.target)}-byte path)` : JSON.stringify(action.target)} (no limit; follow offsets)`;
+    : `read ${Buffer.byteLength(action.target) > 4096 ? "target" : JSON.stringify(action.target)} (no limit; follow offsets)`;
   return `Interrupted ${action.kind} ${action.ref}: ${inspect}, then checkin alone (reconcile: "${action.ref}", done: finding) before retry/final. No new authority. Unsure? Report progress.`;
 }
 
