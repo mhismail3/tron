@@ -118,6 +118,7 @@ for (const mode of ["effect", "effect then reload", "partial batch", "success th
     : [fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; printf a >> ${effects}; read -r -u 3 line` }, { id: "cut" })], { stopReason: "toolUse" }), stopped("after")]);
   await home.prompt("Send the invoice");
   if (mode.startsWith("effect") || mode === "partial batch") await waitFor(async () => (await readFile(effects, "utf8")) === "a" || undefined, "the command took effect");
+  if (mode === "partial batch") await waitFor(() => home.toolExecutions.get("quick")?.status === "completed" || undefined, "the quick call returned");
   if (mode === "before-dispatch") await waitFor(() => f.faux.state.callCount >= 1 || undefined, "the reply is streaming");
   if (mode === "success then stop") await waitFor(async () => (await readFile(effects, "utf8")) === "a" && f.faux.state.callCount >= 2 || undefined, "the follow-up is streaming");
   if (mode !== "clean" && mode !== "ordinary failure") await home.abort("user");
