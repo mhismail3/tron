@@ -305,7 +305,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `Protocol.dfy`; `InboundEventPresentation`), never from its text: the pill is the Gateway's
   one-line `summary`, its icon and tone come from the typed event, and the pending count is a
   footnote. A custom input bound to a Home wake leads with Home’s status symbol and text,
-  then the sender’s summary inside the same pill. The accessibility value describes Home’s
+  then the sender’s summary, sharing two lines at most with tail truncation and no elapsed
+  time. The accessibility value describes Home’s
   processing, not the worker’s state. Only the input’s own invocation IDs and lifecycle count,
   never nearby tools or session phase.
   `InboundEventSheet` names the sender and draws the row's Gateway view through
