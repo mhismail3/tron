@@ -10,12 +10,16 @@ actor SnapshotCacheFixtureGateway {
     let pageWithoutSessions: Bool
     let capabilities: [String]
     private(set) var params: [String: JSONValue] = [:]
+    private(set) var sent: [String: [JSONValue?]] = [:]
+    private var failures: [String: [JSONValue]] = [:]
     init(offline: Bool, pageWithoutSessions: Bool = false, capabilities: [String] = ["sessions.v1", "session-archive.v1"]) {
         self.offline = offline
         self.pageWithoutSessions = pageWithoutSessions
         self.capabilities = capabilities
     }
-    func record(_ method: String, _ value: JSONValue?) { params[method] = value }
+    func record(_ method: String, _ value: JSONValue?) { params[method] = value; sent[method, default: []].append(value) }
+    func fail(_ method: String, with errors: [JSONValue]) { failures[method] = errors }
+    func failure(_ method: String) -> JSONValue? { failures[method]?.isEmpty == false ? failures[method]!.removeFirst() : nil }
     private var openSnapshot = SnapshotCacheFixtureGateway.snapshot()
     private var openBase: SessionSnapshot?
     private(set) var opens = 0
@@ -58,6 +62,7 @@ actor SnapshotCacheFixtureGateway {
             }
             return .object(opened)
         case "session.sync": return .object(["synchronized": .bool(true)])
+        case "home.prompt": return .object(["operationId": .string("home-operation-\(sent[method]?.count ?? 0)")])
         case "session.close": return .object(["closed": .bool(true)])
         case "session.commands": return .object(["commands": .array([])])
         case "session.attention.read":
@@ -123,6 +128,11 @@ actor SnapshotCacheFixtureSocket: GatewaySocketConnection {
         let request = try JSONDecoder.gateway.decode(JSONValue.self, from: data).objectValue ?? [:]
         guard let id = request["id"]?.stringValue, let method = request["method"]?.stringValue else { return }
         await gateway.record(method, request["params"])
+        if let error = await gateway.failure(method) {
+            deliver(try JSONEncoder.gateway.encode(JSONValue.object([
+                "type": .string("response"), "id": .string(id), "ok": .bool(false), "error": error])))
+            return
+        }
         guard let result = try await gateway.response(method) else { return }
         deliver(try JSONEncoder.gateway.encode(JSONValue.object([
             "type": .string("response"), "id": .string(id), "ok": .bool(true), "result": result])))
