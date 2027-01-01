@@ -177,13 +177,44 @@ export function parseInvocationReceipt(value: unknown): InvocationReceiptData | 
   return r as unknown as InvocationReceiptData;
 }
 
+export function invocationReceiptPage(entries: readonly SessionEntry[]): {
+  parse(entry: SessionEntry): InvocationReceiptData | undefined;
+  receipts(sessionId?: string): InvocationReceiptData[];
+  all(): InvocationReceiptData[];
+} {
+  const parsed = new Map<SessionEntry, InvocationReceiptData | undefined>();
+  const parse = (entry: SessionEntry) => {
+    if (!parsed.has(entry) && entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE) {
+      parsed.set(entry, parseInvocationReceipt(entry.data));
+    }
+    return parsed.get(entry);
+  };
+  return {
+    parse,
+    receipts: sessionId => validatedInvocationReceipts(entries, sessionId, parse),
+    all: () => entries.flatMap(entry => {
+      if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) return [];
+      const receipt = parse(entry);
+      return receipt ? [receipt] : [];
+    }),
+  };
+}
+
 export function invocationReceipts(entries: readonly SessionEntry[], sessionId?: string): InvocationReceiptData[] {
+  return validatedInvocationReceipts(entries, sessionId, entry => parseInvocationReceipt(entry.data));
+}
+
+function validatedInvocationReceipts(
+  entries: readonly SessionEntry[],
+  sessionId: string | undefined,
+  parse: (entry: Extract<SessionEntry, { type: "custom" }>) => InvocationReceiptData | undefined,
+): InvocationReceiptData[] {
   if (!entries.some((entry) => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE)) return [];
   const records = new Map<string, InvocationReceiptData>();
   const entriesById = new Map(entries.map(entry => [entry.id, entry]));
   for (const entry of entries) {
     if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
-    const receipt = parseInvocationReceipt(entry.data);
+    const receipt = parse(entry);
     if (!receipt || (sessionId !== undefined && receipt.sessionId !== sessionId)) continue;
     if (receipt.receiptKind === "binding") {
       const target = entriesById.get(receipt.canonicalEntryId);

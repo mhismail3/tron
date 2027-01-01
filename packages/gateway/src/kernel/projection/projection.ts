@@ -34,7 +34,7 @@ import { inboundEnvelope } from "../../protocol/inbound-envelope.js";
 import { inboundEvents } from "../receipts/inbound-event-receipts.js";
 import type { ChatOrigin, ChatSemanticMetadata, InvocationLifecycle, CommandInfo, ContentPart, ExtensionToolOrigin, JsonValue, NestedToolCallsProjection, ContextDeliveryMetadata, SessionSnapshot, SessionTreeNode, ToolView, TranscriptForkBoundary, TranscriptItem } from "../../protocol/types.js";
 import { contextDeliveryMetadataByEntry } from "../receipts/context-delivery-receipts.js";
-import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceipts, parseInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
+import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceiptPage, parseInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
 import { EXTENSION_NOTIFICATION_RECEIPT_TYPE, parseExtensionNotificationReceipt } from "../receipts/extension-notification-receipts.js";
 import { projectSkillInvocation, RESOURCE_NAME_MAX_BYTES } from "../resources/resource-invocation.js";
 
@@ -1914,15 +1914,17 @@ function projectableTranscriptEntries(
   contextDelivery: ReadonlyMap<string, ContextDeliveryMetadata>;
   toolSegmentIDs: ReadonlyMap<string, string>;
   toolArguments: ReadonlyMap<string, unknown>;
+  invocationIndex: ReturnType<typeof invocationReceiptPage>;
 } {
   const branch = branchCut ?? manager.getBranch();
+  const invocationIndex = invocationReceiptPage(branch);
   const contextDelivery = contextDeliveryMetadataByEntry(branch);
   const entries: SessionEntry[] = [];
   const toolSegmentIDs = new Map<string, string>();
   let ownerId: string | undefined;
   for (const entry of branch) {
     const invocation = entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
-      ? parseInvocationReceipt(entry.data)
+      ? invocationIndex.parse(entry)
       : undefined;
     if (entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE && invocation === undefined) {
       throw new GatewayError("conflict", "Session contains a malformed Gateway invocation receipt");
@@ -1966,7 +1968,7 @@ function projectableTranscriptEntries(
     const lastBarrierIndex = content.findLastIndex((part) => part.type !== "toolCall");
     if (lastToolIndex < 0 || lastBarrierIndex > lastToolIndex) ownerId = undefined;
   }
-  return { branch, entries, contextDelivery, toolSegmentIDs, toolArguments: toolCallArguments(branch) };
+  return { branch, entries, contextDelivery, toolSegmentIDs, toolArguments: toolCallArguments(branch), invocationIndex };
 }
 
 function toolCallArguments(branch: readonly SessionEntry[]): ReadonlyMap<string, unknown> {
@@ -1985,15 +1987,11 @@ function durableInvocationLifecycle(lifecycle: InvocationProjection["lifecycle"]
 }
 
 function inheritedCommandSettlements(
-  branch: readonly SessionEntry[],
+  invocationIndex: ReturnType<typeof invocationReceiptPage>,
   sessionId: string | undefined,
 ): ReadonlyMap<string, InvocationLifecycle> {
   if (sessionId === undefined) return new Map();
-  const receipts = branch.flatMap((entry) => {
-    if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) return [];
-    const receipt = parseInvocationReceipt(entry.data);
-    return receipt ? [receipt] : [];
-  });
+  const receipts = invocationIndex.all();
   const terminals = new Map(receipts
     .filter((receipt) => receipt.receiptKind === "terminal")
     .map((receipt) => [receipt.invocationId, receipt.lifecycle] as const));
@@ -2075,20 +2073,17 @@ export function projectTranscriptPage(displayProjection: ToolDisplayProjection,
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments, invocationIndex } = projectableTranscriptEntries(
     manager,
     presentationIDs,
     branchCut,
   );
-  const invocationValues = invocationProjection(invocationReceipts(
-    branch,
-    manager.getSessionId?.(),
-  ));
+  const invocationValues = invocationProjection(invocationIndex.receipts(manager.getSessionId?.()));
   const invocationStates = new Map(invocationValues.map((value) => [value.invocationId, value.lifecycle]));
   const invocationByCanonicalEntry = new Map(invocationValues
     .filter(value => value.canonicalEntryId !== undefined)
     .map(value => [value.canonicalEntryId!, value]));
-  const inheritedCommands = inheritedCommandSettlements(branch, manager.getSessionId?.());
+  const inheritedCommands = inheritedCommandSettlements(invocationIndex, manager.getSessionId?.());
   const delivered = inboundEvents(branch);
   const forkBoundary = projectForkBoundary(branch, entries, forkAnchor);
   const end = Math.max(0, Math.min(before ?? entries.length, entries.length));
@@ -2151,13 +2146,13 @@ export function projectTranscriptPageAfter(displayProjection: ToolDisplayProject
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
-  const invocationValues = invocationProjection(invocationReceipts(branch, manager.getSessionId?.()));
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments, invocationIndex } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
+  const invocationValues = invocationProjection(invocationIndex.receipts(manager.getSessionId?.()));
   const invocationStates = new Map(invocationValues.map((value) => [value.invocationId, value.lifecycle]));
   const invocationByCanonicalEntry = new Map(invocationValues
     .filter(value => value.canonicalEntryId !== undefined)
     .map(value => [value.canonicalEntryId!, value]));
-  const inheritedCommands = inheritedCommandSettlements(branch, manager.getSessionId?.());
+  const inheritedCommands = inheritedCommandSettlements(invocationIndex, manager.getSessionId?.());
   const delivered = inboundEvents(branch);
   const forkBoundary = projectForkBoundary(branch, entries, forkAnchor);
   const start = Math.max(0, Math.min(after, entries.length));
