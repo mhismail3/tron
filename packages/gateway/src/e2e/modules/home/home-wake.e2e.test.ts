@@ -15,6 +15,8 @@ import { setModelQueue } from "../../../../test-support/settings-dependencies.js
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../../../kernel/receipts/delivery-tags.js";
 import { INVOCATION_RECEIPT_TYPE } from "../../../kernel/receipts/invocation-receipts.js";
+import { toolCallRefusal } from "../../../modules/home/home-effect-durability.js";
+import { drainDurableWriteStats } from "../../../foundation/durable-json.js";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -1178,5 +1180,39 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
       await run.completion;
       checkinEvidence.push({ case: "no-checkin-wake-once", delivered: await wakes() });
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("Home tool calls are durable before they run", () => {
+  it("admits only calls of the current assistant entry, keeps nested and top-level ids apart, and syncs the chapter first", async () => {
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { SessionManager } = await import("@earendil-works/pi-coding-agent");
+    const root = await mkdtemp(join(tmpdir(), "home-durable-"));
+    try {
+      const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+      const assistant = (manager: ReturnType<typeof SessionManager.create>, ids: string[]) => manager.appendMessage({ role: "assistant", content: ids.map(id => ({ type: "toolCall", id, name: "bash", arguments: {} })),
+        api: "faux", provider: "faux", model: "faux", stopReason: "toolUse", timestamp: 0, usage } as never);
+      const manager = SessionManager.create(root, root);
+      manager.appendMessage({ role: "user", content: "go", timestamp: 0 } as never);
+      const older = assistant(manager, ["call-1", "parent-old"]);
+      assistant(manager, ["call-2", "call-3"]);
+      drainDurableWriteStats();
+      expect(await toolCallRefusal(manager, "call-2")).toBeUndefined();
+      expect(drainDurableWriteStats().count, "the chapter file and its directory were synced").toBe(2);
+      expect(await toolCallRefusal(manager, "nested-1", "call-3"), "a nested call").toBeUndefined();
+      expect(await toolCallRefusal(manager, "nested-2", "nested-1"), "a call nested under an admitted nested call").toBeUndefined();
+      expect(await toolCallRefusal(manager, "nested-1"), "a top-level call cannot borrow an admitted nested id").toBe("not-current");
+      expect(await toolCallRefusal(manager, "nested-3", "parent-old"), "a parent from an older entry").toBe("not-current");
+      expect(await toolCallRefusal(manager, "call-1"), "a call only an older entry holds").toBe("not-current");
+      drainDurableWriteStats();
+      manager.branch(older);
+      expect(await toolCallRefusal(manager, "call-2"), "after a branch switch the newer entry's call is not current").toBe("not-current");
+      const memory = SessionManager.inMemory(root);
+      memory.appendMessage({ role: "user", content: "go", timestamp: 0 } as never);
+      assistant(memory, ["memory-1"]);
+      expect(await toolCallRefusal(memory, "memory-1"), "an entry that is never written to a file").toBe("not-current");
+      expect(drainDurableWriteStats().count, "refused calls sync nothing").toBe(0);
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });

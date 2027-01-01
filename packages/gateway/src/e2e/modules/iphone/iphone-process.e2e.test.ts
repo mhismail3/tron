@@ -1,4 +1,5 @@
-import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -256,6 +257,60 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     const requests = gateway.provider.requests.filter((request) => request.model === SCRIPTED_MODEL && JSON.stringify(request.messages).includes("Ali: dinner at 7?"));
     expect(requests).toHaveLength(1);
     expect(gateway.provider.errors).toEqual([]);
+  });
+
+  it.each(["first wake", "file fault", "text first, directory faults, recovery", "parallel"] as const)("runs Home tool calls only after syncing the chapter file and directory (%s)", async mode => {
+    const { gateway, phone } = await started();
+    const tag = mode.replace(/[^a-z]+/gu, "-");
+    const effects = join(gateway.cwd, "effects");
+    await writeFile(effects, "");
+    const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: `sync-${tag}-designate`, model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });
+    const fileFlag = join(gateway.tronHome, "test-fail-chapter-fsync");
+    const directoryFlag = join(gateway.tronHome, "test-fail-chapter-directory-fsync");
+    if (mode === "file fault") await writeFile(fileFlag, "");
+    const results: string[] = [];
+    let attempt = 0;
+    const effect = (id: string) => ({ id, name: "bash", arguments: { command: `printf x >> ${effects}` } });
+    gateway.provider.answerModel(SCRIPTED_MODEL, request => {
+      const body = JSON.stringify(request.messages);
+      const last = request.messages.at(-1);
+      if (last?.role === "tool") {
+        results.push(JSON.stringify(last.content));
+        if (mode === "text first, directory faults, recovery" && JSON.stringify(last.content).includes("did not run")) {
+          if (++attempt === 2) rmSync(directoryFlag);
+          return { toolCalls: [effect(`retry-${attempt}`)] };
+        }
+        return { chunks: ["Done."] };
+      }
+      if (body.includes("SYNC-TEXT")) return { chunks: ["Noted."] };
+      if (body.includes("SYNC-EFFECT")) return { toolCalls: mode === "parallel" ? [effect("parallel-1"), effect("parallel-2")] : [effect("effect-1")] };
+      return { chunks: ["Noted."] };
+    });
+    if (mode === "text first, directory faults, recovery") {
+      await ok(phone, "device.event", { commandId: `sync-${tag}-text`, event: "Text", payload: "SYNC-TEXT" });
+      await waitFor(async () => (await open(phone, homeId)).transcript.some((item: Record<string, any>) => item.role === "assistant") || undefined, "the text-only wake wrote the chapter");
+      await writeFile(directoryFlag, "");
+    }
+    await ok(phone, "device.event", { commandId: `sync-${tag}-effect`, event: "Effect", payload: "SYNC-EFFECT" });
+    const expectedResults = mode === "parallel" ? 2 : mode === "text first, directory faults, recovery" ? 3 : 1;
+    await waitFor(() => results.length >= expectedResults || undefined, "the tool calls returned");
+    const chapter = await open(phone, homeId);
+    expect(chapter.transcript.some((item: Record<string, any>) => item.role === "user"), "no user message: the chapter began with a wake").toBe(false);
+    const refused = (await gateway.log()).filter(record => record.event === "home.tool-call-refused").map(record => String(record.reason));
+    if (mode === "first wake") {
+      expect(await readFile(effects, "utf8")).toBe("x");
+      expect(results[0]).not.toContain("did not run");
+    } else if (mode === "file fault") {
+      expect(await readFile(effects, "utf8"), "a call whose chapter file did not sync does not run").toBe("");
+      expect(results[0]).toContain("file-sync-failed");
+      expect(refused.some(reason => reason.startsWith("file-sync-failed"))).toBe(true);
+    } else if (mode === "parallel") {
+      expect(await readFile(effects, "utf8"), "both parallel calls ran").toBe("xx");
+    } else {
+      expect(results.slice(0, 2).every(result => result.includes("directory-sync-failed")), "both calls made while the directory could not sync were refused").toBe(true);
+      expect(await readFile(effects, "utf8"), "only the call after recovery ran").toBe("x");
+      expect(refused.filter(reason => reason.startsWith("directory-sync-failed"))).toHaveLength(2);
+    }
   });
 
   it("delivers a Tron update to Home as a typed event naming both revisions, its migrations and the released workers", async () => {

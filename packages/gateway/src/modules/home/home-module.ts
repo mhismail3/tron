@@ -7,6 +7,7 @@ import type { ModelQueueOwner } from "../../providers/model-queue.js";
 import { HOME_SESSION_PROFILE_NAME, homeSessionProfile, type HomeSessionProfileServices } from "./home-session-profile.js";
 import type { GatewayHost, ModuleDescriptor, RunSettledPolicy, SessionContext } from "../../kernel/host/module-host.js";
 import { createTronHomeExtension } from "./tron-home-extension.js";
+import { homeEffectDurability } from "./home-effect-durability.js";
 import { historyTool } from "../../history/history-tool.js";
 import type { HistoryStore } from "../../history/history-store.js";
 import type { WebResearchTransport } from "../../workspace/web-research.js";
@@ -302,10 +303,12 @@ function createHomeModule(services: () => HomeModuleServices, started: (host: Ga
       runSettled: () => services().runSettled, sessionLineage: () => services().lineage, kernelLifecycle: () => services().lifecycle, taskLedger: () => services().taskLedger, requestPolicy: () => services().requestPolicy,
       inputAdmission: () => services().inputAdmission, appendGuard: homeAppendGuardHook(() => services().appendGuard) }, extension: session => {
       const owners = services();
-      return createTronHomeExtension(
+      const durability = homeEffectDurability(reason => owners.appendGuard.diagnostic({ outcome: "tool-call-refused", reason }));
+      const home = createTronHomeExtension(
         (request, signal, confirm) => owners.delegate(session.sessionId(), request, signal, confirm),
         (request, confirm, signal) => owners.task(session.sessionId(), request, confirm, signal),
         () => owners.knowledge, () => owners.profileChanges(session), session.requestChange);
+      return async pi => { durability(pi); await home(pi); };
     } }; },
   };
 }
