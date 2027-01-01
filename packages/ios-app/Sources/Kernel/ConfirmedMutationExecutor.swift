@@ -30,6 +30,20 @@ final class ConfirmedMutationExecutor {
         self.performanceSignposts = performanceSignposts
     }
 
+    struct Route: Equatable {
+        let admission: GatewayLifecycleCoordinator.Admission
+        let profileID: String?
+    }
+
+    var route: Route? {
+        lifecycle.generationAdmission.map { Route(admission: $0, profileID: lifecycle.selectedProfileID) }
+    }
+
+    func admits(_ route: Route) -> Bool {
+        !Task.isCancelled && lifecycle.currentLifecycleGeneration == route.admission.generation
+            && lifecycle.selectedProfileID == route.profileID
+    }
+
     func perform<Response: Codable>(
         method: String,
         commandID: String,

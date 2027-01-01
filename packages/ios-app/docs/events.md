@@ -107,6 +107,11 @@ completed results, retries only confirmed-missing commands with the same ID, and
 pending or cancelled ones. Before first transmission it may wait up to eight seconds for a
 same-generation reconnect and retry one definitely-unsent attempt; that is admission delay, not
 replay. Receipt reconciliation may cross a same-profile reconnect; profile replacement forbids it.
+`home.prompt` sends once more with the same command ID, route admission and profile only when the
+Gateway itself answers retryable `conflict` with `{reason: "home-chapter-rolled", admitted: false}`
+(its chapter sealed before the prompt's first write, so nothing was admitted) and the task is not
+cancelled; every other answer, a second such refusal and every uncertain outcome surface unchanged.
+The executor's own recovery of a possibly-sent attempt stays separate.
 
 ## Session synchronization
 

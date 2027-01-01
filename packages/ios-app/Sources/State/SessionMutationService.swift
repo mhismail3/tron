@@ -163,10 +163,26 @@ final class SessionMutationService {
             resourceInvocations: resourceInvocations.isEmpty ? nil : resourceInvocations,
             commandId: commandID
         )
-        let response: Response = try await executor.perform(method: "home.prompt", commandID: commandID) {
-            try await client.request("home.prompt", params, as: Response.self)
+        guard let route = executor.route else { throw CancellationError() }
+        let send = {
+            try await self.executor.performValue(method: "home.prompt", commandID: commandID,
+                                                 admission: route.admission, profileID: route.profileID) {
+                try JSONValue.encode(try await self.client.request("home.prompt", params, as: Response.self))
+            }.decode(Response.self).operationId
         }
-        return response.operationId
+        do {
+            return try await send()
+        } catch let failure as GatewayFailure where Self.isUnadmittedChapterRoll(failure) {
+            guard executor.admits(route) else { throw failure }
+            return try await send()
+        }
+    }
+
+    static func isUnadmittedChapterRoll(_ failure: GatewayFailure) -> Bool {
+        guard failure.answeredByGateway == true, failure.code == "conflict", failure.retryable,
+              case .object(let details)? = failure.details else { return false }
+        return details["reason"] == .string("home-chapter-rolled") && details["admitted"] == .bool(false)
+            && details["outcomeUnknown"] == nil
     }
 
     func setAttention(
