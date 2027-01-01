@@ -40,8 +40,14 @@ The service owns `state/workspace-state` with the same mechanism as the agent-ru
 but on its own home-scoped directory. On macOS it takes a nonblocking exclusive kernel lock
 on that directory and, unless `state/workspace-state.lock` is the exact witness (single-link,
 owner-owned regular file, mode `0600`, bytes `tron-workspace-lock-v1\n`), also the refreshed
-cooperative `proper-lockfile` heartbeat there, whose crashed locks expire after 60 s; a
-compromised heartbeat makes the workspace unavailable and drops the kernel lock too. A marked
+cooperative `proper-lockfile` heartbeat there, whose crashed locks expire after 60 s. Holding
+the kernel lock proves no kernel-locking owner is alive, so initialization keeps it and polls
+the heartbeat until it expires (at most one expiry plus one refresh interval) instead of
+reporting `owned_elsewhere`; a live kernel holder is refused at once, dispose ends the wait,
+and an unexpired heartbeat is never taken early. With a kernel-only runtime witness but no
+workspace witness, a crash successor therefore starts Home task recovery only after the
+workspace heartbeat expires. A compromised heartbeat makes the workspace
+unavailable and drops the kernel lock too. A marked
 root is kernel-only: a paused owner stays exclusive, a crashed one is replaced at once, and
 heartbeat-only builds cannot take it. An invalid witness leaves the workspace unavailable.
 The Gateway never creates the witness. Replace snapshots and Reinstall backups preserve the

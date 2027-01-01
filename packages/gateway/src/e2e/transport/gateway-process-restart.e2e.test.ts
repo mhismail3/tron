@@ -34,7 +34,11 @@ it.runIf(process.platform === "darwin")("an exact witness keeps a paused owner e
   gateways.push(gateway);
   const witness = join(gateway.agentDir, ".tron-gateway-runtime.lock.lock");
   const marker = "tron-agent-runtime-lock-v1\n";
-  await gateway.restart({ whileStopped: () => writeFile(witness, marker, { flag: "wx", mode: 0o600 }) });
+  const workspaceWitness = join(gateway.tronHome, "state", "workspace-state.lock");
+  await gateway.restart({ whileStopped: async () => {
+    await writeFile(witness, marker, { flag: "wx", mode: 0o600 });
+    await writeFile(workspaceWitness, "tron-workspace-lock-v1\n", { flag: "wx", mode: 0o600 });
+  } });
   const inode = (await lstat(witness)).ino;
   const alias = join(gateway.root, "marked-alias");
   await symlink(gateway.agentDir, alias);

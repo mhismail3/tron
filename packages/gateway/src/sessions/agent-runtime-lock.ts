@@ -1,11 +1,15 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, type FileHandle } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import lockfile from "proper-lockfile";
 import { GatewayError } from "../errors.js";
 
 const LOCK_NAME = ".tron-gateway-runtime.lock";
 const DARWIN_O_EXLOCK = 0x20;
+export const HEARTBEAT_STALE_MS = 60_000;
+const HEARTBEAT_UPDATE_MS = 10_000;
+const HEARTBEAT_POLL_MS = 1_000;
 const RUNTIME = { witness: Buffer.from("tron-agent-runtime-lock-v1\n"), owner: "runtime" };
 
 interface RootLock { witness: Buffer; owner: string }
@@ -51,7 +55,8 @@ export async function acquireAgentRuntimeLock(agentDir: string): Promise<() => P
 }
 
 export async function acquireRootLock(directory: string, path: string, kind: RootLock,
-  onCompromised?: (error: Error) => void): Promise<() => Promise<void>> {
+  options: { onCompromised?: (error: Error) => void; awaitCrashedHeartbeat?: AbortSignal } = {}): Promise<() => Promise<void>> {
+  const { onCompromised, awaitCrashedHeartbeat: wait } = options;
   const fence = process.platform === "darwin"
     ? await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NONBLOCK | DARWIN_O_EXLOCK)
       .catch((error: NodeJS.ErrnoException) => { throw error.code === "EAGAIN" ? occupied() : error; })
@@ -61,13 +66,20 @@ export async function acquireRootLock(directory: string, path: string, kind: Roo
   let unlock: (() => Promise<void>) | undefined;
   try {
     if (!fence || !await hasWitness(directory, path, fence, kind)) {
-      unlock = await lockfile.lock(path, {
+      const take = () => lockfile.lock(path, {
         realpath: false,
         retries: 0,
-        stale: 60_000,
-        update: 10_000,
+        stale: HEARTBEAT_STALE_MS,
+        update: HEARTBEAT_UPDATE_MS,
         ...(onCompromised ? { onCompromised: (error: Error) => { void closeFence().catch(() => {}); onCompromised(error); } } : {}),
-      }).catch(() => { throw occupied(); });
+      });
+      for (let polls = 0; !unlock; polls++) {
+        unlock = await take().catch(async (error: NodeJS.ErrnoException) => {
+          if (!fence || !wait || wait.aborted || error.code !== "ELOCKED" || polls * HEARTBEAT_POLL_MS > HEARTBEAT_STALE_MS + HEARTBEAT_UPDATE_MS) throw occupied();
+          await delay(HEARTBEAT_POLL_MS, undefined, { signal: wait }).catch(() => {});
+          return undefined;
+        });
+      }
     }
   } catch (error) {
     await closeFence();
