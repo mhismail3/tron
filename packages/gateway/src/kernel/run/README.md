@@ -104,7 +104,9 @@ order on the K3 host; native frames do not select product modules or keep anothe
   A waiting episode is claimed before notification admission suspends, so overlapping
   terminals share it; failed admission releases only its still-current episode.
 - `run-invocations.ts`: live invocation/failure state, canonical terminal dedupe,
-  exact Stop attribution, transferred joins and bounded origin-command handoff.
+  exact Stop attribution, transferred joins and bounded origin-command handoff. Transcript
+  pages share a page-local canonical projection memo for hidden-wake lookups; live invocations
+  still take precedence, and fallback hydration remains in this owner.
 - `manual-compaction.ts`: manual admission/claim, deferred receipt, lane handoff,
   SDK execution, automatic adoption and exact cancellation/settlement lifetime.
 - `prompt-admission.ts` and `prompt-input.ts`: serialized ordinary admission,

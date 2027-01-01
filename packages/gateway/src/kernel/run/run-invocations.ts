@@ -5,6 +5,10 @@ import type { OwnedOperationTerminal } from "../delegation/owned-operation-termi
 
 type LiveInvocation = InvocationProjection & { stopReason?: string };
 
+export interface InvocationLookupMemo {
+  canonical?: InvocationProjection[];
+}
+
 export interface CommandReplacement {
   settlement?: Promise<void>;
 }
@@ -38,18 +42,17 @@ export class RunInvocations {
     }
   }
 
-  invocationForOperation(operationId: string | undefined): LiveInvocation | undefined {
+  invocationForOperation(operationId: string | undefined, memo: InvocationLookupMemo = {}): LiveInvocation | undefined {
     if (!operationId) return undefined;
-    const live = [...this.invocations.values()]
-      .filter(invocation => invocation.operationId === operationId)
-      .at(-1);
+    const live = [...this.invocations.values()].findLast(invocation => invocation.operationId === operationId);
     if (live) return live;
-    const canonical = invocationProjection(invocationReceipts(
+    const canonical = memo.canonical ??= invocationProjection(invocationReceipts(
       this.operations.sessionManager.getBranch(),
       this.operations.id,
-    )).filter(invocation => invocation.operationId === operationId).at(-1);
-    if (canonical) this.invocations.set(canonical.invocationId, canonical);
-    return canonical;
+    ));
+    const invocation = canonical.findLast(item => item.operationId === operationId);
+    if (invocation) this.invocations.set(invocation.invocationId, invocation);
+    return invocation;
   }
 
   async terminalizeInvocation(
