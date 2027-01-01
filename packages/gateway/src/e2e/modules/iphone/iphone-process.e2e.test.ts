@@ -275,14 +275,14 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       const body = JSON.stringify(request.messages);
       const last = request.messages.at(-1);
       if (last?.role === "tool") {
-        results.push(JSON.stringify(last.content));
+        const tail = request.messages.slice(request.messages.findLastIndex(message => message.role === "assistant") + 1);
+        results.push(...tail.filter(message => message.role === "tool").map(message => JSON.stringify(message.content)));
         if (mode === "text first, directory faults, recovery" && JSON.stringify(last.content).includes("did not run")) {
           if (++attempt === 2) rmSync(directoryFlag);
           return { toolCalls: [effect(`retry-${attempt}`)] };
         }
         return { chunks: ["Done."] };
       }
-      if (body.includes("SYNC-TEXT")) return { chunks: ["Noted."] };
       if (body.includes("SYNC-EFFECT")) return { toolCalls: mode === "parallel" ? [effect("parallel-1"), effect("parallel-2")] : [effect("effect-1")] };
       return { chunks: ["Noted."] };
     });

@@ -20,7 +20,7 @@ if (home) {
   prototype.sync = async function (...args) {
     const path = paths.get(this) ?? "";
     if (path.endsWith(".jsonl") && fs.existsSync(fileFlag)) throw Object.assign(new Error("injected chapter fsync failure"), { code: "EIO" });
-    if (fs.existsSync(directoryFlag) && fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() && fs.readdirSync(path).some(name => name.endsWith(".jsonl"))) {
+    if (fs.existsSync(directoryFlag) && new Error().stack?.includes("home-effect-durability") && fs.statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
       throw Object.assign(new Error("injected chapter directory fsync failure"), { code: "EIO" });
     }
     return sync.apply(this, args);
