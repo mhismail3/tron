@@ -3,6 +3,7 @@ import type { ModuleHost } from "../kernel/host/module-host.js";
 
 export const ORDINARY_MODULE_NAMES: readonly string[] = [
   "tron-invocation-settlement",
+  "tron-interrupted-calls",
   "tron-context-window",
   "tron-compaction-policy",
   "tron-core",
