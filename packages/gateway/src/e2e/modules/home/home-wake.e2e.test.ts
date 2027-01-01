@@ -1200,11 +1200,15 @@ describe("Home tool calls are durable before they run", () => {
       drainDurableWriteStats();
       expect(await toolCallRefusal(manager, "call-2")).toBeUndefined();
       expect(drainDurableWriteStats().count, "the chapter file and its directory were synced").toBe(2);
-      expect(await toolCallRefusal(manager, "nested-1", "call-3"), "a nested call").toBeUndefined();
-      expect(await toolCallRefusal(manager, "nested-2", "nested-1"), "a call nested under an admitted nested call").toBeUndefined();
+      expect(await Promise.all([toolCallRefusal(manager, "nested-1", "call-3"), toolCallRefusal(manager, "sibling-1", "call-3")]), "two nested calls admitted concurrently").toEqual([undefined, undefined]);
+      expect(await Promise.all([toolCallRefusal(manager, "nested-2", "nested-1"), toolCallRefusal(manager, "sibling-2", "sibling-1")]), "calls nested under either concurrently admitted sibling").toEqual([undefined, undefined]);
       expect(await toolCallRefusal(manager, "nested-1"), "a top-level call cannot borrow an admitted nested id").toBe("not-current");
       expect(await toolCallRefusal(manager, "nested-3", "parent-old"), "a parent from an older entry").toBe("not-current");
       expect(await toolCallRefusal(manager, "call-1"), "a call only an older entry holds").toBe("not-current");
+      const pending = toolCallRefusal(manager, "call-2");
+      assistant(manager, ["call-4"]);
+      expect(await pending, "the current entry changed while the call was being synced").toBe("changed");
+      expect(await toolCallRefusal(manager, "call-4")).toBeUndefined();
       drainDurableWriteStats();
       manager.branch(older);
       expect(await toolCallRefusal(manager, "call-2"), "after a branch switch the newer entry's call is not current").toBe("not-current");

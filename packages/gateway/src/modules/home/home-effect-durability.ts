@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ExtensionFactory, SessionEntry, SessionManager } from "../../kernel/pi/coding-agent.js";
 import { syncDurably } from "../../foundation/durable-json.js";
@@ -16,22 +16,27 @@ const calls = (entry: SessionEntry | undefined): string[] => {
 const currentAssistant = (manager: Chapter): SessionEntry | undefined =>
   manager.getBranch().findLast(entry => entry.type === "message" && entry.message.role === "assistant");
 
-async function sync(path: string): Promise<void> {
+async function sync(path: string): Promise<{ dev: number; ino: number }> {
   const handle = await open(path, "r");
-  try { await syncDurably(handle); } finally { await handle.close(); }
+  try {
+    const { dev, ino } = await handle.stat();
+    await syncDurably(handle);
+    return { dev, ino };
+  } finally { await handle.close(); }
 }
 
 export async function toolCallRefusal(manager: Chapter, toolCallId: string, parentToolCallId?: string): Promise<Refusal | undefined> {
   const owner = currentAssistant(manager);
   const path = manager.getSessionFile();
   if (!owner || !path) return "not-current";
-  const nested = admittedNested.get(owner) ?? new Set<string>();
   const held = calls(owner);
-  if (parentToolCallId === undefined ? !held.includes(toolCallId) : !held.includes(parentToolCallId) && !nested.has(parentToolCallId)) return "not-current";
-  if (!await sync(path).then(() => true, () => false)) return "file-sync-failed";
+  if (parentToolCallId === undefined ? !held.includes(toolCallId) : !held.includes(parentToolCallId) && !admittedNested.get(owner)?.has(parentToolCallId)) return "not-current";
+  const file = await sync(path).catch(() => undefined);
+  if (!file) return "file-sync-failed";
   if (process.platform !== "win32" && !await sync(dirname(path)).then(() => true, () => false)) return "directory-sync-failed";
-  if (currentAssistant(manager) !== owner || manager.getSessionFile() !== path) return "changed";
-  if (parentToolCallId !== undefined) admittedNested.set(owner, nested.add(toolCallId));
+  const now = await stat(path).catch(() => undefined);
+  if (currentAssistant(manager) !== owner || manager.getSessionFile() !== path || now?.dev !== file.dev || now.ino !== file.ino) return "changed";
+  if (parentToolCallId !== undefined) admittedNested.set(owner, (admittedNested.get(owner) ?? new Set<string>()).add(toolCallId));
   return undefined;
 }
 

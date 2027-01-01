@@ -306,6 +306,8 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       expect(refused.some(reason => reason.startsWith("file-sync-failed"))).toBe(true);
     } else if (mode === "parallel") {
       expect(await readFile(effects, "utf8"), "both parallel calls ran").toBe("xx");
+      expect(results.every(result => !result.includes("did not run")), "neither parallel call was refused").toBe(true);
+      expect(refused, "nothing was refused").toEqual([]);
     } else {
       expect(results.slice(0, 2).every(result => result.includes("directory-sync-failed")), "both calls made while the directory could not sync were refused").toBe(true);
       expect(await readFile(effects, "utf8"), "only the call after recovery ran").toBe("x");
