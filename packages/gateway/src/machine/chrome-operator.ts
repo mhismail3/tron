@@ -2,7 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { ChromeBridge } from "./chrome-bridge.js";
 
 type CuaInvoke = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown }>;
-export type ChromeConfirm = (action: string, page: { title: string; url: string }) => Promise<boolean>;
+type ApprovalPage = { title: string; url: string; targetPin?: string };
+export type ChromeConfirm = (action: string, page: ApprovalPage) => Promise<boolean>;
 type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; direction?: "up" | "down"; timeoutMs?: number };
 type Target = { label: string; checked?: boolean | "mixed" | null; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean; frame: boolean };
 type Placement = { window: { left: number; top: number; width: number; height: number }; title: string; url: string; zoom: number; keyWindow: boolean };
@@ -64,6 +65,23 @@ export class ChromeOperator {
       case "screenshot": {
         const { dataUrl } = await this.bridge.request("screenshot", { tab }) as { dataUrl: string };
         return { text: "Screenshot of the Tron tab's visible area.", image: { data: dataUrl.replace(/^data:image\/jpeg;base64,/u, ""), mimeType: "image/jpeg" } };
+      }
+      case "find_text":
+      case "click_text": {
+        const text = request.text?.replace(/\s+/gu, " ").trim();
+        if (tab === undefined || !text || text.length > 160) throw new Error("Exact text needs a tab and 1–160 visible characters");
+        if (request.action === "find_text") {
+          const { tag, role, reason } = await this.bridge.request("findText", { tab, text }) as { tag: string; role: string | null; reason: string | null };
+          return { text: JSON.stringify({ text, tag, role, eligible: reason === null, reason }) };
+        }
+        if (CONSEQUENTIAL.test(text) || /\b(back|cancel|next|finish|done)\b/iu.test(text)) throw new Error("Exact text clicks cannot target a labelled navigation or consequential action");
+        const point = await this.bridge.request("textPoint", { tab, text }) as Point & { pin: string };
+        await this.approve(confirm, `click exact visible text ${JSON.stringify(text)} on tab ${tab}`, { ...point, targetPin: point.pin });
+        const clicked = await this.click(tab, point, signal, async () => {
+          const fresh = await this.bridge.request("textPoint", { tab, text, arm: true }) as Point;
+          if (fresh.title !== point.title || !samePoint(point, fresh)) throw new Error("The exact text target changed while waiting; nothing was sent");
+        });
+        return { text: `${clicked} Observe what the page did before acting again.` };
       }
       case "scroll": {
         const { ref, direction } = request;
@@ -135,7 +153,7 @@ export class ChromeOperator {
     }
   }
 
-  private async approve(confirm: ChromeConfirm | undefined, action: string, page: { title: string; url: string }): Promise<void> {
+  private async approve(confirm: ChromeConfirm | undefined, action: string, page: ApprovalPage): Promise<void> {
     if (!confirm) throw new Error(`"${action}" may send, post, buy or change an account; it needs the user's tap, and no paired approval card is available here. Nothing was done.`);
     if (!await confirm(action, page)) throw new Error(`The user declined "${action}"; nothing was done.`);
   }
@@ -151,8 +169,9 @@ export class ChromeOperator {
     return active;
   }
 
-  private async click(tab: number | undefined, point: Point, signal?: AbortSignal): Promise<string> {
+  private async click(tab: number | undefined, point: Point, signal?: AbortSignal, verify?: () => Promise<void>): Promise<string> {
     const located = await this.locate(point, true, signal);
+    await verify?.();
     const scale = located.width / point.window.width;
     const top = point.window.height - point.innerHeight * point.zoom;
     const confirmed = await this.act("click", { pid: located.pid, window_id: located.window, capture_id: located.captureID, x: Math.round(point.x * point.zoom * scale), y: Math.round((top + point.y * point.zoom) * scale) }, signal);

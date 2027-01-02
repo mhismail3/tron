@@ -18,7 +18,7 @@ import { changeReview } from "../kernel/settings/settings-types.js";
 import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
 
 const CHROME_PARAMETERS = Type.Object({
-  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "scroll", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
+  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "find_text", "click_text", "type", "press", "scroll", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
@@ -121,7 +121,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome: purple Tron group only. start takes no arguments and needs a tap; tabs checks connection. open HTTP(S); snapshot for click/type refs; press one key; wait for load/text; handoff for iPhone taps/scrolls. scroll up/down by scrollable ref, then snapshot. Native tap for scroll, buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No secrets. No typing or keys in passwords or frames.",
+      description: "Purple Tron group only. start needs a tap and no args; tabs checks connection. open HTTP(S); snapshot for click/type; press one key; wait for load/text; handoff for iPhone taps/scrolls. find_text then click_text for exact nonsemantic pointer text. scroll by visible ref; snapshot again. Native tap for click_text, scroll, non-link/tab/field controls, consequential links/tabs, their Space and non-search Return. No secrets or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
@@ -147,7 +147,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
             return { content: [{ type: "text" as const, text: "Launch requested. Check tabs for connection; do not relaunch." }], details: { action: "start" } };
           }
           const confirm: ChromeConfirm | undefined = native && ((action, page) => review(async () => {
-            const card = changeReview({ subject: "chrome.action", sessionId: session.sessionId(), toolCallId, action, url: page.url }, {
+            const card = changeReview({ subject: "chrome.action", sessionId: session.sessionId(), toolCallId, action, url: page.url, targetPin: page.targetPin }, {
               title: "Allow Tron to act in your Chrome once", requiresTap: true,
               reason: params.action === "scroll" ? "The page may react to scrolling." : "This click or key may send, post, buy, sign in or change an account as you.",
               items: [{ label: "Chrome action", before: `Not done on ${page.title || "the page"}`, after: `Tron will ${action} once`, exact: page.url }],

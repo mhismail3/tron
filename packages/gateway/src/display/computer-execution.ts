@@ -3,7 +3,7 @@ import type { SessionContext } from "../kernel/host/module-host.js";
 
 type Snapshot = { tab: number; disconnected: AbortSignal };
 type Chrome = { action: string; tab: number | undefined; disconnected: AbortSignal };
-type Call = { busy: boolean; human?: true; source?: symbol; snapshot?: Snapshot };
+type Call = { busy: boolean; human?: true; source?: symbol; snapshot?: Snapshot; text?: Snapshot };
 export type BeginComputerWork = (sessionId: string, cancel: () => void) => { settle(): void };
 export type ComputerSession = Pick<SessionContext, "sessionId" | "taskStopSignal" | "requestChange">;
 type Review = (ask: () => Promise<boolean>) => Promise<boolean>;
@@ -48,11 +48,16 @@ export class ComputerExecution {
     const call: Call = { busy: true };
     if (this.halted.has(session.sessionId())) throw new Error("iPhone control ended without Hand Back. Nothing was sent; wait for the user's next message.");
     const handed = this.handedBack.get(session.sessionId());
-    if (handed !== undefined && chrome && !["snapshot", "tabs", "read", "wait", "screenshot"].includes(chrome.action)) {
+    if (handed !== undefined && chrome && !["snapshot", "tabs", "read", "wait", "screenshot", "find_text"].includes(chrome.action)) {
       throw new Error("The Mac was just under iPhone control. Take a new Chrome snapshot before acting.");
     }
     if (chrome) {
       if (continuing && this.latest?.snapshot?.disconnected === chrome.disconnected) call.snapshot = this.latest.snapshot;
+      if (chrome.action === "click_text" && (!continuing || this.latest?.text?.tab !== chrome.tab || this.latest?.text?.disconnected !== chrome.disconnected)) {
+        throw new Error("Find the exact visible text on this tab first");
+      }
+      if (chrome.action === "find_text" && chrome.tab !== undefined) call.text = { tab: chrome.tab, disconnected: chrome.disconnected };
+      if (chrome.action === "click_text") delete call.snapshot;
       if (["click", "type", "scroll"].includes(chrome.action) && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
         throw new Error("Take a new Chrome snapshot of this tab before using a ref.");
       }
