@@ -53,9 +53,10 @@ export class ComputerExecution {
     }
     if (chrome) {
       if (continuing && this.latest?.snapshot?.disconnected === chrome.disconnected) call.snapshot = this.latest.snapshot;
-      if ((chrome.action === "click" || chrome.action === "type") && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
+      if (["click", "type", "scroll"].includes(chrome.action) && (!call.snapshot || call.snapshot.tab !== chrome.tab)) {
         throw new Error("Take a new Chrome snapshot of this tab before using a ref.");
       }
+      if (chrome.action === "scroll") delete call.snapshot;
       if (chrome.action === "snapshot" && chrome.tab !== undefined) call.snapshot = { tab: chrome.tab, disconnected: chrome.disconnected };
     }
     this.latest = call;

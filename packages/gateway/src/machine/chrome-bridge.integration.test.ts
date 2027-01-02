@@ -168,6 +168,33 @@ describe("Chrome bridge native host boundary", () => {
     expect(peer.received).toEqual([]);
   });
 
+  it("requires the observed tab and one exact native tap per panel scroll, consuming old row refs", async () => {
+    const { peer, a } = await runtimes();
+    const request = { action: "scroll", tab: 7, ref: "e0", direction: "down" };
+    const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });
+    const observe = await waitFor(() => peer.received[0], "snapshot");
+    peer.send({ id: observe.id, ok: true, result: { elements: [{ ref: "e0", name: "Rows", scrollable: true }] } });
+    await snapshot;
+    await expect(a.chrome.execute("other", { ...request, tab: 8 })).rejects.toThrow("new Chrome snapshot");
+    const pending = a.chrome.execute("move", request);
+    const plan = await waitFor(() => peer.received[1], "scroll plan");
+    expect(plan.op).toBe("scrollPlan");
+    const pin = JSON.stringify({ documentId: "original" });
+    peer.send({ id: plan.id, ok: true, result: { pin, url: "https://example.com/", title: "Table", label: "Rows", distance: 300 } });
+    const card = await waitFor(() => a.slot.snapshot().extensionPresentation.pendingInteractions[0], "scroll approval");
+    if (card.method !== "change") throw new Error("Expected a native change");
+    expect(card.review.requiresTap).toBe(true);
+    expect(card.review.items[0]?.after).toContain("down 300 CSS pixels");
+    expect(peer.received).toHaveLength(2);
+    await a.slot.respondToInteraction(card.id, card.hostEpoch, card.presentationRevision,
+      { digest: card.review.digest, approved: true }, false, { deviceId: "phone", commandId: "approve" });
+    const move = await waitFor(() => peer.received[2], "approved scroll");
+    expect(move).toMatchObject({ op: "scroll", args: { tab: 7, ref: "e0", direction: "down", pin } });
+    peer.send({ id: move.id, ok: true, result: { moved: 300 } });
+    await pending;
+    await expect(a.chrome.execute("old-row", { action: "click", tab: 7, ref: "e0" })).rejects.toThrow("new Chrome snapshot");
+  });
+
   it("rejects an intervening owner's refs and stale approval without releasing its in-flight request", async () => {
     const { peer, a, b } = await runtimes();
     const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });
@@ -624,6 +651,63 @@ describe("Chrome extension and module", () => {
     await call("snapshot");
     box.scrollIntoView = () => { box.isConnected = false; };
     expect(await call("point")).toMatchObject({ ok: false, error: expect.stringContaining("detached during") });
+  });
+
+  it("spends one Chrome approval on the same visible scrolling panel, never on recycled rows", async () => {
+    const { chrome, send, posted } = worker(["purple"]);
+    const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, title: "Table", url: "https://example.com/" };
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600, focused: true });
+    let documentId = "original", recycled = () => {}, blocked = false, attempts = 0, moves = true, navigate = false;
+    const panel = { scrollTop: 0, scrollLeft: 0, scrollHeight: 900, clientHeight: 400, getBoundingClientRect: () => ({ width: 600, height: 400, top: 10, bottom: 410, left: 0, right: 600 }),
+      scrollBy({ top }: { top: number }) { attempts++; if (moves) this.scrollTop += top; if (navigate) documentId = "after"; } };
+    const row = { tagName: "BUTTON", innerText: "Options", isConnected: true, parentElement: panel, checked: "false",
+      getAttribute: (name: string): string | null => name === "role" ? "checkbox" : name === "aria-checked" ? row.checked : null, closest: () => null,
+      getBoundingClientRect: () => ({ left: 20, top: 30, width: 40, height: 20 }), contains: (node: unknown) => node === row };
+    const world = { location: { href: tab.url }, innerWidth: 800, innerHeight: 500, getComputedStyle: () => ({ overflowY: "auto", scrollSnapType: "none" }),
+      document: { title: tab.title, hasFocus: () => true, visibilityState: "visible", querySelectorAll: () => [row], elementFromPoint: () => blocked ? panel : row },
+      MutationObserver: class { constructor(callback: () => void) { recycled = callback; } observe() {} disconnect() {} takeRecords() { return []; } } };
+    Object.assign(chrome, { scripting: { executeScript: async ({ target, func, args }: { target: { documentIds?: string[] }; func: () => unknown; args: unknown[] }) => {
+      if (args[0] === "scroll" || args[0] === "scrollPlan") expect(target.documentIds).toEqual([documentId]);
+      return [{ frameId: 0, documentId, result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }];
+    } } });
+    const operator = new ChromeOperator({ request: async (op, args) => {
+      send({ id: op, op, args });
+      const reply = await waitFor(() => posted.shift(), op);
+      if (!reply.ok) throw new Error(String(reply.error));
+      return reply.result;
+    } }, async () => { throw new Error("Unexpected native input"); });
+    const scroll = async (approve: () => boolean) => {
+      const snapshot = await operator.run({ action: "snapshot", tab: 5 }, undefined);
+      expect(snapshot.text).toContain('"scrollable":true');
+      return operator.run({ action: "scroll", tab: 5, ref: "e0", direction: "down" }, async action => {
+        expect(action).toContain(panel.scrollTop === 0 ? "down 300 CSS pixels" : "down 200 CSS pixels");
+        return approve();
+      });
+    };
+    await operator.run({ action: "snapshot", tab: 5 }, undefined);
+    documentId = "restored";
+    await expect(operator.run({ action: "scroll", tab: 5, ref: "e0", direction: "down" }, undefined)).rejects.toThrow("snapshot of this document");
+    await expect(scroll(() => false)).rejects.toThrow("declined");
+    await expect(scroll(() => { documentId = "new"; return true; })).rejects.toThrow("viewport changed");
+    await expect(scroll(() => { recycled(); return true; })).rejects.toThrow("target changed");
+    await expect(scroll(() => { row.checked = "true"; return true; })).rejects.toThrow("state changed");
+    await expect(scroll(() => { panel.scrollTop = 1; return true; })).rejects.toThrow("target changed");
+    panel.scrollTop = 0;
+    await expect(scroll(() => { blocked = true; return true; })).rejects.toThrow("target changed");
+    blocked = false;
+    await expect(scroll(() => { row.parentElement = { ...panel }; return true; })).rejects.toThrow("target changed");
+    row.parentElement = panel;
+    expect(attempts).toBe(0);
+    await expect(scroll(() => true)).resolves.toMatchObject({ text: expect.stringContaining("changed by 300") });
+    expect(panel.scrollTop).toBe(300);
+    row.innerText = "Recycled row";
+    await expect(operator.run({ action: "click", tab: 5, ref: "e0" }, undefined)).rejects.toThrow("no snapshot");
+    moves = false;
+    await expect(scroll(() => true)).rejects.toThrow("No immediate movement");
+    moves = navigate = true;
+    await expect(scroll(() => true)).rejects.toThrow("effect unknown");
+    expect(attempts).toBe(3);
   });
 
   it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {

@@ -18,12 +18,13 @@ import { changeReview } from "../kernel/settings/settings-types.js";
 import { currentToolCallSignal } from "../kernel/host/extension-execution-context.js";
 
 const CHROME_PARAMETERS = Type.Object({
-  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
+  action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "type", "press", "scroll", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
   text: Type.Optional(Type.String({ maxLength: 2000 })),
   key: Type.Optional(Type.String({ maxLength: 16 })),
+  direction: Type.Optional(Type.Union([Type.Literal("up"), Type.Literal("down")])),
   timeoutMs: Type.Optional(Type.Integer({ minimum: 0, maximum: 20_000 })),
 }, { additionalProperties: false });
 
@@ -120,7 +121,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Everyday Chrome via Tron's extension. start takes no other arguments and needs a native tap; check tabs for connection. Purple Tron group only: open loads HTTP(S), new or given tab, snapshot gives refs for real mouse/key click and type, press sends one key, wait for text/load, handoff invites iPhone taps/scrolls. No secrets. Native tap for buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No typing or keys in passwords or frames.",
+      description: "Everyday Chrome: purple Tron group only. start takes no arguments and needs a tap; tabs checks connection. open HTTP(S); snapshot for click/type refs; press one key; wait for load/text; handoff for iPhone taps/scrolls. scroll up/down by scrollable ref, then snapshot. Native tap for scroll, buttons, submits, other non-link/tab/field controls, consequential links/tabs (post, send, buy, sign in, delete), Space on these or Return outside search. No secrets. No typing or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
@@ -148,7 +149,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
           const confirm: ChromeConfirm | undefined = native && ((action, page) => review(async () => {
             const card = changeReview({ subject: "chrome.action", sessionId: session.sessionId(), toolCallId, action, url: page.url }, {
               title: "Allow Tron to act in your Chrome once", requiresTap: true,
-              reason: "This click or key may send, post, buy, sign in or change an account as you.",
+              reason: params.action === "scroll" ? "The page may react to scrolling." : "This click or key may send, post, buy, sign in or change an account as you.",
               items: [{ label: "Chrome action", before: `Not done on ${page.title || "the page"}`, after: `Tron will ${action} once`, exact: page.url }],
             });
             return (await native(card, async () => true)) === true;

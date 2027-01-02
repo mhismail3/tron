@@ -168,7 +168,7 @@ The iPhone pins the private host identity at enrollment
   extension (fixed `key`, so id `bgoloklnklafbmglpamkemgljkblkgdn`; permissions
   `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone
-  sheet): open, read, snapshot (refs `e0…`), wait, screenshot
+  sheet): open, read, snapshot (refs `e0…`), scroll, wait, screenshot
   (`captureVisibleTab`), close. Listing tabs does not establish document access. Script injection
   failures never forward Chrome's raw error or URL. For recognized host errors the worker rechecks
   group ownership and tab readiness. A changed or unavailable tab, an error page or a different
@@ -196,6 +196,16 @@ The iPhone pins the private host identity at enrollment
   state). Positioning checks the original node and checkbox state before and after scrolling,
   including the point check after approval. `stale_ref` distinguishes a missing snapshot, absent
   ref, detached node and changed checkbox. A duplicate label never substitutes for a lost node.
+  `scroll` takes the tab, a visible `scrollable` ref and direction `up` or `down`. One native
+  tap approves one vertical shift of its nearest scrolling panel: at most three quarters of the
+  panel height within the viewport, 480 CSS pixels and the remaining distance. The fixed isolated
+  script uses the panel's `scrollBy`, not wheel input, handoff control, model coordinates or a
+  page fallback. It rejects hidden or covered anchors, document scrollers and snapping panels.
+  The top document must match the latest snapshot. The active focused window, group, tab,
+  document ID, URL, zoom and viewport are bound across approval. The anchor, panel, geometry and offsets must match the snapshot; a panel DOM mutation
+  during approval also refuses. Every attempt consumes the Gateway refs. A delta is an immediate
+  offset observation only, not proof of which rows are now visible or how a site reacted.
+  After no movement or an uncertain outcome, observe again without replaying the scroll.
   Typing is paced (40 ms/key), printable
   text only. Replacement requires a writable non-password text input or textarea,
   or an independent contenteditable with at most one text node or placeholder break. Shared and

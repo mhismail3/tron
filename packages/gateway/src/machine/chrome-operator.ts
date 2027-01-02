@@ -3,7 +3,7 @@ import type { ChromeBridge } from "./chrome-bridge.js";
 
 type CuaInvoke = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown }>;
 export type ChromeConfirm = (action: string, page: { title: string; url: string }) => Promise<boolean>;
-type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; timeoutMs?: number };
+type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; direction?: "up" | "down"; timeoutMs?: number };
 type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean; frame: boolean };
 type Placement = { window: { left: number; top: number; width: number; height: number }; title: string; url: string; zoom: number; keyWindow: boolean };
 type Point = Placement & { target: Target; independent: boolean; x: number; y: number; innerHeight: number };
@@ -57,6 +57,14 @@ export class ChromeOperator {
       case "screenshot": {
         const { dataUrl } = await this.bridge.request("screenshot", { tab }) as { dataUrl: string };
         return { text: "Screenshot of the Tron tab's visible area.", image: { data: dataUrl.replace(/^data:image\/jpeg;base64,/u, ""), mimeType: "image/jpeg" } };
+      }
+      case "scroll": {
+        const { ref, direction } = request;
+        if (tab === undefined || !ref || !/^e\d+$/u.test(ref) || (direction !== "up" && direction !== "down")) throw new Error("Scroll needs tab, visible snapshot ref and direction up or down");
+        const plan = await this.bridge.request("scrollPlan", { tab, ref, direction }) as { pin: string; title: string; url: string; distance: number; label: string };
+        await this.approve(confirm, `scroll ${direction} ${plan.distance} CSS pixels in the panel around ${ref} “${plan.label}” on tab ${tab}`, plan);
+        const { moved } = await this.bridge.request("scroll", { tab, ref, direction, pin: plan.pin }) as { moved: number };
+        return { text: `Panel offset changed by ${moved} CSS pixels. Take a new snapshot; row refs are no longer valid.` };
       }
       case "click": {
         let point = await this.point(tab, request.ref);
