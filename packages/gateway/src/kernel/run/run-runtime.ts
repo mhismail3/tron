@@ -24,6 +24,9 @@ import type { OwnedTurnOwner } from "../delegation/owned-turn-owner.js";
 
 import type { ToolReferences } from "../projection/tool-result.js";
 
+export type AdmissionRecord = { sessionId: string; step: string; outcome: "held" | "settled" | "failed"; elapsedMs: number };
+export type AdmissionDiagnostic = { slowMs: number; report(record: AdmissionRecord): void };
+
 export abstract class RunRuntime<FixedAt> {
   abstract readonly workerSettlement: OwnedTurnRuntime["workerSettlement"];
   abstract assertNoTrustReload(): void;
@@ -116,6 +119,7 @@ export abstract class RunRuntime<FixedAt> {
     settings(): unknown;
     sessionLineage(): { state(sessionId: string): { lineageId?: string | undefined } };
     beforeRunAdmission(id: string): Promise<void>;
+    admissionDiagnostic?: AdmissionDiagnostic;
     workRegistry: GatewayWorkRegistry;
     extensionActivityRecency: OwnedTurnRuntime["dependencies"]["extensionActivityRecency"];
     markers: RunMarkerStore;

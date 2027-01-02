@@ -501,6 +501,7 @@ export class RuntimeRegistry implements SessionOperations {
       contextUnreadable?: (file: string, reason: string) => void;
       capabilityDiagnostic?: RuntimeSlotDependencies["capabilityDiagnostic"];
       codemodeDiagnostic?: RuntimeSlotDependencies["codemodeDiagnostic"];
+      admissionDiagnostic?: RuntimeSlotDependencies["admissionDiagnostic"];
       catalogDiscoveryLimits?: Partial<typeof DEFAULT_CATALOG_DISCOVERY_LIMITS>;
       catalogIndexFailure?: CatalogMetadataIndexFailure;
       catalogIndexPressure?: (pressure: CatalogMetadataIndexPressure) => void;
@@ -1241,6 +1242,7 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.requestRecord ? { requestRecord: this.options.requestRecord } : {}),
       ...(this.options.capabilityDiagnostic ? { capabilityDiagnostic: this.options.capabilityDiagnostic } : {}),
       ...(this.options.codemodeDiagnostic ? { codemodeDiagnostic: this.options.codemodeDiagnostic } : {}),
+      ...(this.options.admissionDiagnostic ? { admissionDiagnostic: this.options.admissionDiagnostic } : {}),
       sessionPresence: (sessionId: string, purpose: PresencePurpose) => this.sessionPresence(sessionId, purpose),
       sessionAudience: (sessionId: string) => this.subscribers.get(sessionId)?.size ?? 0,
       ...(this.options.resources ? { resources: this.options.resources } : {}),

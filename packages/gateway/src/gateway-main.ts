@@ -39,7 +39,7 @@ import { DRAIN_WAIT_LOG_INTERVAL_MS, logDrainBlockers, logUnresolvedDrainOwners,
 import { acquireAgentRuntimeLock } from "./sessions/agent-runtime-lock.js";
 import { runStartupMigrations } from "./admin/startup-migrations.js";
 import type { JsonValue } from "./protocol/types.js";
-import { GatewayLogger } from "./transport/logger.js";
+import { GatewayLogger, admissionSlowLog } from "./transport/logger.js";
 import { ObservationCounts } from "./transport/observation-counts.js";
 import { RotatingJsonl } from "./transport/rotating-jsonl.js";
 import { logHomeDiagnostic } from "./modules/home/home-diagnostic.js";
@@ -429,6 +429,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     event: "capability.usage", source: "runtime", step: aggregate.name, outcome: aggregate.status,
     stage: aggregate.latencyBucket, counts: { calls: aggregate.count },
   }); },
+  admissionDiagnostic: admissionSlowLog(logger),
   codemodeDiagnostic: (diagnostic) => logger.log(
     diagnostic.outcome === "completed" ? "info" : "warning",
     `Codemode execution ${diagnostic.outcome}`,
