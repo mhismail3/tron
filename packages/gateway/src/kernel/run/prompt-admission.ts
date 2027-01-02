@@ -132,7 +132,7 @@ operations: RunOperations<unknown>,
     }
     const intent = preparePromptIntent(operations, session, text, images, behavior, queueDisplay, ownership, operationId, redelivery, prepared);
     const { invocationId, invocationSource, invocationName, invocation, queueAdmissionDisplay } = intent;
-    if (queuesIntoActiveRun) operations.runQueue.validateAdmission(queueAdmissionDisplay, redelivery);
+    if (queuesIntoActiveRun) operations.runQueue.validateAdmission(queueAdmissionDisplay, behavior!, text, redelivery);
 
     if (ownership && ownership.kind !== "subagentWake" && ownership.kind !== "homeWake") operations.ownedTurns.observers.set(operationId, ownership.onTerminal);
     let operationWork!: GatewayWorkHandle;
@@ -172,7 +172,7 @@ operations: RunOperations<unknown>,
         throw new GatewayError("busy", "Session is running; choose steer or follow-up");
       }
       if (queuesIntoActiveRun) {
-        operations.runQueue.validateAdmission(queueAdmissionDisplay, redelivery);
+        operations.runQueue.validateAdmission(queueAdmissionDisplay, behavior!, text, redelivery);
         let dispositionResolved = false;
         queueDisposition = new Promise<QueueAdmissionDisposition>((resolve) => {
           resolveQueueDisposition = (disposition) => {
