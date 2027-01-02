@@ -19,7 +19,7 @@ export type AttemptLookup = "present" | "absent" | "unknown";
 interface Ref { s: string; o: number; e: string; i: number; tool: string; taskId?: string; k?: "wake"; w: 0 | 1 }
 interface Attempt { key: string; ordinal: number; entryId: string; index: number; tool: string; taskId?: string; wake?: true; status: AttemptLookup | "opaque" }
 interface Gap { s: string; o: number }
-type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice"; listed?: string[] } | { kind: "turn"; reply?: true }
+type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice"; listed?: string[] } | { kind: "turn" }
   | { kind: "wake"; entryId: string }
   | { kind: "batch"; entryId: string; calls: Array<{ id: string; tool: string; taskId?: string }> };
 interface Chapter { sessionId: string; ordinal: number; state: string }
@@ -78,7 +78,7 @@ class Carry {
       else if (event.kind === "wake") this.wakes.set(event.entryId, { s: sessionId, o: ordinal, e: event.entryId, i: 0, tool: "wake", k: "wake", w: 0 });
       else {
         this.close();
-        if (event.kind !== "batch") { if (event.reply) this.closeWakes(); continue; }
+        if (event.kind !== "batch") continue;
         this.wakes = new Map();
         if (this.asked) {
           for (const [key, ref] of this.refs) if (this.asked === "all" || this.asked.has(key)) ref.w = 1;
@@ -197,7 +197,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
         return;
       }
       if (message?.role !== "assistant" && message?.role !== "user") return;
-      if (message?.role !== "assistant" || !EXECUTED.has(message.stopReason ?? "")) { events.push({ kind: "turn", ...(message.role === "assistant" ? { reply: true as const } : {}) }); return; }
+      if (message?.role !== "assistant" || !EXECUTED.has(message.stopReason ?? "")) { events.push({ kind: "turn" }); return; }
       events.push({ kind: "batch", entryId: entry.id, calls: (message.content ?? []).flatMap(part => {
         if (part.type !== "toolCall" || !part.id) return [];
         const tool = typeof part.name === "string" && TOOL.test(part.name) ? part.name : "an unreadable tool";
@@ -224,7 +224,7 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
     const lines = listed.map(attempt => attempt.wake
       ? `- chapter ${attempt.ordinal}, entry ${attempt.entryId}: a message that woke you; your turn for it was cut before you replied.`
       : `- chapter ${attempt.ordinal}, entry ${attempt.entryId}, call ${attempt.index}: ${attempt.tool}${attempt.taskId ? ` ${attempt.taskId}` : ""}: ${STATUS[attempt.status]}.`);
-    const calls = listed.some(attempt => !attempt.wake) || unanswered.length > LISTED;
+    const calls = unanswered.some(attempt => !attempt.wake);
     const wakes = listed.some(attempt => attempt.wake);
     const noun = this.attempts.some(attempt => attempt.wake) ? "item" : "call";
     if (unanswered.length > LISTED) lines.push(`- and ${unanswered.length - LISTED} more unanswered ${noun}s not listed here, of unknown outcome too.`);

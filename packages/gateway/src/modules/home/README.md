@@ -101,8 +101,9 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   executed Home tool calls with no saved result (an abrupt Gateway death cut them) or whose error
   result was saved while the activation was being stopped (`tronStoppedWhileRunning`), and
   messages that woke Home (task result, task pending, input trigger or resume, not its own notice)
-  that no executed reply (stop or tool use, even empty) followed before an unexecuted assistant
-  reply or the chapter's end: a restart that cut the wake turn before the model answered. Inbox
+  that no executed reply (stop or tool use, even empty) followed before the chapter's end: a
+  restart that cut the wake turn before the model answered (an aborted or failed reply followed by
+  an executed one, such as a retry, counts as answered). Inbox
   consumption (`acknowledged`) is unchanged; the message is never delivered again, and the notice
   tells Home it is in its history. Each new
   chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):
@@ -120,7 +121,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   itself are not known, so its calls are raised again). This is read-only recovery, not a
   migration: no existing file is rewritten and records are appended only to new chapters. Until the
   first record exists (the first rollover after this change; a `v: 1` record, which never carried
-  wakes, counts as none, so history behind it is read again once) every start-up scan and that first
+  wakes, counts as none, so history behind it is read at every start-up until the next rollover
+  writes a `v: 2` record) every start-up scan and that first
   materialization read the whole history (about 0.7 ms per MiB, so about 0.85 s for 50 full
   chapters), and calls cut or stopped in old chapters are found and listed once. A call leaves the
   list only through a genuine result saved in its own chapter; an error saved while the activation

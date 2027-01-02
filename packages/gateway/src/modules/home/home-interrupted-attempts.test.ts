@@ -331,10 +331,11 @@ it("lists a message whose wake turn was cut before any executed reply, once, kee
   const mark = (name: string) => { ids[name] = manager.getLeafId()!; };
   const first = await chapter(m => {
     manager = m;
-    wake(m, "cut"); mark("cut");
-    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
     wake(m, "silent");
     m.appendMessage(fauxAssistantMessage("", { stopReason: "stop" }));
+    wake(m, "retried");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "error" }));
+    m.appendMessage(fauxAssistantMessage("Retried.", { stopReason: "stop" }));
     wake(m, "acted");
     m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "effect" }, { id: "effect" })], { stopReason: "toolUse" }));
     m.appendMessage({ role: "user", content: "meanwhile", timestamp: 1 });
@@ -343,6 +344,8 @@ it("lists a message whose wake turn was cut before any executed reply, once, kee
     m.appendMessage(fauxAssistantMessage("Done.", { stopReason: "stop" }));
     m.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: "interrupted-attempts:own" });
     m.appendMessage(fauxAssistantMessage("", { stopReason: "error" }));
+    wake(m, "cut"); mark("cut");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
     wake(m, "tail"); mark("tail");
   });
   const source = attempts([first]);
