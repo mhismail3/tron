@@ -239,6 +239,8 @@ Manage Session, Home's chat and sheets, New Session and session history.
   `offer` and four-line `guide`. Decision Center takes the same guide from its live source excerpt.
   Without both the generation and guide neither route offers control. Instructions stay with the
   Computer sheet while connecting, viewing and controlling, independently of frame availability.
+  The sheet emphasizes the action and Hand Back cue. Short guides fit their contents; longer ones
+  scroll separately from the status, aspect-fit viewport and bottom controls.
   Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
   context, activity, queue, attachment, Home or other display sheet) and the chat was not opened for a decision
   review (whose other prompts wait for an explicit tap), a

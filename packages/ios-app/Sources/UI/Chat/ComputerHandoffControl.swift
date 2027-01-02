@@ -13,14 +13,14 @@ private struct HandoffInputParams: Encodable {
 
 struct HandoffOffer: Hashable, Sendable {
     let generation: String
-    let guide: String
+    let task, action, handBack, verification: String
 
     init?(_ generation: String?, guide: String?) {
         guard let generation, !generation.isEmpty, let guide, guide.utf8.count <= 600 else { return nil }
         let lines = guide.components(separatedBy: "\n")
         guard lines.count == 4, lines.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return nil }
         self.generation = generation
-        self.guide = guide
+        (task, action, handBack, verification) = (lines[0], lines[1], lines[2], lines[3])
     }
 }
 
@@ -29,7 +29,7 @@ struct HandoffInstructions: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Text(verbatim: scenePhase == .active ? offer.guide : "")
+        Text(verbatim: scenePhase == .active ? [offer.task, offer.action, offer.handBack, offer.verification].joined(separator: "\n") : "")
             .font(TronTypography.sans(size: TronTypography.sizeBody3))
             .foregroundStyle(Color.tronPrimary)
             .multilineTextAlignment(.leading)
@@ -78,24 +78,53 @@ struct HandoffControlView: View {
     @State private var deferredHandBack = false
     @State private var lastView = false
     @State private var claim: ComputerRoute.Claim?
+    @State private var guideHeight: CGFloat = .infinity
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: TronSpacing.sm) {
+            Text(verbatim: offer.task)
+                .font(TronTypography.subheadline)
+                .foregroundStyle(Color.tronPrimary.opacity(0.75))
+            Text(verbatim: offer.action)
+                .font(TronTypography.largeTitle)
+                .accessibilityAddTraits(.isHeader)
+            Label {
+                Text(verbatim: offer.handBack)
+            } icon: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .font(TronTypography.buttonSM)
+            .foregroundStyle(Color.tronAccent)
+            .padding(.top, TronSpacing.xs)
+            Text(verbatim: offer.verification)
+                .font(TronTypography.subheadline)
+                .foregroundStyle(Color.tronPrimary.opacity(0.75))
+        }
+        .foregroundStyle(Color.tronPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(scenePhase == .active ? 1 : 0)
+        .accessibilityHidden(scenePhase != .active)
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: TronSpacing.md) {
                 if !ended {
                     ScrollView {
-                        HandoffInstructions(offer: offer)
+                        guide.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { guideHeight = $0 }
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: 172)
+                    .frame(maxHeight: min(guideHeight, 220))
                 }
                 if lastView || (controlling && !ended) {
                     Text(lastView ? "Last view · not live" : controlID == nil ? "Connecting…" : "You’re in control · Taps and scrolling only")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, TronSpacing.md)
-                        .padding(.vertical, TronSpacing.xs)
-                        .glassEffect(.regular, in: Capsule())
+                        .foregroundStyle(Color.tronPrimary)
+                        .padding(.horizontal, TronSpacing.lg)
+                        .padding(.vertical, TronSpacing.sm)
+                        .background(Color.tronPrimary.opacity(0.07), in: Capsule())
+                        .padding(.top, TronSpacing.xs)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ZStack {
@@ -186,6 +215,7 @@ struct HandoffControlView: View {
                 }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.tronPrimary.opacity(0.06))
                 Text(message ?? viewNotice ?? " ")
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM))
                     .foregroundStyle(.secondary)
