@@ -102,8 +102,9 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   result was saved while the activation was being stopped (`tronStoppedWhileRunning`), and
   messages that woke Home (task result, task pending, input trigger or resume, not its own notice)
   that no executed reply (stop or tool use, even empty) followed before the chapter's end: a
-  restart that cut the wake turn before the model answered (an aborted or failed reply followed by
-  an executed one, such as a retry, counts as answered). Inbox
+  restart that cut the wake turn before the model answered. Any executed reply later in the same
+  chapter, such as a retry or a reply to other input, counts as answered (the message stays in
+  history); a wake left unanswered by a user stop at the chapter's end is listed too. Inbox
   consumption (`acknowledged`) is unchanged; the message is never delivered again, and the notice
   tells Home it is in its history. Each new
   chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):
