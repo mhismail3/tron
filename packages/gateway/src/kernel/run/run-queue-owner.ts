@@ -79,10 +79,18 @@ export class RunQueueOwner {
   };
   }
 
-  noteAmbiguity(items: readonly RuntimeQueuedMessage[]): void {
-    const steering = new Set(items.filter((item) => item.behavior === "steer").map((item) => item.runtimeText));
-    const shared = new Set(items.filter((item) => item.behavior === "followUp" && steering.has(item.runtimeText)).map((item) => item.runtimeText));
+  private noteAmbiguity(items: readonly RuntimeQueuedMessage[]): void {
+    const session = this.operations.runtime.session;
+    const followUps = new Set(session.getFollowUpMessages());
+    const shared = new Set(session.getSteeringMessages().filter((text) => followUps.has(text)));
     for (const item of items) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
+  }
+
+  noteRebuiltQueueAmbiguity(): void {
+    const session = this.operations.runtime.session;
+    const followUps = new Set(session.getFollowUpMessages());
+    if (!session.getSteeringMessages().some((text) => followUps.has(text))) return;
+    for (const item of this.queuedMessages) this.ambiguousOperationIDs.add(item.id);
   }
 
   reconcileQueuedMessages(): void {

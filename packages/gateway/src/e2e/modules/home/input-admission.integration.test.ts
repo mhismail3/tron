@@ -266,8 +266,33 @@ export default function (pi) { pi.on("turn_start", async () => { if (!existsSync
   const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
   const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
     .map(receipt => [receipt.lifecycle, receipt.errorCode]);
-  expect([terminal(followUp.operationId), terminal(steer.operationId)].map(receipts => receipts.map(([lifecycle]) => lifecycle)),
-    "both equal-text operations end unknown, whichever Pi started, even when the queue was cleared").toEqual([["outcomeUnknown"], ["outcomeUnknown"]]);
+  expect([terminal(followUp.operationId), terminal(steer.operationId)], "both equal-text operations end unknown, whichever Pi started, even when the queue was cleared")
+    .toEqual([[["outcomeUnknown", "delivery-ambiguous"]], [["outcomeUnknown", "delivery-ambiguous"]]]);
   expect(invocationReceipts(entries, slot.id).filter(receipt => receipt.errorCode === "not-delivered"), "no definite non-delivery is claimed").toEqual([]);
   expect(terminal(running.operationId), "the first turn ends once, completed or unknown while its id stayed active").toEqual([end === "restart" ? ["completed", undefined] : ["outcomeUnknown", "runtime-disposed"]]);
+});
+
+it("ends an ambiguous follow-up still queued at shutdown as unknown, never not delivered", async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const hold = join(f.cwd, "hold");
+  execFileSync("mkfifo", [hold]);
+  onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
+  let calls = 0;
+  f.faux.setResponses(Array.from({ length: 4 }, () => async (_context: Context) => (++calls === 1
+    ? fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; read -r -u 3 line` }, { id: "hold" })], { stopReason: "toolUse" })
+    : fauxAssistantMessage(`reply ${calls}`))));
+  const slot = await f.registry.create(f.cwd);
+  await slot.prompt("long command", [], "steer");
+  await waitFor(() => calls === 1 || undefined, "the run is inside its tool call");
+  const followUp = await slot.prompt("same text", [], "followUp");
+  const steer = await slot.prompt("same text", [], "steer");
+  expect((slot as unknown as { runQueue: { queuedMessages: Array<{ id: string }> } }).runQueue.queuedMessages.map(item => item.id), "both are queued at the shutdown")
+    .toEqual([steer.operationId, followUp.operationId]);
+  await f.restart();
+  const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
+  const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
+    .map(receipt => [receipt.lifecycle, receipt.errorCode]);
+  expect([terminal(followUp.operationId), terminal(steer.operationId)], "neither equal-text operation gets a definite terminal")
+    .toEqual([[["outcomeUnknown", "delivery-ambiguous"]], [["outcomeUnknown", "delivery-ambiguous"]]]);
 });
