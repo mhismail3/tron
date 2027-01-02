@@ -192,10 +192,13 @@ The iPhone pins the private host identity at enrollment
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
   confirms the page saw a trusted event on the target. Snapshot refs belong to that document's
-  latest snapshot. Checkbox refs include `checked` (boolean, `mixed`, or null for unknown ARIA
-  state). Positioning checks the original node and checkbox state before and after scrolling,
+  latest snapshot. Checkbox and radio refs report `focused` and `checked` (boolean, `mixed`,
+  or null for unknown ARIA state). Their names use explicit ARIA or HTML labels, control text or
+  title, never submission values. Activation review names the choice and state; an unnamed or
+  indeterminate choice is refused. After review a focused choice must still be the original
+  node in the focused document. Positioning checks the original node and choice state before and after scrolling,
   including the point check after approval. `stale_ref` distinguishes a missing snapshot, absent
-  ref, detached node and changed checkbox. A duplicate label never substitutes for a lost node.
+  ref, detached node and changed choice. A duplicate label never substitutes for a lost node.
   `scroll` takes the tab, a visible `scrollable` ref and direction `up` or `down`. One native
   tap approves one vertical shift of its nearest scrolling panel: at most three quarters of the
   panel height within the viewport, 480 CSS pixels and the remaining distance. The fixed isolated
