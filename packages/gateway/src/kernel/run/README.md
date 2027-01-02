@@ -123,10 +123,11 @@ order on the K3 host; native frames do not select product modules or keep anothe
   and the runtime queue mirrors Pi's in queue order. Pi tells starts apart only by text, steering
   first, so whenever the same text sits in both its steering and follow-up queues the operations
   holding it are ambiguous for the runtime's life (checked at every queue reconcile, replace and
-  Stop retention, each of which follows every push into Pi's queues): shutdown never calls them
-  undelivered, even one that was, and ends any of them still without a terminal as
-  `outcomeUnknown`/`runtime-disposed`. Their queue display and bindings can still be swapped until
-  then. A steer the abort delivered keeps its own
+  Stop retention, each of which follows every push into Pi's queues). Every terminal an ambiguous
+  operation gets (delivered, queue cleared, edited or replaced, stopped, not delivered) is written
+  `outcomeUnknown` with that error code, and the mark is dropped then, so it lives only while the
+  operation is open; shutdown ends any still open as `outcomeUnknown`/`runtime-disposed`. Their
+  queue display and bindings can still be swapped while they are open. A steer the abort delivered keeps its own
   settlement; a crash leaves queued prompts `accepted` with no terminal.
   Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
   hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once

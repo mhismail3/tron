@@ -228,7 +228,7 @@ it("ends a follow-up still undelivered at a graceful shutdown as not delivered, 
   expect(calls, "nothing runs them after the restart").toBe(1);
 });
 
-it("never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text", async () => {
+for (const end of ["restart", "queue cleared, then restart"] as const) it(`never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text (${end})`, async () => {
   const f = await fixture();
   await releaseHome(f.registry);
   const fifo = (name: string) => { const path = join(f.cwd, name); execFileSync("mkfifo", [path]); return path; };
@@ -261,11 +261,13 @@ export default function (pi) { pi.on("turn_start", async () => { if (!existsSync
   const steer = await slot.prompt("same text", [], "steer");
   await release(turnHold);
   await waitFor(() => (calls === 3 && slot.snapshot().phase === "running") || undefined, "the follow-up's turn is inside its tool call");
+  if (end !== "restart") await (slot as unknown as { queueCommands: { clearQueue(): Promise<void> } }).queueCommands.clearQueue();
   await f.restart();
   const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
   const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
     .map(receipt => [receipt.lifecycle, receipt.errorCode]);
-  expect(terminal(followUp.operationId), "the follow-up whose turn was cut ends unknown, never without a terminal").toEqual([["outcomeUnknown", "runtime-disposed"]]);
+  expect([terminal(followUp.operationId), terminal(steer.operationId)].map(receipts => receipts.map(([lifecycle]) => lifecycle)),
+    "both equal-text operations end unknown, whichever Pi started, even when the queue was cleared").toEqual([["outcomeUnknown"], ["outcomeUnknown"]]);
   expect(invocationReceipts(entries, slot.id).filter(receipt => receipt.errorCode === "not-delivered"), "no definite non-delivery is claimed").toEqual([]);
-  expect([terminal(running.operationId).length, terminal(steer.operationId).length], "every operation ends with one terminal").toEqual([1, 1]);
+  expect(terminal(running.operationId), "the first turn ends once, completed or unknown while its id stayed active").toEqual([end === "restart" ? ["completed", undefined] : ["outcomeUnknown", "runtime-disposed"]]);
 });
