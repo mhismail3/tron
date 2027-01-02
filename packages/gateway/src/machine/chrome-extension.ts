@@ -11,10 +11,26 @@ type Viewport = { documentId: string; url: string; innerWidth: number; innerHeig
 async function page(operation: string, ref: string, text: string, timeout: number, viewport?: Viewport): Promise<{ ok?: unknown; error?: string }> {
   const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
+  const choiceState = (element: any): boolean | "mixed" | null | undefined => {
+    if (element.tagName === "INPUT" && ["checkbox", "radio"].includes(element.type)) return element.indeterminate ? "mixed" : element.checked;
+    if (!["checkbox", "radio"].includes(element.getAttribute("role"))) return undefined;
+    const state = element.getAttribute("aria-checked");
+    return state === "mixed" ? "mixed" : state === "true" || state === "false" ? state === "true" : null;
+  };
+  const choiceName = (element: any) => {
+    const visible = (node: any) => node?.getClientRects().length ? node.innerText : "";
+    const ids = element.getAttribute("aria-labelledby")?.trim().split(/\s+/u) ?? [];
+    const parts = ids.map((id: string) => visible(doc.getElementById(id)));
+    const labels = Array.from(element.labels ?? [], visible);
+    const name = [parts.every(Boolean) && parts.join(" "), element.getAttribute("aria-label"), labels.join(" "), element.innerText, element.getAttribute("title")]
+      .map(value => String(value || "").replace(/\s+/gu, " ").trim()).find(value => value && !/^(true|false|on|off)$/iu.test(value));
+    return name && name.length <= 512 ? name : "";
+  };
   const describe = (element: any) => {
-    const tag = String(element.tagName).toLowerCase(), type = String(element.type ?? "").toLowerCase();
+    const tag = String(element.tagName).toLowerCase(), type = String(element.type ?? "").toLowerCase(), checked = choiceState(element);
     return {
-      label: String(element.getAttribute("aria-label") || element.innerText || (tag === "input" && type !== "password" ? element.value : "") || element.getAttribute("placeholder")
+      ...(checked !== undefined ? { checked } : {}),
+      label: checked !== undefined ? choiceName(element) : String(element.getAttribute("aria-label") || element.innerText || (tag === "input" && type !== "password" ? element.value : "") || element.getAttribute("placeholder")
         || element.getAttribute("title") || element.getAttribute("alt") || "").replace(/\s+/gu, " ").trim().slice(0, 100),
       tag, type, role: element.getAttribute("role") ?? "", form: element.closest("form") !== null,
       search: type === "search" || element.closest("[role=search],form[role=search]") !== null,
@@ -22,12 +38,6 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       editable: element.isContentEditable === true || tag === "textarea"
         || (tag === "input" && !["button", "submit", "checkbox", "radio", "file", "image", "reset", "range", "color", "hidden"].includes(type)),
     };
-  };
-  const checkbox = (element: any) => {
-    if (element.tagName === "INPUT" && element.type === "checkbox") return element.indeterminate ? "mixed" : element.checked;
-    if (element.getAttribute("role") !== "checkbox") return undefined;
-    const state = element.getAttribute("aria-checked");
-    return state === "mixed" ? "mixed" : state === "true" || state === "false" ? state === "true" : null;
   };
   const panel = (anchor: any, target: ReturnType<typeof describe>) => {
     if (target.editable || target.password || target.frame) return;
@@ -49,7 +59,10 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     const entry = scope.__tron[Number(ref.slice(1))];
     if (!/^e\d+$/u.test(ref) || !entry?.element) throw new Error("stale_ref: ref absent from the current snapshot");
     if (!entry.element.isConnected) throw new Error(scrolled ? "stale_ref: element detached during positioning" : "stale_ref: snapshot element detached");
-    if (entry.checked !== checkbox(entry.element)) throw new Error("stale_ref: checkbox state changed since the snapshot");
+    if (entry.checked !== choiceState(entry.element)) {
+      const radio = entry.element.type === "radio" || entry.element.getAttribute("role") === "radio";
+      throw new Error(`stale_ref: ${radio ? "radio" : "checkbox"} state changed since the snapshot`);
+    }
     return entry.element;
   };
   if (operation === "read") return { title: doc.title, url: scope.location.href, text: String(doc.body?.innerText ?? "").slice(0, 60_000) };
@@ -62,11 +75,11 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     scope.__tron?.scroll?.observer.disconnect();
     scope.__tron = [];
     return { title: doc.title, url: scope.location.href, elements: elements.map((element, index) => {
-      const target = describe(element), checked = checkbox(element), observed = panel(element, target);
+      const target = describe(element), observed = panel(element, target);
+      const { label, tag, type, role, checked } = target;
       scope.__tron.push({ element, checked, panel: observed });
-      const { label, tag, type, role } = target;
-      const value = (tag === "input" || tag === "textarea") && type !== "password" ? String(element.value).slice(0, 100) : "";
-      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(observed ? { scrollable: true } : {}), ...(checked !== undefined ? { checked } : {}), ...(value ? { value } : {}) };
+      const value = checked === undefined && (tag === "input" || tag === "textarea") && type !== "password" ? String(element.value).slice(0, 100) : "";
+      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(observed ? { scrollable: true } : {}), ...(checked !== undefined ? { checked, focused: doc.activeElement === element && doc.hasFocus() } : {}), ...(value ? { value } : {}) };
     }) };
   }
   if (operation === "scrollPlan" || operation === "scroll") {
@@ -147,10 +160,13 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     const range = selection.getRangeAt(0);
     return { selected: range.startContainer === field && range.startOffset === 0 && range.endContainer === field && range.endOffset === field.childNodes.length };
   }
-  if (operation === "active") {
+  if (operation === "active" || operation === "verifyActive") {
     let active = doc.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    return { target: active && active !== doc.body ? describe(active) : null, url: scope.location.href, title: doc.title };
+    const target = active && active !== doc.body ? describe(active) : null;
+    if (operation === "active") scope.__tronChoice = target?.checked !== undefined ? active : undefined;
+    else if (target?.checked !== undefined && (scope.__tronChoice !== active || !doc.hasFocus())) throw new Error("Choice focus changed; nothing sent");
+    return { target, url: scope.location.href, title: doc.title };
   }
   const deadline = Date.now() + timeout;
   for (;;) {
@@ -362,7 +378,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       }
       throw new Error("The Tron window did not become focused; nothing was sent");
     },
-    active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab, "active", args) as object) }; },
+    active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab, args.verify ? "verifyActive" : "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);
       await placement(tab);

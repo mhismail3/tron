@@ -449,6 +449,18 @@ describe("Chrome operator authorization", () => {
     expect(approved.sent).toContain("cua:click");
   });
 
+  it("shows choice state on the native review and sends no Space for unnamed or changed checkboxes", async () => {
+    const choice = target("Diagnostics", { tag: "input", type: "checkbox", checked: false });
+    const key = { action: "press", tab: 1, key: "space" };
+    const unnamed = operator(choice, { ...choice, label: "" });
+    await expect(unnamed.operator.run(key, async () => true)).rejects.toThrow("unnamed");
+    const changed = operator(choice, choice, { target: { ...choice, checked: true } });
+    const asked: string[] = [];
+    await expect(changed.operator.run(key, async action => { asked.push(action); return true; })).rejects.toThrow("focused element changed");
+    expect(asked).toEqual(['press space on unchecked checkbox "Diagnostics"']);
+    expect([...unnamed.sent, ...changed.sent].filter(entry => entry.startsWith("cua:"))).toEqual([]);
+  });
+
   it("gates unlabelled buttons and refuses line breaks in typed text", async () => {
     const button = operator(target("Go"));
     await expect(button.operator.run({ action: "click", tab: 1, ref: "e2" }, undefined)).rejects.toThrow("needs the user's tap");
@@ -592,7 +604,7 @@ describe("Chrome extension and module", () => {
     const world = { document, location: { href: "https://example.com/" }, getComputedStyle: () => ({}), getSelection, addEventListener() {}, removeEventListener() {} };
     Object.assign(chrome, { scripting: { executeScript: async ({ func, args }: { func: () => unknown; args: unknown[] }) =>
       [{ result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }] } });
-    return (op: string, ref = "e0") => { send({ id: op, op, args: { tab: 5, ref } }); return waitFor(() => posted.shift(), op); };
+    return (op: string, ref = "e0", verify = false) => { send({ id: op, op, args: { tab: 5, ref, verify } }); return waitFor(() => posted.shift(), op); };
   }
 
   it("never selects a shared editing host or follows focus away from the requested field", async () => {
@@ -634,6 +646,27 @@ describe("Chrome extension and module", () => {
     expect(await call("focus")).toMatchObject({ result: { focused: true } });
     expect(selected).toBe(field);
     expect(await call("selected")).toMatchObject({ result: { selected: true } });
+  });
+
+  it("names a focused choice by its label, not its submission value, and refuses a substituted focus", async () => {
+    const label = (innerText: string) => ({ innerText, getClientRects: () => [{}] });
+    const input = {
+      tagName: "INPUT", type: "checkbox", value: "true", checked: false, isConnected: true, labels: [label("Search History")],
+      getAttribute: (_name: string): string | null => null, closest: () => null, getBoundingClientRect: () => ({ width: 12, height: 12 }),
+    };
+    const radio = { ...input, type: "radio", checked: true, labels: [], getAttribute: (name: string) => name === "aria-labelledby" ? "diagnostic" : null };
+    const document = { activeElement: input, hasFocus: () => true, getElementById: (id: string) => id === "diagnostic" ? label("Diagnostics") : null,
+      querySelectorAll: () => [input, radio, { ...input, labels: [] }] };
+    const call = pageCalls(document);
+    const snapshot = await call("snapshot");
+    expect(snapshot).toMatchObject({ result: { elements: [
+      { name: "Search History", focused: true, checked: false }, { name: "Diagnostics", focused: false, checked: true }, { name: "" },
+    ] } });
+    expect(JSON.stringify(snapshot)).not.toContain('"true"');
+    expect(await call("active")).toMatchObject({ result: { target: { label: "Search History", checked: false } } });
+    expect(await call("active", "e0", true)).toMatchObject({ ok: true });
+    document.activeElement = { ...input };
+    expect(await call("active", "e0", true)).toMatchObject({ ok: false, error: expect.stringContaining("focus changed") });
   });
 
   it("rejects a changed checkbox rather than transferring consent to a duplicate", async () => {
