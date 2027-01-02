@@ -14,7 +14,7 @@ import type { InboundEvent } from "../../protocol/types.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
 
 export { HOME_TASK_RESULT_MESSAGE };
-const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
+export const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
 const UNREAD_CHILDREN_LISTED = 8;
 export interface HomeWakeRoute { homeId: string; routeGeneration: number; generation: number; enabled: boolean; sessionId: string }
 export interface HomeWakeMessage {

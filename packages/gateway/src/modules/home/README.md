@@ -99,11 +99,17 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   `unresolved` with `steerOperationId`, never as refused.
 - **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` finds
   executed Home tool calls with no saved result (an abrupt Gateway death cut them) or whose error
-  result was saved while the activation was being stopped (`tronStoppedWhileRunning`). Each new
+  result was saved while the activation was being stopped (`tronStoppedWhileRunning`), and
+  messages that woke Home (task result, task pending, input trigger or resume, not its own notice)
+  that no executed reply (stop or tool use, even empty) followed before an unexecuted assistant
+  reply or the chapter's end: a restart that cut the wake turn before the model answered. Inbox
+  consumption (`acknowledged`) is unchanged; the message is never delivered again, and the notice
+  tells Home it is in its history. Each new
   chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):
-  `{v: 1, chapter, out, gaps, digest}`, where `out` lists every outstanding call
-  (`{s, o, e, i, tool, taskId?, w}`: chapter session, ordinal, batch entry, call index, whether a
-  notice listing it was answered), sorted by ordinal, entry and index. The digest is an unkeyed
+  `{v: 2, chapter, out, gaps, digest}`, where `out` lists every outstanding item
+  (`{s, o, e, i, tool, taskId?, k?, w}`: chapter session, ordinal, batch or message entry, call
+  index, `k: "wake"` with `tool: "wake"` and `i: 0` for a cut wake, whether a notice listing it was
+  answered), sorted by ordinal, entry and index. The digest is an unkeyed
   checksum (sha256 of the canonical JSON with the containing chapter's session id): it rejects a
   record copied into another chapter or damaged, not a deliberate forgery. Only a record before any
   message or custom message counts. The record is written only when the predecessor is the newest active or sealed chapter;
@@ -113,7 +119,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   the replay, so a notice that lists them can be answered (answers given inside the recovered chapter
   itself are not known, so its calls are raised again). This is read-only recovery, not a
   migration: no existing file is rewritten and records are appended only to new chapters. Until the
-  first record exists (the first rollover after this change) every start-up scan and that first
+  first record exists (the first rollover after this change; a `v: 1` record, which never carried
+  wakes, counts as none, so history behind it is read again once) every start-up scan and that first
   materialization read the whole history (about 0.7 ms per MiB, so about 0.85 s for 50 full
   chapters), and calls cut or stopped in old chapters are found and listed once. A call leaves the
   list only through a genuine result saved in its own chapter; an error saved while the activation
