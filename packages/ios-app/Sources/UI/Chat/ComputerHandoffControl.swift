@@ -103,8 +103,6 @@ struct HandoffControlView: View {
         .foregroundStyle(Color.tronPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .opacity(scenePhase == .active ? 1 : 0)
-        .accessibilityHidden(scenePhase != .active)
     }
 
     var body: some View {
@@ -112,7 +110,9 @@ struct HandoffControlView: View {
             VStack(spacing: TronSpacing.md) {
                 if !ended {
                     ScrollView {
-                        guide.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { guideHeight = $0 }
+                        if scenePhase == .active {
+                            guide.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { guideHeight = $0 }
+                        }
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .frame(maxHeight: min(guideHeight, 220))
