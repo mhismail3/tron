@@ -104,8 +104,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   that no executed reply (stop or tool use, even empty) followed before the chapter's end: a
   restart that cut the wake turn before the model answered. Any executed reply later in the same
   chapter, such as a retry or a reply to other input, counts as answered (the message stays in
-  history), and a user Stop (a `user-abort` terminal receipt) settles it as the user's decision, never
-  listed or resumed. Inbox
+  history), and a user Stop of the turn it bound to (the first invocation receipt after it; that
+  operation's `user-abort` terminal) settles it as the user's decision, never listed or resumed. Inbox
   consumption (`acknowledged`) is unchanged; the message is never delivered again, and the notice
   tells Home it is in its history. Each new
   chapter's materialization appends a `tron-interrupted-carry` custom entry (never model-visible):

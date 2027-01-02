@@ -21,7 +21,7 @@ interface Ref { s: string; o: number; e: string; i: number; tool: string; taskId
 interface Attempt { key: string; ordinal: number; entryId: string; index: number; tool: string; taskId?: string; wake?: true; status: AttemptLookup | "opaque" }
 interface Gap { s: string; o: number }
 type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice"; listed?: string[] } | { kind: "turn" }
-  | { kind: "wake"; entryId: string } | { kind: "stopped" }
+  | { kind: "wake"; entryId: string } | { kind: "receipt"; operationId: string; stopped: boolean }
   | { kind: "batch"; entryId: string; calls: Array<{ id: string; tool: string; taskId?: string }> };
 interface Chapter { sessionId: string; ordinal: number; state: string }
 interface Deps {
@@ -54,7 +54,7 @@ class Carry {
   readonly refs = new Map<string, Ref>();
   gaps: Gap[] = [];
   private open = new Map<string, Ref>();
-  private wakes = new Map<string, Ref>();
+  private wakes = new Map<string, { ref: Ref; operationId?: string }>();
   private asked: Set<string> | "all" | undefined;
   private recovered = new Map<string, Ref>();
 
@@ -76,8 +76,12 @@ class Carry {
         this.asked = undefined;
       } else if (event.kind === "result") this.open.delete(event.id);
       else if (event.kind === "notice") { this.close(); this.asked = event.listed ? new Set(event.listed) : "all"; }
-      else if (event.kind === "stopped") this.wakes = new Map();
-      else if (event.kind === "wake") this.wakes.set(event.entryId, { s: sessionId, o: ordinal, e: event.entryId, i: 0, tool: "wake", k: "wake", w: 0 });
+      else if (event.kind === "receipt") {
+        for (const [entryId, pending] of this.wakes) {
+          pending.operationId ??= event.operationId;
+          if (event.stopped && pending.operationId === event.operationId) this.wakes.delete(entryId);
+        }
+      } else if (event.kind === "wake") this.wakes.set(event.entryId, { ref: { s: sessionId, o: ordinal, e: event.entryId, i: 0, tool: "wake", k: "wake", w: 0 } });
       else {
         this.close();
         if (event.kind !== "batch") continue;
@@ -95,7 +99,7 @@ class Carry {
   }
 
   private closeWakes(): void {
-    for (const ref of this.wakes.values()) this.refs.set(refKey(ref), ref);
+    for (const { ref } of this.wakes.values()) this.refs.set(refKey(ref), ref);
     this.wakes = new Map();
   }
 
@@ -183,8 +187,10 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
       }
       if (opensBody) head = false;
       if (entry.type === "custom" && raw.customType === INVOCATION_RECEIPT_TYPE) {
-        const receipt = raw.data as { receiptKind?: unknown; errorCode?: unknown } | undefined;
-        if (receipt?.receiptKind === "terminal" && receipt.errorCode === "user-abort") events.push({ kind: "stopped" });
+        const receipt = raw.data as { receiptKind?: unknown; errorCode?: unknown; operationId?: unknown } | undefined;
+        if (typeof receipt?.operationId === "string") {
+          events.push({ kind: "receipt", operationId: receipt.operationId, stopped: receipt.receiptKind === "terminal" && receipt.errorCode === "user-abort" });
+        }
         return;
       }
       const message = entry.type === "message" ? raw.message : undefined;

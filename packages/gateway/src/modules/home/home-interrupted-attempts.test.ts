@@ -390,11 +390,45 @@ it("recomputes history behind a carry record written before wakes were carried",
   expect(reads, "history behind the older record is read").toContain(first.sessionId);
 });
 
+const terminal = (manager: SessionManager, operationId: string, errorCode: string) =>
+  manager.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId, errorCode });
+
+it("settles only the wake whose own turn the user stopped, never an earlier cut wake or a later one", async () => {
+  const ids: Record<string, string> = {};
+  let manager!: SessionManager;
+  const mark = (name: string) => { ids[name] = manager.getLeafId()!; };
+  const file = await chapter(m => {
+    manager = m;
+    wake(m, "cut"); mark("cut");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "cut-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "cut-op", "runtime-disposed");
+    m.appendMessage({ role: "user", content: "an unrelated request", timestamp: 1 });
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "start", operationId: "user-op" });
+    wake(m, "steered");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "user-op", "user-abort");
+    wake(m, "stopped");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "stopped-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "stopped-op", "user-abort");
+    wake(m, "later"); mark("later");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "later-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "later-op", "runtime-disposed");
+  });
+  const source = attempts([file]);
+  await source.scan();
+  const lines = listedLines(await notice(source));
+  expect(lines, "the wakes a restart cut stay listed; the two the user stopped are settled").toHaveLength(2);
+  expect(lines).toEqual(expect.arrayContaining([expect.stringContaining(`entry ${ids.cut}:`), expect.stringContaining(`entry ${ids.later}:`)]));
+});
+
 it("never lists a wake whose turn the user stopped, even when it is the chapter's last", async () => {
   const stopped = await chapter(m => {
     wake(m, "stopped");
     m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
-    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", lifecycle: "interrupted", errorCode: "user-abort" });
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId: "stopped-op", lifecycle: "interrupted", errorCode: "user-abort" });
   });
   const source = attempts([stopped]);
   await source.scan();
@@ -402,7 +436,7 @@ it("never lists a wake whose turn the user stopped, even when it is the chapter'
   const disposed = await chapter(m => {
     wake(m, "disposed");
     m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
-    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", lifecycle: "outcomeUnknown", errorCode: "runtime-disposed" });
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId: "disposed-op", lifecycle: "outcomeUnknown", errorCode: "runtime-disposed" });
   });
   const cut = attempts([disposed]);
   await cut.scan();
