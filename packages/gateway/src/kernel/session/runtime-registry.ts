@@ -974,7 +974,7 @@ export class RuntimeRegistry implements SessionOperations {
     return this.archive.archivedAt(sessionId);
   }
 
-  private async beforeRunAdmission(sessionId: string): Promise<void> {
+  private async beforeRunAdmission(sessionId: string, signal?: AbortSignal): Promise<void> {
     if (!this.pendingArchiveRestorations.has(sessionId) && this.archive.archivedAt(sessionId) === undefined) return;
     await this.attentionLane.run(async () => {
       await this.flushPendingProjectionRemovals();
@@ -990,7 +990,7 @@ export class RuntimeRegistry implements SessionOperations {
         this.archiveChanged([sessionId]);
         this.options.archiveDiagnostic?.({ outcome: "auto-unarchived", trigger: "admission" });
       }
-    });
+    }, signal);
   }
 
   private restoreArchivedSession(sessionId: string): void {
@@ -1246,7 +1246,7 @@ export class RuntimeRegistry implements SessionOperations {
       sessionPresence: (sessionId: string, purpose: PresencePurpose) => this.sessionPresence(sessionId, purpose),
       sessionAudience: (sessionId: string) => this.subscribers.get(sessionId)?.size ?? 0,
       ...(this.options.resources ? { resources: this.options.resources } : {}),
-      beforeRunAdmission: (sessionId: string) => this.beforeRunAdmission(sessionId),
+      beforeRunAdmission: (sessionId: string, signal?: AbortSignal) => this.beforeRunAdmission(sessionId, signal),
       archivedAt: (sessionId: string) => this.archivedAt(sessionId),
       modules: this.options.modules,
       settings: () => this.settingsOwners,

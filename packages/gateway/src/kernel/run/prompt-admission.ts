@@ -149,7 +149,7 @@ operations: RunOperations<unknown>,
     let phaseBeforeAdmission: SessionPhase | undefined;
     try {
       step = "before-admission";
-      await operations.dependencies.beforeRunAdmission(operations.id);
+      await operations.dependencies.beforeRunAdmission(operations.id, operations.shutdownSignal);
       operations.assertHomePromptAdmission();
       operations.runInvocations.invocations.set(invocationId, invocation);
       while (operations.runInvocations.invocations.size > 128) operations.runInvocations.invocations.delete(operations.runInvocations.invocations.keys().next().value!);

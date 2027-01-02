@@ -72,6 +72,7 @@ export abstract class RunRuntime<FixedAt> {
   abstract readonly compactionPolicies: WeakMap<AgentSession, CompactionOperationPolicy>;
   abstract readonly homeRequestPolicy: RequestPolicy | undefined;
   abstract readonly shuttingDown: boolean;
+  abstract readonly shutdownSignal: AbortSignal;
   abstract readonly hasActiveAgentRun: boolean;
   abstract readonly activeExports: number;
   abstract readonly activeToolSegmentOwnerId: string | undefined;
@@ -118,7 +119,7 @@ export abstract class RunRuntime<FixedAt> {
     trust: Pick<TrustService, "requireResolved">;
     settings(): unknown;
     sessionLineage(): { state(sessionId: string): { lineageId?: string | undefined } };
-    beforeRunAdmission(id: string): Promise<void>;
+    beforeRunAdmission(id: string, signal?: AbortSignal): Promise<void>;
     admissionDiagnostic?: AdmissionDiagnostic;
     workRegistry: GatewayWorkRegistry;
     extensionActivityRecency: OwnedTurnRuntime["dependencies"]["extensionActivityRecency"];
