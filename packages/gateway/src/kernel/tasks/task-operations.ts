@@ -7,9 +7,9 @@ import type { FileEntry } from "../pi/coding-agent.js";
 import type { GatewayWorkHandle } from "../run/gateway-work-registry.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "../delegation/owned-operation-terminal.js";
-import type { OwnedOperationDeadline } from "../delegation/delegation-operations.js";
+import { steerNotSent, type OwnedOperationDeadline } from "../delegation/delegation-operations.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
-import { GatewayError } from "../../errors.js";
+import { GatewayError, isUncertainOutcome } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { injectedText } from "../host/injected-text.js";
 import { TaskAuthorization, TaskAuthorizationError, type TaskAuthorizationDiagnostic } from "./task-authorization.js";
@@ -939,11 +939,13 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     catch { return false; }
   }
 
-  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer" | "parent", signal?: AbortSignal): Promise<void> {
+  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer" | "parent", signal?: AbortSignal, homeDeadline?: AbortSignal): Promise<void> {
     await this.refusingControl("steer", control, async () => {
       const task = await this.activeControl(control);
+      if (homeDeadline?.aborted) throw steerNotSent();
       if (!this.running.has(task.taskId)) throw new GatewayError("conflict", "Task has no live worker; stop settles it");
       if (typeof control.text !== "string" || !control.text.trim() || Buffer.byteLength(control.text) > 65536) throw new GatewayError("invalid_request", "Invalid task steering text");
+      if (from === "tron-home" && homeDeadline) return await this.sessions.delegation.steerHome(task.sessionId!, control, control.text, signal, homeDeadline);
       await (from === "parent" ? this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, "worker", { kind: "steer", by: "parent" }, "task")
         : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, { kind: "steer", by: from === "maintainer" ? "maintainer" : "home" }, undefined, signal));
     });
@@ -992,7 +994,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     try {
       return await admit();
     } catch (error) {
-      if (error instanceof GatewayError) throw this.controlRefusal(action, control, error);
+      if (error instanceof GatewayError && !isUncertainOutcome(error)) throw this.controlRefusal(action, control, error);
       throw error;
     }
   }
@@ -1191,6 +1193,10 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       total.outputTokens += spend.outputTokens;
     }
     return total;
+  }
+
+  liveHomeSteer(sessionId: string): string | undefined {
+    return this.sessions.delegation.liveHomeSteer(sessionId);
   }
 
   async keyed(taskId: string): Promise<boolean> {
