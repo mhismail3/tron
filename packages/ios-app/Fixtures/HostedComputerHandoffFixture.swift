@@ -68,7 +68,7 @@ struct HostedComputerHandoffFixture: View {
     private static func makeSnapshot() -> SessionSnapshot {
         let transcript = try! JSONValue.wire(#"[{"id":"computer-message","parentId":null,"presentationId":"computer-message","timestamp":"2026-12-21T12:00:00Z","kind":"message","role":"assistant","content":[{"id":"computer-tool-part","ordinal":0,"type":"toolCall","toolCallId":"computer-call-41","name":"computer","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}}}]}]"#)
             .arrayValue!.map { try $0.decodeWire(TranscriptItem.decode) }
-        let execution = try! JSONValue.wire(#"{"toolCallId":"computer-call-41","toolName":"computer","order":1,"status":"running","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}},\#(HostedLaunch.arguments.contains("-computer-handoff-not-ready") ? "" : #""partialResult":{"content":[],"details":{"handoff":"ready","offer":"fixture-offer"}},"#)"isError":false,"startedAt":"2026-12-21T12:00:00Z","updatedAt":"2026-12-21T12:00:00Z","lastProgressAt":"2026-12-21T12:00:00Z","progressSequence":1}"#)
+        let execution = try! JSONValue.wire(#"{"toolCallId":"computer-call-41","toolName":"computer","order":1,"status":"running","arguments":{"tool":"handoff","arguments":{"pid":41,"window_id":7}},\#(HostedLaunch.arguments.contains("-computer-handoff-not-ready") ? "" : #""partialResult":{"content":[],"details":{"handoff":"ready","offer":"fixture-offer","guide":"Review test window\nLeft column: Tap the blue sample\nHand Back when the sample opens.\nTron will check the sample and finish the review."}},"#)"isError":false,"startedAt":"2026-12-21T12:00:00Z","updatedAt":"2026-12-21T12:00:00Z","lastProgressAt":"2026-12-21T12:00:00Z","progressSequence":1}"#)
             .decodeWire(ToolExecutionState.decode)
         return SessionSnapshot(sessionId: "computer-handoff-session", runtimeGeneration: "computer-handoff-runtime", revision: 1, eventSequence: 1,
             phase: .running, acceptsQueuedPrompts: true, configurationBlocker: .nonNull(.running), name: "Computer hand-off fixture", cwd: "/workspace",
@@ -169,7 +169,7 @@ private actor HostedComputerHandoffSocket: GatewaySocketConnection {
     func receive() async throws -> Data {
         if !sentHello {
             sentHello = true
-            return Data("{\"type\":\"hello\",\"gatewayVersion\":\"fixture\",\"piVersion\":\"fixture\",\"protocolVersion\":\(TronGatewayProtocolContract.protocolVersion),\"minProtocolVersion\":\(TronGatewayProtocolContract.minimumProtocolVersion),\"machineId\":\"computer-handoff-machine\",\"machineName\":\"Computer fixture\",\"gatewayChannel\":\"stable\",\"capabilities\":[\"sessions.v1\",\"computer-handoff.v1\"],\"limits\":\(HostedGatewayLimits.json)}".utf8)
+            return Data("{\"type\":\"hello\",\"gatewayVersion\":\"fixture\",\"piVersion\":\"fixture\",\"protocolVersion\":\(TronGatewayProtocolContract.protocolVersion),\"minProtocolVersion\":\(TronGatewayProtocolContract.minimumProtocolVersion),\"machineId\":\"computer-handoff-machine\",\"machineName\":\"Computer fixture\",\"gatewayChannel\":\"stable\",\"capabilities\":[\"sessions.v1\",\"computer-handoff.v2\"],\"limits\":\(HostedGatewayLimits.json)}".utf8)
         }
         if !pending.isEmpty { return pending.removeFirst() }
         guard !closed else { throw CancellationError() }

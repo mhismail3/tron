@@ -16,7 +16,7 @@ const run = promisify(execFile);
 
 export interface DecisionReaders {
   window(sessionId: string, target: string | { viewId: string; generation: string }): { entryId: string; viewId: string; generation: string } | undefined;
-  handoff(sessionId: string, entryId: string, message: unknown, preferred?: string): { toolCallId: string; offer: string | undefined } | undefined;
+  handoff(sessionId: string, entryId: string, message: unknown, preferred?: string): { toolCallId: string; offer: { generation: string; guide: string } | undefined } | undefined;
   entries(sessionId: string): Promise<readonly FileEntry[]>;
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
@@ -76,7 +76,7 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
         const handoff = own && found?.type === "message" ? readers.handoff(source.sessionId, source.entryId, found.message, preferred) : undefined;
         if (handoff) {
           return { kind: "handoff", label: "Take over the Mac", ...(handoff.offer
-            ? { openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer)}` }
+            ? { excerpt: handoff.offer.guide, openTarget: `tron://handoff/${encodeURIComponent(source.sessionId)}/${encodeURIComponent(handoff.toolCallId)}?offer=${encodeURIComponent(handoff.offer.generation)}` }
             : { unavailable: HANDOFF_ENDED }) };
         }
         const text = messageText(found);

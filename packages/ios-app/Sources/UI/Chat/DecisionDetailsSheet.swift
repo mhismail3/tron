@@ -256,7 +256,7 @@ struct DecisionDetailsSheet: View {
                     Text(source.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                         .lineLimit(2)
                     if let excerpt = source.excerpt {
-                        Text(excerpt).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary).lineLimit(3)
+                        Text(excerpt).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary).lineLimit(source.kind == "handoff" ? nil : 3)
                     }
                     if let unavailable = source.unavailable {
                         Text("Unavailable: \(unavailable)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
@@ -309,7 +309,7 @@ struct DecisionDetailsSheet: View {
         if source.kind == "handoff" {
             guard let handoff = DecisionPresentation.handoff(source, for: decision),
                   let connectionID, let profileID, model.gatewayConnectionID == connectionID, model.selectedGatewayProfileID() == profileID,
-                  model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true else { return nil }
+                  model.gatewayInfo?.capabilities.contains("computer-handoff.v2") == true else { return nil }
             return {
                 guard window == nil, scenePhase == .active, model.gatewayConnectionID == connectionID,
                       model.selectedGatewayProfileID() == profileID else { return }

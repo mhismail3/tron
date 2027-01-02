@@ -90,7 +90,8 @@ iPhone, and whose answers wake whoever waits.
   maintainer item from the same poster, any entry source holding a handoff call resolves to a `handoff` Details row whose `tron://handoff/<session>/<tool
   call>?offer=<generation>` link opens that exact live offer in the iPhone's Computer sheet, or to
   "This hand-off has ended." once the offer settles; the hand-off RPCs still check the paired device,
-  the generation and private control. A reused tool ID in another reply cannot revive an old link.
+  the generation and private control. Only the live source excerpt carries the offer’s instructions;
+  neither the link nor the automatic invitation’s push contains them. A reused tool ID in another reply cannot revive an old link.
 - A ready top-level computer or Chrome handoff posts one `handoff:invite` (`hands-on`) for the
   bound target, or reuses the explicit invitation for that reply’s first handoff. The Gateway owns the
   invitation’s question and scope warning in either case. A closed invitation cannot be revived. Automatic posts

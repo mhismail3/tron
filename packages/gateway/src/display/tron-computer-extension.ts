@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { HANDOFF_EXPIRED } from "../util/upstream-error.js";
 import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
-import { computerTool, type ComputerParams, type ComputerToolResult, type ToolUpdate } from "./computer-contract.js";
+import { GUIDE, computerTool, type ComputerParams, type ComputerToolResult, type ToolUpdate } from "./computer-contract.js";
 import type { ComputerSettlement } from "../machine/computer-settlement.js";
 import { CuaComputerClient } from "../machine/cua-client.js";
 import type { ConsoleGate } from "../machine/console-probe.js";
@@ -10,7 +10,7 @@ import { lockedUseTurn } from "../machine/locked-use.js";
 import { CHROME_APP, type ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import type { ComputerExecution, ComputerSession } from "./computer-execution.js";
-import type { ComputerHandoff } from "./computer-handoff.js";
+import { handoffGuide, type ComputerHandoff } from "./computer-handoff.js";
 import { ChromeHandoffTarget, type HandoffTarget } from "../machine/chrome-handoff.js";
 import { NativeWindowHandoffTarget } from "../machine/native-handoff.js";
 import { nativeChangeConfirmer } from "../kernel/host/native-change.js";
@@ -19,6 +19,7 @@ import { currentToolCallSignal } from "../kernel/host/extension-execution-contex
 
 const CHROME_PARAMETERS = Type.Object({
   action: Type.Union(["start", "tabs", "open", "read", "snapshot", "click", "find_text", "click_text", "type", "press", "scroll", "wait", "screenshot", "close", "handoff"].map(value => Type.Literal(value))),
+  guide: Type.Optional(GUIDE),
   tab: Type.Optional(Type.Integer({ minimum: 0 })),
   url: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
   ref: Type.Optional(Type.String({ pattern: "^e[0-9]{1,4}$" })),
@@ -70,29 +71,30 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       execution.resume(session.sessionId());
     });
     pi.on("agent_end", async () => { ended.abort(); try { await computer.endTurn(); } finally { await gate.endTurn(turn); } });
-    const offer = async (toolCallId: string, cancellation: AbortSignal | undefined, context: { signal: AbortSignal | undefined; abort(): void }, update: ToolUpdate,
+    const offer = async (toolCallId: string, cancellation: AbortSignal | undefined, context: { signal: AbortSignal | undefined; abort(): void }, update: ToolUpdate, rawGuide: unknown,
       bind: (cua: Parameters<typeof ChromeHandoffTarget.bind>[1], signal: AbortSignal, continuing: boolean) => Promise<HandoffTarget>, chrome?: { action: string; tab: number; disconnected: AbortSignal }) => {
       const handoff = input.handoff!;
       handoff.admit(toolCallId);
+      const guide = handoffGuide(rawGuide);
       const phone = cua(handoff.wake(toolCallId), true), origin = context.signal, withdrawn = new AbortController();
       try {
         const target = await execution.run(session, chrome ? chromeSource : nativeSource, ended.signal, cancellation, (signal, continuing) =>
           bind((tool, args, call) => gate.busy(() => phone.invoke(tool, args, call ?? signal)), signal, continuing), chrome);
-        const running = handoff.run(session.sessionId(), toolCallId, target, AbortSignal.any([withdrawn.signal, ended.signal, currentToolCallSignal(),
+        const running = handoff.run(session.sessionId(), toolCallId, guide, target, AbortSignal.any([withdrawn.signal, ended.signal, currentToolCallSignal(),
           cancellation, session.taskStopSignal(), chrome?.disconnected].filter(signal => signal !== undefined)), ending => {
           if (!origin || context.signal !== origin || origin.aborted) return;
           if (ending === "expired") expired = origin;
           execution.halt(session.sessionId());
           context.abort();
         });
-        const generation = handoff.offered(session.sessionId(), toolCallId);
-        if (!generation) return await running;
+        const live = handoff.offered(session.sessionId(), toolCallId);
+        if (!live) return await running;
         running.catch(() => {});
         let retire: (() => Promise<void>) | undefined;
         try {
           retire = await input.invite(session.sessionId(), toolCallId, chrome ? "Chrome tab" : "Mac window", () => withdrawn.abort());
-          if (handoff.offered(session.sessionId(), toolCallId) === generation) {
-            update?.({ content: [], details: { handoff: "ready", offer: generation } });
+          if (handoff.offered(session.sessionId(), toolCallId) === live) {
+            update?.({ content: [], details: { handoff: "ready", offer: live.generation, guide } });
           }
           return await running;
         } finally {
@@ -107,7 +109,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       if (params.tool === "handoff" && input.handoff) {
         const seen = computer.observedWindow(), { pid, window_id: window } = params.arguments;
         computer.invalidateObservation();
-        const text = await offer(toolCallId, cancellation, context, update, (call, signal, continuing) =>
+        const text = await offer(toolCallId, cancellation, context, update, params.guide, (call, signal, continuing) =>
           NativeWindowHandoffTarget.bind(call, continuing ? seen : undefined, { pid, window }, signal));
         return { content: [{ type: "text" as const, text }], details: { status: "handoff" } };
       }
@@ -121,7 +123,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
       annotations: { openWorldHint: true },
-      description: "Purple Tron group only. start needs a tap and no args; tabs checks connection. open HTTP(S); snapshot for click/type; press one key; wait for load/text; handoff for iPhone taps/scrolls. find_text then click_text for exact nonsemantic pointer text. scroll by visible ref; snapshot again. Native tap for click_text, scroll, non-link/tab/field controls, consequential links/tabs, their Space and non-search Return. No secrets or keys in passwords or frames.",
+      description: "Purple Tron group only. start: tap, no args; tabs checks connection. open HTTP(S); snapshot for click/type; press one key; wait for load/text; handoff: tab + guide for iPhone taps/scrolls. find_text then click_text for exact nonsemantic pointer text. scroll by ref; resnapshot. Native tap for click_text, scroll, non-link/tab/field controls, consequential links/tabs, their Space and non-search Return. No secrets or keys in passwords or frames.",
       promptSnippet: "Use chrome only when a task needs the user's own signed-in Chrome or a site that refuses automated browsers; prefer agent_browser and official APIs otherwise.",
       parameters: CHROME_PARAMETERS,
       executionMode: "sequential",
@@ -129,7 +131,7 @@ export function createTronComputerExtension(input: { session: ComputerSession; i
         if (params.action === "handoff") {
           const tab = params.tab;
           if (!input.handoff || tab === undefined) throw new Error("Needs tab");
-          const text = await offer(toolCallId, cancellation, context, update as ToolUpdate, (call, signal) =>
+          const text = await offer(toolCallId, cancellation, context, update as ToolUpdate, params.guide, (call, signal) =>
             ChromeHandoffTarget.bind({ request: (op, args, own) => bridge.request(op, args, own ?? signal) }, call, tab, signal), { action: "handoff", tab, disconnected: bridge.disconnected });
           return { content: [{ type: "text" as const, text }], details: { action: "handoff" } };
         }

@@ -5,7 +5,7 @@ import type { JsonValue } from "../protocol/types.js";
 import { decodeComputerHandoffEnd, decodeComputerHandoffFrameRequest, decodeComputerHandoffInputRequest, decodeComputerHandoffStart, decodeComputerHandoffView, WireError } from "../protocol/types.js";
 import type { ComputerHandoff } from "./computer-handoff.js";
 
-export const HANDOFF_CAPABILITY = "computer-handoff.v1";
+export const HANDOFF_CAPABILITY = "computer-handoff.v2";
 
 function phone(log: ModuleLog, op: string, kind: RpcHandler["kind"], handle: (params: Record<string, unknown>, device: string, connection?: AbortSignal) => Promise<JsonValue> | JsonValue): RpcHandler {
   return { kind, handle: async (params, context) => {

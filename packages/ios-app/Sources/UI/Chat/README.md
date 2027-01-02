@@ -235,8 +235,11 @@ Manage Session, Home's chat and sheets, New Session and session history.
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
   load-failure fallback. An executing Chrome or computer `handoff` call shows **Take Over** and **View** beside its run only when the
-  connected Gateway advertises `computer-handoff.v1` and the call reported `details.handoff: "ready"` with its
-  `offer`. Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
+  connected Gateway advertises `computer-handoff.v2` and the call reported `details.handoff: "ready"` with its
+  `offer` and four-line `guide`. Decision Center takes the same guide from its live source excerpt.
+  Without both the generation and guide neither route offers control. Instructions stay with the
+  Computer sheet while connecting, viewing and controlling, independently of frame availability.
+  Once a chat's opening is ready, the app is active and nothing else is in front (no question, editor,
   context, activity, queue, attachment, Home or other display sheet) and the chat was not opened for a decision
   review (whose other prompts wait for an explicit tap), a
   waiting offer opens that viewer by itself, once per offer per chat opening (opening it from the chip counts), and

@@ -588,7 +588,7 @@ struct InstalledChatTranscript: Hashable, Sendable {
         ChatDisplayedTranscriptItems(timeline: timeline.items, runtime: runtimeItems)
     }
 
-    var waitingComputerOffer: (toolCallID: String, offer: String)? {
+    var waitingComputerOffer: (toolCallID: String, offer: HandoffOffer)? {
         for item in displayedItems.reversed() {
             guard case .toolRun(let run) = item,
                   let tool = run.tools.last(where: { $0.isComputerHandoff && $0.isActivelyExecuting }),

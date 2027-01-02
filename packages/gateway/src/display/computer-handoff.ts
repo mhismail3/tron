@@ -3,13 +3,31 @@ import type { ComputerExecution } from "./computer-execution.js";
 import { ConsoleUnavailableError } from "../machine/console-probe.js";
 import type { ComputerHandoffFrame, ComputerHandoffInput } from "../protocol/types.js";
 import type { HandoffFrameRef, HandoffOutcome, HandoffTarget } from "../machine/chrome-handoff.js";
+import { redactProcessText } from "../util/credential-redaction.js";
+
+export function handoffGuide(raw: unknown): string {
+  const guide = raw as Record<string, unknown> | undefined;
+  const field = (key: string, limit: number) => {
+    const value = guide?.[key];
+    if (typeof value !== "string" || value.length > limit || !/\p{L}/u.test(value) ||
+        /[\p{C}\p{Zl}\p{Zp}]|:\/\/|@|www\.|\d{4}|\b(?:password|passcode|otp|token|pin|secret|verification code)\b/iu.test(value) ||
+        redactProcessText(value) !== value || /^(?:done|here|there|continue|button|screen|page|target|take over|hand back|n\/a)$/iu.test(value.trim())) {
+      throw new Error("Handoff needs a short, specific, non-private guide: task, action (Tap or Scroll), target, landmark, until and resume. No secrets or URLs.");
+    }
+    return value.trim();
+  };
+  const action = field("action", 6);
+  if (action !== "Tap" && action !== "Scroll") throw new Error("Handoff guide action must be Tap or Scroll.");
+  return [field("task", 60), `${field("landmark", 50)}: ${action} ${field("target", 100)}`,
+    `Hand Back when ${field("until", 80)}`, `Tron will ${field("resume", 100)}`].join("\n");
+}
 
 const DECISION = " Hand Back answers nothing: withdraw any decision you posted for this hand-off, since it no longer applies.";
 
 type HandoffEnd = "handBack" | "stop" | "disconnected" | "revoked" | "cancelled" | "expired" | "locked" | "timeLimit" | "unverified";
 
 type Held = { deviceId: string; release: () => void; unhold: () => void; cap: () => void; paused?: (() => void) | undefined };
-type Offer = { id: string; generation: string; target: HandoffTarget; settled: Promise<HandoffEnd>; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
+type Offer = { id: string; live: { generation: string; guide: string }; target: HandoffTarget; settled: Promise<HandoffEnd>; held?: Held | undefined; viewing?: AbortController | undefined; control?: Control | undefined; settle: (end: HandoffEnd) => void };
 type Control = { id: string; offer: Offer; deviceId: string; forget?: () => void; stop: AbortController;
   frame: HandoffFrameRef | undefined; next?: { frame: Promise<ComputerHandoffFrame>; at: number } | undefined; busy: boolean; inputting?: boolean; uncertain?: boolean | undefined; lease?: () => void; ending?: HandoffEnd; verifying?: AbortController };
 type LeaseTimer = (expire: () => void, kind: "lease" | "offer" | "cap" | "pause") => () => void;
@@ -29,13 +47,13 @@ export class ComputerHandoff {
   constructor(private readonly execution: Pick<ComputerExecution, "reserve">, private readonly lease: LeaseTimer = leaseTimer,
     private readonly holdPrivate: () => () => void = () => () => {}) {}
 
-  async run(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal, unreturned: (ending: HandoffEnd) => void): Promise<string> {
-    const ending = await this.offer(sessionId, offerId, target, signal);
+  async run(sessionId: string, offerId: string, guide: string, target: HandoffTarget, signal: AbortSignal, unreturned: (ending: HandoffEnd) => void): Promise<string> {
+    const ending = await this.offer(sessionId, offerId, guide, target, signal);
     if (ending !== "handBack") {
       unreturned(ending);
       throw new Error(`iPhone control ended without Hand Back (${ending}); the user has not returned the task. Ask before continuing; do not replay.${DECISION}`);
     }
-    return `The user handed the task back. Take a new snapshot before any action.${DECISION}`;
+    return `The user handed the task back. Take a new snapshot before any action. Verify the requested result on the same target before resuming. Hand Back alone proves nothing; never replay the user’s input.${DECISION}`;
   }
 
   admit(offerId: string): void {
@@ -53,9 +71,9 @@ export class ComputerHandoff {
     };
   }
 
-  offered(sessionId: string, offerId: string): string | undefined {
+  offered(sessionId: string, offerId: string): Offer["live"] | undefined {
     const offer = this.offers.get(sessionId);
-    return offer?.id === offerId ? offer.generation : undefined;
+    return offer?.id === offerId ? offer.live : undefined;
   }
 
   revoke(deviceId: string): void {
@@ -64,7 +82,7 @@ export class ComputerHandoff {
 
   async view(sessionId: string, offerId: string, generation: string): Promise<ComputerHandoffFrame> {
     const offer = this.offers.get(sessionId);
-    if (!offer || offer.id !== offerId || offer.generation !== generation) throw new Error("This view no longer matches the agent's offer; it stays read-only");
+    if (!offer || offer.id !== offerId || offer.live.generation !== generation) throw new Error("This view no longer matches the agent's offer; it stays read-only");
     const open = () => this.offers.get(sessionId) === offer && ![...this.offers.values()].some(candidate => candidate.held);
     if (!open()) throw new Error("The Mac is under private control from an iPhone; nothing is shown");
     if (offer.viewing) throw new Error("A view frame is already being taken");
@@ -77,12 +95,12 @@ export class ComputerHandoff {
     } finally { if (offer.viewing === viewing) offer.viewing = undefined; }
   }
 
-  offer(sessionId: string, offerId: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
+  offer(sessionId: string, offerId: string, guide: string, target: HandoffTarget, signal: AbortSignal): Promise<HandoffEnd> {
     signal.throwIfAborted();
     if (this.offers.has(sessionId)) throw new Error("This chat already offers the Mac to the iPhone");
     let resolve!: (end: HandoffEnd) => void;
     const promise = new Promise<HandoffEnd>(done => { resolve = done; });
-    const offer: Offer = { id: offerId, generation: randomUUID(), target, settled: promise, settle: end => {
+    const offer: Offer = { id: offerId, live: { generation: randomUUID(), guide }, target, settled: promise, settle: end => {
       if (this.offers.get(sessionId) !== offer) return;
       this.offers.delete(sessionId);
       const held = offer.held;
@@ -103,7 +121,7 @@ export class ComputerHandoff {
     connection?.throwIfAborted();
     if (this.control) throw new Error("Another iPhone already has control of the Mac");
     const offer = this.offers.get(sessionId);
-    if (!offer || offer.id !== offerId || offer.generation !== generation) throw new Error("This chat is not offering the Mac to the iPhone");
+    if (!offer || offer.id !== offerId || offer.live.generation !== generation) throw new Error("This chat is not offering the Mac to the iPhone");
     if (offer.held && (offer.held.deviceId !== deviceId || !offer.held.paused)) throw new Error("Only the iPhone that took over can resume this hand-off");
     if (offer.held) { offer.held.paused!(); offer.held.paused = undefined; }
     else {

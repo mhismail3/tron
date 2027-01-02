@@ -49,7 +49,7 @@ final class ComputerRoute: Identifiable {
     enum Source: Hashable {
         case display(DisplayProjection)
         case decision(Window)
-        case handoff(toolCallID: String, offer: String)
+        case handoff(toolCallID: String, offer: HandoffOffer)
 
         var isBrowser: Bool {
             if case .display(let display) = self { return display.kind == .browserLive }
@@ -1329,6 +1329,7 @@ struct ComputerSheet: View {
     var body: some View {
         if case .handoff(let toolCallID, let offer) = route.source {
             HandoffControlView(route: route, toolCallID: toolCallID, offer: offer)
+                .id(offer.generation)
         } else {
             TronDocumentSheet(title: "Computer") {
                 LiveDisplayView(route: route, onWindowFailure: onWindowFailure)

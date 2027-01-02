@@ -11,11 +11,39 @@ private struct HandoffInputParams: Encodable {
     let input: JSONValue
 }
 
+struct HandoffOffer: Hashable, Sendable {
+    let generation: String
+    let guide: String
+
+    init?(_ generation: String?, guide: String?) {
+        guard let generation, !generation.isEmpty, let guide, guide.utf8.count <= 1600 else { return nil }
+        let lines = guide.components(separatedBy: "\n")
+        guard lines.count == 4, lines.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return nil }
+        self.generation = generation
+        self.guide = guide
+    }
+}
+
+struct HandoffInstructions: View {
+    let offer: HandoffOffer
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Text(verbatim: scenePhase == .active ? offer.guide : "")
+            .font(TronTypography.sans(size: TronTypography.sizeBody3))
+            .foregroundStyle(Color.tronPrimary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct HandoffControlView: View {
     let route: ComputerRoute
     private var sessionID: String { route.sessionID }
     let toolCallID: String
-    let offer: String
+    let offer: HandoffOffer
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -54,6 +82,13 @@ struct HandoffControlView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: TronSpacing.md) {
+                if !ended {
+                    ScrollView {
+                        HandoffInstructions(offer: offer)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 172)
+                }
                 if lastView || (controlling && !ended) {
                     Text(lastView ? "Last view · not live" : controlID == nil ? "Connecting…" : "You’re in control · Taps and scrolling only")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
@@ -235,7 +270,7 @@ struct HandoffControlView: View {
         defer { isFetching = false }
         do {
             let value: JSONValue = try await model.client.requestValue("computer.handoff.view",
-                HandoffViewParams(sessionId: sessionID, toolCallId: toolCallID, offer: offer))
+                HandoffViewParams(sessionId: sessionID, toolCallId: toolCallID, offer: offer.generation))
             let frame = try value.decodeWire(ComputerHandoffFrame.decode)
             guard current, !controlling, !ended, foreground, frame.width > 0, frame.height > 0,
                   let data = Data(base64Encoded: frame.data), let image = UIImage(data: data) else { return }
@@ -275,7 +310,7 @@ struct HandoffControlView: View {
                   current, foreground, scenePhase == .active, privateHeld, !Task.isCancelled else { throw GatewayClient.LiveError.ended }
             connectionID = connection
             let result: JSONValue = try await model.client.requestValue("computer.handoff.start",
-                HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID, offer: offer), expectedEpochID: connection)
+                HandoffStartParams(commandId: UUID().uuidString, sessionId: sessionID, toolCallId: toolCallID, offer: offer.generation), expectedEpochID: connection)
             let id = try result.decodeWire(ComputerHandoffStarted.decode).controlId
             guard privateHeld, current, model.gatewayConnectionID == connection, foreground, !Task.isCancelled else {
                 await endBestEffort(id)

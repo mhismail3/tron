@@ -453,11 +453,12 @@ console.log(JSON.stringify({ status: 'completed', ...window }));
   return { finder, calls };
 }
 
+const guide = { task: "Review test window", action: "Tap", target: "the blue sample", landmark: "left column", until: "the sample opens.", resume: "check the sample and finish the review." };
 function handoffSteps(role: string, finder: number, finish: () => ReturnType<typeof fauxAssistantMessage>) {
   const observe = (id: string) => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id }), { stopReason: "toolUse" });
   return [
     () => observe(`${role}-observe`),
-    () => fauxAssistantMessage(fauxToolCall("computer", { tool: "handoff", arguments: { pid: finder, window_id: 7 } }, { id: `${role}-offer` }), { stopReason: "toolUse" }),
+    () => fauxAssistantMessage(fauxToolCall("computer", { tool: "handoff", guide, arguments: { pid: finder, window_id: 7 } }, { id: `${role}-offer` }), { stopReason: "toolUse" }),
     () => observe(`${role}-fresh`),
     () => fauxAssistantMessage(fauxToolCall("computer", { tool: "click", arguments: { pid: finder, window_id: 7, element_token: "s0000000a:0" } }, { id: `${role}-next` }), { stopReason: "toolUse" }),
     finish,
@@ -474,6 +475,12 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   expect(invites).toHaveLength(1);
   const invite = invites[0]!;
   const context = await phone.request("decision.context", { id: invite.id });
+  const instructions = (slot.toolExecutions.get(toolCallId)?.partialResult as { details: { guide: string } }).details.guide;
+  expect(instructions).toContain(guide.target);
+  expect(instructions).toContain(guide.landmark);
+  expect(instructions).toContain(guide.until);
+  expect(instructions).toContain(guide.resume);
+  expect(context.result.sources[0].excerpt).toBe(instructions);
   const target = new URL(context.result.sources[0].openTarget);
   expect(decodeURIComponent(target.pathname)).toBe(`/${sessionId}/${toolCallId}`);
   expect(target.searchParams.get("offer")).toBe(offer);
@@ -582,7 +589,7 @@ it.skipIf(process.platform !== "darwin")("real Gateway: a maintainer decision po
       return /dc-[0-9a-f-]{36}/u.exec(JSON.stringify(posted?.content ?? ""))?.[0] ?? "missing";
     };
     const invite = (key: string, extra: Record<string, unknown> = {}) => ask(key, { pattern: "handoff:invite", ...extra });
-    const handoff = (id: string) => fauxToolCall("computer", { tool: "handoff", arguments: { pid: finder, window_id: 7 } }, { id });
+    const handoff = (id: string) => fauxToolCall("computer", { tool: "handoff", guide, arguments: { pid: finder, window_id: 7 } }, { id });
     gateway.script([
       () => fauxAssistantMessage([invite("unbound"), handoff("no-window")], { stopReason: "toolUse" }),
       () => fauxAssistantMessage(fauxToolCall("computer", { tool: "get_window_state", arguments: { pid: finder, window_id: 7, include_screenshot: false } }, { id: "observe" }), { stopReason: "toolUse" }),
@@ -768,7 +775,7 @@ console.log(JSON.stringify({ status: 'completed', ...state }));
       const slot = await gateway.registry.create(gateway.cwd);
       await slot.setTools(["chrome", "computer"]);
       gateway.script([
-        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "handoff", tab: 7 }, { id: "chrome-offer" }), { stopReason: "toolUse" }),
+        () => fauxAssistantMessage(fauxToolCall("chrome", { action: "handoff", guide, tab: 7 }, { id: "chrome-offer" }), { stopReason: "toolUse" }),
         () => fauxAssistantMessage(fauxToolCall("chrome", { action: "click", tab: 7, ref: "e0" }, { id: "chrome-early" }), { stopReason: "toolUse" }),
         () => fauxAssistantMessage(fauxToolCall("chrome", { action: "snapshot", tab: 7 }, { id: "chrome-fresh" }), { stopReason: "toolUse" }),
         () => fauxAssistantMessage(fauxToolCall("chrome", { action: "screenshot", tab: 7 }, { id: "chrome-next" }), { stopReason: "toolUse" }),
