@@ -21,10 +21,19 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
         || (tag === "input" && !["button", "submit", "checkbox", "radio", "file", "image", "reset", "range", "color", "hidden"].includes(type)),
     };
   };
-  const referenced = () => {
-    const element = scope.__tron?.elements?.[Number(ref.replace(/^e/u, ""))];
-    if (!/^e\d+$/u.test(ref) || !element || !element.isConnected) throw new Error("stale_ref: take a new snapshot of the page");
-    return element;
+  const checkbox = (element: any) => {
+    if (element.tagName === "INPUT" && element.type === "checkbox") return element.indeterminate ? "mixed" : element.checked;
+    if (element.getAttribute("role") !== "checkbox") return undefined;
+    const state = element.getAttribute("aria-checked");
+    return state === "mixed" ? "mixed" : state === "true" || state === "false" ? state === "true" : null;
+  };
+  const referenced = (scrolled = false) => {
+    if (!scope.__tron) throw new Error("stale_ref: this document has no snapshot");
+    const entry = scope.__tron[Number(ref.slice(1))];
+    if (!/^e\d+$/u.test(ref) || !entry?.element) throw new Error("stale_ref: ref absent from the current snapshot");
+    if (!entry.element.isConnected) throw new Error(scrolled ? "stale_ref: element detached during positioning" : "stale_ref: snapshot element detached");
+    if (entry.checked !== checkbox(entry.element)) throw new Error("stale_ref: checkbox state changed since the snapshot");
+    return entry.element;
   };
   if (operation === "read") return { title: doc.title, url: scope.location.href, text: String(doc.body?.innerText ?? "").slice(0, 60_000) };
   if (operation === "snapshot") {
@@ -33,11 +42,12 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       const rect = element.getBoundingClientRect(), style = scope.getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
     }).slice(0, 300);
-    scope.__tron = { elements };
-    return { title: doc.title, url: scope.location.href, elements: elements.map((element: any, index: number) => {
+    const refs = elements.map(element => ({ element, checked: checkbox(element) }));
+    scope.__tron = refs;
+    return { title: doc.title, url: scope.location.href, elements: refs.map(({ element, checked }, index) => {
       const { label, tag, type, role } = describe(element);
       const value = (tag === "input" || tag === "textarea") && type !== "password" ? String(element.value).slice(0, 100) : "";
-      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(value ? { value } : {}) };
+      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(checked !== undefined ? { checked } : {}), ...(value ? { value } : {}) };
     }) };
   }
   const nativeField = (field: any) => field.tagName === "INPUT" || field.tagName === "TEXTAREA";
@@ -56,6 +66,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     const rect = element.getBoundingClientRect();
     const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
     const top = doc.elementFromPoint(x, y);
+    referenced(true);
     if (!top || !(top === element || element.contains(top))) throw new Error(`covered: <${top ? String(top.tagName).toLowerCase() : "nothing"}> is over the target; take a new snapshot`);
     scope.__tronHit?.();
     const record = (event: any) => {

@@ -191,7 +191,12 @@ The iPhone pins the private host identity at enrollment
   DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
-  confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable
+  confirms the page saw a trusted event on the target. Snapshot refs belong to that document's
+  latest snapshot. Checkbox refs include `checked` (boolean, `mixed`, or null for unknown ARIA
+  state). Positioning checks the original node and checkbox state before and after scrolling,
+  including the point check after approval. `stale_ref` distinguishes a missing snapshot, absent
+  ref, detached node and changed checkbox. A duplicate label never substitutes for a lost node.
+  Typing is paced (40 ms/key), printable
   text only. Replacement requires a writable non-password text input or textarea,
   or an independent contenteditable with at most one text node or placeholder break. Shared and
   compound editors are refused before clicking. Focus and readback require the connected ref itself,
