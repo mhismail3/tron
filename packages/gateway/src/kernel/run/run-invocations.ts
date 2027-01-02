@@ -81,10 +81,15 @@ export class RunInvocations {
       lifecycle = "interrupted";
       errorCode = invocation.stopReason;
     }
+    if (this.operations.runQueue.ambiguousOperationIDs.has(invocation.operationId)) {
+      lifecycle = "outcomeUnknown";
+      errorCode = "delivery-ambiguous";
+    }
     const priorTerminal = invocationReceipts(this.operations.sessionManager.getBranch(), this.operations.id)
       .find(receipt => receipt.invocationId === invocation.invocationId && receipt.receiptKind === "terminal");
     if (priorTerminal) {
       await this.persistInvocationReceipt(priorTerminal, owner ?? this.operations.runWork.get(invocation.operationId));
+      this.operations.runQueue.ambiguousOperationIDs.delete(invocation.operationId);
       return;
     }
     await this.persistInvocationReceipt(makeInvocationReceipt({
@@ -102,6 +107,7 @@ export class RunInvocations {
       sequence: this.operations.revision + 1,
       createdAt: new Date().toISOString(),
     }), owner ?? this.operations.runWork.get(invocation.operationId));
+    this.operations.runQueue.ambiguousOperationIDs.delete(invocation.operationId);
     this.invocations.delete(invocation.invocationId);
     return {
       lifecycle,

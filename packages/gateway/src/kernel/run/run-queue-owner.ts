@@ -17,6 +17,7 @@ export class RunQueueOwner {
   readonly dequeuedFollowUpOwners: string[] = [];
   readonly dequeuedSteeringOwners: string[] = [];
   readonly consumedSteeringOperationIDs = new Set<string>();
+  readonly ambiguousOperationIDs = new Set<string>();
 
   constructor(private readonly operations: RunOperations<unknown>) {}
 
@@ -78,6 +79,20 @@ export class RunQueueOwner {
   };
   }
 
+  private noteAmbiguity(items: readonly RuntimeQueuedMessage[]): void {
+    const session = this.operations.runtime.session;
+    const followUps = new Set(session.getFollowUpMessages());
+    const shared = new Set(session.getSteeringMessages().filter((text) => followUps.has(text)));
+    for (const item of items) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
+  }
+
+  noteRebuiltQueueAmbiguity(): void {
+    const session = this.operations.runtime.session;
+    const followUps = new Set(session.getFollowUpMessages());
+    if (!session.getSteeringMessages().some((text) => followUps.has(text))) return;
+    for (const item of this.queuedMessages) this.ambiguousOperationIDs.add(item.id);
+  }
+
   reconcileQueuedMessages(): void {
     const session = this.operations.runtime.session;
     const actual: Record<QueueBehavior, readonly string[]> = {
@@ -132,6 +147,7 @@ export class RunQueueOwner {
       }
     }
 
+    this.noteAmbiguity(reconciled);
     const sdkPresentIDs = new Set(reconciled.map((item) => item.id));
     const sdkPresentSteeringIDs = new Set(reconciled.filter((item) => item.behavior === "steer").map((item) => item.id));
     const reconciledIDs = new Set(sdkPresentIDs);
