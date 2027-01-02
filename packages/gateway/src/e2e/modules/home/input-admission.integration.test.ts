@@ -239,7 +239,10 @@ async function equalTextRun(followText: string, steerText: string) {
   await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
   await writeFile(join(f.cwd, ".pi", "extensions", "turn-hold.ts"), `import { existsSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-export default function (pi) { pi.on("turn_start", async () => { if (!existsSync(${JSON.stringify(armed)})) return; rmSync(${JSON.stringify(armed)}); await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(turnHold)}); }); }`);
+export default function (pi) {
+  pi.on("input", (event) => event.text.startsWith("xform:") ? { action: "transform", text: "same text" } : undefined);
+  pi.on("turn_start", async () => { if (!existsSync(${JSON.stringify(armed)})) return; rmSync(${JSON.stringify(armed)}); await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(turnHold)}); });
+}`);
   const seen: string[][] = [];
   f.faux.setResponses(Array.from({ length: 10 }, () => async (context: Context) => {
     seen.push(context.messages.flatMap(message => message.role === "user" && Array.isArray(message.content) && message.content[0]?.type === "text" ? [message.content[0].text] : []));
@@ -269,8 +272,8 @@ export default function (pi) { pi.on("turn_start", async () => { if (!existsSync
   return { f, slot, seen, running, followUp, steer, receipts, terminal, queue, releaseLast: () => waitFor(() => release(lastHold), "the follow-up's tool call is released") };
 }
 
-it("never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text", async () => {
-  const { f, running, followUp, steer, receipts, terminal } = await equalTextRun("same text", "same text");
+it("never claims delivery certainty for different submissions an input hook prepares into one text across both queues, whose starts Pi tells apart only by text", async () => {
+  const { f, running, followUp, steer, receipts, terminal } = await equalTextRun("xform:follow-up", "xform:steer");
   await f.restart();
   expect([await terminal(followUp.operationId), await terminal(steer.operationId)], "both equal-text operations end unknown, whichever Pi started")
     .toEqual([[["outcomeUnknown", "delivery-ambiguous"]], [["outcomeUnknown", "delivery-ambiguous"]]]);
@@ -278,8 +281,8 @@ it("never claims delivery certainty for equal texts queued as both a follow-up a
   expect(await terminal(running.operationId), "the first turn keeps its own settlement").toEqual([["completed", undefined]]);
 });
 
-for (const after of ["natural drain", "stop"] as const) it(`refuses queue edits while equal texts are ambiguous, and neither drops nor replays a message on ${after}`, async () => {
-  const { slot, seen, queue, releaseLast } = await equalTextRun("same text", "same text");
+for (const after of ["natural drain", "stop"] as const) it(`refuses queue edits while hook-prepared equal texts are ambiguous, and neither drops nor replays a message on ${after}`, async () => {
+  const { slot, seen, queue, releaseLast } = await equalTextRun("xform:follow-up", "xform:steer");
   const listed = queue.runQueue.queuedMessages.map(item => item.id);
   await expect(queue.queueCommands.replaceQueue(queue.runQueue.queueRevision, []), "removing the listed entry is refused").rejects.toMatchObject({ code: "conflict", retryable: true });
   await expect(queue.queueCommands.clearQueue(), "clearing is refused").rejects.toMatchObject({ code: "conflict", retryable: true });
@@ -306,9 +309,11 @@ it("still lets a legitimately queued, different message be removed", async () =>
   expect(await terminal(steer.operationId), "the removed steer ends as removed").toEqual([["interrupted", "queue-replaced"]]);
 });
 
-it("ends an ambiguous follow-up still queued at shutdown as unknown, never not delivered", async () => {
+it("ends a follow-up still queued at shutdown as unknown when a hook prepared it into a queued steer's text, never not delivered", async () => {
   const f = await fixture();
   await releaseHome(f.registry);
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "prepare.ts"), `export default function (pi) { pi.on("input", (event) => event.text.startsWith("xform:") ? { action: "transform", text: "same text" } : undefined); }`);
   const hold = join(f.cwd, "hold");
   execFileSync("mkfifo", [hold]);
   onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
@@ -319,8 +324,8 @@ it("ends an ambiguous follow-up still queued at shutdown as unknown, never not d
   const slot = await f.registry.create(f.cwd);
   await slot.prompt("long command", [], "steer");
   await waitFor(() => calls === 1 || undefined, "the run is inside its tool call");
-  const followUp = await slot.prompt("same text", [], "followUp");
-  const steer = await slot.prompt("same text", [], "steer");
+  const followUp = await slot.prompt("xform:follow-up", [], "followUp");
+  const steer = await slot.prompt("xform:steer", [], "steer");
   expect((slot as unknown as { runQueue: { queuedMessages: Array<{ id: string }> } }).runQueue.queuedMessages.map(item => item.id), "both are queued at the shutdown")
     .toEqual([steer.operationId, followUp.operationId]);
   await f.restart();
@@ -329,4 +334,53 @@ it("ends an ambiguous follow-up still queued at shutdown as unknown, never not d
     .map(receipt => [receipt.lifecycle, receipt.errorCode]);
   expect([terminal(followUp.operationId), terminal(steer.operationId)], "neither equal-text operation gets a definite terminal")
     .toEqual([[["outcomeUnknown", "delivery-ambiguous"]], [["outcomeUnknown", "delivery-ambiguous"]]]);
+});
+
+it("refuses a queued prompt whose text is waiting in the other queue or still starting, before accepting it, and keeps same-queue order", async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const fifo = (name: string) => { const path = join(f.cwd, name); execFileSync("mkfifo", [path]); return path; };
+  const toolHold = fifo("tool-hold"), turnHold = fifo("turn-hold");
+  const release = (path: string) => waitFor(() => open(path, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); return true; }, () => undefined), "a hold reads its release");
+  onTestFinished(async () => { for (const path of [toolHold, turnHold]) await open(path, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}); });
+  const armed = join(f.cwd, "armed"), entered = join(f.cwd, "entered");
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "turn-hold.ts"), `import { existsSync, rmSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+export default function (pi) { pi.on("turn_start", async () => { if (!existsSync(${JSON.stringify(armed)})) return; rmSync(${JSON.stringify(armed)}); await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(turnHold)}); }); }`);
+  const seen: string[][] = [];
+  f.faux.setResponses(Array.from({ length: 12 }, () => async (context: Context) => {
+    seen.push(context.messages.flatMap(message => message.role === "user" && Array.isArray(message.content) && message.content[0]?.type === "text" && !message.content[0].text.startsWith("<turn-frame>") ? [message.content[0].text] : []));
+    return seen.length === 1 ? fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${toolHold}; read -r -u 3 line` }, { id: "hold" })], { stopReason: "toolUse" }) : fauxAssistantMessage(`reply ${seen.length}`);
+  }));
+  const slot = await f.registry.create(f.cwd);
+  const indistinct = { code: "conflict", retryable: true, message: "Queued messages with the same text cannot be told apart, so the queue cannot be edited until the run settles." };
+  const starts = async () => invocationReceipts((await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry), slot.id)
+    .filter(receipt => receipt.receiptKind === "start").length;
+  await writeFile(armed, "");
+  const starting = slot.prompt("same", [], "steer");
+  await waitFor(() => existsSync(entered) || undefined, "the first prompt is held before its message starts");
+  await expect(slot.prompt("same", [], "followUp"), "a follow-up equal to the prompt still starting is refused").rejects.toMatchObject(indistinct);
+  await rm(entered);
+  await release(turnHold);
+  await starting;
+  await waitFor(() => seen.length === 1 || undefined, "the run is inside its tool call");
+  await slot.prompt("other", [], "followUp");
+  await expect(slot.prompt("other", [], "steer"), "a steer equal to a queued follow-up is refused").rejects.toMatchObject(indistinct);
+  await expect(slot.prompt("other", [{ type: "image", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", mimeType: "image/png" }], "steer"),
+    "so is one with an attachment").rejects.toMatchObject(indistinct);
+  await slot.prompt("steer only", [], "steer");
+  await expect(slot.prompt("steer only", [], "followUp"), "a follow-up equal to a queued steer is refused").rejects.toMatchObject(indistinct);
+  await slot.prompt("other", [], "followUp");
+  const queue = slot as unknown as { queueCommands: { replaceQueue(revision: number, items: Array<{ id: string; behavior: string; text: string }>): Promise<unknown> };
+    runQueue: { queueRevision: number; queuedMessages: Array<{ id: string; behavior: string; text: string }> }; runtime: { session: { getSteeringMessages(): readonly string[]; getFollowUpMessages(): readonly string[] } } };
+  const before = queue.runQueue.queuedMessages.map(item => ({ ...item }));
+  const piBefore = [[...queue.runtime.session.getSteeringMessages()], [...queue.runtime.session.getFollowUpMessages()]];
+  await expect(queue.queueCommands.replaceQueue(queue.runQueue.queueRevision, before.map(item => ({ id: item.id, behavior: item.behavior, text: item.behavior === "steer" ? "other" : item.text }))),
+    "a replace that would put one text in both queues is refused before it touches Pi").rejects.toMatchObject(indistinct);
+  expect([[...queue.runtime.session.getSteeringMessages()], [...queue.runtime.session.getFollowUpMessages()]], "Pi's queues are untouched").toEqual(piBefore);
+  expect(await starts(), "only the four accepted prompts have start receipts; refusals wrote nothing").toBe(4);
+  await release(toolHold);
+  await waitFor(() => slot.snapshot().phase === "idle" || undefined, "the run drains");
+  expect(seen.at(-1)!.filter(text => ["same", "other", "steer only"].includes(text)), "every accepted prompt reached the model once, equal follow-ups in order").toEqual(["same", "steer only", "other", "other"]);
 });

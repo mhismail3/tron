@@ -157,6 +157,7 @@ export class RunQueueCommands {
       });
       validateQueue(next);
       this.assertQueueableResources(next);
+      this.operations.runQueue.assertDistinctAcrossQueues(next);
 
       const replacementInvocations = new Map<string, InvocationProjection>();
       for (const item of next) {

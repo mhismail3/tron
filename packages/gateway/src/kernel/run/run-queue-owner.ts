@@ -7,6 +7,10 @@ import { GatewayError } from "../../errors.js";
 import { validateQueue } from "./queue-commands.js";
 
 
+function indistinct(): GatewayError {
+  return new GatewayError("conflict", "Queued messages with the same text cannot be told apart, so the queue cannot be edited until the run settles.", true);
+}
+
 export class RunQueueOwner {
   queueRevision = 0;
   nextQueueOrdinal = 0;
@@ -30,8 +34,9 @@ export class RunQueueOwner {
     }
   }
 
-  validateAdmission(display: PromptQueueDisplay, redelivery?: RuntimeQueuedMessage): void {
+  validateAdmission(display: PromptQueueDisplay, behavior: QueueBehavior, runtimeText: string, redelivery?: RuntimeQueuedMessage): void {
     this.reconcileQueuedMessages();
+    if (!redelivery) this.assertDistinctAcrossQueues([...this.queuedMessages, { behavior, runtimeText }]);
     if (this.pendingQueueAdmission) {
       throw new GatewayError(
         "busy",
@@ -87,9 +92,13 @@ export class RunQueueOwner {
   }
 
   assertUnambiguousEdit(): void {
-    if (this.queuedMessages.some((item) => this.ambiguousOperationIDs.has(item.id))) {
-      throw new GatewayError("conflict", "Queued messages with the same text cannot be told apart, so the queue cannot be edited until the run settles.", true);
-    }
+    if (this.queuedMessages.some((item) => this.ambiguousOperationIDs.has(item.id))) throw indistinct();
+  }
+
+  assertDistinctAcrossQueues(items: ReadonlyArray<{ behavior: QueueBehavior; runtimeText: string }>): void {
+    const starting = this.operations.pendingPromptMessage === undefined ? this.operations.pendingPrompt?.text : undefined;
+    const steering = new Set(items.filter((item) => item.behavior === "steer").map((item) => item.runtimeText));
+    if (items.some((item) => item.runtimeText === starting || (item.behavior === "followUp" && steering.has(item.runtimeText)))) throw indistinct();
   }
 
   noteRebuiltQueueAmbiguity(): void {
