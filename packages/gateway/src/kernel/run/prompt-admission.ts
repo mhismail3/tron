@@ -242,6 +242,7 @@ operations: RunOperations<unknown>,
           } else if (!isExactExtensionCommand && !queuesIntoActiveRun && operations.activeOperationId !== operationId) {
             preflightFailure = new GatewayError("busy", "An extension started a turn during prompt preparation; retry after it settles", true);
           }
+          if (!preflightFailure && operations.shutdownSignal.aborted) preflightFailure = operations.shutdownSignal.reason as GatewayError;
           if (preflightFailure) {
             acceptedResolve(false);
             throw preflightFailure;
