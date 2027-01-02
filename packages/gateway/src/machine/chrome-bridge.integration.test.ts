@@ -607,13 +607,16 @@ describe("Chrome extension and module", () => {
   it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {
     const { chrome, send, posted, captured } = worker(["purple"]);
     const url = "https://example.com/PRIVATE?draft=PRIVATE";
-    chrome.tabs.get = async id => ({ id, groupId: 1, windowId: 9, title: "Tron", url });
+    let current = url, destination = url;
+    chrome.tabs.get = async id => ({ id, groupId: 1, windowId: 9, title: "Tron", url: current, status: "complete" });
     const call = (op: string) => { send({ id: op, op, args: { tab: 5 } }); return waitFor(() => posted.shift(), op); };
-    let error = "Cannot access contents of the page. Extension manifest must request permission to access the respective host.";
+    const unnamed = "Cannot access contents of the page. Extension manifest must request permission to access the respective host.";
+    let error = unnamed;
     let granted = false;
     const queries: unknown[] = [];
     Object.assign(chrome, {
       scripting: { executeScript: async () => {
+        current = destination;
         if (error) throw new Error(error);
         return [{ result: { ok: { text: "visible" } } }];
       } },
@@ -622,11 +625,26 @@ describe("Chrome extension and module", () => {
     expect(await call("tabs")).toMatchObject({ ok: true });
     expect(await call("snapshot")).toMatchObject({ ok: false, error: expect.stringContaining("Site access") });
     granted = true;
-    error = `Cannot access contents of url "${url}". Extension manifest must request permission to access this host.`;
+    const named = (target: string) => `Cannot access contents of url "${target}". Extension manifest must request permission to access this host.`;
+    error = named(url);
     const denied = await call("read");
     expect(denied).toMatchObject({ ok: false, error: expect.stringContaining("host permission is present") });
     expect(denied.error).not.toContain("PRIVATE");
     expect(queries).toEqual([{ origins: ["https://example.com/*"] }, { origins: ["https://example.com/*"] }]);
+    const refusal = async (message: string, evidence: string) => {
+      error = message;
+      const reply = await call("wait");
+      expect(reply).toMatchObject({ ok: false, error: expect.stringContaining(evidence) });
+      expect(reply.error).not.toContain("PRIVATE");
+    };
+    destination = "https://other.example/PRIVATE";
+    await refusal(error, "tab changed");
+    current = destination = url;
+    await refusal(named("https://other.example/PRIVATE"), "different URL");
+    await refusal(named("chrome-error://chromewebdata/PRIVATE"), "error page");
+    await refusal(`PRIVATE ${unnamed}`, "could not inspect");
+    expect(queries).toHaveLength(2);
+    await refusal(unnamed, "did not identify");
     Object.assign(chrome, { permissions: { contains: async () => { throw new Error(url); } } });
     expect((await call("snapshot")).error).not.toContain("PRIVATE");
     error = "Cannot access a chrome:// URL";
