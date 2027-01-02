@@ -95,8 +95,9 @@ for (const hook of ["input", "before_agent_start"] as const) it(`refuses a promp
   const entered = join(f.cwd, "entered");
   const hold = join(f.cwd, "hold");
   execFileSync("mkfifo", [hold]);
-  const release = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {});
-  onTestFinished(release);
+  const signal = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); return true; }, () => undefined);
+  const release = async () => { await waitFor(signal, "the held hook reads its release"); };
+  onTestFinished(signal);
   await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
   await writeFile(join(f.cwd, ".pi", "extensions", "held-hook.ts"), `import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
