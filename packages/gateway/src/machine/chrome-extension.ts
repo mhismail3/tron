@@ -43,7 +43,8 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
   const nativeField = (field: any) => field.tagName === "INPUT" || field.tagName === "TEXTAREA";
   const independent = (field: any) => {
     if (nativeField(field)) {
-      return !field.disabled && !field.readOnly && field.type !== "password" && typeof field.selectionStart === "number";
+      const target = describe(field);
+      return target.editable && !target.password && !field.disabled && !field.readOnly;
     }
     if (!field.isContentEditable || field.parentElement?.isContentEditable || field === doc.body || field === doc.documentElement) return false;
     const nodes = field.childNodes;
@@ -79,7 +80,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     }
     if (!focused) throw new Error("The requested field is no longer focused");
     if (operation === "value") return { value: String(native ? field.value : field.innerText).slice(0, 4000) };
-    if (native) return { selected: field.selectionStart === 0 && field.selectionEnd === field.value.length };
+    if (native) return { selected: field.selectionStart === null || (field.selectionStart === 0 && field.selectionEnd === field.value.length) };
     const selection = scope.getSelection();
     if (selection?.rangeCount !== 1) return { selected: false };
     const range = selection.getRangeAt(0);

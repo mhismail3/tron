@@ -598,6 +598,10 @@ describe("Chrome extension and module", () => {
     document.activeElement = field;
     field.isConnected = false;
     expect(await call("focus")).toMatchObject({ ok: false, error: expect.stringContaining("stale_ref") });
+    Object.assign(field, { tagName: "INPUT", type: "email", isConnected: true, isContentEditable: false, selectionStart: null, select() { selected = field; } });
+    expect(await call("focus")).toMatchObject({ result: { focused: true } });
+    expect(selected).toBe(field);
+    expect(await call("selected")).toMatchObject({ result: { selected: true } });
   });
 
   it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {
