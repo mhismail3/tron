@@ -99,5 +99,5 @@ it("refuses a Home prompt whose chapter sealed before its first write as not sen
   const successor = names.find(name => name.endsWith(`${chapters[1]!.sessionId}.jsonl`))!;
   const carry = (await readFile(join(gateway.agentDir, successor), "utf8")).split("\n").filter(line => line.includes('"customType":"tron-interrupted-carry"'));
   expect(carry.map(line => JSON.parse(line).data), "the real rollover wrote one carry record for the successor").toEqual([
-    { v: 1, chapter: chapters[1]!.sessionId, out: [], gaps: [], digest: expect.stringMatching(/^[0-9a-f]{16}$/u) }]);
+    { v: 2, chapter: chapters[1]!.sessionId, out: [], gaps: [], digest: expect.stringMatching(/^[0-9a-f]{16}$/u) }]);
 });

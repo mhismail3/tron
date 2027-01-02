@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -320,4 +321,124 @@ it("treats a notice with malformed references as answering nothing", async () =>
   const source = attempts([file]);
   await source.scan();
   expect(source.pending(route)).toBe(true);
+});
+
+const wake = (manager: SessionManager, eventId: string) => manager.appendCustomMessageEntry("tron.home-task-result.v1", `result ${eventId}`, true, { eventId });
+
+it("lists a message whose wake turn was cut before any executed reply, once, keeps a cut call's outcome unknown, and never lists its own notice", async () => {
+  let manager!: SessionManager;
+  const ids: Record<string, string> = {};
+  const mark = (name: string) => { ids[name] = manager.getLeafId()!; };
+  const first = await chapter(m => {
+    manager = m;
+    wake(m, "silent");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "stop" }));
+    wake(m, "retried");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "error" }));
+    m.appendMessage(fauxAssistantMessage("Retried.", { stopReason: "stop" }));
+    wake(m, "acted");
+    m.appendMessage(fauxAssistantMessage([fauxToolCall("bash", { command: "effect" }, { id: "effect" })], { stopReason: "toolUse" }));
+    m.appendMessage({ role: "user", content: "meanwhile", timestamp: 1 });
+    wake(m, "steered");
+    m.appendMessage({ role: "user", content: "also", timestamp: 1 });
+    m.appendMessage(fauxAssistantMessage("Done.", { stopReason: "stop" }));
+    m.appendCustomMessageEntry("tron.home-trigger.v1", "notice", true, { eventId: "interrupted-attempts:own" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "error" }));
+    wake(m, "cut"); mark("cut");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    wake(m, "tail"); mark("tail");
+  });
+  const source = attempts([first]);
+  await source.scan();
+  const text = await notice(source, "wake-notice", manager);
+  const lines = listedLines(text);
+  expect(lines, "the cut and tail wakes and the call cut after a possible effect, nothing else").toHaveLength(3);
+  expect(lines).toEqual(expect.arrayContaining([
+    `- chapter 1, entry ${ids.cut}: a message that woke you; your turn for it was cut before you replied.`,
+    expect.stringMatching(/^- chapter 1, entry \S+, call 0: bash: outcome unknown; nothing records whether it took effect\.$/u),
+    `- chapter 1, entry ${ids.tail}: a message that woke you; your turn for it was cut before you replied.`,
+  ]));
+  expect(text).toContain("Each of these calls may or may not have taken effect");
+  expect(text).toContain("Each such message is already in your history and is not delivered again");
+  expect(source.pending(route), "one notice per scan").toBe(false);
+  const rescanned = attempts([first]);
+  await rescanned.scan();
+  expect(rescanned.pending(route), "raised again until an executed reply follows the notice").toBe(true);
+  manager.appendMessage(fauxAssistantMessage("", { stopReason: "stop" }));
+  const answered = attempts([first]);
+  for (let scan = 0; scan < 10; scan++) { await answered.scan(); expect(answered.pending(route), "told once; a silent reply answers it").toBe(false); }
+  const next = await successor([first], m => { wake(m, "later"); m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" })); });
+  const carried = attempts(next);
+  await carried.scan();
+  expect(listedLines(await notice(carried)), "a wake cut in the next chapter is listed; the carried ones stay answered").toEqual([expect.stringContaining("chapter 2, entry")]);
+});
+
+it("recomputes history behind a carry record written before wakes were carried", async () => {
+  const first = await chapter(m => { wake(m, "hidden"); m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" })); });
+  const directory = await mkdtemp(join(tmpdir(), "tron-interrupted-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const manager = SessionManager.create(directory, directory);
+  const sessionId = manager.getSessionId();
+  manager.appendCustomEntry(INTERRUPTED_CARRY, { v: 1, chapter: sessionId, out: [], gaps: [],
+    digest: createHash("sha256").update(JSON.stringify({ v: 1, chapter: sessionId, out: [], gaps: [] })).digest("hex").slice(0, 16) });
+  manager.appendMessage({ role: "user", content: "next", timestamp: 1 });
+  manager.appendMessage(fauxAssistantMessage("Unrelated.", { stopReason: "stop" }));
+  const reads: string[] = [];
+  const source = attempts([first, { file: manager.getSessionFile()!, sessionId }], undefined, reads);
+  await source.scan();
+  expect(listedLines(await notice(source)), "the older record cannot hide a cut wake behind it").toEqual([expect.stringContaining("chapter 1, entry")]);
+  expect(reads, "history behind the older record is read").toContain(first.sessionId);
+});
+
+const terminal = (manager: SessionManager, operationId: string, errorCode: string) =>
+  manager.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId, errorCode });
+
+it("settles only the wake whose own turn the user stopped, never an earlier cut wake or a later one", async () => {
+  const ids: Record<string, string> = {};
+  let manager!: SessionManager;
+  const mark = (name: string) => { ids[name] = manager.getLeafId()!; };
+  const file = await chapter(m => {
+    manager = m;
+    wake(m, "cut"); mark("cut");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "cut-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "cut-op", "runtime-disposed");
+    m.appendMessage({ role: "user", content: "an unrelated request", timestamp: 1 });
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "start", operationId: "user-op" });
+    wake(m, "steered");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "user-op", "user-abort");
+    wake(m, "stopped");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "stopped-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "stopped-op", "user-abort");
+    wake(m, "later"); mark("later");
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "transition", operationId: "later-op", lifecycle: "accepted" });
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    terminal(m, "later-op", "runtime-disposed");
+  });
+  const source = attempts([file]);
+  await source.scan();
+  const lines = listedLines(await notice(source));
+  expect(lines, "the wakes a restart cut stay listed; the two the user stopped are settled").toHaveLength(2);
+  expect(lines).toEqual(expect.arrayContaining([expect.stringContaining(`entry ${ids.cut}:`), expect.stringContaining(`entry ${ids.later}:`)]));
+});
+
+it("never lists a wake whose turn the user stopped, even when it is the chapter's last", async () => {
+  const stopped = await chapter(m => {
+    wake(m, "stopped");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId: "stopped-op", lifecycle: "interrupted", errorCode: "user-abort" });
+  });
+  const source = attempts([stopped]);
+  await source.scan();
+  expect(source.pending(route), "a user Stop is the user's decision, not a cut").toBe(false);
+  const disposed = await chapter(m => {
+    wake(m, "disposed");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", operationId: "disposed-op", lifecycle: "outcomeUnknown", errorCode: "runtime-disposed" });
+  });
+  const cut = attempts([disposed]);
+  await cut.scan();
+  expect(listedLines(await notice(cut)), "a restart's disposal is still a cut").toEqual([expect.stringContaining("a message that woke you")]);
 });

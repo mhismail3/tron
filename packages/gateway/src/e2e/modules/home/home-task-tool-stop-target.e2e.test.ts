@@ -168,7 +168,7 @@ it("carries a call stopped while running into the successor chapter's record on 
   expect(successor.state).toBe("reserved");
   const slot = await owner.materializer.materialize(successor.sessionId);
   const record = slot.canonicalSessionEntries().find(entry => entry.type === "custom" && entry.customType === INTERRUPTED_CARRY);
-  expect(record?.type === "custom" ? record.data : undefined, "the successor's record carries the stopped call").toMatchObject({ v: 1, chapter: successor.sessionId, gaps: [],
+  expect(record?.type === "custom" ? record.data : undefined, "the successor's record carries the stopped call").toMatchObject({ v: 2, chapter: successor.sessionId, gaps: [],
     out: [{ s: home.id, o: 1, i: 0, tool: "bash", w: 0 }] });
 });
 
