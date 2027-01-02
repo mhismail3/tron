@@ -55,8 +55,13 @@ managed browsers, capture or other processes, or grants controller authority.
 
 **iPhone hand-off.** Two targets share one offer, sheet and fence. Only a top-level tool call
 offers (a call made from codemode is refused before anything is offered), and the call emits a
-`details: {handoff: "ready", offer}` partial update once the offer exists; `offer` is a fresh
-generation for that tool call. Until someone takes over, `computer.handoff.view` serves paired iPhones
+`details: {handoff: "ready", offer, guide}` partial update once the offer exists; `offer` is a fresh
+generation for that tool call. Both tools require a top-level `guide` with the task/page (`task`),
+`action` (Tap or Scroll), exact `target`, visible `landmark`, stopping condition (`until`) and what
+Tron will verify and continue (`resume`). Use only public labels, never URLs or private data. The
+Gateway checks these before binding and renders one four-line guide for this generation. Hand Back
+requires a new observation; it does not confirm the requested result or authorize repeating input.
+Until someone takes over, `computer.handoff.view` serves paired iPhones
 read-only frames of the offered target (Chrome through the bridge's passive `peek` with the offer pin, a
 `captureVisibleTab` of the already active tab; native through the window checks below, never waking
 Locked use); its captures accept no input, and any other session, tool call or generation, or an
@@ -143,7 +148,7 @@ has no lease identity the hand-off can observe, so a lock and unlock between two
 detected. Control ends as `timeLimit` 10 minutes after
 takeover however actively the iPhone polls; either needs a new offer and takeover.
 `computer-handoff-rpc.ts` serves
-paired iPhones only (`computer-handoff.v1`, offered on a Mac Gateway):
+paired iPhones only (`computer-handoff.v2`, offered on a Mac Gateway):
 `computer.handoff.view` `{sessionId, toolCallId, offer}` (a read), `computer.handoff.start`
 `{sessionId, toolCallId, offer}`, `computer.handoff.frame` `{controlId}` (a read,
 so frames never enter command receipts), `computer.handoff.input` `{controlId, input}` and

@@ -259,10 +259,11 @@ struct ToolRunView: View {
     var body: some View {
         if let tool = run.tools.first(where: { $0.isComputerHandoff && $0.isActivelyExecuting }), let offer = tool.handoffOffer,
            model.connectionState == .connected, let connectionID = model.gatewayConnectionID,
-           model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true,
+           model.gatewayInfo?.capabilities.contains("computer-handoff.v2") == true,
            let sessionID, let profileID = model.selectedGatewayProfileID(), let presentHandoff {
             VStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
                 runContent
+                HandoffInstructions(offer: offer)
                 HStack {
                     handoffButton("Take Over", icon: "cursorarrow.motionlines") {
                         presentHandoff(ComputerRoute(profileID: profileID, sessionID: sessionID,

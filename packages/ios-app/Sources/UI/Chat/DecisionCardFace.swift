@@ -71,7 +71,7 @@ enum DecisionPresentation {
               url.pathComponents.count == 3, url.pathComponents[1] == decision.poster.sessionId,
               let toolCallID = url.pathComponents.last, !toolCallID.isEmpty,
               let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, query.count == 1,
-              query[0].name == "offer", let offer = query[0].value, !offer.isEmpty else { return nil }
+              query[0].name == "offer", let offer = HandoffOffer(query[0].value, guide: source.excerpt) else { return nil }
         return .handoff(toolCallID: toolCallID, offer: offer)
     }
 
@@ -145,7 +145,7 @@ private struct DecisionTakeOver: View {
     private var scope: Scope? {
         guard decision.sources.count == 1, model.connectionState == .connected,
               let profile = model.selectedGatewayProfileID(), let connection = model.gatewayConnectionID,
-              model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true else { return nil }
+              model.gatewayInfo?.capabilities.contains("computer-handoff.v2") == true else { return nil }
         return Scope(id: decision.id, revision: decision.revision, event: model.decisionRevision, profile: profile, connection: connection)
     }
 
@@ -153,7 +153,8 @@ private struct DecisionTakeOver: View {
         Group {
             if let scope, loaded != scope {
                 TronLoadingState(label: "Checking the offer…")
-            } else if let scope, let source {
+            } else if let scope, let source, case .handoff(_, let offer) = source {
+                HandoffInstructions(offer: offer)
                 TronPrimaryActionButton(title: "Take Over", systemImage: "cursorarrow.motionlines") {
                     guard window == nil, scenePhase == .active, self.scope == scope else { return }
                     window = ComputerRoute(profileID: scope.profile, sessionID: decision.poster.sessionId,
@@ -161,7 +162,7 @@ private struct DecisionTakeOver: View {
                 }
                 .accessibilityIdentifier("decision-take-over")
             } else {
-                Text("No live offer. Check the chat for the next step.")
+                Text("No guided offer available. Control stays with Tron.")
                     .font(TronTypography.sans(size: TronTypography.sizeBody3))
                     .foregroundStyle(Color.tronTextMuted)
             }

@@ -251,7 +251,8 @@ const toolMessage = (...calls: Array<[string, string, Record<string, unknown>]>)
 const window = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid: 1, window_id: 2, include_screenshot: false } }];
 const click = (id: string, element_token: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "click", arguments: { element_token, pid: 1, window_id: 2 } }];
 const seenAt = (id: string, pid: number): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_window_state", arguments: { pid, window_id: 2, include_screenshot: false } }];
-const handTo = (id: string, pid: number, window_id = 2): [string, string, Record<string, unknown>] => [id, "computer", { tool: "handoff", arguments: { pid, window_id } }];
+const guide = { task: "Review test window", action: "Tap", target: "the blue sample", landmark: "left column", until: "the sample opens.", resume: "check the sample and finish the review." };
+const handTo = (id: string, pid: number, window_id = 2): [string, string, Record<string, unknown>] => [id, "computer", { tool: "handoff", guide, arguments: { pid, window_id } }];
 const runningFinder = async () => Number((await execute("/usr/bin/pgrep", ["-x", "Finder"]).catch(() => ({ stdout: "" }))).stdout.trim().split("\n")[0]);
 const desktop = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_desktop_state", arguments: {} }];
 
@@ -733,7 +734,14 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const f = await fixture();
     const finder = await runningFinder();
     expect(finder, "this test needs a logged-in GUI session: it hands off a window of the running Finder").toBeGreaterThan(1);
-    await f.turn([window("seen"), ["other", "computer", { tool: "handoff", arguments: { pid: 1, window_id: 3 } }]]);
+    await f.turn([["unguided", "computer", { tool: "handoff", arguments: { pid: finder, window_id: 2 } }],
+      ["private", "computer", { tool: "handoff", guide: { ...guide, target: "https://example.org/private" }, arguments: { pid: finder, window_id: 2 } }]]);
+    for (const id of ["unguided", "private"]) {
+      expect(f.result(id).isError).toBe(true);
+      expect(JSON.stringify(f.result(id).content)).toContain("non-private guide");
+      expect(JSON.stringify(f.result(id).content)).not.toContain("example.org");
+    }
+    await f.turn([window("seen"), ["other", "computer", { tool: "handoff", guide, arguments: { pid: 1, window_id: 3 } }]]);
     expect(JSON.stringify(f.result("other").content)).toContain("latest get_window_state");
     await f.turn([window("launchd"), handTo("unsigned", 1)]);
     expect(JSON.stringify(f.result("unsigned").content)).toContain("no verifiable bundle identity");

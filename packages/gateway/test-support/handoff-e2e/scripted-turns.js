@@ -1,3 +1,4 @@
+  const guide = { task: "Review test window", action: "Tap", target: "the blue sample", landmark: "left column", until: "the sample opens.", resume: "check the sample and finish the review." };
   const handoffMessages = context.messages ?? [];
   let handoffStart = -1;
   for (let index = handoffMessages.length - 1; index >= 0; index -= 1) {
@@ -16,7 +17,7 @@
     }
     if (handoffScenario === "chrome") {
       const chrome = (args, id) => call("chrome", { tab: 7, ...args }, id);
-      if (step === 0) return chrome({ action: "handoff" }, "chrome-offer");
+      if (step === 0) return chrome({ action: "handoff", guide }, "chrome-offer");
       if (step === 1) return chrome({ action: "click", ref: "e0" }, "chrome-early");
       if (step === 2) return chrome({ action: "snapshot" }, "chrome-fresh");
       if (step === 3) return chrome({ action: "screenshot" }, "chrome-next");
@@ -31,7 +32,7 @@
       return fauxAssistantMessage("Workspace decision ready.");
     }
     if (step === 0) return observe("handoff-observe");
-    if (step === 1) return call("computer", { tool: "handoff", arguments: { pid: __FINDER__, window_id: 3012 } }, "handoff-offer");
+    if (step === 1) return call("computer", { tool: "handoff", guide, arguments: { pid: __FINDER__, window_id: 3012 } }, "handoff-offer");
     if (step === 2) return observe("handoff-resume-observe");
     if (handoffScenario === "decision") {
       const results = handoffMessages.slice(handoffStart + 1).filter(message => message.role === "toolResult");

@@ -282,7 +282,7 @@ struct ChatView: View {
         .environment(\.computerHandoffPresentationHandler) { route in
             guard route.sessionID == sessionID, model.selectedGatewayProfileID() == route.profileID,
                   sessionPresentation.displaySheet == nil, case .handoff(_, let offer) = route.source else { return }
-            sessionPresentation.presentedComputerOffers.insert(offer)
+            sessionPresentation.presentedComputerOffers.insert(offer.generation)
             sessionPresentation.displaySheet = .computer(route)
         }
         .environment(\.chatProviders, providers)
@@ -1482,12 +1482,12 @@ struct ChatView: View {
     private struct WaitingComputer: Hashable {
         let profileID: String
         let toolCallID: String
-        let offer: String
+        let offer: HandoffOffer
     }
 
     private func presentWaitingComputer(_ waiting: WaitingComputer?) {
         guard let waiting else { return }
-        sessionPresentation.presentedComputerOffers.insert(waiting.offer)
+        sessionPresentation.presentedComputerOffers.insert(waiting.offer.generation)
         sessionPresentation.displaySheet = .computer(ComputerRoute(profileID: waiting.profileID, sessionID: sessionID,
             source: .handoff(toolCallID: waiting.toolCallID, offer: waiting.offer)))
     }
@@ -1499,10 +1499,10 @@ struct ChatView: View {
               decisionReview == nil, homeSheet == nil, !confirmingClearQueue,
               !sessionPresentation.showContext, !sessionPresentation.showActivity,
               sessionPresentation.queuedMessageEditor == nil, sessionPresentation.attachmentDestination == nil,
-              model.connectionState == .connected, model.gatewayInfo?.capabilities.contains("computer-handoff.v1") == true,
+              model.connectionState == .connected, model.gatewayInfo?.capabilities.contains("computer-handoff.v2") == true,
               let profileID = model.selectedGatewayProfileID(),
               let waiting = transcriptPresentation.installed?.waitingComputerOffer,
-              !sessionPresentation.presentedComputerOffers.contains(waiting.offer) else { return nil }
+              !sessionPresentation.presentedComputerOffers.contains(waiting.offer.generation) else { return nil }
         return WaitingComputer(profileID: profileID, toolCallID: waiting.toolCallID, offer: waiting.offer)
     }
 

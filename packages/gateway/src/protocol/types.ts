@@ -3921,7 +3921,7 @@ export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
 /**
- * `computer.handoff.view` (paired iPhone, `computer-handoff.v1`): a read-only frame of the Chrome tab or
+ * `computer.handoff.view` (paired iPhone, `computer-handoff.v2`): a read-only frame of the Chrome tab or
  * Mac window this chat's agent offers in tool call `toolCallId`, for the Computer viewer before anyone
  * takes over. `offer` is the generation the tool call reported in `details.offer`; any other offer,
  * session or generation, and any offer someone has already taken over, is refused. The frame's
@@ -3937,7 +3937,7 @@ export function encodeComputerHandoffView(v: ComputerHandoffView): string {
   return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"toolCallId":' + JSON.stringify(v.toolCallId) + ',"offer":' + JSON.stringify(v.offer)).slice(1) + "}";
 }
 /**
- * `computer.handoff.start` (paired iPhone, `computer-handoff.v1`): take control of the Chrome tab or
+ * `computer.handoff.start` (paired iPhone, `computer-handoff.v2`): take control of the Chrome tab or
  * Mac window that this chat's agent offered in tool call `toolCallId` with generation `offer`. The answer
  * names the control for the other hand-off calls.
  */
