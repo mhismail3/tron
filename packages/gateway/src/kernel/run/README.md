@@ -118,6 +118,11 @@ order on the K3 host; native frames do not select product modules or keep anothe
   (`lane`, `attention`, `worker-trust`, `settling`, `settings`, `auth`, `before-admission`,
   `receipts`, `sdk`, with `:compaction` while Pi compacts during `settling` or `sdk`); it does
   not change admission, and a failing reporter is ignored.
+  Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
+  hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once
+  shutdown began, the preflight result of a `session.prompt` start (not a Home wake start) revokes
+  it, so the prompt fails retryably as `preflight-rejected` after its start receipt, without a
+  user message or model request. Effects a hook or pre-run compaction made before that stay.
   A Home task steer (`DelegationOperations.steerHome`, only from Home's task tool) has one 5 s
   deadline (`HOME_STEER_DEADLINE_MS`; only a test composes a shorter `HomeOwnerOptions.steerDeadlineMs`), a timer Home starts when its task tool call begins (not the tool call's own signal):
   before it holds the worker's lane (store reads, acquire, the lane wait, whose waiter is removed

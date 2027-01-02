@@ -1,9 +1,12 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { constants, existsSync } from "node:fs";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { AgentSession, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { disposeFixtures, dispatch, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
-import { waitFor } from "../../../../test-support/wait-for.js";
+import { awaitsWithin, waitFor } from "../../../../test-support/wait-for.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../../modules/home/home-wake-inbox.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { invocationReceipts } from "../../../kernel/receipts/invocation-receipts.js";
@@ -83,4 +86,52 @@ it("returns an unpersisted wake trigger to pending before terminal settlement, t
     providerCallsAfterRelease: f.faux.state.callCount - calls,
     administrativeWork: f.registry.administrativeWorkRegistry.size,
   }, null, 2));
+});
+
+for (const hook of ["input", "before_agent_start"] as const) it(`refuses a prompt whose ${hook} hook returns after shutdown began, after draining the hook, without starting its run`, async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const armed = join(f.cwd, "armed");
+  const entered = join(f.cwd, "entered");
+  const hold = join(f.cwd, "hold");
+  execFileSync("mkfifo", [hold]);
+  const signal = () => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); return true; }, () => undefined);
+  const release = async () => { await waitFor(signal, "the held hook reads its release"); };
+  onTestFinished(signal);
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "held-hook.ts"), `import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+export default function (pi) { pi.on(${JSON.stringify(hook)}, async () => { if (!existsSync(${JSON.stringify(armed)})) return; await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(hold)}); pi.appendEntry("held-hook-effect", {}); }); }`);
+  const slot = await f.registry.create(f.cwd);
+  f.faux.setResponses([fauxAssistantMessage("normal answer"), fauxAssistantMessage("retry answer")]);
+  await expect(slot.prompt("normal prompt"), "an unheld prompt runs normally").resolves.toMatchObject({ operationId: expect.any(String) });
+  await waitFor(() => slot.snapshot().phase === "idle" || undefined, "the normal run settles");
+  const calls = f.faux.state.callCount;
+  await writeFile(armed, "");
+  const late = slot.prompt("late prompt").then(() => undefined, (error: unknown) => error);
+  await waitFor(() => existsSync(entered) || undefined, `the ${hook} hook holds the prompt`);
+  let returned = false;
+  const shutdown = slot.shutdown().then(() => { returned = true; });
+  const held = slot as unknown as { lane: { waiting: Set<unknown> }; runtime: { session: { _agentRunAbortRequested: boolean } } };
+  await waitFor(() => (hook === "input" ? held.lane.waiting.size > 0 : held.runtime.session._agentRunAbortRequested) || undefined,
+    hook === "input" ? "shutdown waits for the admission's lane" : "shutdown waits for the starting run to go idle");
+  expect(returned, "shutdown drains the hook instead of returning past it").toBe(false);
+  await release();
+  await awaitsWithin(shutdown, "shutdown returns once the hook drains");
+  const refusal = await late as { code?: string; retryable?: boolean; message?: string };
+  expect(refusal, "the late prompt is refused, retryably, as shutting down").toMatchObject({ code: "conflict", retryable: true, message: "Session runtime is shutting down" });
+  const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
+  const receipts = invocationReceipts(entries, slot.id);
+  const lateInvocation = receipts.filter(receipt => receipt.receiptKind === "start").at(-1)!.invocationId;
+  expect(receipts.filter(receipt => receipt.invocationId === lateInvocation).map(receipt => [receipt.receiptKind, receipt.lifecycle, receipt.errorCode]),
+    "its start receipt, written before the hook, ends definitely as a preflight refusal").toEqual([["start", "staged", undefined], ["terminal", "failed", "preflight-rejected"]]);
+  expect(JSON.stringify(entries).includes("late prompt"), "the refused prompt's message is never written").toBe(false);
+  expect(f.faux.state.callCount, "no model request starts for it").toBe(calls);
+  expect(entries.some(entry => entry.type === "custom" && entry.customType === "held-hook-effect"), "the hook's own effect before the refusal is not undone").toBe(true);
+  await rm(armed);
+  const reopened = await f.registry.acquire(slot.id);
+  await expect(reopened.prompt("retry prompt"), "the session accepts a retry after restart").resolves.toMatchObject({ operationId: expect.any(String) });
+  await waitFor(() => reopened.snapshot().phase === "idle" || undefined, "the retry settles");
+  const after = await readFile(slot.sessionFile!, "utf8");
+  expect([after.split("late prompt").length - 1, after.split("retry prompt").length - 1], "the refused prompt is never replayed; the retry runs once").toEqual([0, 1]);
 });
