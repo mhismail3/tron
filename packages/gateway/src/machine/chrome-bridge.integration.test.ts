@@ -560,8 +560,15 @@ describe("Chrome extension and module", () => {
     }
   });
 
-  it("never selects a shared editing host or follows focus away from the requested field", async () => {
+  function pageCalls(document: object, getSelection?: () => unknown) {
     const { chrome, send, posted } = worker(["purple"]);
+    const world = { document, location: { href: "https://example.com/" }, getComputedStyle: () => ({}), getSelection, addEventListener() {}, removeEventListener() {} };
+    Object.assign(chrome, { scripting: { executeScript: async ({ func, args }: { func: () => unknown; args: unknown[] }) =>
+      [{ result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }] } });
+    return (op: string, ref = "e0") => { send({ id: op, op, args: { tab: 5, ref } }); return waitFor(() => posted.shift(), op); };
+  }
+
+  it("never selects a shared editing host or follows focus away from the requested field", async () => {
     const title = { innerText: "Title" }, neighbor = { innerText: "Neighbor" };
     const field = {
       tagName: "DIV", innerText: "Body", isConnected: true, isContentEditable: true, parentElement: { isContentEditable: true },
@@ -574,11 +581,9 @@ describe("Chrome extension and module", () => {
       selectAllChildren(node: unknown) { selected = node; }, rangeCount: 1,
       getRangeAt: () => ({ startContainer: selected, endContainer: selected, startOffset: 0, endOffset: 1 }),
     };
-    const document = { activeElement: editor as unknown, elementFromPoint: () => field, hasFocus: () => true };
-    const world = { document, __tron: { elements: [field, editor] }, getSelection: () => selection, addEventListener() {}, removeEventListener() {} };
-    Object.assign(chrome, { scripting: { executeScript: async ({ func, args }: { func: () => unknown; args: unknown[] }) =>
-      [{ result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }] } });
-    const call = (op: string, ref = "e0") => { send({ id: op, op, args: { tab: 5, ref } }); return waitFor(() => posted.shift(), op); };
+    const document = { activeElement: editor as unknown, elementFromPoint: () => field, hasFocus: () => true, querySelectorAll: () => [field, editor] };
+    const call = pageCalls(document, () => selection);
+    await call("snapshot");
     await call("focus");
     expect(selected).toBeUndefined();
     expect(await call("point")).toMatchObject({ result: { independent: false } });
@@ -602,6 +607,23 @@ describe("Chrome extension and module", () => {
     expect(await call("focus")).toMatchObject({ result: { focused: true } });
     expect(selected).toBe(field);
     expect(await call("selected")).toMatchObject({ result: { selected: true } });
+  });
+
+  it("rejects a changed checkbox rather than transferring consent to a duplicate", async () => {
+    const box = {
+      tagName: "INPUT", type: "checkbox", checked: false, isConnected: true, getAttribute: (name: string) => name === "aria-label" ? "Email Address" : null, closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 20, height: 20 }), scrollIntoView() {},
+    };
+    const duplicate = { ...box, checked: true };
+    const call = pageCalls({ querySelectorAll: () => box.isConnected ? [box, duplicate] : [duplicate], elementFromPoint: () => box.isConnected ? box : duplicate });
+    const snapshot = await call("snapshot");
+    expect(await call("point")).toMatchObject({ ok: true });
+    box.checked = true;
+    expect(await call("point")).toMatchObject({ ok: false, error: expect.stringContaining("checkbox state changed") });
+    expect(snapshot).toMatchObject({ result: { elements: [{ checked: false }, { checked: true }] } });
+    await call("snapshot");
+    box.scrollIntoView = () => { box.isConnected = false; };
+    expect(await call("point")).toMatchObject({ ok: false, error: expect.stringContaining("detached during") });
   });
 
   it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {
