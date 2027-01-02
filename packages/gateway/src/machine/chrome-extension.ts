@@ -135,18 +135,28 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
   const inject = async (tab: any, func: unknown, args: unknown[] = []) => {
     try { return await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func, args }); }
     catch (error) {
-      const message = String(error);
-      if (message.endsWith("Cannot access a chrome:// URL") || message.endsWith("The extensions gallery cannot be scripted.") || message.endsWith("The New Tab Page cannot be scripted.")) {
+      const message = String(error).replace(/^Error: /u, "");
+      if (message === "Cannot access a chrome:// URL" || message === "The extensions gallery cannot be scripted." || message === "The New Tab Page cannot be scripted.") {
         throw new Error("Chrome protects this document from scripts. Do not request broader access.");
       }
-      if (/Extension manifest must request permission to access (?:this|the respective) host\.$/u.test(message)) {
+      const target = /^Cannot access contents of url "([^"]+)"\. Extension manifest must request permission to access this host\.$/u.exec(message)?.[1];
+      if (target || message === "Cannot access contents of the page. Extension manifest must request permission to access the respective host.") {
+        const fresh = await owned(tab.id).catch(() => undefined);
+        if (!fresh || fresh.url !== tab.url || [tab, fresh].some(t => t.status !== "complete" || t.pendingUrl || t.discarded)) {
+          throw new Error("The tab changed or was not ready. List tabs before proceeding. Do not replay input.");
+        }
+        if (target?.startsWith("chrome-error://")) throw new Error("Chrome reported an error page. Stop; do not request broader access.");
+        if (target && target !== tab.url) throw new Error("Chrome named a different URL than the listed tab. List tabs before proceeding. Do not replay input.");
         let granted: boolean | undefined;
         try {
           const url = new URL(web(tab.url));
           granted = await chrome.permissions.contains({ origins: [`${url.protocol}//${url.hostname}/*`] });
         } catch {}
-        if (granted === false) throw new Error("Chrome can list the tab but lacks host permission for the requested site. Check the Tron extension's Site access in Chrome.");
-        if (granted === true) throw new Error("Chrome refused this document although host permission is present for the requested site. Stop; do not request broader access.");
+        if (granted !== undefined) {
+          const evidence = target ? "Chrome named the listed URL" : "Chrome did not identify the refused URL";
+          const access = granted ? "host permission is present for the listed site. Stop; do not request broader access." : "host permission is absent for the listed site. Check Site access in Chrome.";
+          throw new Error(`${evidence}; ${access}`);
+        }
       }
       throw new Error("Chrome could not inspect this document. Check whether the page changed or is restricted. Do not replay input.");
     }

@@ -170,9 +170,11 @@ The iPhone pins the private host identity at enrollment
   own purple "Tron" tab group (tabs and open return the tabs in `details.tabs` for the iPhone
   sheet): open, read, snapshot (refs `e0…`), wait, screenshot
   (`captureVisibleTab`), close. Listing tabs does not establish document access. Script injection
-  failures never forward Chrome's raw error. For host refusals the worker checks only the requested
-  scheme and host with `permissions.contains`: an active host grant does not guarantee access to a
-  document, and an absent grant does not say why. No permission request, capture or replay follows.
+  failures never forward Chrome's raw error or URL. For recognized host errors the worker rechecks
+  group ownership and tab readiness. A changed or unavailable tab, an error page or a different
+  reported URL stops the check. Otherwise it distinguishes a matching URL from an unnamed target
+  and reports `permissions.contains` for the listed site only. Neither a matching URL nor a grant
+  establishes document identity or cause. No permission request, capture or replay follows.
   The private `offer` op checks the active Tron tab against Chrome’s
   isolated top frame and returns only tab, window, group, document ID and origin, without focusing
   the window or reading form fields. Like `binding`, it refuses unresolved dispatch. `binding` samples the
