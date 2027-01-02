@@ -6,7 +6,9 @@ const CHROME_EXTENSION_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArpHopD
 export const CHROME_EXTENSION_ID = "bgoloklnklafbmglpamkemgljkblkgdn";
 export const CHROME_HOST_NAME = "com.tron.chrome_bridge";
 
-async function page(operation: string, ref: string, text: string, timeout: number): Promise<{ ok?: unknown; error?: string }> {
+type Viewport = { documentId: string; url: string; innerWidth: number; innerHeight: number };
+
+async function page(operation: string, ref: string, text: string, timeout: number, viewport?: Viewport): Promise<{ ok?: unknown; error?: string }> {
   const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
   const describe = (element: any) => {
@@ -27,6 +29,21 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     const state = element.getAttribute("aria-checked");
     return state === "mixed" ? "mixed" : state === "true" || state === "false" ? state === "true" : null;
   };
+  const panel = (anchor: any, target: ReturnType<typeof describe>) => {
+    if (target.editable || target.password || target.frame) return;
+    const rect = anchor.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    if (!(x >= 0 && y >= 0 && x < scope.innerWidth && y < scope.innerHeight)) return;
+    let box = anchor.parentElement;
+    while (box && box !== doc.scrollingElement && (box.scrollHeight <= box.clientHeight || !/^(auto|scroll)$/u.test(scope.getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box || box === doc.scrollingElement || box === doc.body || box === doc.documentElement || scope.getComputedStyle(box).scrollSnapType !== "none") return;
+    const bounds = box.getBoundingClientRect();
+    const height = Math.min(box.clientHeight, Math.min(scope.innerHeight, bounds.bottom) - Math.max(0, bounds.top));
+    if (!(height > 0 && x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom) || !anchor.contains(doc.elementFromPoint(x, y))) return;
+    const state = JSON.stringify([scope.location.href, scope.innerWidth, scope.innerHeight, target, rect, bounds,
+      box.scrollTop, box.scrollLeft, box.clientHeight, box.scrollHeight]);
+    return { box, state, height };
+  };
   const referenced = (scrolled = false) => {
     if (!scope.__tron) throw new Error("stale_ref: this document has no snapshot");
     const entry = scope.__tron[Number(ref.slice(1))];
@@ -42,13 +59,46 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       const rect = element.getBoundingClientRect(), style = scope.getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
     }).slice(0, 300);
-    const refs = elements.map(element => ({ element, checked: checkbox(element) }));
-    scope.__tron = refs;
-    return { title: doc.title, url: scope.location.href, elements: refs.map(({ element, checked }, index) => {
-      const { label, tag, type, role } = describe(element);
+    scope.__tron?.scroll?.observer.disconnect();
+    scope.__tron = [];
+    return { title: doc.title, url: scope.location.href, elements: elements.map((element, index) => {
+      const target = describe(element), checked = checkbox(element), observed = panel(element, target);
+      scope.__tron.push({ element, checked, panel: observed });
+      const { label, tag, type, role } = target;
       const value = (tag === "input" || tag === "textarea") && type !== "password" ? String(element.value).slice(0, 100) : "";
-      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(checked !== undefined ? { checked } : {}), ...(value ? { value } : {}) };
+      return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(observed ? { scrollable: true } : {}), ...(checked !== undefined ? { checked } : {}), ...(value ? { value } : {}) };
     }) };
+  }
+  if (operation === "scrollPlan" || operation === "scroll") {
+    const anchor = referenced(), target = describe(anchor), current = panel(anchor, target);
+    const refs = scope.__tron, observed = refs[Number(ref.slice(1))].panel;
+    if (!observed) throw new Error("This ref was not visible inside a supported scrolling panel");
+    if (current?.box !== observed.box || current?.state !== observed.state) throw new Error("Scroll target changed since snapshot; nothing sent");
+    const { box, height } = observed;
+    if (!doc.hasFocus() || doc.visibilityState !== "visible" || viewport?.url !== scope.location.href || viewport?.innerWidth !== scope.innerWidth || viewport?.innerHeight !== scope.innerHeight) {
+      throw new Error("Scroll needs the same focused viewport; nothing sent");
+    }
+    const top = box.scrollTop, remaining = text === "down" ? box.scrollHeight - box.clientHeight - top : top;
+    const distance = Math.floor(Math.min(remaining, height * 0.75, 480));
+    if ((text !== "up" && text !== "down") || !(distance > 0)) throw new Error("No scroll space in that direction; nothing sent");
+    const plan = refs.scroll;
+    if (operation === "scrollPlan") {
+      plan?.observer.disconnect();
+      const observer = new scope.MutationObserver(() => { observer.disconnect(); delete refs.scroll; });
+      observer.observe(box, { subtree: true, childList: true, characterData: true, attributes: true });
+      refs.scroll = { anchor, direction: text, observer };
+      return { title: doc.title, label: target.label || target.role || target.tag, distance };
+    }
+    scope.__tron = undefined;
+    const pending = plan?.observer.takeRecords().length;
+    plan?.observer.disconnect();
+    if (!plan || plan.anchor !== anchor || plan.direction !== text || pending) throw new Error("Scroll target changed during approval; nothing sent");
+    const delta = text === "down" ? distance : -distance;
+    box.scrollBy({ top: delta, behavior: "instant" });
+    const moved = box.scrollTop - top;
+    if (!moved) throw new Error("No immediate movement observed; do not repeat. Take a new snapshot.");
+    if (Math.abs(moved - delta) > 1 || moved * delta <= 0) throw new Error("Unexpected panel movement; observe again. Do not replay.");
+    return { moved };
   }
   const nativeField = (field: any) => field.tagName === "INPUT" || field.tagName === "TEXTAREA";
   const independent = (field: any) => {
@@ -143,8 +193,8 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     const timer = setTimeout(() => { loads.delete(id); resolve(); }, 20_000);
     loads.set(id, () => { clearTimeout(timer); loads.delete(id); resolve(); });
   });
-  const inject = async (tab: any, func: unknown, args: unknown[] = []) => {
-    try { return await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "ISOLATED", func, args }); }
+  const inject = async (tab: any, func: unknown, args: unknown[] = [], documentId?: string) => {
+    try { return await chrome.scripting.executeScript({ target: { tabId: tab.id, ...(documentId ? { documentIds: [documentId] } : {}) }, world: "ISOLATED", func, args }); }
     catch (error) {
       const message = String(error).replace(/^Error: /u, "");
       if (message === "Cannot access a chrome:// URL" || message === "The extensions gallery cannot be scripted." || message === "The New Tab Page cannot be scripted.") {
@@ -172,12 +222,14 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       throw new Error("Chrome could not inspect this document. Check whether the page changed or is restricted. Do not replay input.");
     }
   };
-  const run = async (tab: any, operation: string, args: any) => {
+  let snapshotDocument: string | undefined;
+  const run = async (tab: any, operation: string, args: any, viewport?: Viewport) => {
     const [result] = await inject(tab, pageFunction,
-      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000)]);
+      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), ...(viewport ? [viewport] : [])], viewport?.documentId);
     const outcome = result?.result;
     if (!outcome) throw new Error("The page could not be read; it may be loading or restricted");
     if (typeof outcome.error === "string") throw new Error(outcome.error);
+    if (operation === "snapshot") snapshotDocument = result.documentId;
     return outcome.ok;
   };
   const placement = async (tab: any, focus = false) => {
@@ -268,6 +320,21 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     wait: async (args) => run(await owned(args.tab), "wait", args),
     selected: async (args) => run(await owned(args.tab), "selected", args),
     value: async (args) => run(await owned(args.tab), "value", args),
+    scrollPlan: async ({ tab, ref, direction }) => {
+      const pin = await binding(tab);
+      if (pin.documentId !== snapshotDocument) throw new Error("Scroll needs a snapshot of this document");
+      snapshotDocument = undefined;
+      const plan = await run(await ready(tab), "scrollPlan", { ref, text: direction }, pin);
+      return { ...plan, pin: JSON.stringify(pin), url: pin.url };
+    },
+    scroll: async ({ tab, ref, direction, pin }) => {
+      const current = await binding(tab);
+      if (pin !== JSON.stringify(current)) throw new Error("The approved scroll viewport changed; nothing sent");
+      const result = await run(await ready(tab), "scroll", { ref, text: direction }, current);
+      const after = await binding(tab).catch(() => undefined);
+      if (pin !== JSON.stringify(after)) throw new Error("Page changed after scroll; effect unknown. Do not replay.");
+      return result;
+    },
     point: async (args) => {
       const tab = await owned(args.tab), where = await placement(tab);
       hits.delete(tab.id);
