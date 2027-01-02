@@ -33,6 +33,7 @@ GATEWAY_TESTS = [
     'src/e2e/modules/home/home-task-tool-race.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-stop.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-stop-target.e2e.test.ts',
+    'src/e2e/modules/home/home-task-steer-bound.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-stop-extension.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-wire.e2e.test.ts',
     'src/e2e/modules/home/home.lock.integration.test.ts',

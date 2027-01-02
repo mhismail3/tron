@@ -112,6 +112,16 @@ order on the K3 host; native frames do not select product modules or keep anothe
 - `prompt-admission.ts` and `prompt-input.ts`: serialized ordinary admission,
   exact SDK disposition, resource/intent preparation and opaque caller fences.
   Live worker steering joins Pi’s ordered queue even during automatic compaction.
+  A Home task steer (`DelegationOperations.steerHome`, only from Home's task tool) has one 5 s
+  deadline, a timer Home starts when its task tool call begins (not the tool call's own signal):
+  before it holds the worker's lane (store reads, acquire, the lane wait, whose waiter is removed
+  on expiry or Home cancellation) it is definitely not sent (`busy`, or Home's abort reason); once
+  it holds the lane it enters admission with a caller-chosen operation id (`promptHoldingLane`,
+  admission's existing lane-owned path) and is never reported as refused after that (a definite
+  admission error before its start receipt passes through as is): at the deadline Home gets an
+  unresolved conflict naming `steerOperationId` and `phase` (`started` when its start receipt is
+  written, else `preStart`) while admission keeps the lane until it settles. Nothing resends it.
+  Home's other controls and every other prompt keep their semantics.
   Home cancellation before SDK handoff prevents submission; a queued admission is
   not delivery and is not revoked by later caller cancellation. Manual compaction
   and ordinary session holds keep their separate admission rules.

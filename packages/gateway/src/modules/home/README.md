@@ -86,6 +86,17 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   does the same. Every physical prompt rechecks the hard limit in
   its slot lane and refuses without redirecting. A running activation crossing it is stopped
   with reason `chapter-limit`. The next `home.prompt` or result wake materializes a reserved chapter.
+- **Unresolved task steers.** `task status` lists the worker's last five Home steer attempts
+  (`homeSteers`: `steerOperationId` and state) from its receipts: the inbound steer receipt, then
+  the start, accepted or terminal invocation receipt for that operation, `started` while admission
+  still holds it, `outcomeUnknown` for a start receipt that never settled (e.g. after a restart),
+  and `pending` for a live attempt whose start receipt is not written yet. Unsettled attempts are
+  always listed (only settled ones are capped at five), an unreadable worker session reports
+  `{unavailable: true}` (which proves nothing), and an attempt that readable status does not list
+  while fewer than five newer steers have settled was not delivered. The live attempt is sampled
+  before and after the receipts are read, so one settling during the read still shows as pending. A steer
+  that ends unknown, including one Home cancelled after the worker took it, is reported as
+  `unresolved` with `steerOperationId`, never as refused.
 - **Interrupted calls.** After task recovery at start-up, `home-interrupted-attempts.ts` finds
   executed Home tool calls with no saved result (an abrupt Gateway death cut them) or whose error
   result was saved while the activation was being stopped (`tronStoppedWhileRunning`). Each new

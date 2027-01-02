@@ -25,7 +25,7 @@ import { chmod, lstat, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
-import { GatewayError } from "../../errors.js";
+import { GatewayError, isUncertainOutcome } from "../../errors.js";
 import { ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
 
@@ -47,6 +47,10 @@ import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { HomeInterruptedAttempts } from "./home-interrupted-attempts.js";
+import { inboundEvents } from "../../kernel/receipts/inbound-event-receipts.js";
+import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
+import type { SessionEntry } from "../../kernel/pi/coding-agent.js";
+import { HOME_STEER_DEADLINE_MS, steerNotSent } from "../../kernel/delegation/delegation-operations.js";
 const VERSION = 2;
 const MAXIMUM_RECORD_BYTES = 16 * 1_024 * 1_024;
 const HOME_MAX_CHAPTERS = 100_000;
@@ -256,7 +260,32 @@ export class HomeOwner {
     return { reconfirmed: true };
   }
 
-  async steerTask(sessionId: string, control: TaskWorkerControl & { text: string }, signal?: AbortSignal): Promise<void> {
+  private async homeSteers(workerSessionId: string | null): Promise<Array<{ steerOperationId: string; state: string }> | { unavailable: true }> {
+    if (!workerSessionId) return [];
+    const before = this.tasks.liveHomeSteer(workerSessionId);
+    const entries = await this.options.runtimes.readTaskEvidence(workerSessionId).catch(() => undefined);
+    if (!entries) return { unavailable: true };
+    const live = this.tasks.liveHomeSteer(workerSessionId);
+    const sampled = [...new Set([before, live].filter((id): id is string => id !== undefined))];
+    const steers = new Set([...inboundEvents(entries as SessionEntry[])].flatMap(([invocationId, event]) => event.kind === "steer" && event.by === "home" ? [invocationId] : []));
+    const attempts = new Map<string, { steerOperationId: string; state: string }>();
+    for (const entry of entries) {
+      if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) continue;
+      const receipt = parseInvocationReceipt(entry.data);
+      if (!receipt || !steers.has(receipt.invocationId) || !("lifecycle" in receipt)) continue;
+      attempts.set(receipt.invocationId, { steerOperationId: receipt.operationId,
+        state: receipt.receiptKind !== "start" ? receipt.lifecycle : sampled.includes(receipt.operationId) ? "started" : "outcomeUnknown" });
+    }
+    const listed = [...attempts.values()];
+    for (const id of sampled) if (!listed.some(attempt => attempt.steerOperationId === id)) listed.push({ steerOperationId: id, state: "pending" });
+    const open = (attempt: { state: string }) => attempt.state === "started" || attempt.state === "pending" || attempt.state === "outcomeUnknown";
+    const settled = listed.filter(attempt => !open(attempt)).slice(-5);
+    return listed.filter(attempt => open(attempt) || settled.includes(attempt));
+  }
+
+  async steerTask(sessionId: string, control: TaskWorkerControl & { text: string }, signal?: AbortSignal, deadline?: AbortSignal): Promise<void> {
+    const expired = () => { if (deadline?.aborted) throw this.tasks.controlRefusal("steer", control, steerNotSent()); };
+    expired();
     await this.taskOwner().catch(error => {
       if (error instanceof GatewayError) throw this.tasks.controlRefusal("steer", control, error);
       throw error;
@@ -264,8 +293,9 @@ export class HomeOwner {
     const record = this.record;
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) throw this.tasks.controlRefusal("steer", control, new GatewayError("conflict", "Home task steering is unavailable"));
     const task = await this.tasks.store.read(control.taskId);
+    expired();
     if (!task || task.homeId !== record.homeId || task.generation !== record.generation) throw this.tasks.controlRefusal("steer", control, new GatewayError("conflict", "Home task generation changed"), "home-generation-changed");
-    await this.tasks.steer(control, "tron-home", signal);
+    await this.tasks.steer(control, "tron-home", signal, deadline);
   }
 
   async handoff<T extends { taskId: string }>(sessionId: string, parent: string, signal: AbortSignal | undefined,
@@ -285,6 +315,7 @@ export class HomeOwner {
   }
 
   async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
+    const steerDeadline = AbortSignal.timeout(HOME_STEER_DEADLINE_MS);
     const request = admitHomeTaskToolRequest(input);
     const refuse = (error: GatewayError, reason?: TaskControlRefusalReason): GatewayError => {
       if ((request.action === "steer" || request.action === "interrupt" || request.action === "stop" || request.action === "rename") && request.taskId !== undefined) {
@@ -354,7 +385,7 @@ export class HomeOwner {
         + "Call {\"action\":\"list\"} for your tasks.", false, { taskId, similar }));
     }
     if (named.homeId !== record.homeId) throw refuse(new GatewayError("conflict", `task ${action}: "${taskId}" belongs to another Home`), "home-generation-changed");
-    if (action === "status") return { control: withRowActions(await owner.controlRow(named, (await this.continuation(named))?.taskId)), ...await this.taskStatus(taskId), host: owner.hostReading() };
+    if (action === "status") return { control: withRowActions(await owner.controlRow(named, (await this.continuation(named))?.taskId)), ...await this.taskStatus(taskId), homeSteers: await this.homeSteers(named.sessionId), host: owner.hostReading() };
     if (action === "transcript") {
       if (!named.sessionId) throw new GatewayError("not_found", "Task has no worker session");
       const binding = this.routeBinding();
@@ -395,7 +426,7 @@ export class HomeOwner {
         const renamed = await this.tasks.rename(task, request.title!);
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, state: row.state, ...renamed, ...resolved };
       }
-      if (action === "steer") await this.steerTask(sessionId, { taskId: task.taskId, operationId, text: request.text! }, signal);
+      if (action === "steer") await this.steerTask(sessionId, { taskId: task.taskId, operationId, text: request.text! }, signal, steerDeadline);
       else if (action === "interrupt") {
         const { interrupted } = await this.tasks.interrupt({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) });
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, interrupted, ...resolved };
@@ -406,7 +437,11 @@ export class HomeOwner {
       if (!(error instanceof GatewayError)) throw error;
       const after = await this.tasks.store.read(task.taskId).catch(() => undefined);
       const now = after ? withRowActions(await owner.controlRow(after)) : row;
-      throw new GatewayError(error.code, `task ${action} "${task.taskId}" refused (${error.code}): ${error.message}. The task is now ${now.state}${now.reason ? ` (${now.reason})` : ""}.`, error.retryable, { ...now, ...resolved });
+      const state = `The task is now ${now.state}${now.reason ? ` (${now.reason})` : ""}.`;
+      if (action === "steer" && isUncertainOutcome(error)) {
+        throw new GatewayError(error.code, `task steer "${task.taskId}" unresolved: ${error.message} ${state}`, false, { ...now, ...resolved, ...error.details as object });
+      }
+      throw new GatewayError(error.code, `task ${action} "${task.taskId}" refused (${error.code}): ${error.message}. ${state}`, error.retryable, { ...now, ...resolved });
     }
     return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, ...resolved };
   }

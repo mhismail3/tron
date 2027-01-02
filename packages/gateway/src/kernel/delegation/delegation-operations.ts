@@ -3,18 +3,27 @@ import type { OwnedTurnOwner } from "./owned-turn-owner.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
 import type { InboundEvent } from "../../protocol/types.js";
 import { interruptTaskWorker, stopTaskWorker, taskWorkerSteeringInput } from "./worker-control.js";
+import { randomUUID } from "node:crypto";
+import { GatewayError, isUncertainOutcome } from "../../errors.js";
+import { INVOCATION_RECEIPT_TYPE } from "../receipts/invocation-receipts.js";
 
 export const OWNED_OPERATION_DEADLINE_MS = 24 * 60 * 60 * 1_000;
+export const HOME_STEER_DEADLINE_MS = 5_000;
+const EXPIRED = Symbol("home-steer-expired");
+export const steerNotSent = () => new GatewayError("busy", "The worker is still admitting an earlier input, so this steer was not sent; retry shortly", true);
 
 type OwnedLease<Session> = { slot: Session; release: () => void };
 type OwnedSession = {
   retainLease(): () => void;
   readonly ownedTurns: Pick<OwnedTurnOwner, "worker" | "bindWorker" | "releaseUnadmittedWorker">;
   prompt(...input: ReturnType<typeof taskWorkerSteeringInput>): Promise<unknown>;
+  promptHoldingLane(...input: ReturnType<typeof taskWorkerSteeringInput>): Promise<unknown>;
+  canonicalSessionEntries(): ReadonlyArray<{ type: string; customType?: string; data?: unknown }>;
+  readonly lane: { run<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> };
 };
 type InterruptWorkerTools<Session> = (slot: Session, before?: () => Promise<void>) => Promise<string[]>;
 export interface OwnedSessions<Session extends OwnedSession> {
-  acquire(sessionId: string): Promise<Session>;
+  acquire(sessionId: string, signal?: AbortSignal): Promise<Session>;
   create(cwd: string, profile: "ordinary", report: HomeTaskReportOwner): Promise<Session>;
   acquireOwnedSessionLease(sessionId: string): Promise<OwnedLease<Session>>;
   clearOwnedOperationMarker(sessionId: string, operationId: string): Promise<void>;
@@ -28,6 +37,9 @@ export interface OwnedOperationDeadline { readonly signal: AbortSignal; readonly
 
 export class DelegationOperations<Session extends OwnedSession> {
   private readonly workerAttribution = new Map<string, string>();
+  private readonly liveHomeSteers = new Map<string, string>();
+
+  liveHomeSteer(sessionId: string): string | undefined { return this.liveHomeSteers.get(sessionId); }
 
   hasWorkerAttribution(sessionId: string): boolean { return this.workerAttribution.has(sessionId); }
   workerTaskId(sessionId: string): string | undefined { return this.workerAttribution.get(sessionId); }
@@ -44,6 +56,38 @@ export class DelegationOperations<Session extends OwnedSession> {
   async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", inbound: InboundEvent, authority?: "task", signal?: AbortSignal): Promise<void> {
     const slot = await this.sessions.acquire(sessionId);
     await slot.prompt(...taskWorkerSteeringInput(control, text, from, inbound, authority, signal));
+  }
+
+  async steerHome(sessionId: string, control: TaskWorkerControl, text: string, signal: AbortSignal | undefined, deadline: AbortSignal): Promise<void> {
+    const stop = signal ? AbortSignal.any([deadline, signal]) : deadline;
+    const refused = () => signal?.aborted ? signal.reason : steerNotSent();
+    if (stop.aborted) throw refused();
+    const slot = await this.sessions.acquire(sessionId, stop).catch(error => { throw stop.aborted ? refused() : error; });
+    if (stop.aborted) throw refused();
+    const steerOperationId = randomUUID();
+    let entered = false;
+    const work = slot.lane.run(async () => {
+      if (stop.aborted) throw refused();
+      entered = true;
+      this.liveHomeSteers.set(sessionId, steerOperationId);
+      try {
+        await slot.promptHoldingLane(...taskWorkerSteeringInput(control, text, "tron-home", { kind: "steer", by: "home" }, undefined, signal, steerOperationId));
+      } finally {
+        if (this.liveHomeSteers.get(sessionId) === steerOperationId) this.liveHomeSteers.delete(sessionId);
+      }
+    }, stop);
+    work.catch(() => {});
+    try { await Promise.race([work, expiry(deadline)]); }
+    catch (error) {
+      if (!entered) throw stop.aborted ? refused() : error;
+      if (error !== EXPIRED && !isUncertainOutcome(error)) throw error;
+      const started = slot.canonicalSessionEntries().some(entry => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE
+        && (entry.data as { receiptKind?: unknown; operationId?: unknown } | undefined)?.receiptKind === "start"
+        && (entry.data as { operationId?: unknown }).operationId === steerOperationId);
+      const cause = error === EXPIRED ? "The worker took this steer but had not admitted it in time" : `The worker took this steer but its admission ended uncertainly (${(error as Error).message})`;
+      throw new GatewayError("conflict", `${cause}; it is unresolved and may still be delivered. Do not send it again. task status lists steer ${steerOperationId} while it is pending or started and after it settles; if status is readable and does not list it while fewer than five newer steers have settled, it was not delivered.`,
+        false, { outcomeUnknown: true, taskId: control.taskId, workerSessionId: sessionId, steerOperationId, phase: started ? "started" : "preStart" });
+    }
   }
 
   async interruptWorker(sessionId: string, control: TaskWorkerControl, text?: string): Promise<string[]> {
@@ -113,4 +157,13 @@ export class DelegationOperations<Session extends OwnedSession> {
       return { state: "deadline-stop-failed", elapsedMs: Math.max(0, Date.now() - deadline.armedAt) };
     }
   }
+}
+
+function expiry(deadline: AbortSignal): Promise<never> {
+  const expired = new Promise<never>((_, reject) => {
+    if (deadline.aborted) reject(EXPIRED);
+    else deadline.addEventListener("abort", () => reject(EXPIRED), { once: true });
+  });
+  expired.catch(() => {});
+  return expired;
 }

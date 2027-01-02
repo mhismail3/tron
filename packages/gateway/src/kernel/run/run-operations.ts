@@ -241,6 +241,17 @@ export abstract class RunOperations<FixedAt> extends RunRuntime<FixedAt> {
   }
 
 
+  promptHoldingLane(
+    text: string,
+    images: ImageContent[],
+    behavior: QueueBehavior | undefined,
+    queueDisplay: PromptQueueDisplay | undefined,
+    onAdmitted: ((result: { operationId: string }) => void) | undefined,
+    ownership: PromptOwnership<{ taskId: string; operationId: string }>,
+  ): Promise<{ operationId: string }> {
+    return admitPrompt(this, text, images, behavior, queueDisplay, onAdmitted, ownership, ownership.operationId ?? randomUUID(), undefined, undefined, true);
+  }
+
   attentionPendingError(): GatewayError {
     const completion = this.runAttention.pendingAssistantCompletion ?? this.runAttention.completionOwnershipQueue[0]?.completion;
     const ageMs = completion ? Math.max(0, Date.now() - Date.parse(completion.completedAt)) : undefined;
