@@ -180,9 +180,13 @@
 .tron-warn { color: var(--tron-warning); }
 .tron-bad { color: var(--tron-error); }
 
-.tron-table {
+.tron-page table { overflow-wrap: normal; }
+.tron-page :where(table:not(.tron-table table)), .tron-table {
+  display: block;
   max-width: 100%;
   overflow-x: auto;
+}
+.tron-table {
   margin-block: 0.75rem;
   border: 1px solid var(--tron-border);
   border-radius: var(--tron-radius);
@@ -195,7 +199,6 @@
   padding: 0.5rem 0.625rem;
   text-align: start;
   vertical-align: top;
-  overflow-wrap: anywhere;
 }
 .tron-table th { background: var(--tron-raised); font-weight: 600; }
 .tron-table tr + tr { border-top: 1px solid var(--tron-border); }
