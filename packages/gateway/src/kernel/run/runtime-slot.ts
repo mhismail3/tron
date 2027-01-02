@@ -4017,6 +4017,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         await this.runInvocations.terminalizeInvocation(interruptedOperationId, "outcomeUnknown", "runtime-disposed");
         await this.runTerminal.notifyAgentTerminal(interruptedSource, "interrupted");
       }
+      for (const item of [...this.runQueue.queuedMessages]) {
+        const queued = this.runInvocations.invocationForOperation(item.id);
+        if (queued && queued.canonicalEntryId === undefined) {
+          await this.runInvocations.terminalizeInvocation(item.id, "failed", "not-delivered");
+        }
+      }
       await this.disposeRuntime();
       if (!hadAdmittedWork) {
         await this.dependencies.markers.clear(sessionID);

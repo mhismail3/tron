@@ -118,6 +118,10 @@ order on the K3 host; native frames do not select product modules or keep anothe
   (`lane`, `attention`, `worker-trust`, `settling`, `settings`, `auth`, `before-admission`,
   `receipts`, `sdk`, with `:compaction` while Pi compacts during `settling` or `sdk`); it does
   not change admission, and a failing reporter is ignored.
+  A graceful session shutdown ends each queued prompt still without a canonical entry after the
+  run stopped as `failed`/`not-delivered` (no canonical entry was bound by then; nothing resends
+  it); a steer the abort delivered keeps its own settlement. A crash leaves such prompts
+  `accepted` with no terminal, and their text is not kept.
   Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
   hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once
   shutdown began, the preflight result of a `session.prompt` start (not a Home wake start) revokes
