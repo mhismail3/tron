@@ -103,7 +103,7 @@ describe("Chrome bridge native host boundary", () => {
       const tool = (name: string) => slot.runtime.session.agent.state.tools.find(tool => tool.name === name)!;
       return { slot, chrome: tool("chrome"), computer: tool("computer") };
     };
-    return { peer, a: await session(), b: await session(), work: registry.administrativeWorkRegistry };
+    return { root, peer, a: await session(), b: await session(), work: registry.administrativeWorkRegistry };
   }
 
   it("keeps a stopped Chrome request exclusive even after Pi abandons it, until its late reply", async () => {
@@ -196,14 +196,16 @@ describe("Chrome bridge native host boundary", () => {
   });
 
   it("requires an exact native approval of observed pointer text in the current tab", async () => {
-    const { peer, a } = await runtimes();
+    const { peer, a, b } = await runtimes();
     const request = { tab: 7, text: "Set Up Name" };
     await expect(a.chrome.execute("unobserved", { ...request, action: "click_text" })).rejects.toThrow("Find the exact visible text");
     const find = a.chrome.execute("observe", { ...request, action: "find_text" });
     const lookup = await waitFor(() => peer.received[0], "exact text lookup");
     expect(lookup).toMatchObject({ op: "findText", args: request });
+    expect(lookup.track).toBeUndefined();
     peer.send({ id: lookup.id, ok: true, result: { tag: "span", role: null, reason: null } });
     await find;
+    await expect(b.chrome.execute("other-session", { ...request, action: "click_text" })).rejects.toThrow("Find the exact visible text");
     await expect(a.chrome.execute("wrong-tab", { ...request, tab: 8, action: "click_text" })).rejects.toThrow("Find the exact visible text");
     const pending = a.chrome.execute("target", { ...request, action: "click_text" });
     const point = await waitFor(() => peer.received[1], "exact text point");
@@ -221,9 +223,10 @@ describe("Chrome bridge native host boundary", () => {
   });
 
   it("rejects an intervening owner's refs and stale approval without releasing its in-flight request", async () => {
-    const { peer, a, b } = await runtimes();
+    const { root, peer, a, b } = await runtimes();
     const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });
     const observe = await waitFor(() => peer.received[0], "Chrome snapshot");
+    expect(observe.track).toBeUndefined();
     peer.send({ id: observe.id, ok: true, result: { elements: [{ ref: "e0", name: "Post" }] } });
     await snapshot;
     const click = { action: "click", tab: 7, ref: "e0" };
@@ -242,6 +245,11 @@ describe("Chrome bridge native host boundary", () => {
     await next;
     await expect(a.chrome.execute("old-ref", click)).rejects.toThrow("new Chrome snapshot");
     expect(peer.received.map(message => message.op)).toEqual(["snapshot", "point", "snapshot"]);
+    const gone = once(peer.host, "close");
+    const replacement = await extension(join(root, "state/chrome-bridge"));
+    await gone;
+    await expect(b.chrome.execute("reconnected", click)).rejects.toThrow("new Chrome snapshot");
+    expect(replacement.received).toEqual([]);
   });
 
   it("accepts only the dispatching Chrome worker's exact late receipt and requires a successful observation", async () => {
@@ -252,7 +260,9 @@ describe("Chrome bridge native host boundary", () => {
     await waitFor(() => connected() === 1);
     await expect(owner.request("close", { tab: 7 }, AbortSignal.abort())).rejects.toThrow();
     const pending = owner.request("close", { tab: 7 });
-    const { id } = await waitFor(() => first.received[0], "Chrome close");
+    const { id, track } = await waitFor(() => first.received[0], "Chrome close");
+    expect(track).toBe(true);
+    for (const op of ["snapshot", "findText"]) await expect(owner.request(op, { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
     await extension(root, crypto.randomUUID(), id);
     await expect(pending).rejects.toThrow("effect is unknown");
     await expect(owner.request("close", { tab: 7 })).rejects.toThrow("Chrome execution is unresolved");
@@ -723,10 +733,13 @@ describe("Chrome extension and module", () => {
     const row = { tagName: "BUTTON", innerText: "Options", isConnected: true, parentElement: panel, checked: "false",
       getAttribute: (name: string): string | null => name === "role" ? "checkbox" : name === "aria-checked" ? row.checked : null, closest: () => null,
       getBoundingClientRect: () => ({ left: 20, top: 30, width: 40, height: 20 }), contains: (node: unknown) => node === row };
+    const held = Promise.withResolvers<void>();
+    let waiting = false;
     const world = { location: { href: tab.url }, innerWidth: 800, innerHeight: 500, getComputedStyle: () => ({ overflowY: "auto", scrollSnapType: "none" }),
       document: { title: tab.title, hasFocus: () => true, visibilityState: "visible", querySelectorAll: () => [row], elementFromPoint: () => blocked ? panel : row },
       MutationObserver: class { constructor(callback: () => void) { recycled = callback; } observe() {} disconnect() {} takeRecords() { return []; } } };
     Object.assign(chrome, { scripting: { executeScript: async ({ target, func, args }: { target: { documentIds?: string[] }; func: () => unknown; args: unknown[] }) => {
+      if (args[0] === "snapshot" && !waiting) { waiting = true; await held.promise; }
       if (args[0] === "scroll" || args[0] === "scrollPlan") expect(target.documentIds).toEqual([documentId]);
       return [{ frameId: 0, documentId, result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }];
     } } });
@@ -744,6 +757,17 @@ describe("Chrome extension and module", () => {
         return approve();
       });
     };
+    send({ id: "slow", op: "snapshot", args: { tab: 5 } });
+    await waitFor(() => waiting);
+    await operator.run({ action: "snapshot", tab: 5 }, undefined);
+    held.resolve();
+    expect(await waitFor(() => posted.shift())).toMatchObject({ id: "slow", ok: true });
+    send({ id: "pin", op: "binding", args: { tab: 5 } });
+    const pin = JSON.stringify((await waitFor(() => posted.shift())).result);
+    for (const op of ["scrollPlan", "scroll", "point", "focus", "selected", "value"]) {
+      send({ id: op, op, args: { tab: 5, ref: "e0", direction: "down", pin } });
+      expect(await waitFor(() => posted.shift(), op)).toMatchObject({ ok: false, error: expect.stringContaining("no snapshot") });
+    }
     await operator.run({ action: "snapshot", tab: 5 }, undefined);
     documentId = "restored";
     await expect(operator.run({ action: "scroll", tab: 5, ref: "e0", direction: "down" }, undefined)).rejects.toThrow("snapshot of this document");
@@ -781,6 +805,8 @@ describe("Chrome extension and module", () => {
       closest(selector: string) { return this.ancestor && selector.split(",").includes(this.ancestor) ? { tagName: this.ancestor } : null; }, getAttribute: () => null };
     const node = { data: text, parentElement: parent };
     let nodes = [node], hit: unknown = parent, documentId = "original", x = 40, capture = () => {}, clicks = 0, asks = 0;
+    const held = Promise.withResolvers<void>();
+    let waiting = false;
     let pointer: ((event: unknown) => void) | undefined;
     const world = { location: { href: tab.url }, innerWidth: 800, innerHeight: 500, getComputedStyle: (element: typeof parent) => element,
       addEventListener: (_: string, cb: (event: unknown) => void) => { pointer = cb; }, removeEventListener: () => { pointer = undefined; },
@@ -789,6 +815,7 @@ describe("Chrome extension and module", () => {
         createRange: () => ({ selectNodeContents() {}, getClientRects: () => [{ left: x, right: x + 80, top: 20, bottom: 40, width: 80, height: 20 }] }) },
       chrome: { runtime: { sendMessage: (message: unknown) => runtimeMessage(message, { id: "tron", tab }) } } };
     Object.assign(chrome, { scripting: { executeScript: async ({ target, func, args }: { target: { documentIds?: string[] }; func: () => unknown; args: unknown[] }) => {
+      if (args[0] === "findText" && !waiting) { waiting = true; await held.promise; }
       if (args.length) expect(target.documentIds).toEqual(args[0] === "snapshot" ? undefined : [documentId]);
       return [{ frameId: 0, documentId, result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }];
     } } });
@@ -815,7 +842,16 @@ describe("Chrome extension and module", () => {
       return true;
     });
     expect((await operator.run({ action: "snapshot", tab: 5 }, undefined)).text).toContain('"elements":[]');
-    nodes.push({ ...node });
+    send({ id: "slow", op: "findText", args: { tab: 5, text } });
+    await waitFor(() => waiting);
+    await find();
+    nodes = [{ ...node }];
+    held.resolve();
+    expect(await waitFor(() => posted.shift())).toMatchObject({ id: "slow", ok: true });
+    await expect(click()).rejects.toThrow("target changed");
+    send({ id: "arm", op: "textPoint", args: { tab: 5, text, arm: true } });
+    expect(await waitFor(() => posted.shift())).toMatchObject({ ok: false, error: expect.stringContaining("target changed") });
+    nodes = [node, { ...node }];
     await expect(find()).rejects.toThrow("ambiguous");
     nodes.pop();
     parent.visibility = "hidden";
