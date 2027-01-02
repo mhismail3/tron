@@ -190,8 +190,12 @@ The iPhone pins the private host identity at enrollment
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
   confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable
-  text only, refuses password fields (the ref and the focused field) and needs the field focused
-  in the key window; a failed readback after typing is reported as "typed, readback failed", never
+  text only. Replacement requires a writable non-password input or textarea with selection offsets,
+  or an independent contenteditable with at most one text node or placeholder break. Shared and
+  compound editors are refused before clicking. Focus and readback require the connected ref itself,
+  never a coordinate or ancestor. After locating the window, the operator checks that the focused
+  field alone is fully selected before sending keys. Native key delivery is not atomic with this check.
+  A failed readback after typing is reported as "typed, readback failed", never
   as not sent. `press` sends no key into a focused password field (shadow roots are followed) or
   when focus is inside an embedded frame, which the page script cannot inspect. Every non-link, non-tab, non-field control (buttons, `role=button`,
   submits), a link or tab labelled post/send/buy/sign in/delete/etc., Space on such a control, and Return in a
