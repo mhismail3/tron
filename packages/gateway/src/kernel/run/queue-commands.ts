@@ -63,6 +63,8 @@ export class RunQueueCommands {
     if (this.operations.runQueue.queuedMessages.length === 0 && !this.operations.runQueue.pendingQueueAdmission) return;
     return this.operations.lane.run(async () => {
       this.operations.assertUsable();
+      this.operations.runQueue.reconcileQueuedMessages();
+      this.operations.runQueue.assertUnambiguousEdit();
       const removed = this.operations.runQueue.queuedMessages;
       this.operations.runQueue.suppressQueueEvents = true;
       try {
@@ -139,6 +141,7 @@ export class RunQueueCommands {
       if (expectedRevision !== this.operations.runQueue.queueRevision) {
         throw new GatewayError("conflict", "The message queue changed. Review the latest queue and try again.", true);
       }
+      this.operations.runQueue.assertUnambiguousEdit();
       if (!session.isStreaming && items.length > 0) {
         throw new GatewayError("conflict", "The active run finished before the queue could be updated.", true);
       }

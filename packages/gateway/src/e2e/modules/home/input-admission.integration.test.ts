@@ -228,7 +228,7 @@ it("ends a follow-up still undelivered at a graceful shutdown as not delivered, 
   expect(calls, "nothing runs them after the restart").toBe(1);
 });
 
-for (const end of ["restart", "queue cleared, then restart"] as const) it(`never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text (${end})`, async () => {
+async function equalTextRun(followText: string, steerText: string) {
   const f = await fixture();
   await releaseHome(f.registry);
   const fifo = (name: string) => { const path = join(f.cwd, name); execFileSync("mkfifo", [path]); return path; };
@@ -240,36 +240,70 @@ for (const end of ["restart", "queue cleared, then restart"] as const) it(`never
   await writeFile(join(f.cwd, ".pi", "extensions", "turn-hold.ts"), `import { existsSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 export default function (pi) { pi.on("turn_start", async () => { if (!existsSync(${JSON.stringify(armed)})) return; rmSync(${JSON.stringify(armed)}); await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(turnHold)}); }); }`);
-  let calls = 0;
-  f.faux.setResponses(Array.from({ length: 8 }, () => async (_context: Context) => {
-    calls += 1;
-    if (calls === 1) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${toolHold}; read -r -u 3 line` }, { id: "first" })], { stopReason: "toolUse" });
-    if (calls === 3) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${lastHold}; read -r -u 3 line` }, { id: "last" })], { stopReason: "toolUse" });
-    return fauxAssistantMessage(`reply ${calls}`);
+  const seen: string[][] = [];
+  f.faux.setResponses(Array.from({ length: 10 }, () => async (context: Context) => {
+    seen.push(context.messages.flatMap(message => message.role === "user" && Array.isArray(message.content) && message.content[0]?.type === "text" ? [message.content[0].text] : []));
+    if (seen.length === 1) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${toolHold}; read -r -u 3 line` }, { id: "first" })], { stopReason: "toolUse" });
+    if (seen.length === 3) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${lastHold}; read -r -u 3 line` }, { id: "last" })], { stopReason: "toolUse" });
+    return fauxAssistantMessage(`reply ${seen.length}`);
   }));
   const slot = await f.registry.create(f.cwd);
   const running = await slot.prompt("long command", [], "steer");
-  await waitFor(() => calls === 1 || undefined, "the run is inside its first tool call");
-  const followUp = await slot.prompt("same text", [], "followUp");
+  await waitFor(() => seen.length === 1 || undefined, "the run is inside its first tool call");
+  const followUp = await slot.prompt(followText, [], "followUp");
   await writeFile(armed, "");
   await waitFor(() => release(toolHold), "the first tool call reads its release");
   await waitFor(() => existsSync(entered) || undefined, "the turn after the tool call starts");
   await rm(entered);
   await writeFile(armed, "");
-  await release(turnHold);
+  await waitFor(() => release(turnHold), "the turn after the tool call is released");
   await waitFor(() => existsSync(entered) || undefined, "Pi took the follow-up and holds its turn start");
-  const steer = await slot.prompt("same text", [], "steer");
-  await release(turnHold);
-  await waitFor(() => (calls === 3 && slot.snapshot().phase === "running") || undefined, "the follow-up's turn is inside its tool call");
-  if (end !== "restart") await (slot as unknown as { queueCommands: { clearQueue(): Promise<void> } }).queueCommands.clearQueue();
-  await f.restart();
-  const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
-  const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
+  const steer = await slot.prompt(steerText, [], "steer");
+  await waitFor(() => release(turnHold), "the follow-up's turn is released");
+  await waitFor(() => (seen.length === 3 && slot.snapshot().phase === "running") || undefined, "the follow-up's turn is inside its tool call");
+  const receipts = async () => invocationReceipts((await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry), slot.id);
+  const terminal = async (operationId: string) => (await receipts()).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
     .map(receipt => [receipt.lifecycle, receipt.errorCode]);
-  expect([terminal(followUp.operationId), terminal(steer.operationId)], "both equal-text operations end unknown, whichever Pi started, even when the queue was cleared")
+  const queue = slot as unknown as { queueCommands: { clearQueue(): Promise<void>; replaceQueue(revision: number, items: unknown[]): Promise<unknown> };
+    runQueue: { queueRevision: number; queuedMessages: Array<{ id: string }> } };
+  return { f, slot, seen, running, followUp, steer, receipts, terminal, queue, releaseLast: () => waitFor(() => release(lastHold), "the follow-up's tool call is released") };
+}
+
+it("never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text", async () => {
+  const { f, running, followUp, steer, receipts, terminal } = await equalTextRun("same text", "same text");
+  await f.restart();
+  expect([await terminal(followUp.operationId), await terminal(steer.operationId)], "both equal-text operations end unknown, whichever Pi started")
     .toEqual([[["outcomeUnknown", "delivery-ambiguous"]], [["outcomeUnknown", "delivery-ambiguous"]]]);
-  expect(invocationReceipts(entries, slot.id).filter(receipt => receipt.errorCode === "not-delivered"), "no definite non-delivery is claimed").toEqual([]);
-  expect(terminal(running.operationId), "the first turn ends once, completed or unknown while its id stayed active").toEqual([end === "restart" ? ["completed", undefined] : ["outcomeUnknown", "runtime-disposed"]]);
+  expect((await receipts()).filter(receipt => receipt.errorCode === "not-delivered"), "no definite non-delivery is claimed").toEqual([]);
+  expect(await terminal(running.operationId), "the first turn keeps its own settlement").toEqual([["completed", undefined]]);
+});
+
+for (const after of ["natural drain", "stop"] as const) it(`refuses queue edits while equal texts are ambiguous, and neither drops nor replays a message on ${after}`, async () => {
+  const { slot, seen, queue, releaseLast } = await equalTextRun("same text", "same text");
+  const listed = queue.runQueue.queuedMessages.map(item => item.id);
+  await expect(queue.queueCommands.replaceQueue(queue.runQueue.queueRevision, []), "removing the listed entry is refused").rejects.toMatchObject({ code: "conflict", retryable: true });
+  await expect(queue.queueCommands.clearQueue(), "clearing is refused").rejects.toMatchObject({ code: "conflict", retryable: true });
+  expect(queue.runQueue.queuedMessages.map(item => item.id), "the queue is untouched").toEqual(listed);
+  if (after === "stop") await (slot as unknown as { abort(kind: string): Promise<void> }).abort("agent");
+  else await releaseLast();
+  await waitFor(() => slot.snapshot().phase !== "running" || undefined, "the run settles");
+  const agent = (slot as unknown as { runtime: { session: { agent: { steeringQueue: { messages: unknown[] }; followUpQueue: { messages: unknown[] } } } } }).runtime.session.agent;
+  expect([agent.steeringQueue.messages.length, agent.followUpQueue.messages.length], "nothing is left hidden in Pi's queues").toEqual([0, 0]);
+  if (after === "stop") {
+    await slot.prompt("next prompt", [], "steer");
+    await waitFor(() => slot.snapshot().phase === "idle" || undefined, "the next prompt settles");
+  }
+  const lastContext = seen.at(-1)!.filter(text => !text.startsWith("<turn-frame>"));
+  expect(lastContext.filter(text => text === "same text"), "each equal-text message reached the model's context exactly once").toHaveLength(2);
+});
+
+it("still lets a legitimately queued, different message be removed", async () => {
+  const { f, steer, queue, terminal, releaseLast } = await equalTextRun("follow text", "steer text");
+  expect(queue.runQueue.queuedMessages.map(item => item.id), "only the steer is still queued").toEqual([steer.operationId]);
+  await queue.queueCommands.replaceQueue(queue.runQueue.queueRevision, []);
+  await releaseLast();
+  await f.restart();
+  expect(await terminal(steer.operationId), "the removed steer ends as removed").toEqual([["interrupted", "queue-replaced"]]);
 });
 
 it("ends an ambiguous follow-up still queued at shutdown as unknown, never not delivered", async () => {
