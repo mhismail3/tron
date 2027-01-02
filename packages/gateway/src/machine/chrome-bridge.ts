@@ -109,7 +109,7 @@ export class ChromeBridge {
       signal?.throwIfAborted();
       const observing = op === "tabs" || op === "read";
       const binding = op === "binding" || op === "offer";
-      const passive = observing || binding || op === "wait" || op === "value" || op === "peek";
+      const passive = observing || binding || op === "wait" || op === "selected" || op === "value" || op === "peek";
       const recovery = this.settlement.check(observing, passive, binding);
       const token = passive ? undefined : chromeReceipt(peer.worker, id);
       const data = framed({ id, op, args, ...(token ? { track: true } : {}) });

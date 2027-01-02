@@ -6,7 +6,7 @@ export type ChromeConfirm = (action: string, page: { title: string; url: string 
 type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; timeoutMs?: number };
 type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean; frame: boolean };
 type Placement = { window: { left: number; top: number; width: number; height: number }; title: string; url: string; zoom: number; keyWindow: boolean };
-type Point = Placement & { target: Target; x: number; y: number; innerHeight: number };
+type Point = Placement & { target: Target; independent: boolean; x: number; y: number; innerHeight: number };
 type Located = { pid: number; window: number; width: number; captureID: string | undefined };
 type Result = { text: string; image?: { data: string; mimeType: "image/jpeg" }; tabs?: unknown };
 
@@ -74,8 +74,9 @@ export class ChromeOperator {
         const point = await this.point(tab, request.ref);
         if (point.target.password) throw new Error("Tron does not type into password fields; signing in stays with the user");
         if (!point.target.editable) throw new Error(`${request.ref} is not a text field`);
+        if (!point.independent) throw new Error("Typing requires an independent text field, not a shared or complex editor. Nothing was clicked or typed.");
         const clicked = await this.click(tab, point, signal);
-        const at = { tab, ref: request.ref, x: point.x, y: point.y };
+        const at = { tab, ref: request.ref };
         let focus = { focused: false, keyWindow: false };
         for (let attempt = 0; attempt < 6 && !focus.focused; attempt++) {
           if (attempt) await delay(200, undefined, signal ? { signal } : {});
@@ -84,6 +85,8 @@ export class ChromeOperator {
         if (!focus.keyWindow) throw new Error("The Tron Chrome window is not the focused Chrome window; nothing was typed");
         if (!focus.focused) throw new Error(`The field did not take focus after the click (${clicked}); nothing was typed`);
         const located = await this.locate(point, false, signal);
+        const { selected } = await this.bridge.request("selected", at) as { selected: boolean };
+        if (selected !== true) throw new Error("The selection does not match the requested field. Nothing was typed.");
         const confirmed = await this.act("type_text", { pid: located.pid, text: request.text, delay_ms: TYPING_DELAY_MS }, signal);
         const typing = confirmed ? `Typed ${request.text.length} characters with real key events`
           : `Typed ${request.text.length} characters: delivery unverified; do not retype`;

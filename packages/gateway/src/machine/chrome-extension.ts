@@ -6,7 +6,7 @@ const CHROME_EXTENSION_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArpHopD
 export const CHROME_EXTENSION_ID = "bgoloklnklafbmglpamkemgljkblkgdn";
 export const CHROME_HOST_NAME = "com.tron.chrome_bridge";
 
-async function page(operation: string, ref: string, text: string, timeout: number, x: number, y: number): Promise<{ ok?: unknown; error?: string }> {
+async function page(operation: string, ref: string, text: string, timeout: number): Promise<{ ok?: unknown; error?: string }> {
   const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
   const describe = (element: any) => {
@@ -40,11 +40,21 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(value ? { value } : {}) };
     }) };
   }
+  const nativeField = (field: any) => field.tagName === "INPUT" || field.tagName === "TEXTAREA";
+  const independent = (field: any) => {
+    if (nativeField(field)) {
+      const target = describe(field);
+      return target.editable && !target.password && !field.disabled && !field.readOnly;
+    }
+    if (!field.isContentEditable || field.parentElement?.isContentEditable || field === doc.body || field === doc.documentElement) return false;
+    const nodes = field.childNodes;
+    return nodes.length === 0 || (nodes.length === 1 && (nodes[0].nodeType === 3 || nodes[0].nodeName === "BR"));
+  };
   if (operation === "point") {
     const element = referenced();
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     const rect = element.getBoundingClientRect();
-    x = rect.left + rect.width / 2; y = rect.top + rect.height / 2;
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
     const top = doc.elementFromPoint(x, y);
     if (!top || !(top === element || element.contains(top))) throw new Error(`covered: <${top ? String(top.tagName).toLowerCase() : "nothing"}> is over the target; take a new snapshot`);
     scope.__tronHit?.();
@@ -54,27 +64,27 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     };
     scope.addEventListener("pointerdown", record, true);
     scope.__tronHit = () => { scope.removeEventListener("pointerdown", record, true); scope.__tronHit = undefined; };
-    return { target: describe(element), x, y, innerHeight: scope.innerHeight };
+    return { target: describe(element), independent: independent(element), x, y, innerHeight: scope.innerHeight };
   }
-  const typed = () => {
-    const active = doc.activeElement;
-    if (!active || active === doc.body || !describe(active).editable) return null;
-    const element = scope.__tron?.elements?.[Number(ref.replace(/^e/u, ""))], under = doc.elementFromPoint(x, y);
-    const here = (element?.isConnected && (active === element || element.contains(active))) || (under !== null && (under === active || active.contains(under) || under.contains(active)));
-    if (!here) return null;
-    if (describe(active).password) throw new Error("The focused field is a password field; Tron does not type there");
-    return active;
-  };
-  if (operation === "focus") {
-    const field = typed();
-    if (field && typeof field.select === "function") field.select();
-    else if (field) scope.getSelection()?.selectAllChildren(field);
-    return { focused: field !== null };
-  }
-  if (operation === "value") {
-    const field = typed();
-    if (!field) throw new Error("The typed field is no longer focused; read the page before typing again");
-    return { value: String(typeof field.value === "string" ? field.value : field.innerText).slice(0, 4000) };
+  if (operation === "focus" || operation === "selected" || operation === "value") {
+    const field = referenced();
+    if (!independent(field)) throw new Error("The target is not an independent text field");
+    const focused = doc.hasFocus() && doc.activeElement === field;
+    const native = nativeField(field);
+    if (operation === "focus") {
+      if (focused) {
+        if (native) field.select();
+        else scope.getSelection()?.selectAllChildren(field);
+      }
+      return { focused };
+    }
+    if (!focused) throw new Error("The requested field is no longer focused");
+    if (operation === "value") return { value: String(native ? field.value : field.innerText).slice(0, 4000) };
+    if (native) return { selected: field.selectionStart === null || (field.selectionStart === 0 && field.selectionEnd === field.value.length) };
+    const selection = scope.getSelection();
+    if (selection?.rangeCount !== 1) return { selected: false };
+    const range = selection.getRangeAt(0);
+    return { selected: range.startContainer === field && range.startOffset === 0 && range.endContainer === field && range.endOffset === field.childNodes.length };
   }
   if (operation === "active") {
     let active = doc.activeElement;
@@ -143,7 +153,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
   };
   const run = async (tab: any, operation: string, args: any) => {
     const [result] = await inject(tab, pageFunction,
-      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), Number(args.x) || 0, Number(args.y) || 0]);
+      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000)]);
     const outcome = result?.result;
     if (!outcome) throw new Error("The page could not be read; it may be loading or restricted");
     if (typeof outcome.error === "string") throw new Error(outcome.error);
@@ -235,6 +245,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     read: async (args) => run(await owned(args.tab), "read", args),
     snapshot: async (args) => run(await owned(args.tab), "snapshot", args),
     wait: async (args) => run(await owned(args.tab), "wait", args),
+    selected: async (args) => run(await owned(args.tab), "selected", args),
     value: async (args) => run(await owned(args.tab), "value", args),
     point: async (args) => {
       const tab = await owned(args.tab), where = await placement(tab);
