@@ -127,7 +127,9 @@ order on the K3 host; native frames do not select product modules or keep anothe
   operation gets (delivered, queue cleared, edited or replaced, stopped, not delivered, shutdown)
   is written `outcomeUnknown`/`delivery-ambiguous`, and the mark is dropped once that receipt is
   saved, so it lives only while the operation is open. Their queue display and bindings can still
-  be swapped while they are open. A steer the abort delivered keeps its own settlement unless it is
+  be swapped while they are open, so a queue clear or replace is refused (retryable `conflict`)
+  while any listed item is ambiguous: Pi's clear acts on what it really holds, which may be another
+  message than the one listed. A steer the abort delivered keeps its own settlement unless it is
   ambiguous; a crash leaves queued prompts `accepted` with no terminal.
   Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
   hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once

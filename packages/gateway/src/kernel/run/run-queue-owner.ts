@@ -86,6 +86,12 @@ export class RunQueueOwner {
     for (const item of items) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
   }
 
+  assertUnambiguousEdit(): void {
+    if (this.queuedMessages.some((item) => this.ambiguousOperationIDs.has(item.id))) {
+      throw new GatewayError("conflict", "Queued messages with the same text cannot be told apart, so the queue cannot be edited until the run settles.", true);
+    }
+  }
+
   noteRebuiltQueueAmbiguity(): void {
     const session = this.operations.runtime.session;
     const followUps = new Set(session.getFollowUpMessages());
