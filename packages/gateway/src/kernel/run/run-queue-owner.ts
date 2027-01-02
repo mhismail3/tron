@@ -17,6 +17,7 @@ export class RunQueueOwner {
   readonly dequeuedFollowUpOwners: string[] = [];
   readonly dequeuedSteeringOwners: string[] = [];
   readonly consumedSteeringOperationIDs = new Set<string>();
+  readonly ambiguousOperationIDs = new Set<string>();
 
   constructor(private readonly operations: RunOperations<unknown>) {}
 
@@ -132,6 +133,8 @@ export class RunQueueOwner {
       }
     }
 
+    const shared = new Set(actual.steer.filter((text) => actual.followUp.includes(text)));
+    for (const item of reconciled) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
     const sdkPresentIDs = new Set(reconciled.map((item) => item.id));
     const sdkPresentSteeringIDs = new Set(reconciled.filter((item) => item.behavior === "steer").map((item) => item.id));
     const reconciledIDs = new Set(sdkPresentIDs);

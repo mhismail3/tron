@@ -227,3 +227,45 @@ it("ends a follow-up still undelivered at a graceful shutdown as not delivered, 
   await waitFor(() => reopened.snapshot().phase !== "running" || undefined, "the reopened session settles");
   expect(calls, "nothing runs them after the restart").toBe(1);
 });
+
+it("never claims delivery certainty for equal texts queued as both a follow-up and a steer, whose starts Pi tells apart only by text", async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const fifo = (name: string) => { const path = join(f.cwd, name); execFileSync("mkfifo", [path]); return path; };
+  const toolHold = fifo("tool-hold"), lastHold = fifo("last-hold"), turnHold = fifo("turn-hold");
+  const release = (path: string) => open(path, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); return true; }, () => undefined);
+  onTestFinished(async () => { for (const path of [toolHold, lastHold, turnHold]) await release(path); });
+  const armed = join(f.cwd, "armed"), entered = join(f.cwd, "entered");
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "turn-hold.ts"), `import { existsSync, rmSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+export default function (pi) { pi.on("turn_start", async () => { if (!existsSync(${JSON.stringify(armed)})) return; rmSync(${JSON.stringify(armed)}); await writeFile(${JSON.stringify(entered)}, ""); await readFile(${JSON.stringify(turnHold)}); }); }`);
+  let calls = 0;
+  f.faux.setResponses(Array.from({ length: 8 }, () => async (_context: Context) => {
+    calls += 1;
+    if (calls === 1) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${toolHold}; read -r -u 3 line` }, { id: "first" })], { stopReason: "toolUse" });
+    if (calls === 3) return fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${lastHold}; read -r -u 3 line` }, { id: "last" })], { stopReason: "toolUse" });
+    return fauxAssistantMessage(`reply ${calls}`);
+  }));
+  const slot = await f.registry.create(f.cwd);
+  const running = await slot.prompt("long command", [], "steer");
+  await waitFor(() => calls === 1 || undefined, "the run is inside its first tool call");
+  const followUp = await slot.prompt("same text", [], "followUp");
+  await writeFile(armed, "");
+  await waitFor(() => release(toolHold), "the first tool call reads its release");
+  await waitFor(() => existsSync(entered) || undefined, "the turn after the tool call starts");
+  await rm(entered);
+  await writeFile(armed, "");
+  await release(turnHold);
+  await waitFor(() => existsSync(entered) || undefined, "Pi took the follow-up and holds its turn start");
+  const steer = await slot.prompt("same text", [], "steer");
+  await release(turnHold);
+  await waitFor(() => (calls === 3 && slot.snapshot().phase === "running") || undefined, "the follow-up's turn is inside its tool call");
+  await f.restart();
+  const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
+  const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
+    .map(receipt => [receipt.lifecycle, receipt.errorCode]);
+  expect(terminal(followUp.operationId), "the follow-up whose turn was cut ends unknown, never without a terminal").toEqual([["outcomeUnknown", "runtime-disposed"]]);
+  expect(invocationReceipts(entries, slot.id).filter(receipt => receipt.errorCode === "not-delivered"), "no definite non-delivery is claimed").toEqual([]);
+  expect([terminal(running.operationId).length, terminal(steer.operationId).length], "every operation ends with one terminal").toEqual([1, 1]);
+});

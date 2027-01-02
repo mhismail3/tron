@@ -118,10 +118,14 @@ order on the K3 host; native frames do not select product modules or keep anothe
   (`lane`, `attention`, `worker-trust`, `settling`, `settings`, `auth`, `before-admission`,
   `receipts`, `sdk`, with `:compaction` while Pi compacts during `settling` or `sdk`); it does
   not change admission, and a failing reporter is ignored.
-  A graceful session shutdown ends each queued prompt still without a canonical entry after the
-  run stopped as `failed`/`not-delivered` (no canonical entry was bound by then; nothing resends
-  it); a steer the abort delivered keeps its own settlement. A crash leaves such prompts
-  `accepted` with no terminal, and their text is not kept.
+  A graceful session shutdown ends each prompt still in the runtime queue once the run stopped as
+  `failed`/`not-delivered`: Pi drops a queued message from its queue when that user message starts,
+  and the runtime queue mirrors Pi's in queue order. Pi tells starts apart only by text, steering
+  first, so whenever the same text sits in both its steering and follow-up queues the operations
+  holding it are ambiguous for the runtime's life: shutdown never calls them undelivered and ends
+  any of them still without a terminal as `outcomeUnknown`/`runtime-disposed`. Their queue display
+  and bindings can still be swapped until then. A steer the abort delivered keeps its own
+  settlement; a crash leaves queued prompts `accepted` with no terminal.
   Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
   hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once
   shutdown began, the preflight result of a `session.prompt` start (not a Home wake start) revokes
