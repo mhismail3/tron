@@ -99,6 +99,7 @@ export type HomeTaskDiagnostic = TaskDiagnostic | HomeWakeDiagnostic
   | { event: "home.inbox.admission-slow"; delivery: "user" | "wake" | "steer"; durationMs: number };
 
 export interface HomeOwnerOptions {
+  steerDeadlineMs?: number;
   tronHome: string;
   agentDir: string;
   trust: TrustService;
@@ -315,7 +316,7 @@ export class HomeOwner {
   }
 
   async taskTool(sessionId: string, input: unknown, confirm?: ConfirmChange, signal?: AbortSignal): Promise<unknown> {
-    const steerDeadline = AbortSignal.timeout(HOME_STEER_DEADLINE_MS);
+    const steerDeadline = AbortSignal.timeout(this.options.steerDeadlineMs ?? HOME_STEER_DEADLINE_MS);
     const request = admitHomeTaskToolRequest(input);
     const refuse = (error: GatewayError, reason?: TaskControlRefusalReason): GatewayError => {
       if ((request.action === "steer" || request.action === "interrupt" || request.action === "stop" || request.action === "rename") && request.taskId !== undefined) {

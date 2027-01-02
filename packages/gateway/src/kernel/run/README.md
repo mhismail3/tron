@@ -113,7 +113,7 @@ order on the K3 host; native frames do not select product modules or keep anothe
   exact SDK disposition, resource/intent preparation and opaque caller fences.
   Live worker steering joins Pi’s ordered queue even during automatic compaction.
   A Home task steer (`DelegationOperations.steerHome`, only from Home's task tool) has one 5 s
-  deadline, a timer Home starts when its task tool call begins (not the tool call's own signal):
+  deadline (`HOME_STEER_DEADLINE_MS`; only a test composes a shorter `HomeOwnerOptions.steerDeadlineMs`), a timer Home starts when its task tool call begins (not the tool call's own signal):
   before it holds the worker's lane (store reads, acquire, the lane wait, whose waiter is removed
   on expiry or Home cancellation) it is definitely not sent (`busy`, or Home's abort reason); once
   it holds the lane it enters admission with a caller-chosen operation id (`promptHoldingLane`,

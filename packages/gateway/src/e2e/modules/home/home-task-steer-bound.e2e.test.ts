@@ -48,6 +48,7 @@ export default function (pi) { pi.on("input", async () => { if (existsSync(${JSO
     return fauxAssistantMessage("Noted.");
   }));
   const owner = homeOwnerOf(f.registry);
+  shortSteerDeadline(owner);
   const b = await owner.dispatchTask(f.home.sessionId, { taskId: "b", intent: "Blocking work B", target: f.cwd });
   a = await owner.dispatchTask(f.home.sessionId, { taskId: "a", intent: "Waiting work A", target: f.cwd }) as typeof a;
   const worker = await f.registry.acquire(a.sessionId);
@@ -159,6 +160,10 @@ export default function (pi) { pi.on("input", async () => { if (existsSync(${JSO
   expect(JSON.stringify(worker.canonicalSessionEntries()).split("home steer").length - 1, "the cancelled steer is never resent").toBeLessThanOrEqual(1);
 });
 
+function shortSteerDeadline(owner: ReturnType<typeof homeOwnerOf>) {
+  (owner as unknown as { options: { steerDeadlineMs?: number } }).options.steerDeadlineMs = 1_000;
+}
+
 async function parkedWorker() {
   const f = await fixture(true);
   await releaseHome(f.registry);
@@ -207,6 +212,7 @@ it("passes a definite refusal the worker raises before its start receipt through
 
 it("lists a steer still before its start receipt as pending, and never drops it from status while it settles", async () => {
   const { a, owner, status, steer, admission } = await parkedWorker();
+  shortSteerDeadline(owner);
   const tasks = (owner as unknown as { tasks: { liveHomeSteer: (sessionId: string) => string | undefined } }).tasks;
   const original = admission.beforeRunAdmission;
   let release!: () => void;
