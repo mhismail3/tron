@@ -475,7 +475,7 @@ async function takeOverAndHandBack(gateway: LockGateway, phone: Phone, local: Ph
   expect(invites).toHaveLength(1);
   const invite = invites[0]!;
   const context = await phone.request("decision.context", { id: invite.id });
-  const instructions = (slot.toolExecutions.get(toolCallId)?.partialResult as { details: { guide: string } }).details.guide;
+  const instructions = (slot.toolExecutions.get(toolCallId)?.partialResult as { details?: { guide?: string } } | undefined)?.details?.guide;
   expect(instructions).toContain(guide.target);
   expect(instructions).toContain(guide.landmark);
   expect(instructions).toContain(guide.until);
