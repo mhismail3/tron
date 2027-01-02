@@ -94,8 +94,10 @@ it.runIf(process.platform === "darwin")("wakes Home once about a call cut by an 
   expect(notices[0], "the notice names the cut call as unknown").toMatch(/bash: outcome unknown; nothing records whether it took effect\./u);
   const recovered = async () => {
     phone = await gateway.connect({ token });
-    await waitFor(async () => (await gateway.log()).filter((record) => record.event === "gateway.startup-step" && record.step === "home-task-recovery").length >= 4 || undefined,
-      "Home task recovery after the restart");
+    await waitFor(async () => {
+      const steps = (await gateway.log()).filter((record) => record.event === "gateway.startup-step").map((record) => record.step);
+      return steps.slice(steps.lastIndexOf("modules")).includes("home-task-recovery") || undefined;
+    }, "Home task recovery after the restart");
   };
   const probe = async (label: string) => {
     expect((await phone.request("device.event", { commandId: label, event: "Probe", payload: label })).ok).toBe(true);
