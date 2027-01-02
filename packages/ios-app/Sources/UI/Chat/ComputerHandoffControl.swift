@@ -16,7 +16,7 @@ struct HandoffOffer: Hashable, Sendable {
     let guide: String
 
     init?(_ generation: String?, guide: String?) {
-        guard let generation, !generation.isEmpty, let guide, guide.utf8.count <= 1600 else { return nil }
+        guard let generation, !generation.isEmpty, let guide, guide.utf8.count <= 600 else { return nil }
         let lines = guide.components(separatedBy: "\n")
         guard lines.count == 4, lines.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return nil }
         self.generation = generation

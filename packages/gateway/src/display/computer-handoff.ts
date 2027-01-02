@@ -18,8 +18,10 @@ export function handoffGuide(raw: unknown): string {
   };
   const action = field("action", 6);
   if (action !== "Tap" && action !== "Scroll") throw new Error("Handoff guide action must be Tap or Scroll.");
-  return [field("task", 60), `${field("landmark", 50)}: ${action} ${field("target", 100)}`,
+  const instructions = [field("task", 60), `${field("landmark", 50)}: ${action} ${field("target", 100)}`,
     `Hand Back when ${field("until", 80)}`, `Tron will ${field("resume", 100)}`].join("\n");
+  if (Buffer.byteLength(instructions) > 600) throw new Error("Shorten the handoff guide to fit the decision excerpt (600 bytes).");
+  return instructions;
 }
 
 const DECISION = " Hand Back answers nothing: withdraw any decision you posted for this hand-off, since it no longer applies.";
