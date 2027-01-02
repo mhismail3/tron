@@ -136,7 +136,7 @@ export default function (pi) { pi.on(${JSON.stringify(hook)}, async () => { if (
   expect([after.split("late prompt").length - 1, after.split("retry prompt").length - 1], "the refused prompt is never replayed; the retry runs once").toEqual([0, 1]);
 });
 
-it("brings a wake whose turn a restart cut before any reply back to Home once on recovery, without delivering it again", async () => {
+for (const cut of ["restart", "user stop"] as const) it(`${cut === "restart" ? "brings a wake whose turn a restart cut before any reply back to Home once on recovery" : "never brings back a wake whose turn the user stopped"}, without delivering it again`, async () => {
   const f = await fixture();
   const contexts: string[] = [];
   const phase = { worker: false, reported: false };
@@ -160,14 +160,31 @@ it("brings a wake whose turn a restart cut before any reply back to Home once on
   const run = await dispatch(f, "task-one");
   await run.completion;
   await waitFor(() => entered || undefined, "the Home wake's start reaches before_agent_start");
-  const restarted = f.restart();
-  await waitFor(() => (home as unknown as { shuttingDown: boolean }).shuttingDown || undefined, "shutdown began");
-  openGate();
-  const cold = await restarted;
+  let cold;
+  if (cut === "restart") {
+    const restarted = f.restart();
+    await waitFor(() => (home as unknown as { shuttingDown: boolean }).shuttingDown || undefined, "shutdown began");
+    openGate();
+    cold = await restarted;
+  } else {
+    const stopping = (home as unknown as { abort(by: string): Promise<unknown> }).abort("agent");
+    openGate();
+    await stopping;
+    await waitFor(() => home.snapshot().phase !== "running" || undefined, "the stopped wake turn settles");
+    cold = await f.restart();
+  }
   const eventId = (await homeOwnerOf(cold).taskResult(run.taskId)).wake!.eventId;
   const entries = async () => (await readFile(home.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
   const triggers = async () => (await entries()).filter(entry => entry.type === "custom_message" && (entry.details as { eventId?: string } | undefined)?.eventId === eventId).length;
   expect(contexts, "the cut wake never reached the model").toHaveLength(1);
+  if (cut === "user stop") {
+    const interrupted = (homeOwnerOf(cold) as unknown as { interrupted: { pending(route: { enabled: boolean }): boolean } }).interrupted;
+    expect(invocationReceipts(await entries(), f.home.sessionId).filter(receipt => receipt.receiptKind === "terminal" && receipt.source === "homeWake").at(-1)?.errorCode,
+      "the wake turn ended by the user's Stop").toBe("user-abort");
+    expect(interrupted.pending({ enabled: true }), "recovery raises nothing for a stopped wake").toBe(false);
+    expect(await triggers(), "nor delivers it again").toBe(1);
+    return;
+  }
   await waitFor(() => contexts.length === 2 || undefined, "recovery wakes Home by itself");
   expect(contexts[1], "Home is told the cut message is in its history").toContain("a message that woke you; your turn for it was cut before you replied.");
   expect(await triggers(), "the cut message is never delivered again").toBe(1);

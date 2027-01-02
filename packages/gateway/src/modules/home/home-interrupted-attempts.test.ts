@@ -389,3 +389,22 @@ it("recomputes history behind a carry record written before wakes were carried",
   expect(listedLines(await notice(source)), "the older record cannot hide a cut wake behind it").toEqual([expect.stringContaining("chapter 1, entry")]);
   expect(reads, "history behind the older record is read").toContain(first.sessionId);
 });
+
+it("never lists a wake whose turn the user stopped, even when it is the chapter's last", async () => {
+  const stopped = await chapter(m => {
+    wake(m, "stopped");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", lifecycle: "interrupted", errorCode: "user-abort" });
+  });
+  const source = attempts([stopped]);
+  await source.scan();
+  expect(source.pending(route), "a user Stop is the user's decision, not a cut").toBe(false);
+  const disposed = await chapter(m => {
+    wake(m, "disposed");
+    m.appendMessage(fauxAssistantMessage("", { stopReason: "aborted" }));
+    m.appendCustomEntry("tron.chat-invocation.v1", { receiptKind: "terminal", lifecycle: "outcomeUnknown", errorCode: "runtime-disposed" });
+  });
+  const cut = attempts([disposed]);
+  await cut.scan();
+  expect(listedLines(await notice(cut)), "a restart's disposal is still a cut").toEqual([expect.stringContaining("a message that woke you")]);
+});

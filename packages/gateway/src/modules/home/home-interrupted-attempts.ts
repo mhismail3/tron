@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { injectedText } from "../../kernel/host/injected-text.js";
 import type { InputDelivery, InputEnvelope, InputMessage, InputTrigger, InputTriggerInbox, InputTriggerRoute } from "../../kernel/host/input-admission.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
+import { INVOCATION_RECEIPT_TYPE } from "../../kernel/receipts/invocation-receipts.js";
 import { visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { identifier } from "../../kernel/tasks/task-store.js";
 import { HOME_STOPPED_WHILE_RUNNING } from "./home-recent-window.js";
@@ -20,7 +21,7 @@ interface Ref { s: string; o: number; e: string; i: number; tool: string; taskId
 interface Attempt { key: string; ordinal: number; entryId: string; index: number; tool: string; taskId?: string; wake?: true; status: AttemptLookup | "opaque" }
 interface Gap { s: string; o: number }
 type Event = { kind: "record"; out: Ref[]; gaps: Gap[] } | { kind: "result"; id: string } | { kind: "notice"; listed?: string[] } | { kind: "turn" }
-  | { kind: "wake"; entryId: string }
+  | { kind: "wake"; entryId: string } | { kind: "stopped" }
   | { kind: "batch"; entryId: string; calls: Array<{ id: string; tool: string; taskId?: string }> };
 interface Chapter { sessionId: string; ordinal: number; state: string }
 interface Deps {
@@ -75,6 +76,7 @@ class Carry {
         this.asked = undefined;
       } else if (event.kind === "result") this.open.delete(event.id);
       else if (event.kind === "notice") { this.close(); this.asked = event.listed ? new Set(event.listed) : "all"; }
+      else if (event.kind === "stopped") this.wakes = new Map();
       else if (event.kind === "wake") this.wakes.set(event.entryId, { s: sessionId, o: ordinal, e: event.entryId, i: 0, tool: "wake", k: "wake", w: 0 });
       else {
         this.close();
@@ -180,6 +182,11 @@ export class HomeInterruptedAttempts implements InputTriggerInbox {
         return;
       }
       if (opensBody) head = false;
+      if (entry.type === "custom" && raw.customType === INVOCATION_RECEIPT_TYPE) {
+        const receipt = raw.data as { receiptKind?: unknown; errorCode?: unknown } | undefined;
+        if (receipt?.receiptKind === "terminal" && receipt.errorCode === "user-abort") events.push({ kind: "stopped" });
+        return;
+      }
       const message = entry.type === "message" ? raw.message : undefined;
       if (message?.role === "toolResult") {
         if (message.toolCallId !== undefined && !(message.isError === true && message.details?.[HOME_STOPPED_WHILE_RUNNING] === true)) {
