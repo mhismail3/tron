@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import type { AdmissionDiagnostic } from "../kernel/run/run-runtime.js";
 import { RotatingJsonl } from "./rotating-jsonl.js";
 import { redact, redactCredentialField } from "../util/credential-redaction.js";
 import { GatewayError } from "../errors.js";
@@ -363,4 +364,9 @@ export class GatewayLogger {
     else process.stdout.write(output);
   }
 
+}
+
+export function admissionSlowLog(logger: Pick<GatewayLogger, "log">): AdmissionDiagnostic {
+  return { slowMs: 30_000, report: record => logger.log(record.outcome === "held" ? "warning" : "info",
+    `Session admission ${record.outcome} at ${record.step}`, { event: "session.admission.slow", source: "session", ...record }) };
 }

@@ -171,6 +171,16 @@ async function parkedWorker() {
   execFileSync("mkfifo", [holdB]);
   const releaseB = () => open(holdB, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {});
   onTestFinished(releaseB);
+  const armed = join(f.cwd, "armed");
+  const inputHold = join(f.cwd, "input-hold");
+  execFileSync("mkfifo", [inputHold]);
+  const releaseInput = () => open(inputHold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {});
+  onTestFinished(releaseInput);
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "input-hold.ts"), `import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+export default function (pi) { pi.on("input", async () => { if (existsSync(${JSON.stringify(armed)})) await readFile(${JSON.stringify(inputHold)}); }); }`);
+  const input = { arm: () => writeFile(armed, ""), release: async () => { await rm(armed, { force: true }); await releaseInput(); } };
   let turns = 0;
   let blockingTurns = 0;
   const has = (context: Context, text: string) => JSON.stringify(context.messages).includes(text);
@@ -194,7 +204,7 @@ async function parkedWorker() {
     await releaseB();
     expect(await awaitsWithin(a.completion as unknown as Promise<unknown>, "the parked worker finishes once its blocker settles")).toMatchObject({ terminalEvidence: { outcome: "final" } });
   };
-  return { f, owner, a, worker, status, steer, admission, finish };
+  return { f, owner, a, worker, status, steer, admission, finish, input };
 }
 
 it("passes a definite refusal the worker raises before its start receipt through to Home, with no attempt listed", async () => {
@@ -262,5 +272,98 @@ it("keeps a steer that settles during the status read listed as pending or start
       expect(await status(), `settling during the read with ${snapshot.length === 1 ? "no receipt" : "only a start receipt"}`).toEqual([{ steerOperationId, state }]);
     }
   } finally { runtimes.readTaskEvidence = read; tasks.liveHomeSteer = live; }
+  await finish();
+});
+
+it("logs one sanitized phase record for an admission held in Pi's preflight, one for a prompt waiting for the lane, and their late settlement", async () => {
+  const { a, worker, finish, input } = await parkedWorker();
+  const records: Array<Record<string, unknown>> = [];
+  const dependencies = (worker as unknown as { dependencies: { admissionDiagnostic?: unknown } }).dependencies;
+  const original = dependencies.admissionDiagnostic;
+  dependencies.admissionDiagnostic = { slowMs: 50, report: (record: Record<string, unknown>) => { if (record.sessionId === a.sessionId) records.push(record); } };
+  onTestFinished(() => { dependencies.admissionDiagnostic = original; });
+  await input.arm();
+  const held = worker.prompt("secret held prompt", [], "steer", undefined, undefined, { operationId: "held-prompt", originalText: "secret held prompt",
+    taskFence: { taskId: a.taskId, operationId: a.operationId }, origin: { kind: "gateway", ownerId: a.taskId, title: "held", confidence: "boundary" },
+    inbound: { kind: "steer", by: "maintainer" }, onTerminal: () => {} });
+  held.catch(() => {});
+  await waitFor(() => records.some(record => record.outcome === "held") || undefined, "the held admission is reported");
+  const queued = worker.prompt("secret queued prompt", [], "steer");
+  queued.catch(() => {});
+  await waitFor(() => records.filter(record => record.outcome === "held").length === 2 || undefined, "the queued prompt is reported");
+  expect(records.map(record => [record.outcome, record.step]), "one record per admission, naming Pi's preflight and the lane wait").toEqual([["held", "sdk"], ["held", "lane"]]);
+  await input.release();
+  await held;
+  await queued.catch(() => {});
+  await waitFor(() => records.filter(record => record.outcome !== "held").length === 2 || undefined, "both admissions report their settlement");
+  expect(records.filter(record => record.outcome !== "held").map(record => record.outcome), "both settled").toEqual(["settled", "settled"]);
+  expect(records.filter(record => record.outcome !== "held").every(record => typeof record.elapsedMs === "number" && record.elapsedMs >= 50),
+    "a settlement reports at least the threshold").toBe(true);
+  await finish();
+  expect(records.filter(record => record.outcome === "held"), "no admission is reported twice").toHaveLength(2);
+  expect(records.every(record => Object.keys(record).sort().join() === "elapsedMs,outcome,sessionId,step"), "records carry only the phase, outcome, session and elapsed time").toBe(true);
+  expect(JSON.stringify(records).includes("secret"), "no prompt content is logged").toBe(false);
+});
+
+it("logs a Tron-side admission await by name, then its settlement once", async () => {
+  const { a, worker, steer, admission, finish } = await parkedWorker();
+  const records: Array<Record<string, unknown>> = [];
+  const dependencies = (worker as unknown as { dependencies: { admissionDiagnostic?: unknown } }).dependencies;
+  const original = dependencies.admissionDiagnostic;
+  onTestFinished(() => { dependencies.admissionDiagnostic = original; });
+  const waiting = admission.beforeRunAdmission;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  onTestFinished(() => release());
+  admission.beforeRunAdmission = async sessionId => { if (sessionId === a.sessionId) await gate; await waiting(sessionId); };
+  dependencies.admissionDiagnostic = { slowMs: 50, report: (record: Record<string, unknown>) => { if (record.sessionId === a.sessionId) records.push(record); } };
+  const pending = steer("gated steer");
+  pending.catch(() => {});
+  await waitFor(() => records.length > 0 || undefined, "the gated admission is reported");
+  expect(records[0], "a Tron await is named").toMatchObject({ outcome: "held", step: "before-admission" });
+  admission.beforeRunAdmission = waiting;
+  release();
+  await waitFor(() => records.some(record => record.outcome === "settled") || undefined, "its settlement is reported");
+  await finish();
+  expect(records.map(record => record.outcome), "held once, then settled once").toEqual(["held", "settled"]);
+});
+
+it("keeps a failed admission's own error, logs it as failed, and is unaffected by a reporter that throws", async () => {
+  const { a, worker, admission, finish } = await parkedWorker();
+  const dependencies = (worker as unknown as { dependencies: { admissionDiagnostic?: unknown } }).dependencies;
+  const original = dependencies.admissionDiagnostic;
+  onTestFinished(() => { dependencies.admissionDiagnostic = original; });
+  const waiting = admission.beforeRunAdmission;
+  onTestFinished(() => { admission.beforeRunAdmission = waiting; });
+  const gated = (outcome: "refuse" | "pass") => {
+    let open!: () => void;
+    const gate = new Promise<void>(resolve => { open = resolve; });
+    admission.beforeRunAdmission = async sessionId => {
+      if (sessionId === a.sessionId) { await gate; if (outcome === "refuse") throw new GatewayError("conflict", "Admission refused after the wait"); }
+      await waiting(sessionId);
+    };
+    return open;
+  };
+  const records: Array<Record<string, unknown>> = [];
+  dependencies.admissionDiagnostic = { slowMs: 50, report: (record: Record<string, unknown>) => { if (record.sessionId === a.sessionId) records.push(record); } };
+  let open = gated("refuse");
+  const refused = worker.prompt("first", [], "steer");
+  await waitFor(() => records.length > 0 || undefined, "the held admission is reported");
+  open();
+  await expect(refused, "the admission's own error reaches its caller").rejects.toThrow("Admission refused after the wait");
+  expect(records.map(record => record.outcome), "held, then failed").toEqual(["held", "failed"]);
+  let reported = 0;
+  dependencies.admissionDiagnostic = { slowMs: 50, report: () => { reported += 1; throw new Error("reporter down"); } };
+  open = gated("refuse");
+  const refusedAgain = worker.prompt("second", [], "steer");
+  await waitFor(() => reported > 0 || undefined, "the throwing reporter is called");
+  open();
+  await expect(refusedAgain, "a throwing reporter does not replace the admission's error").rejects.toThrow("Admission refused after the wait");
+  expect(reported, "held and failed were both attempted").toBe(2);
+  admission.beforeRunAdmission = waiting;
+  dependencies.admissionDiagnostic = { slowMs: 30_000, report: (record: Record<string, unknown>) => { if (record.sessionId === a.sessionId) records.push(record); } };
+  const before = records.length;
+  await expect(worker.prompt("normal", [], "steer"), "a normal admission succeeds").resolves.toMatchObject({ operationId: expect.any(String) });
+  expect(records.length, "a fast admission logs nothing").toBe(before);
   await finish();
 });

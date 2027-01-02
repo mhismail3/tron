@@ -3,7 +3,7 @@ import { persistedLogRecords } from "../../test-support/persisted-logs.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GatewayLogger } from "./logger.js";
+import { admissionSlowLog, GatewayLogger } from "./logger.js";
 import { RotatingJsonl } from "./rotating-jsonl.js";
 
 const roots: string[] = [];
@@ -71,4 +71,20 @@ describe("Gateway log streams on disk", () => {
     expect(after.at(-1)).toBe(13);
     expect(after).toEqual(Array.from({ length: after.length }, (_unused, index) => 14 - after.length + index));
   });
+});
+
+it("writes slow-admission phase records to the Gateway log with only the phase, outcome, session and elapsed time", async () => {
+  vi.stubEnv("TRON_GATEWAY_SUPERVISED", "1");
+  const path = join(await logsDirectory(), "gateway.jsonl");
+  const log = admissionSlowLog(new GatewayLogger(path));
+  expect(log.slowMs).toBe(30_000);
+  log.report({ sessionId: "worker-session", step: "sdk:compaction", outcome: "held", elapsedMs: 30_004 });
+  log.report({ sessionId: "worker-session", step: "before-admission", outcome: "failed", elapsedMs: 41_250 });
+  const records = (await readFile(path, "utf8")).trimEnd().split("\n").map(line => JSON.parse(line) as Record<string, unknown>);
+  expect(records.map(({ timestamp: _timestamp, ...record }) => record)).toEqual([
+    { level: "warning", message: "Session admission held at sdk:compaction", process: "gateway", event: "session.admission.slow", source: "session",
+      sessionId: "worker-session", step: "sdk:compaction", outcome: "held", elapsedMs: 30_004 },
+    { level: "info", message: "Session admission failed at before-admission", process: "gateway", event: "session.admission.slow", source: "session",
+      sessionId: "worker-session", step: "before-admission", outcome: "failed", elapsedMs: 41_250 },
+  ]);
 });

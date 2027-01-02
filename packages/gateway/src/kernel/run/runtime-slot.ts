@@ -1,4 +1,5 @@
 import { updateNestedExtensionActivity, hydrateCanonicalExtensionActivities, updateExtensionActivity, onExtensionActivityExpiry } from "../delegation/extension-activity.js";
+import type { AdmissionDiagnostic } from "./run-runtime.js";
 import { WorkerSettlement } from "../delegation/worker-settlement.js";
 
 import type { TaskWorkerDiagnostic } from "../delegation/worker-contract.js";
@@ -242,6 +243,7 @@ export interface RuntimeSlotDependencies {
   manualCompactionAdopted?: NonNullable<RunOperations<FixedSetting>["dependencies"]["manualCompactionAdopted"]>;
   requestRecord?: (record: RequestRecord) => void;
   capabilityDiagnostic?: (aggregate: { name: string; count: 1; kind: string; status: "ok" | "error" | "refused" | "unknown"; latencyBucket: "lt100ms" | "lt1s" | "lt10s" | "gte10s" | "unknown"; skill?: string }) => void;
+  admissionDiagnostic?: AdmissionDiagnostic;
   codemodeDiagnostic?: (diagnostic: { sessionId: string; outcome: "completed" | "failed" | "aborted" | "timeout"; durationMs: number; nestedCallCount: number; complete: boolean }) => void;
   resolveForkBoundary?: (manager: SessionManager) => Promise<ForkBoundaryAnchor | undefined>;
   beforeRunAdmission: (sessionId: string) => Promise<void>;

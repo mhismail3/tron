@@ -112,6 +112,12 @@ order on the K3 host; native frames do not select product modules or keep anothe
 - `prompt-admission.ts` and `prompt-input.ts`: serialized ordinary admission,
   exact SDK disposition, resource/intent preparation and opaque caller fences.
   Live worker steering joins Pi’s ordered queue even during automatic compaction.
+  An admission still pending after the slow threshold (Gateway: 30 s, `admissionSlowLog`) logs one
+  `session.admission.slow` record, and one more (`settled` or `failed`) when it ends, with only
+  `sessionId`, `step`, `outcome` and `elapsedMs`. `step` is the last phase admission reached
+  (`lane`, `attention`, `worker-trust`, `settling`, `settings`, `auth`, `before-admission`,
+  `receipts`, `sdk`, with `:compaction` while Pi compacts during `settling` or `sdk`); it does
+  not change admission, and a failing reporter is ignored.
   A Home task steer (`DelegationOperations.steerHome`, only from Home's task tool) has one 5 s
   deadline (`HOME_STEER_DEADLINE_MS`; only a test composes a shorter `HomeOwnerOptions.steerDeadlineMs`), a timer Home starts when its task tool call begins (not the tool call's own signal):
   before it holds the worker's lane (store reads, acquire, the lane wait, whose waiter is removed

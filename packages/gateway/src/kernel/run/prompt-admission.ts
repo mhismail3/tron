@@ -27,7 +27,25 @@ operations: RunOperations<unknown>,
   redelivery?: RuntimeQueuedMessage,
   laneOwned = false,
 ): Promise<{ operationId: string }> {
-  return wait("session.prompt.runtime-lane", (acquired) => {
+  let step = "lane";
+  const slow = operations.dependencies.admissionDiagnostic;
+  const startedAt = performance.now();
+  let reported = false;
+  const record = (outcome: "held" | "settled" | "failed") => {
+    if (!slow) return;
+    const compacting = operations.phase === "compacting" && (step === "sdk" || step === "settling");
+    try { slow.report({ sessionId: operations.id, step: compacting ? `${step}:compaction` : step, outcome, elapsedMs: Math.round(performance.now() - startedAt) }); }
+    catch { return; }
+  };
+  const timer = slow ? setTimeout(() => { reported = true; record("held"); }, slow.slowMs) : undefined;
+  timer?.unref();
+  const settle = (outcome: "settled" | "failed") => {
+    clearTimeout(timer);
+    if (reported) record(outcome);
+  };
+  let admission: Promise<{ operationId: string }>;
+  try {
+    admission = wait("session.prompt.runtime-lane", (acquired) => {
     const run = async () => {
     acquired();
     ownership?.signal?.throwIfAborted();
@@ -43,6 +61,7 @@ operations: RunOperations<unknown>,
       return heldAdmission;
     }
     try {
+      step = "attention";
       if (operations.runAttention.attentionBarrier) await operations.runAttention.attentionBarrier;
     } catch {
       throw operations.attentionPendingError();
@@ -59,6 +78,7 @@ operations: RunOperations<unknown>,
       throw new GatewayError("conflict", "Stale or settled task operation cannot accept steering");
     }
     if (operations.ownedTurns.worker) {
+      step = "worker-trust";
       const trust = await operations.dependencies.trust.requireResolved(operations.cwd);
       if (!trust.trusted) throw new GatewayError("trust_required", "Home task target is no longer trusted");
       if (ownership?.operationId === operations.ownedTurns.worker.identity.operationId) {
@@ -77,6 +97,7 @@ operations: RunOperations<unknown>,
       const reason = operations.compactionOperation?.reason;
       if ((reason === "threshold" || reason === "overflow") && session.isStreaming && behavior === "steer"
         && operations.ownedTurns.sharedTaskSteering(ownership) && operations.heldQueue.holdsPromptsForCompaction(text, queueDisplay)) break;
+      step = "settling";
       await operations.waitForStateChange();
       operations.assertUsable();
     }
@@ -91,11 +112,13 @@ operations: RunOperations<unknown>,
     const { composedResources, isExactExtensionCommand } = prepared;
     const homeDelivery = ownership ? "wake" : "user";
     if (!session.isStreaming) {
+      step = "settings";
       await session.settingsManager.flush();
       await operations.applyLiveRunSettings(session, "activation");
       if (ownership?.kind === "homeWake") {
         const model = session.model;
         if (!model) throw new GatewayError("conflict", "Tron Home has no model to wake with", false, { reason: "model-unavailable" });
+        step = "auth";
         if (!session.modelRuntime.hasConfiguredAuth(model.provider) && (await session.modelRuntime.checkAuth(model.provider)) === undefined) {
           throw new GatewayError("conflict", "Tron Home has no usable credential to wake with", false, { reason: "auth-unavailable" });
         }
@@ -125,6 +148,7 @@ operations: RunOperations<unknown>,
     let startPersisted = false;
     let phaseBeforeAdmission: SessionPhase | undefined;
     try {
+      step = "before-admission";
       await operations.dependencies.beforeRunAdmission(operations.id);
       operations.assertHomePromptAdmission();
       operations.runInvocations.invocations.set(invocationId, invocation);
@@ -135,6 +159,7 @@ operations: RunOperations<unknown>,
       preflightStarted = true;
 
       const startReceipt = promptStartReceipt(operations, operationId, intent);
+      step = "receipts";
       if (!redelivery) await operations.runInvocations.persistInvocationReceipt(startReceipt, operationWork);
       if (!redelivery && ownership?.inbound) {
         await operations.persistCanonicalCustomEntry(INBOUND_EVENT_RECEIPT_TYPE, inboundEventReceipt(invocationId, ownership.inbound), `inbound:${invocationId}`, operationWork);
@@ -198,6 +223,7 @@ operations: RunOperations<unknown>,
       }
 
       ownership?.signal?.throwIfAborted();
+      step = "sdk";
       sdkRun = ownership?.kind === "homeWake"
         ? withInvocationContext({ invocationId, operationId, trigger: homeWakeTrigger?.message.details.trigger }, () =>
           operations.startHomeWake(session, operationId, homeWakeTrigger, acceptedResolve, ownership.inputCancellation, ownership.cancellationEpoch, ownership.onDelivered))
@@ -429,6 +455,15 @@ operations: RunOperations<unknown>,
     return { operationId };
     };
     return laneOwned ? run() : operations.lane.run(run);
-  });
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    throw error;
+  }
+  return observe(admission, settle);
+}
+
+function observe<T>(admission: Promise<T>, settle: (outcome: "settled" | "failed") => void): Promise<T> {
+  return admission.then(value => { settle("settled"); return value; }, error => { settle("failed"); throw error; });
 }
 
