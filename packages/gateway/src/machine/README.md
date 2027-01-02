@@ -273,13 +273,20 @@ The iPhone pins the private host identity at enrollment
 ## Computer execution recovery
 
 The [module fence](../display/README.md) owns live calls. Before a Cua action or a
-Chrome operation that can change focus, tab, refs or input state, `computer-settlement.ts`
+Chrome operation that can change focus, tab or input state, `computer-settlement.ts`
 claims one SQLite row under `state/computer-execution` with a synchronous commit.
 The row survives a Gateway crash. It holds only the boot UUID, an opaque dispatch
 token, process IDs for Cua and a retirement bit. A conflicting insert cannot replace
 it. Every release compares the original token. Neither a deadline nor a successful
 Gateway drain is [backend settlement](../../docs/native-tool-settlement.md).
 
+- Chrome snapshot and exact-text lookup bind observations, not input. They still
+  refuse pending or unobserved dispatches but never claim or clear one. The
+  worker allocates a fresh generation before asynchronous work and drops both
+  bindings on disconnect. A late injection can invalidate a newer observation,
+  but the document must match the worker generation at every ref or text use.
+  The module fence requires the successful lookup on the same load, tab and
+  connection. A timeout requires a fresh observation, not input recovery.
 - Chrome startup: the claim covers the `open` process, not the lifetime of the browser.
   An unsuccessful request requires observation; a crash losing its completion leaves the
   claim unresolved until reboot.

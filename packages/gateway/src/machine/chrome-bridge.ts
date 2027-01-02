@@ -111,10 +111,11 @@ export class ChromeBridge {
       const binding = op === "binding" || op === "offer";
       const passive = observing || binding || op === "wait" || op === "selected" || op === "value" || op === "peek";
       const recovery = this.settlement.check(observing, passive, binding);
-      const token = passive ? undefined : chromeReceipt(peer.worker, id);
+      const lookup = op === "snapshot" || op === "findText";
+      const token = passive || lookup ? undefined : chromeReceipt(peer.worker, id);
       const data = framed({ id, op, args, ...(token ? { track: true } : {}) });
       if (token) this.settlement.claim(token);
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Chrome gave no answer within ${REQUEST_DEADLINE_MS / 1000} s; the effect is unknown`)); }, REQUEST_DEADLINE_MS);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(lookup ? "Chrome lookup timed out. No input was sent; take a new observation." : `Chrome gave no answer within ${REQUEST_DEADLINE_MS / 1000} s; the effect is unknown`)); }, REQUEST_DEADLINE_MS);
       this.pending.set(id, { op, resolve, reject, timer, token: token ?? recovery, signal });
       peer.socket.write(data);
     });

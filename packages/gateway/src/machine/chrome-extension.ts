@@ -8,7 +8,7 @@ export const CHROME_HOST_NAME = "com.tron.chrome_bridge";
 
 type Viewport = { documentId: string; url: string; innerWidth: number; innerHeight: number };
 
-async function page(operation: string, ref: string, text: string, timeout: number, viewport?: Viewport): Promise<{ ok?: unknown; error?: string }> {
+async function page(operation: string, ref: string, text: string, timeout: number, generation: string, viewport?: Viewport): Promise<{ ok?: unknown; error?: string }> {
   const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
   const recordHit = (element: any) => {
@@ -64,7 +64,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     return { box, state, height };
   };
   const referenced = (scrolled = false) => {
-    if (!scope.__tron) throw new Error("stale_ref: this document has no snapshot");
+    if (!generation || scope.__tron?.generation !== generation) throw new Error("stale_ref: this document has no snapshot");
     const entry = scope.__tron[Number(ref.slice(1))];
     if (!/^e\d+$/u.test(ref) || !entry?.element) throw new Error("stale_ref: ref absent from the current snapshot");
     if (!entry.element.isConnected) throw new Error(scrolled ? "stale_ref: element detached during positioning" : "stale_ref: snapshot element detached");
@@ -82,7 +82,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
     }).slice(0, 300);
     scope.__tron?.scroll?.observer.disconnect();
-    scope.__tron = [];
+    scope.__tron = Object.assign([], { generation });
     return { title: doc.title, url: scope.location.href, elements: elements.map((element, index) => {
       const target = describe(element), observed = panel(element, target);
       const { label, tag, type, role, checked } = target;
@@ -131,10 +131,10 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       : scope.getComputedStyle(parent).cursor !== "pointer" ? "no pointer affordance" : null;
     const state = JSON.stringify([text, rect]);
     if (operation === "findText") {
-      if (!reason) scope.__tronText = { node, parent, state };
+      if (!reason) scope.__tronText = { node, parent, state, generation };
       return { tag: String(parent.tagName).toLowerCase(), role: parent.getAttribute("role"), reason };
     }
-    if (reason || old?.node !== node || old?.parent !== parent || old?.state !== state) throw new Error("The observed text target changed; nothing was sent");
+    if (reason || !generation || old?.generation !== generation || old.node !== node || old?.parent !== parent || old?.state !== state) throw new Error("The observed text target changed; nothing was sent");
     if (operation === "armText") recordHit(parent);
     return { target: describe(parent), title: doc.title, x, y, innerHeight: scope.innerHeight };
   }
@@ -288,14 +288,15 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       throw new Error("Chrome could not inspect this document. Check whether the page changed or is restricted. Do not replay input.");
     }
   };
-  let snapshotDocument: string | undefined;
-  const run = async (tab: any, operation: string, args: any, viewport?: Viewport) => {
+  type Lookup = { generation: string; pin?: string };
+  let snapshot: Lookup | undefined;
+  const run = async (tab: any, operation: string, args: any, viewport?: Viewport, lookup: Lookup | undefined = snapshot) => {
     const [result] = await inject(tab, pageFunction,
-      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), ...(viewport ? [viewport] : [])], viewport?.documentId);
+      [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), lookup?.generation ?? "", ...(viewport ? [viewport] : [])], viewport?.documentId);
     const outcome = result?.result;
     if (!outcome) throw new Error("The page could not be read; it may be loading or restricted");
     if (typeof outcome.error === "string") throw new Error(outcome.error);
-    if (operation === "snapshot") snapshotDocument = result.documentId;
+    if (operation === "snapshot" && lookup) lookup.pin = result.documentId;
     return outcome.ok;
   };
   const placement = async (tab: any, focus = false) => {
@@ -348,15 +349,16 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight };
   };
 
-  let textPin: string | undefined;
+  let textPin: Lookup | undefined;
   const findPoint = async (tab: number, text: string, operation: string) => {
-    const before = textPin;
-    if (operation !== "textPoint") textPin = undefined;
+    const lookup: Lookup | undefined = operation === "findText" ? { generation: crypto.randomUUID() } : textPin;
+    if (!lookup) throw new Error("The observed text viewport changed; nothing was sent");
+    textPin = operation === "armText" ? undefined : lookup;
     const current = await binding(tab), pin = JSON.stringify(current);
     if (operation === "armText") hits.delete(tab);
-    if (operation !== "findText" && before !== pin) throw new Error("The observed text viewport changed; nothing was sent");
-    const result = await run(await ready(tab), operation, { text }, current);
-    if (operation === "findText" && result.reason === null) textPin = pin;
+    if (operation !== "findText" && lookup.pin !== pin) throw new Error("The observed text viewport changed; nothing was sent");
+    const result = await run(await ready(tab), operation, { text }, current, lookup);
+    if (operation === "findText" && result.reason === null) lookup.pin = pin;
     return { ...result, ...current, pin };
   };
   const operations: Record<string, (args: any) => Promise<unknown>> = {
@@ -393,14 +395,18 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       return view(await chrome.tabs.get(id));
     },
     read: async (args) => run(await owned(args.tab), "read", args),
-    snapshot: async (args) => run(await owned(args.tab), "snapshot", args),
+    snapshot: async (args) => {
+      const lookup = { generation: crypto.randomUUID() };
+      snapshot = lookup;
+      return run(await owned(args.tab), "snapshot", args, undefined, lookup);
+    },
     wait: async (args) => run(await owned(args.tab), "wait", args),
     selected: async (args) => run(await owned(args.tab), "selected", args),
     value: async (args) => run(await owned(args.tab), "value", args),
     scrollPlan: async ({ tab, ref, direction }) => {
       const pin = await binding(tab);
-      if (pin.documentId !== snapshotDocument) throw new Error("Scroll needs a snapshot of this document");
-      snapshotDocument = undefined;
+      if (!snapshot || pin.documentId !== snapshot.pin) throw new Error("Scroll needs a snapshot of this document");
+      delete snapshot.pin;
       const plan = await run(await ready(tab), "scrollPlan", { ref, text: direction }, pin);
       return { ...plan, pin: JSON.stringify(pin), url: pin.url };
     },
@@ -490,7 +496,7 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
     const origin = chrome.runtime.connectNative("com.tron.chrome_bridge");
     port = origin;
     origin.onMessage.addListener((message: unknown) => { void handle(origin, message); });
-    origin.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port === origin) port = undefined; });
+    origin.onDisconnect.addListener(() => { void chrome.runtime.lastError; if (port === origin) { port = undefined; snapshot = undefined; textPin = undefined; } });
   };
 
   chrome.runtime.onMessage.addListener((message: any, sender: any) => {
