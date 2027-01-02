@@ -229,6 +229,7 @@ export class RunAbortOwner {
     const retained = this.operations.runQueue.queuedMessages.filter((item) => item.id !== operationId);
     if (retained.length === this.operations.runQueue.queuedMessages.length) return;
     (this.operations.runQueue.queuedMessages = retained);
+    this.operations.runQueue.noteAmbiguity(retained);
     (this.operations.runQueue.queueRevision += 1);
   }
 

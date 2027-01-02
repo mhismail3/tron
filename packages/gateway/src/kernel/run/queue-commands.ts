@@ -278,6 +278,7 @@ export class RunQueueCommands {
       this.operations.runQueue.queuedMessages = survivors.sort((left, right) => left.behavior === right.behavior
         ? left.ordinal - right.ordinal
         : left.behavior === "steer" ? -1 : 1);
+      this.operations.runQueue.noteAmbiguity(this.operations.runQueue.queuedMessages);
       this.operations.runQueue.sdkQueuedSteeringIDs.clear();
       for (const item of survivors) if (item.behavior === "steer") this.operations.runQueue.sdkQueuedSteeringIDs.add(item.id);
       this.operations.runQueue.queueRevision += 1;

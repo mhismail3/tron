@@ -79,6 +79,12 @@ export class RunQueueOwner {
   };
   }
 
+  noteAmbiguity(items: readonly RuntimeQueuedMessage[]): void {
+    const steering = new Set(items.filter((item) => item.behavior === "steer").map((item) => item.runtimeText));
+    const shared = new Set(items.filter((item) => item.behavior === "followUp" && steering.has(item.runtimeText)).map((item) => item.runtimeText));
+    for (const item of items) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
+  }
+
   reconcileQueuedMessages(): void {
     const session = this.operations.runtime.session;
     const actual: Record<QueueBehavior, readonly string[]> = {
@@ -133,8 +139,7 @@ export class RunQueueOwner {
       }
     }
 
-    const shared = new Set(actual.steer.filter((text) => actual.followUp.includes(text)));
-    for (const item of reconciled) if (shared.has(item.runtimeText)) this.ambiguousOperationIDs.add(item.id);
+    this.noteAmbiguity(reconciled);
     const sdkPresentIDs = new Set(reconciled.map((item) => item.id));
     const sdkPresentSteeringIDs = new Set(reconciled.filter((item) => item.behavior === "steer").map((item) => item.id));
     const reconciledIDs = new Set(sdkPresentIDs);

@@ -122,9 +122,11 @@ order on the K3 host; native frames do not select product modules or keep anothe
   `failed`/`not-delivered`: Pi drops a queued message from its queue when that user message starts,
   and the runtime queue mirrors Pi's in queue order. Pi tells starts apart only by text, steering
   first, so whenever the same text sits in both its steering and follow-up queues the operations
-  holding it are ambiguous for the runtime's life: shutdown never calls them undelivered and ends
-  any of them still without a terminal as `outcomeUnknown`/`runtime-disposed`. Their queue display
-  and bindings can still be swapped until then. A steer the abort delivered keeps its own
+  holding it are ambiguous for the runtime's life (checked at every queue reconcile, replace and
+  Stop retention, each of which follows every push into Pi's queues): shutdown never calls them
+  undelivered, even one that was, and ends any of them still without a terminal as
+  `outcomeUnknown`/`runtime-disposed`. Their queue display and bindings can still be swapped until
+  then. A steer the abort delivered keeps its own
   settlement; a crash leaves queued prompts `accepted` with no terminal.
   Session shutdown waits for an admission inside Pi's preflight (`input` and `before_agent_start`
   hooks get no cancellation signal, so a hook that never returns keeps shutdown waiting); once
