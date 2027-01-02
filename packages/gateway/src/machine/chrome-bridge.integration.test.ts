@@ -195,6 +195,31 @@ describe("Chrome bridge native host boundary", () => {
     await expect(a.chrome.execute("old-row", { action: "click", tab: 7, ref: "e0" })).rejects.toThrow("new Chrome snapshot");
   });
 
+  it("requires an exact native approval of observed pointer text in the current tab", async () => {
+    const { peer, a } = await runtimes();
+    const request = { tab: 7, text: "Set Up Name" };
+    await expect(a.chrome.execute("unobserved", { ...request, action: "click_text" })).rejects.toThrow("Find the exact visible text");
+    const find = a.chrome.execute("observe", { ...request, action: "find_text" });
+    const lookup = await waitFor(() => peer.received[0], "exact text lookup");
+    expect(lookup).toMatchObject({ op: "findText", args: request });
+    peer.send({ id: lookup.id, ok: true, result: { tag: "span", role: null, reason: null } });
+    await find;
+    await expect(a.chrome.execute("wrong-tab", { ...request, tab: 8, action: "click_text" })).rejects.toThrow("Find the exact visible text");
+    const pending = a.chrome.execute("target", { ...request, action: "click_text" });
+    const point = await waitFor(() => peer.received[1], "exact text point");
+    expect(point).toMatchObject({ op: "textPoint", args: request });
+    peer.send({ id: point.id, ok: true, result: { url: "https://example.com/draft", title: "Example", pin: "document and viewport" } });
+    const card = await waitFor(() => a.slot.snapshot().extensionPresentation.pendingInteractions[0], "exact text approval");
+    if (card.method !== "change") throw new Error("Expected a native change");
+    expect(card.review.requiresTap).toBe(true);
+    expect(card.review.items[0]?.after).toContain('click exact visible text "Set Up Name" on tab 7');
+    expect(card.review.items[0]?.exact).toBe("https://example.com/draft");
+    await a.slot.respondToInteraction(card.id, card.hostEpoch, card.presentationRevision,
+      { digest: card.review.digest, approved: false }, false, { deviceId: "phone", commandId: "decline" });
+    await expect(pending).rejects.toThrow("declined");
+    expect(peer.received.map(message => message.op)).toEqual(["findText", "textPoint"]);
+  });
+
   it("rejects an intervening owner's refs and stale approval without releasing its in-flight request", async () => {
     const { peer, a, b } = await runtimes();
     const snapshot = a.chrome.execute("observe", { action: "snapshot", tab: 7 });
@@ -538,10 +563,11 @@ describe("Chrome operator authorization", () => {
 describe("Chrome extension and module", () => {
   function worker(colors: string[], userSwitchesTab: "before" | "during" | false = false) {
     let listener: ((message: unknown) => void) | undefined, active = 5;
+    let runtimeMessage: ((message: unknown, sender: unknown) => void) | undefined;
     const posted: Array<Record<string, unknown>> = [], captured: number[] = [];
     const event = () => ({ addListener: () => {} });
     const chrome = {
-      runtime: { id: "tron", lastError: undefined, onMessage: event(), onStartup: event(), onInstalled: event(), getManifest: () => ({ version }), reload: () => {},
+      runtime: { id: "tron", lastError: undefined, onMessage: { addListener: (fn: typeof runtimeMessage) => { runtimeMessage = fn; } }, onStartup: event(), onInstalled: event(), getManifest: () => ({ version }), reload: () => {},
         connectNative: () => ({ onMessage: { addListener: (handler: (message: unknown) => void) => { listener = handler; } }, onDisconnect: event(), postMessage: (message: Record<string, unknown>) => { posted.push(message); } }) },
       alarms: { create: () => {}, onAlarm: event() },
       tabGroups: { query: async () => colors.map((color, index) => ({ id: index + 1, color })) },
@@ -552,7 +578,7 @@ describe("Chrome extension and module", () => {
         captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, crypto, setTimeout, clearTimeout, URL });
-    return { send: listener!, posted, captured, chrome };
+    return { send: listener!, posted, captured, chrome, runtimeMessage: runtimeMessage! };
   }
 
   it("reloads a legacy worker reporting the new manifest only once and never replays a refused open", async () => {
@@ -741,6 +767,95 @@ describe("Chrome extension and module", () => {
     moves = navigate = true;
     await expect(scroll(() => true)).rejects.toThrow("effect unknown");
     expect(attempts).toBe(3);
+  });
+
+  it("finds standalone pointer text missed by semantic snapshots and checks the same hit at dispatch", async () => {
+    const { chrome, send, posted, runtimeMessage } = worker(["purple"]);
+    const tab = { id: 5, active: true, status: "complete", groupId: 1, windowId: 9, title: "Draft", url: "https://example.com/draft" };
+    chrome.tabs.get = async () => ({ ...tab });
+    chrome.windows.get = async () => ({ id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600, focused: true });
+    const text = "Set Up Name";
+    const ancestor = { parentElement: null, opacity: "1", filter: "none", maskImage: "none", mixBlendMode: "normal" };
+    const parent = { ...ancestor, parentElement: ancestor, tagName: "SPAN", innerText: text, ancestor: "", visibility: "visible", cursor: "pointer",
+      color: "rgb(0, 0, 255)", webkitTextFillColor: "rgb(0, 0, 255)",
+      closest(selector: string) { return this.ancestor && selector.split(",").includes(this.ancestor) ? { tagName: this.ancestor } : null; }, getAttribute: () => null };
+    const node = { data: text, parentElement: parent };
+    let nodes = [node], hit: unknown = parent, documentId = "original", x = 40, capture = () => {}, clicks = 0, asks = 0;
+    let pointer: ((event: unknown) => void) | undefined;
+    const world = { location: { href: tab.url }, innerWidth: 800, innerHeight: 500, getComputedStyle: (element: typeof parent) => element,
+      addEventListener: (_: string, cb: (event: unknown) => void) => { pointer = cb; }, removeEventListener: () => { pointer = undefined; },
+      document: { title: tab.title, hasFocus: () => true, visibilityState: "visible", body: {}, querySelectorAll: () => [], elementFromPoint: () => hit,
+        createTreeWalker: () => { const iter = nodes.values(); return { nextNode: () => iter.next().value }; },
+        createRange: () => ({ selectNodeContents() {}, getClientRects: () => [{ left: x, right: x + 80, top: 20, bottom: 40, width: 80, height: 20 }] }) },
+      chrome: { runtime: { sendMessage: (message: unknown) => runtimeMessage(message, { id: "tron", tab }) } } };
+    Object.assign(chrome, { scripting: { executeScript: async ({ target, func, args }: { target: { documentIds?: string[] }; func: () => unknown; args: unknown[] }) => {
+      if (args.length) expect(target.documentIds).toEqual(args[0] === "snapshot" ? undefined : [documentId]);
+      return [{ frameId: 0, documentId, result: await runInNewContext(`(${func.toString()})(...args)`, Object.assign(world, { args })) }];
+    } } });
+    const operator = new ChromeOperator({ request: async (op, args) => {
+      send({ id: op, op, args });
+      const reply = await waitFor(() => posted.shift(), op);
+      if (!reply.ok) throw new Error(String(reply.error));
+      return reply.result;
+    } }, async (tool, args) => {
+      if (tool === "list_windows") return { status: "completed", output: { windows: [{ app_name: "Google Chrome", pid: 7, window_id: 3, is_on_screen: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }] } };
+      if (tool === "get_window_state") { capture(); return { status: "completed", output: { screenshot_width: 800, capture_id: "view" } }; }
+      expect(tool).toBe("click");
+      expect(args).toMatchObject({ x: 80, y: 130, pid: 7, window_id: 3, capture_id: "view" });
+      expect(pointer).toBeTypeOf("function");
+      clicks++;
+      pointer?.({ isTrusted: true, target: parent });
+      return { status: "completed", output: {} };
+    });
+    const find = () => operator.run({ action: "find_text", tab: 5, text }, undefined);
+    const click = (after = () => {}) => operator.run({ action: "click_text", tab: 5, text }, async action => {
+      expect(action).toContain(`"${text}"`);
+      asks++;
+      after();
+      return true;
+    });
+    expect((await operator.run({ action: "snapshot", tab: 5 }, undefined)).text).toContain('"elements":[]');
+    nodes.push({ ...node });
+    await expect(find()).rejects.toThrow("ambiguous");
+    nodes.pop();
+    parent.visibility = "hidden";
+    await expect(find()).rejects.toThrow("not visible");
+    parent.visibility = "visible";
+    ancestor.opacity = "0";
+    await expect(find()).rejects.toThrow("not visible");
+    ancestor.opacity = "1";
+    parent.webkitTextFillColor = "rgba(0, 0, 0, 0)";
+    await expect(find()).rejects.toThrow("not visible");
+    parent.webkitTextFillColor = parent.color;
+    hit = {};
+    expect((await find()).text).toContain("not an unobstructed hit");
+    hit = parent;
+    for (const ancestor of ["a", "form"]) {
+      parent.ancestor = ancestor;
+      expect((await find()).text).toContain("semantic or form ancestor");
+      await expect(click()).rejects.toThrow("viewport changed");
+    }
+    parent.ancestor = "";
+    expect((await find()).text).toContain('"eligible":true');
+    await expect(operator.run({ action: "click_text", tab: 5, text: "Continue" }, undefined)).rejects.toThrow("consequential");
+    await expect(click(() => { node.data = "Set Up Search History"; })).rejects.toThrow("not visible");
+    node.data = text;
+    await find();
+    await expect(click(() => { documentId = "replacement"; })).rejects.toThrow("viewport changed");
+    await find();
+    await expect(click(() => { nodes = [{ ...node }]; })).rejects.toThrow("target changed");
+    nodes = [node];
+    await find();
+    capture = () => { x++; };
+    await expect(click()).rejects.toThrow("target changed");
+    capture = () => {};
+    x = 40;
+    expect(clicks).toBe(0);
+    await find();
+    await expect(click()).resolves.toMatchObject({ text: expect.stringContaining("Observe what the page did") });
+    await expect(click()).rejects.toThrow("viewport changed");
+    expect(clicks).toBe(1);
+    expect(asks).toBe(5);
   });
 
   it("keeps Chrome injection failures private and distinguishes tab visibility from host permission", async () => {

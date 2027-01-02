@@ -11,6 +11,15 @@ type Viewport = { documentId: string; url: string; innerWidth: number; innerHeig
 async function page(operation: string, ref: string, text: string, timeout: number, viewport?: Viewport): Promise<{ ok?: unknown; error?: string }> {
   const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
+  const recordHit = (element: any) => {
+    scope.__tronHit?.();
+    const record = (event: any) => {
+      scope.__tronHit?.();
+      void chrome.runtime.sendMessage({ hit: { trusted: event.isTrusted === true, target: event.target === element || element.contains(event.target) } });
+    };
+    scope.addEventListener("pointerdown", record, true);
+    scope.__tronHit = () => { scope.removeEventListener("pointerdown", record, true); scope.__tronHit = undefined; };
+  };
   const choiceState = (element: any): boolean | "mixed" | null | undefined => {
     if (element.tagName === "INPUT" && ["checkbox", "radio"].includes(element.type)) return element.indeterminate ? "mixed" : element.checked;
     if (!["checkbox", "radio"].includes(element.getAttribute("role"))) return undefined;
@@ -66,8 +75,8 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     return entry.element;
   };
   if (operation === "read") return { title: doc.title, url: scope.location.href, text: String(doc.body?.innerText ?? "").slice(0, 60_000) };
+  const selector = "a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=textbox],[role=combobox],[contenteditable=''],[contenteditable=true]";
   if (operation === "snapshot") {
-    const selector = "a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=textbox],[role=combobox],[contenteditable=''],[contenteditable=true]";
     const elements = [...doc.querySelectorAll(selector)].filter((element: any) => {
       const rect = element.getBoundingClientRect(), style = scope.getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
@@ -81,6 +90,53 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
       const value = checked === undefined && (tag === "input" || tag === "textarea") && type !== "password" ? String(element.value).slice(0, 100) : "";
       return { ref: `e${index}`, role: role || tag, ...(type && tag !== "a" ? { type } : {}), name: label, ...(observed ? { scrollable: true } : {}), ...(checked !== undefined ? { checked, focused: doc.activeElement === element && doc.hasFocus() } : {}), ...(value ? { value } : {}) };
     }) };
+  }
+  if (operation === "findText" || operation === "textPoint" || operation === "armText") {
+    if (!doc.hasFocus() || doc.visibilityState !== "visible" || viewport?.url !== scope.location.href || viewport?.innerWidth !== scope.innerWidth || viewport?.innerHeight !== scope.innerHeight) {
+      throw new Error("Exact text needs the same focused viewport");
+    }
+    const normalize = (value: string) => value.replace(/\s+/gu, " ").trim();
+    const old = scope.__tronText;
+    if (operation !== "textPoint") scope.__tronText = undefined;
+    const walker = doc.createTreeWalker(doc.body, 4);
+    const matches = [];
+    const visible = (element: any) => {
+      const style = scope.getComputedStyle(element);
+      if (style.visibility !== "visible" || !/^rgb\(\d+, \d+, \d+\)$/u.test(style.webkitTextFillColor)) return false;
+      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+        const css = scope.getComputedStyle(ancestor);
+        if (css.opacity !== "1" || css.filter !== "none" || css.maskImage !== "none" || css.mixBlendMode !== "normal") return false;
+      }
+      return true;
+    };
+    let count = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (++count > 20_000) throw new Error("Too much page text to verify a unique target");
+      const parent = node.parentElement;
+      if (normalize(node.data) !== text || !parent || !visible(parent)) continue;
+      const range = doc.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0
+        && rect.left < scope.innerWidth && rect.top < scope.innerHeight);
+      if (rects.length) matches.push({ node, parent, rects });
+      if (matches.length > 1) break;
+    }
+    if (matches.length !== 1) throw new Error(matches.length ? "Exact visible text is ambiguous" : "Exact text is not visible in this document");
+    const { node, parent, rects } = matches[0]!;
+    const rect = rects[0]!, x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const hit = doc.elementFromPoint(x, y);
+    const blocked = parent.closest(`${selector},a,label,form,iframe,[inert],[aria-disabled=true]`);
+    const reason = blocked ? "semantic or form ancestor" : normalize(parent.innerText ?? "") !== text || rects.length !== 1 ? "not a standalone text run"
+      : hit !== parent || x < 0 || y < 0 || x >= scope.innerWidth || y >= scope.innerHeight ? "not an unobstructed hit"
+      : scope.getComputedStyle(parent).cursor !== "pointer" ? "no pointer affordance" : null;
+    const state = JSON.stringify([text, rect]);
+    if (operation === "findText") {
+      if (!reason) scope.__tronText = { node, parent, state };
+      return { tag: String(parent.tagName).toLowerCase(), role: parent.getAttribute("role"), reason };
+    }
+    if (reason || old?.node !== node || old?.parent !== parent || old?.state !== state) throw new Error("The observed text target changed; nothing was sent");
+    if (operation === "armText") recordHit(parent);
+    return { target: describe(parent), title: doc.title, x, y, innerHeight: scope.innerHeight };
   }
   if (operation === "scrollPlan" || operation === "scroll") {
     const anchor = referenced(), target = describe(anchor), current = panel(anchor, target);
@@ -131,13 +187,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     const top = doc.elementFromPoint(x, y);
     referenced(true);
     if (!top || !(top === element || element.contains(top))) throw new Error(`covered: <${top ? String(top.tagName).toLowerCase() : "nothing"}> is over the target; take a new snapshot`);
-    scope.__tronHit?.();
-    const record = (event: any) => {
-      scope.__tronHit?.();
-      void chrome.runtime.sendMessage({ hit: { trusted: event.isTrusted === true, target: event.target === element || element.contains(event.target) } });
-    };
-    scope.addEventListener("pointerdown", record, true);
-    scope.__tronHit = () => { scope.removeEventListener("pointerdown", record, true); scope.__tronHit = undefined; };
+    recordHit(element);
     return { target: describe(element), independent: independent(element), x, y, innerHeight: scope.innerHeight };
   }
   if (operation === "focus" || operation === "selected" || operation === "value") {
@@ -298,6 +348,17 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       window: { left, top, width, height }, zoom, innerWidth: page.innerWidth, innerHeight: page.innerHeight };
   };
 
+  let textPin: string | undefined;
+  const findPoint = async (tab: number, text: string, operation: string) => {
+    const before = textPin;
+    if (operation !== "textPoint") textPin = undefined;
+    const current = await binding(tab), pin = JSON.stringify(current);
+    if (operation === "armText") hits.delete(tab);
+    if (operation !== "findText" && before !== pin) throw new Error("The observed text viewport changed; nothing was sent");
+    const result = await run(await ready(tab), operation, { text }, current);
+    if (operation === "findText" && result.reason === null) textPin = pin;
+    return { ...result, ...current, pin };
+  };
   const operations: Record<string, (args: any) => Promise<unknown>> = {
     offer: ({ tab }) => offer(tab),
     binding: async ({ tab }) => {
@@ -351,6 +412,8 @@ function serviceWorker(pageFunction: typeof page, build: string): void {
       if (pin !== JSON.stringify(after)) throw new Error("Page changed after scroll; effect unknown. Do not replay.");
       return result;
     },
+    findText: ({ tab, text }) => findPoint(tab, text, "findText"),
+    textPoint: ({ tab, text, arm }) => findPoint(tab, text, arm ? "armText" : "textPoint"),
     point: async (args) => {
       const tab = await owned(args.tab), where = await placement(tab);
       hits.delete(tab.id);

@@ -216,6 +216,14 @@ The iPhone pins the private host identity at enrollment
   never a coordinate or ancestor. After locating the window, the operator rechecks focus and the
   selection before sending keys. Native inputs without selection offsets (such as email) prove
   field confinement, not full selection. Native key delivery is not atomic with this check.
+  `find_text` reports an exact standalone visible text run in the active focused top document,
+  including nonsemantic text omitted by `snapshot`. A sole uncovered pointer text run outside
+  links, semantic controls and forms can be used immediately by `click_text` on the same tab.
+  One native tap names that text and page. After capture, the worker consumes that observation and
+  rechecks the original text node, exact hit, document, viewport and geometry before real input.
+  Duplicates, hidden or covered text, unknown affordances and labelled navigation or consequential
+  actions never supply a click point. A verified
+  pointer hit identifies delivery only, not what the site did. Observe again before acting.
   A failed readback after typing is reported as "typed, readback failed", never
   as not sent. `press` sends no key into a focused password field (shadow roots are followed) or
   when focus is inside an embedded frame, which the page script cannot inspect. Every non-link, non-tab, non-field control (buttons, `role=button`,
