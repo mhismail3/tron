@@ -246,7 +246,7 @@ export interface RuntimeSlotDependencies {
   admissionDiagnostic?: AdmissionDiagnostic;
   codemodeDiagnostic?: (diagnostic: { sessionId: string; outcome: "completed" | "failed" | "aborted" | "timeout"; durationMs: number; nestedCallCount: number; complete: boolean }) => void;
   resolveForkBoundary?: (manager: SessionManager) => Promise<ForkBoundaryAnchor | undefined>;
-  beforeRunAdmission: (sessionId: string) => Promise<void>;
+  beforeRunAdmission: (sessionId: string, signal?: AbortSignal) => Promise<void>;
   archivedAt: (sessionId: string) => string | undefined;
   sessionLineage: () => SessionLineagePolicy;
 }
@@ -354,6 +354,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private unregisterConfigurationWork: (() => void) | undefined;
   private publishedConfigurationBlocker: SessionConfigurationBlocker | null | undefined;
   public shuttingDown = false;
+  private readonly shutdownAbort = new AbortController();
+  readonly shutdownSignal: AbortSignal = this.shutdownAbort.signal;
   private shutdownPromise: Promise<void> | undefined;
   private readonly settleWaiters = new Set<() => void>();
   public directBashProcesses: DirectBashProcessOwner | undefined;
@@ -3994,6 +3996,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     const interruptedSource = interruptedInvocation ? `terminal:${interruptedInvocation.invocationId}` : interruptedOperationId;
     if (interruptedSource) this.runTerminal.completionObserved(interruptedSource);
     this.shuttingDown = true;
+    this.shutdownAbort.abort(new GatewayError("conflict", "Session runtime is shutting down", true));
     const cancellation = new GatewayError("cancelled", "Gateway shutdown cancelled queued compaction");
     this.manualCompaction.cancelPending(cancellation);
 

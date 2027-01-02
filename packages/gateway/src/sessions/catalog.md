@@ -180,7 +180,9 @@ projection in `session-archive.json`; it never touches the session file. It need
 unambiguous idle user session (`busy`/`session_operation_busy` otherwise;
 `conflict` for subagents). The idle check and commit share the slot lane; lock order is
 registry mutex → session lane → attention/archive lane. Every Gateway-admitted run
-clears the record in its admission turn; a Pi-started turn makes the row visible at
+clears the record in its admission turn (a prompt still waiting for the
+archive lane when its session shuts down is refused, retryable, and never clears it
+later; one already clearing is waited for); a Pi-started turn makes the row visible at
 once and clears behind it (`sessions.archive.auto-unarchived`). Snapshots carry
 `archivedAt`. `session.list` `archived: exclude` (default, `archivedCount` on page one)
 or `only` (newest archived first).
