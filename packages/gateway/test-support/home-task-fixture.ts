@@ -161,6 +161,10 @@ export async function dispatch(f: Awaited<ReturnType<typeof fixture>>, taskId = 
   return homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId, intent: "Finite work", target: f.cwd });
 }
 
+export function shortSteerDeadline(owner: ReturnType<typeof homeOwnerOf>) {
+  (owner as unknown as { options: { steerDeadlineMs?: number } }).options.steerDeadlineMs = 1_000;
+}
+
 export async function releaseHome(registry: RuntimeRegistry): Promise<void> {
   if ((await homeOwnerOf(registry).status()).paused) await homeOwnerOf(registry).resumeMemory();
 }

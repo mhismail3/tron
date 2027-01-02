@@ -1,9 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { constants } from "node:fs";
+import { mkdir, open, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { waitFor } from "../../../../test-support/wait-for.js";
+import { afterAll, afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { awaitsWithin, waitFor } from "../../../../test-support/wait-for.js";
 import type { RuntimeSlot } from "../../../kernel/run/runtime-slot.js";
-import { disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture, reportCall, releaseHome, shortSteerDeadline } from "../../../../test-support/home-task-fixture.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { WakeInboxOwner } from "../../../modules/home/home-wake-inbox.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
@@ -14,6 +17,152 @@ afterEach(disposeFixtures);
 afterAll(async () => {
   await mkdir("test-results", { recursive: true });
   await writeFile(REPORT, `${JSON.stringify({ suite: "home-task-tool-race", evidence }, null, 2)}\n`);
+});
+
+for (const position of ["queued behind a held worker prompt", "holding the worker's admission"] as const) it(`keeps Home answering while its steer is ${position}, and keeps the attempt traceable`, async () => {
+  const f = await fixture(true);
+  await releaseHome(f.registry);
+  const armed = join(f.cwd, "armed");
+  const hold = join(f.cwd, "input-hold");
+  const holdB = join(f.cwd, "b-hold");
+  execFileSync("mkfifo", [hold]);
+  execFileSync("mkfifo", [holdB]);
+  const write = (fifo: string) => open(fifo, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {});
+  onTestFinished(() => write(hold));
+  onTestFinished(() => write(holdB));
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "input-hold.ts"), `import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+export default function (pi) { pi.on("input", async () => { if (existsSync(${JSON.stringify(armed)})) await readFile(${JSON.stringify(hold)}); }); }`);
+  let waiterTurns = 0;
+  let blockingTurns = 0;
+  let a!: { taskId: string; operationId: string; sessionId: string };
+  const toolResults: string[] = [];
+  const has = (context: Context, text: string) => JSON.stringify(context.messages).includes(text);
+  f.faux.setResponses(Array.from({ length: 24 }, () => async (context: Context) => {
+    const last = context.messages.at(-1);
+    if (last?.role === "toolResult" && last.toolName === "task") { toolResults.push(JSON.stringify(last.content)); return fauxAssistantMessage("Steer attempted."); }
+    if (has(context, "Unrelated question")) return fauxAssistantMessage("Unrelated answered.");
+    if (has(context, "Steer task a now")) return fauxAssistantMessage([fauxToolCall("task", { action: "steer", taskId: a.taskId, operationId: a.operationId, text: "home steer" })], { stopReason: "toolUse" });
+    if (has(context, "Blocking work B")) return ++blockingTurns === 1
+      ? fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${holdB}; read -r -u 3 line` })], { stopReason: "toolUse" })
+      : fauxAssistantMessage([reportCall("b")], { stopReason: "toolUse" });
+    if (has(context, "Waiting work A")) return ++waiterTurns === 1
+      ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Wait", done: "Prepared", next: "Integrate B", waitFor: { task: "b", until: "settled" } })], { stopReason: "toolUse" })
+      : fauxAssistantMessage([reportCall("a")], { stopReason: "toolUse" });
+    return fauxAssistantMessage("Noted.");
+  }));
+  const owner = homeOwnerOf(f.registry);
+  shortSteerDeadline(owner);
+  const b = await owner.dispatchTask(f.home.sessionId, { taskId: "b", intent: "Blocking work B", target: f.cwd });
+  a = await owner.dispatchTask(f.home.sessionId, { taskId: "a", intent: "Waiting work A", target: f.cwd }) as typeof a;
+  const worker = await f.registry.acquire(a.sessionId);
+  await waitFor(() => (waiterTurns === 1 && worker.snapshot().phase === "idle") || undefined, "A parks on B");
+  await writeFile(armed, "");
+  const home = await f.registry.acquire(f.home.sessionId);
+  const activation = async (text: string, reply: string) => {
+    await home.prompt(text);
+    await waitFor(() => (JSON.stringify(home.canonicalSessionEntries()).includes(reply) && home.snapshot().operation === undefined) || undefined, `Home answers "${text}"`);
+  };
+  const held = position === "queued behind a held worker prompt"
+    ? worker.prompt("maintainer prompt", [], "steer", undefined, undefined, { operationId: "held-prompt", originalText: "maintainer prompt",
+      taskFence: { taskId: a.taskId, operationId: a.operationId }, origin: { kind: "gateway", ownerId: a.taskId, title: "held", confidence: "boundary" },
+      inbound: { kind: "steer", by: "maintainer" }, onTerminal: () => {} }) : undefined;
+  held?.catch(() => {});
+  if (held) await waitFor(() => worker.isAgentAdmissionSettling || undefined, "another prompt holds the worker's admission");
+  const steering = activation("Steer task a now.", "Steer attempted.");
+  const tasks = (owner as unknown as { tasks: { liveHomeSteer(sessionId: string): string | undefined } }).tasks;
+  const second = held ? undefined : waitFor(() => tasks.liveHomeSteer(a.sessionId), "Home's steer holds the worker's admission")
+    .then(() => owner.taskTool(f.home.sessionId, { action: "steer", taskId: a.taskId, operationId: a.operationId, text: "second steer" }));
+  second?.catch(() => {});
+  await steering;
+  expect(toolResults, "Home's steer returned instead of freezing Home").toHaveLength(1);
+  const status = async () => await owner.taskTool(f.home.sessionId, { action: "status", taskId: a.taskId }) as { homeSteers: Array<{ steerOperationId: string; state: string }> };
+  const starts = () => worker.canonicalSessionEntries().flatMap(entry => entry.type === "custom" && entry.customType === "tron.chat-invocation.v1"
+    && (entry.data as { receiptKind?: string }).receiptKind === "start" ? [(entry.data as { operationId: string }).operationId] : []);
+  let steerOperationId: string | undefined;
+  if (held) {
+    expect(toolResults[0], "a definite refusal").toMatch(/was not sent/u);
+    expect((await status()).homeSteers, "a refused steer leaves no attempt").toEqual([]);
+  } else {
+    expect(toolResults[0], "an unresolved steer says so and names its attempt").toMatch(/unresolved and may still be delivered/u);
+    steerOperationId = /steer ([0-9a-f-]{36})/u.exec(toolResults[0]!)?.[1];
+    expect(starts(), "the attempt id is the durable start receipt's operation id").toContain(steerOperationId);
+    expect((await status()).homeSteers, "task status shows the live attempt").toEqual([{ steerOperationId, state: "started" }]);
+    await expect(second, "a second steer while the first holds the worker is definitely not sent").rejects.toMatchObject({ code: "busy", retryable: true });
+  }
+  await activation("Unrelated question?", "Unrelated answered.");
+  if (held) {
+    await write(holdB);
+    expect(await awaitsWithin(b.completion, "unrelated task settles while A is held")).toMatchObject({ terminalEvidence: { outcome: "final" } });
+  }
+  await rm(armed);
+  await write(hold);
+  if (held) await held;
+  expect(await awaitsWithin(a.completion as unknown as Promise<unknown>, "the released worker finishes")).toMatchObject({ terminalEvidence: { outcome: "final" } });
+  const written = JSON.stringify(worker.canonicalSessionEntries());
+  expect(written.includes("second steer"), "a refused steer is never written").toBe(false);
+  if (held) expect(written.includes("home steer"), "a refused steer is never written, even after the worker unblocks").toBe(false);
+  else {
+    expect(written.split("home steer").length - 1, "the unresolved steer is delivered late exactly once, never resent").toBe(1);
+    expect(starts().filter(id => id === steerOperationId), "exactly one start receipt for the attempt").toHaveLength(1);
+    expect((await status()).homeSteers, "task status shows it settled").toEqual([{ steerOperationId, state: "completed" }]);
+  }
+});
+
+it("names the attempt when Home cancels its steer after the worker took it, and never reports an unreadable worker as empty", async () => {
+  const f = await fixture(true);
+  await releaseHome(f.registry);
+  const armed = join(f.cwd, "armed");
+  const hold = join(f.cwd, "input-hold");
+  const holdB = join(f.cwd, "b-hold");
+  execFileSync("mkfifo", [hold]);
+  execFileSync("mkfifo", [holdB]);
+  const writeTo = (fifo: string) => open(fifo, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {});
+  const write = () => writeTo(hold);
+  onTestFinished(write);
+  onTestFinished(() => writeTo(holdB));
+  await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
+  await writeFile(join(f.cwd, ".pi", "extensions", "input-hold.ts"), `import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+export default function (pi) { pi.on("input", async () => { if (existsSync(${JSON.stringify(armed)})) await readFile(${JSON.stringify(hold)}); }); }`);
+  let turns = 0;
+  let blockingTurns = 0;
+  const has = (context: Context, text: string) => JSON.stringify(context.messages).includes(text);
+  f.faux.setResponses(Array.from({ length: 12 }, () => async (context: Context) => {
+    if (has(context, "Blocking work B")) return ++blockingTurns === 1
+      ? fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${holdB}; read -r -u 3 line` })], { stopReason: "toolUse" })
+      : fauxAssistantMessage([reportCall("b")], { stopReason: "toolUse" });
+    return ++turns === 1
+      ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Wait", done: "Prepared", next: "Integrate", waitFor: { task: "b", until: "settled" } })], { stopReason: "toolUse" })
+      : fauxAssistantMessage([reportCall("a")], { stopReason: "toolUse" });
+  }));
+  const owner = homeOwnerOf(f.registry);
+  await owner.dispatchTask(f.home.sessionId, { taskId: "b", intent: "Blocking work B", target: f.cwd });
+  const a = await owner.dispatchTask(f.home.sessionId, { taskId: "a", intent: "Waiting work A", target: f.cwd });
+  const worker = await f.registry.acquire(a.sessionId!);
+  await waitFor(() => (turns === 1 && worker.snapshot().phase === "idle") || undefined, "A parks");
+  await writeFile(armed, "");
+  const controller = new AbortController();
+  const steer = owner.taskTool(f.home.sessionId, { action: "steer", taskId: a.taskId, operationId: a.operationId, text: "home steer" }, undefined, controller.signal);
+  steer.catch(() => {});
+  const tasks = (owner as unknown as { tasks: { liveHomeSteer(sessionId: string): string | undefined } }).tasks;
+  await waitFor(() => tasks.liveHomeSteer(a.sessionId!), "the worker took Home's steer");
+  const steerOperationId = tasks.liveHomeSteer(a.sessionId!);
+  controller.abort();
+  await expect(awaitsWithin(steer, "a cancelled steer returns"), "cancellation after the worker took it is unresolved and names the attempt")
+    .rejects.toMatchObject({ details: { outcomeUnknown: true, steerOperationId } });
+  const status = async () => (await owner.taskTool(f.home.sessionId, { action: "status", taskId: a.taskId }) as { homeSteers: unknown }).homeSteers;
+  expect(await status(), "task status still lists the attempt").toEqual([expect.objectContaining({ steerOperationId })]);
+  const runtimes = (owner as unknown as { options: { runtimes: { readTaskEvidence: (sessionId: string) => Promise<unknown> } } }).options.runtimes;
+  const read = runtimes.readTaskEvidence;
+  runtimes.readTaskEvidence = async () => { throw new Error("unreadable"); };
+  try { expect(await status(), "an unreadable worker is never reported as having no attempts").toEqual({ unavailable: true }); }
+  finally { runtimes.readTaskEvidence = read; }
+  await rm(armed);
+  await write();
+  await waitFor(async () => JSON.stringify(await status()).includes(`"steerOperationId":"${steerOperationId}","state":"`) && !/"state":"(started|pending)"/u.test(JSON.stringify(await status())) || undefined, "the attempt settles");
+  expect(JSON.stringify(worker.canonicalSessionEntries()).split("home steer").length - 1, "the cancelled steer is never resent").toBeLessThanOrEqual(1);
 });
 
 const lastUser = (context: Context) => {

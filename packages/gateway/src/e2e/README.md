@@ -18,4 +18,4 @@ behaviour across modules, so they belong to no single module.
   prove it that way. A module's own tests stay in the module. Scenario locks live here at
   `src/e2e/<path>`; store locks (`*.store.lock.integration.test.ts`) stay with their store's
   owner.
-- **Running one.** `scripts/tron test gateway src/e2e/<path>.test.ts`.
+- **Running one.** For held-steer races: `scripts/tron test gateway src/e2e/modules/home/home-task-tool-race.e2e.test.ts`.
