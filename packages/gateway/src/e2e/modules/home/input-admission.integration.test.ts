@@ -3,7 +3,7 @@ import { constants, existsSync } from "node:fs";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentSession, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { fauxAssistantMessage, type Context } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { disposeFixtures, dispatch, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { awaitsWithin, waitFor } from "../../../../test-support/wait-for.js";
@@ -196,4 +196,34 @@ for (const cut of ["restart", "user stop"] as const) it(`${cut === "restart" ? "
   expect(interrupted.pending({ enabled: true }), "a second restart raises nothing once Home replied").toBe(false);
   expect(await triggers(), "still delivered once").toBe(1);
   expect(contexts, "no further Home turn").toHaveLength(2);
+});
+
+it("ends a follow-up still undelivered at a graceful shutdown as not delivered, leaves a steer the abort delivered alone, and runs neither", async () => {
+  const f = await fixture();
+  await releaseHome(f.registry);
+  const hold = join(f.cwd, "hold");
+  execFileSync("mkfifo", [hold]);
+  onTestFinished(() => open(hold, constants.O_WRONLY | constants.O_NONBLOCK).then(async handle => { await handle.write("\n"); await handle.close(); }, () => {}));
+  let calls = 0;
+  f.faux.setResponses(Array.from({ length: 6 }, () => async (_context: Context) => (++calls === 1
+    ? fauxAssistantMessage([fauxToolCall("bash", { command: `exec 3<>${hold}; read -r -u 3 line` }, { id: "hold" })], { stopReason: "toolUse" })
+    : fauxAssistantMessage(`reply ${calls}`))));
+  const slot = await f.registry.create(f.cwd);
+  const running = await slot.prompt("long command", [], "steer");
+  await waitFor(() => (slot.snapshot().phase === "running" && calls === 1) || undefined, "the run is inside its tool call");
+  const followUp = await slot.prompt("queued follow-up", [], "followUp");
+  const steer = await slot.prompt("queued steer", [], "steer");
+  const queue = (slot as unknown as { runQueue: { queuedMessages: Array<{ id: string }> } }).runQueue.queuedMessages.map(item => item.id);
+  expect(queue, "both are still queued at the shutdown").toEqual(expect.arrayContaining([followUp.operationId, steer.operationId]));
+  const cold = await f.restart();
+  const entries = (await readFile(slot.sessionFile!, "utf8")).trim().split("\n").map(line => JSON.parse(line) as SessionEntry);
+  const terminal = (operationId: string) => invocationReceipts(entries, slot.id).filter(receipt => receipt.operationId === operationId && receipt.receiptKind === "terminal")
+    .map(receipt => [receipt.lifecycle, receipt.errorCode]);
+  expect(terminal(followUp.operationId), "the queued follow-up ends definitely as not delivered").toEqual([["failed", "not-delivered"]]);
+  expect(terminal(steer.operationId), "a steer the abort delivered into the session keeps its own settlement").toEqual([["completed", undefined]]);
+  expect(terminal(running.operationId), "the running turn stays unknown").toEqual([["outcomeUnknown", "runtime-disposed"]]);
+  expect([JSON.stringify(entries).includes("queued follow-up"), JSON.stringify(entries).includes("queued steer")], "only the steer reached the session").toEqual([false, true]);
+  const reopened = await cold.acquire(slot.id);
+  await waitFor(() => reopened.snapshot().phase !== "running" || undefined, "the reopened session settles");
+  expect(calls, "nothing runs them after the restart").toBe(1);
 });
